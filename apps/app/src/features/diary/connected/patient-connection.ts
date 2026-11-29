@@ -107,8 +107,17 @@ import {
   MAX_DIARY_REMOVALS,
   withEntry,
   withoutEntry,
+  withPassiveDaily,
 } from '@/features/diary/diary-storage';
 import { mergePlanChange, planChanges } from '@/features/diary/plan-changes';
+import {
+  isPassiveDailyRecord,
+  PassiveDailyFormatError,
+  parsePassiveDailySummary,
+  passiveDailyDayStartMsFromRecordId,
+  passiveDailyFingerprint,
+  passiveDailyRecordId,
+} from '@/features/diary/telemetry/passive-daily';
 
 function consentFingerprint(
   at: string | undefined,
@@ -258,6 +267,17 @@ function outbox(store: DiaryStore, connection: StoredConnection) {
   for (const id of Object.keys(connection.synced)) {
     if (isPastMedRecord(id) && !history.has(id) && connection.synced[id] !== 'deleted') {
       items.push({ id, payload: { kind: 'deleted' }, fingerprint: 'deleted' });
+    }
+  }
+  // Daily passive telemetry summaries: only the patient's own device sends them, and only while
+  // explicit passive-telemetry consent is enabled (turning it off stops further uploads at once).
+  if (connection.kind !== 'carer' && meta.passiveTelemetry?.enabled === true) {
+    for (const summary of results?.passiveDaily ?? []) {
+      const id = passiveDailyRecordId(summary.dayStartMs);
+      const fingerprint = passiveDailyFingerprint(summary);
+      if (connection.synced[id] !== fingerprint) {
+        items.push({ id, payload: { kind: 'passive_daily', summary }, fingerprint });
+      }
     }
   }
   // Consent is the patient's own: a carer's phone only reads it. The same record carries the
@@ -652,6 +672,27 @@ export class PatientConnection {
             this.store.save(withMedHistory(results, [...rest, item]));
             synced[revision.id] = pastMedFingerprint(item);
           }
+        } else if (isPassiveDailyRecord(revision.id)) {
+          const results = this.store.read(this.patientId);
+          if (!results || !revision.author.startsWith('p:')) continue;
+          const dayStartMs = passiveDailyDayStartMsFromRecordId(revision.id);
+          if (dayStartMs === undefined) continue;
+          const list = results.passiveDaily ?? [];
+          const local = list.find((item) => item.dayStartMs === dayStartMs);
+          if (local && passiveDailyFingerprint(local) !== synced[revision.id]) continue;
+          if (payload['kind'] === 'deleted') {
+            const remaining = list.filter((item) => item.dayStartMs !== dayStartMs);
+            const { passiveDaily: _prev, ...restResults } = results;
+            this.store.save(
+              remaining.length ? { ...restResults, passiveDaily: remaining } : restResults,
+            );
+            synced[revision.id] = 'deleted';
+          } else if (payload['kind'] === 'passive_daily') {
+            const summary = parsePassiveDailySummary(payload['summary'] ?? payload);
+            if (summary.dayStartMs !== dayStartMs) continue;
+            this.store.save(withPassiveDaily(results, [summary]));
+            synced[revision.id] = passiveDailyFingerprint(summary);
+          }
         } else if (revision.id.startsWith('e-')) {
           const results = this.store.read(this.patientId);
           if (!results) continue;
@@ -723,7 +764,13 @@ export class PatientConnection {
         }
       } catch (cause) {
         // A record this version cannot read is skipped; the next plan or app update may read it.
-        if (!(cause instanceof DiaryFormatError || cause instanceof PastMedFormatError))
+        if (
+          !(
+            cause instanceof DiaryFormatError ||
+            cause instanceof PastMedFormatError ||
+            cause instanceof PassiveDailyFormatError
+          )
+        )
           throw cause;
         console.warn('Запись дневника с сервера пропущена:', cause.message);
       }

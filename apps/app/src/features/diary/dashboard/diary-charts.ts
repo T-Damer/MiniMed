@@ -7,11 +7,18 @@
  * Questionnaire charts come from the questionnaire schemas instead (`questionnaireSeries`).
  */
 
+import type { PassiveDailySummary } from '@localmed/contracts';
+import { pluralize } from '@/diary/diary-format';
 import type { ChartMark } from '@/features/diary/dashboard/chart-marks';
 import { fieldSeries, type SeriesPoint } from '@/features/diary/dashboard/diary-insights';
 import type { IntakeSkip, MedicineIntake } from '@/features/diary/dashboard/diary-intake';
 import { DIARY_MISS_REASON_SHORT, type DiaryEntry } from '@/features/diary/diary-model';
 import { SUBSTANCES, USE_CRAVING_FIELD } from '@/features/diary/diary-substances';
+import {
+  DEFAULT_BASELINE_CONFIG,
+  type PassiveTelemetryAnalysis,
+} from '@/features/diary/telemetry/baseline';
+import { sleepOnsetOffsetMin } from '@/features/diary/telemetry/passive-daily';
 
 export interface DiaryChartSeries {
   /** Diary field charted. */
@@ -268,4 +275,164 @@ export function skipMarks(
       title: skipTitle(counts.get(day) ?? 1),
       lines,
     }));
+}
+
+export const PASSIVE_CHART_IDS = {
+  sleep: 'passive-sleep',
+  steps: 'passive-steps',
+  hr: 'passive-hr',
+} as const;
+
+export interface PassiveChart {
+  readonly id: (typeof PASSIVE_CHART_IDS)[keyof typeof PASSIVE_CHART_IDS];
+  readonly title: string;
+  readonly min?: number;
+  readonly max?: number;
+  readonly rightMin?: number;
+  readonly rightMax?: number;
+  readonly series: readonly {
+    readonly label: string;
+    readonly color: string;
+    readonly axis?: 'right';
+    readonly points: readonly SeriesPoint[];
+  }[];
+  /** Personal baseline median reference line, shown quietly when calibrated. */
+  readonly baselineLine?: { readonly value: number; readonly label: string };
+}
+
+function passiveMiddayIso(summary: PassiveDailySummary): string {
+  return new Date(summary.dayStartMs + 12 * 3_600_000).toISOString();
+}
+
+/**
+ * Schema-first daily charts built from validated `PassiveDailySummary` records.
+ * Days below `minCompleteness` and missing channels are omitted (never plotted as `0`).
+ */
+export function passiveTelemetryCharts(
+  summaries: readonly PassiveDailySummary[],
+  analysis?: PassiveTelemetryAnalysis,
+): PassiveChart[] {
+  const valid = summaries.filter(
+    (summary) => summary.completeness >= DEFAULT_BASELINE_CONFIG.minCompleteness,
+  );
+  if (!valid.length) return [];
+
+  const sleepDuration: SeriesPoint[] = [];
+  const sleepOnset: SeriesPoint[] = [];
+  const steps: SeriesPoint[] = [];
+  const nightSteps: SeriesPoint[] = [];
+  const hrPoints: SeriesPoint[] = [];
+
+  for (const summary of valid) {
+    const at = passiveMiddayIso(summary);
+    if (summary.sleep) {
+      sleepDuration.push({ at, value: Math.round((summary.sleep.durationMin / 60) * 10) / 10 });
+      const onsetMin = sleepOnsetOffsetMin(summary);
+      if (onsetMin !== null) {
+        sleepOnset.push({ at, value: Math.round((onsetMin / 60) * 10) / 10 });
+      }
+    }
+    if (summary.activity) {
+      steps.push({ at, value: summary.activity.steps });
+      if (summary.activity.nightSteps !== undefined) {
+        nightSteps.push({ at, value: summary.activity.nightSteps });
+      }
+    }
+    const hr = summary.cardio?.sleepMeanHr ?? summary.cardio?.restingHr;
+    if (hr !== undefined && Number.isFinite(hr)) {
+      hrPoints.push({ at, value: Math.round(hr) });
+    }
+  }
+
+  const charts: PassiveChart[] = [];
+  if (sleepDuration.length) {
+    const baseHours =
+      analysis?.baseline.calibrated && analysis.baseline.sleepDurationMin.median !== null
+        ? Math.round((analysis.baseline.sleepDurationMin.median / 60) * 10) / 10
+        : undefined;
+    charts.push({
+      id: PASSIVE_CHART_IDS.sleep,
+      title: 'Сон (датчик)',
+      min: 0,
+      series: [
+        { label: 'Длительность, ч', color: '--theme-accent', points: sleepDuration },
+        ...(sleepOnset.length
+          ? [
+              {
+                label: 'Засыпание, ч от 00:00',
+                color: '--theme-info',
+                axis: 'right' as const,
+                points: sleepOnset,
+              },
+            ]
+          : []),
+      ],
+      ...(baseHours !== undefined
+        ? { baselineLine: { value: baseHours, label: `Личная медиана: ${baseHours} ч` } }
+        : {}),
+    });
+  }
+  if (steps.length) {
+    const baseSteps =
+      analysis?.baseline.calibrated && analysis.baseline.steps.median !== null
+        ? Math.round(analysis.baseline.steps.median)
+        : undefined;
+    charts.push({
+      id: PASSIVE_CHART_IDS.steps,
+      title: 'Шаги (датчик)',
+      min: 0,
+      rightMin: 0,
+      series: [
+        { label: 'Шаги в день', color: '--theme-accent', points: steps },
+        ...(nightSteps.length
+          ? [
+              {
+                label: 'Ночные шаги (00–05)',
+                color: '--theme-warning',
+                axis: 'right' as const,
+                points: nightSteps,
+              },
+            ]
+          : []),
+      ],
+      ...(baseSteps !== undefined
+        ? { baselineLine: { value: baseSteps, label: `Личная медиана: ${baseSteps}` } }
+        : {}),
+    });
+  }
+  if (hrPoints.length) {
+    const baseHr =
+      analysis?.baseline.calibrated && analysis.baseline.restingHr.median !== null
+        ? Math.round(analysis.baseline.restingHr.median)
+        : undefined;
+    charts.push({
+      id: PASSIVE_CHART_IDS.hr,
+      title: 'Ночной пульс покоя (датчик)',
+      series: [{ label: 'Пульс, уд/мин', color: '--theme-info', points: hrPoints }],
+      ...(baseHr !== undefined
+        ? { baselineLine: { value: baseHr, label: `Личная медиана: ${baseHr} уд/мин` } }
+        : {}),
+    });
+  }
+  return charts;
+}
+
+/** Concise neutral badge describing passive data source and 7-day completeness. */
+export function passiveSourceSummaryText(
+  analysis: PassiveTelemetryAnalysis,
+  summaries: readonly PassiveDailySummary[],
+): string {
+  const latest = summaries.at(-1);
+  const { validDays, wearableDays, phoneOnlyDays } = analysis.recentCoverage7d;
+  const sourceLabel =
+    wearableDays > 0 || latest?.wearableConnected
+      ? (latest?.deviceLabel ?? 'Браслет')
+      : phoneOnlyDays > 0 || latest?.source === 'phone_steps'
+        ? 'Только телефон (шаги)'
+        : 'Датчик';
+  const coverage = `${validDays} из 7 ${pluralize(7, 'дня', 'дней', 'дней')}`;
+  if (!analysis.baseline.calibrated) {
+    return `${sourceLabel} · ${coverage} · калибровка (${analysis.baseline.validDays} из ${analysis.baseline.minCalibrationDays})`;
+  }
+  return `${sourceLabel} · ${coverage}`;
 }

@@ -730,3 +730,25 @@
     animation: none;
   }
 }
+
+.companion-chat__passive-card {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel, 0.9rem);
+  background: var(--theme-surface-raised);
+}
+
+.companion-chat__passive-text {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--theme-text);
+}
+
+.companion-chat__passive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}

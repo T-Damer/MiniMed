@@ -12,6 +12,7 @@ import {
 } from '@/features/diary/diary-codec';
 import { diaryToFhirBundle } from '@/features/diary/diary-fhir';
 import { applyDiaryImport, diaryImportEvents } from '@/features/diary/diary-import';
+import { mergeResults } from '@/features/diary/diary-merge';
 import {
   type DiaryEntry,
   DiaryFormatError,
@@ -490,5 +491,102 @@ describe('diary schema v2', () => {
     for (const field of childInvitation.fields) expect(html).toContain(field.label);
     expect(html).toContain('Смесь');
     expect(html.match(/class="blank"/gu)).toHaveLength(5);
+  });
+
+  it('round-trips and idempotently upserts passive daily summaries through codec, merge and storage', async () => {
+    const day1StartMs = Date.UTC(2026, 8, 2, 0, 0, 0) - 180 * 60_000;
+    const day2StartMs = day1StartMs + 86_400_000;
+    const day1Old = {
+      kind: 'passive_daily' as const,
+      dayStartMs: day1StartMs,
+      tzOffsetMin: 180,
+      source: 'health_connect' as const,
+      wearableConnected: true,
+      deviceLabel: 'Xiaomi Smart Band 9',
+      completeness: 0.7,
+      sleep: {
+        onsetMs: day1StartMs - 30 * 60_000,
+        wakeMs: day1StartMs + 430 * 60_000,
+        durationMin: 450,
+      },
+      activity: { steps: 4200 },
+      capturedAtMs: day1StartMs + 9 * 3_600_000,
+    };
+    const day1Updated = {
+      ...day1Old,
+      completeness: 0.95,
+      activity: { steps: 7600, nightSteps: 15 },
+      cardio: { restingHr: 62, sleepMeanHr: 58 },
+      capturedAtMs: day1StartMs + 23 * 3_600_000 + 55 * 60_000,
+    };
+    const day2Phone = {
+      kind: 'passive_daily' as const,
+      dayStartMs: day2StartMs,
+      tzOffsetMin: 180,
+      source: 'phone_steps' as const,
+      wearableConnected: false,
+      completeness: 0.8,
+      activity: { steps: 5100 },
+      capturedAtMs: day2StartMs + 23 * 3_600_000 + 50 * 60_000,
+    };
+    const first: DiaryResults = parseDiaryResults(
+      {
+        v: 2,
+        invitation: childInvitation,
+        entries: [],
+        passiveDaily: [day1Old],
+      },
+      NOW,
+    );
+    const second: DiaryResults = parseDiaryResults(
+      {
+        v: 2,
+        invitation: childInvitation,
+        entries: [],
+        passiveDaily: [day1Updated, day2Phone],
+      },
+      NOW,
+    );
+    // Codec round-trip preserves passiveDaily and omits missing sleep/cardio rather than coercing to 0.
+    const collector = new DiaryPartCollector();
+    for (const part of await encodeDiaryResults(second)) collector.add(part);
+    const decoded = await collector.results(NOW);
+    expect(decoded.passiveDaily).toEqual([day1Updated, day2Phone]);
+    expect(decoded.passiveDaily?.[1]?.sleep).toBeUndefined();
+    expect(decoded.passiveDaily?.[1]?.cardio).toBeUndefined();
+
+    // Merge upserts by local dayStartMs with zero duplicates.
+    const merged = mergeResults(first, second);
+    expect(merged.results.passiveDaily).toEqual([day1Updated, day2Phone]);
+    const repeated = mergeResults(merged.results, second);
+    expect(repeated.results.passiveDaily).toEqual([day1Updated, day2Phone]);
+
+    // Storage round-trip preserves passiveDaily and passiveTelemetry consent meta.
+    const map = new Map<string, string>();
+    const storage: Storage = {
+      get length() {
+        return map.size;
+      },
+      clear: () => map.clear(),
+      getItem: (key) => map.get(key) ?? null,
+      key: (index) => [...map.keys()][index] ?? null,
+      removeItem: (key) => {
+        map.delete(key);
+      },
+      setItem: (key, value) => {
+        map.set(key, value);
+      },
+    };
+    const store = createDiaryStore(storage, () => NOW);
+    store.save(merged.results);
+    const consentAtMs = Date.UTC(2026, 8, 3, 10, 0, 0);
+    store.setMeta(childInvitation.id, {
+      passiveTelemetry: { enabled: true, atMs: consentAtMs },
+    });
+    expect(store.read(childInvitation.id)?.passiveDaily).toEqual([day1Updated, day2Phone]);
+    expect(store.meta(childInvitation.id).passiveTelemetry).toEqual({
+      enabled: true,
+      atMs: consentAtMs,
+    });
   });
 });

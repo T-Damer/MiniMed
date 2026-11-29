@@ -5,7 +5,11 @@
  * revision wins. Payloads are validated here because they come from another device.
  */
 
-import { DIARY_CHAT_RECORD, DIARY_MEDIA_RECORD } from '@localmed/contracts';
+import {
+  DIARY_CHAT_RECORD,
+  DIARY_MEDIA_RECORD,
+  type PassiveDailySummary,
+} from '@localmed/contracts';
 import { memberName } from '@/features/diary/connected/carer';
 import { type DiaryChatMessage, mergeDiaryChat } from '@/features/diary/connected/diary-chat';
 import {
@@ -32,6 +36,13 @@ import {
   parseDiaryInvitation,
 } from '@/features/diary/diary-model';
 import { isVisitRecord, parseVisitScaleEntry } from '@/features/diary/diary-visit-scales';
+import {
+  isPassiveDailyRecord,
+  mergePassiveDailySummaries,
+  PassiveDailyFormatError,
+  parsePassiveDailySummary,
+  passiveDailyDayStartMsFromRecordId,
+} from '@/features/diary/telemetry/passive-daily';
 import type { BiologicalSex } from '@/state/patient-domain';
 
 export const PLAN_RECORD = 'plan';
@@ -106,7 +117,8 @@ export type DiaryPayload =
   | { readonly kind: 'visit-scale'; readonly entry: unknown }
   | { readonly kind: 'tip-read'; readonly tip: string; readonly at: string }
   | { readonly kind: 'member'; readonly name: string }
-  | { readonly kind: 'past-med'; readonly item: unknown };
+  | { readonly kind: 'past-med'; readonly item: unknown }
+  | { readonly kind: 'passive_daily'; readonly summary: unknown };
 
 /** One decrypted record revision as the sync session hands it over. */
 export interface DiaryRecordRevision {
@@ -154,6 +166,8 @@ export interface DiaryReplica {
   readonly visitScales?: Readonly<Record<string, DiaryEntry>>;
   /** Medicines taken before (MEDHIST1), by id; copies saved before have none. */
   readonly medHistory?: Readonly<Record<string, PastMedication>>;
+  /** Daily passive telemetry aggregates, keyed by local date `YYYY-MM-DD`. */
+  readonly passiveDaily?: Readonly<Record<string, PassiveDailySummary>>;
   /** Record id → latest revision applied. */
   readonly revs: ReadonlyMap<string, number>;
   /** Records that could not be read (bad payload); kept out of the diary. */
@@ -195,6 +209,7 @@ export function applyRevisions(
   const tipsRead = new Set(replica.tipsRead);
   const carerNames: Record<string, string> = { ...replica.carerNames };
   const medHistory: Record<string, PastMedication> = { ...replica.medHistory };
+  const passiveDaily: Record<string, PassiveDailySummary> = { ...replica.passiveDaily };
   const visitScales: Record<string, DiaryEntry> = { ...replica.visitScales };
   const revs = new Map(replica.revs);
   // Plans first: entries are validated against the plan they answer.
@@ -280,6 +295,35 @@ export function applyRevisions(
         } else {
           throw new DiaryFormatError('Неизвестная запись.');
         }
+      } else if (isPassiveDailyRecord(revision.id)) {
+        // Only a patient's own device writes daily passive telemetry aggregates.
+        if (!revision.author.startsWith('p:')) {
+          throw new DiaryFormatError('Пассивная сводка не с телефона.');
+        }
+        const dayStartMs = passiveDailyDayStartMsFromRecordId(revision.id);
+        if (dayStartMs === undefined) {
+          throw new DiaryFormatError('Некорректный ключ пассивной сводки.');
+        }
+        const dayKeyStr = String(dayStartMs);
+        if (payload['kind'] === 'deleted') {
+          delete passiveDaily[dayKeyStr];
+        } else if (payload['kind'] === 'passive_daily') {
+          let summary: PassiveDailySummary;
+          try {
+            summary = parsePassiveDailySummary(payload['summary'] ?? payload);
+          } catch (cause) {
+            if (cause instanceof PassiveDailyFormatError) {
+              throw new DiaryFormatError(cause.message);
+            }
+            throw cause;
+          }
+          if (summary.dayStartMs !== dayStartMs) {
+            throw new DiaryFormatError('Дата пассивной сводки не совпадает с ключом.');
+          }
+          passiveDaily[dayKeyStr] = summary;
+        } else {
+          throw new DiaryFormatError('Неизвестная запись.');
+        }
       } else if (isVisitRecord(revision.id)) {
         // Only a doctor rates a scale at a visit.
         if (!revision.author.startsWith('d:')) throw new DiaryFormatError('Оценка не от врача.');
@@ -330,6 +374,7 @@ export function applyRevisions(
     tipsRead,
     carerNames,
     medHistory,
+    ...(Object.keys(passiveDaily).length ? { passiveDaily } : {}),
     consentAt,
     ...(consents.length ? { consents } : {}),
     ...(study ? { study } : {}),
@@ -343,6 +388,7 @@ export function applyRevisions(
 export function replicaResults(replica: DiaryReplica): DiaryResults | undefined {
   if (!replica.invitation) return undefined;
   const medHistory = sortPastMedications(Object.values(replica.medHistory ?? {}));
+  const passiveDaily = mergePassiveDailySummaries([], Object.values(replica.passiveDaily ?? {}));
   return {
     v: DIARY_FORMAT_VERSION,
     invitation: replica.invitation,
@@ -350,5 +396,6 @@ export function replicaResults(replica: DiaryReplica): DiaryResults | undefined 
       left.at.localeCompare(right.at),
     ),
     ...(medHistory.length ? { medHistory } : {}),
+    ...(passiveDaily.length ? { passiveDaily } : {}),
   };
 }

@@ -62,6 +62,8 @@
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Микрофон нужен для записи беседы на приёме. Запись хранится только на этом устройстве.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Сон, шаги и ночной пульс покоя агрегируются на устройстве в суточные сводки и передаются врачу в зашифрованном виде только с вашего разрешения.</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

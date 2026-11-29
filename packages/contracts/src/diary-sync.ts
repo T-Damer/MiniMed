@@ -128,6 +128,122 @@ export const DiaryChatTextSchema = z
     text: z.string().trim().min(1).max(DIARY_CHAT_TEXT_LIMIT),
   })
   .strict();
+
+export const PASSIVE_DAILY_RECORD_PREFIX = 'pd-';
+/** `pd-<dayStartMs>`: Unix timestamp (ms) of local midnight for that calendar day. */
+export const DIARY_PASSIVE_DAILY_RECORD = /^pd-(\d{12,15})$/u;
+export const MAX_PASSIVE_DAILY_SUMMARIES = 365;
+
+const PASSIVE_MIN_UNIX_MS = 946_684_800_000; // 2000-01-01T00:00:00Z
+const PASSIVE_MAX_UNIX_MS = 4_102_444_800_000; // 2100-01-01T00:00:00Z
+const PASSIVE_MS_PER_DAY = 86_400_000;
+const PASSIVE_MS_PER_MIN = 60_000;
+
+export const PASSIVE_TELEMETRY_SOURCES = [
+  'health_connect',
+  'apple_health',
+  'phone_steps',
+  'gadgetbridge_import',
+  'ble_direct',
+] as const;
+export const TelemetrySourceSchema = z.enum(PASSIVE_TELEMETRY_SOURCES);
+export type TelemetrySource = z.infer<typeof TelemetrySourceSchema>;
+
+/**
+ * Daily sleep summary. Missing sleep omits `sleep` or sets it to `null` (never `durationMin: 0`).
+ * No sleep stages (REM/Deep) in v1 due to low accuracy on budget wearables.
+ */
+export const PassiveSleepSummarySchema = z
+  .object({
+    /** Sleep onset as Unix timestamp in ms (within ±12h of `dayStartMs`). */
+    onsetMs: z.number().int().min(PASSIVE_MIN_UNIX_MS).max(PASSIVE_MAX_UNIX_MS),
+    /** Wake time as Unix timestamp in ms (strictly > `onsetMs`, within -3h..+24h of `dayStartMs`). */
+    wakeMs: z.number().int().min(PASSIVE_MIN_UNIX_MS).max(PASSIVE_MAX_UNIX_MS),
+    durationMin: z.number().int().min(1).max(1440),
+    awakenings: z.number().int().min(0).max(200).optional(),
+    inBedMin: z.number().int().min(1).max(1440).optional(),
+  })
+  .strict();
+export type PassiveSleepSummary = z.infer<typeof PassiveSleepSummarySchema>;
+
+/** Daily step/activity aggregate. Absent sensor data omits `activity` / sets `null` (never 0). */
+export const PassiveActivitySummarySchema = z
+  .object({
+    steps: z.number().int().min(0).max(200_000),
+    /** Steps between 00:00 and 05:00 local time. */
+    nightSteps: z.number().int().min(0).max(50_000).optional(),
+    activeMinutes: z.number().int().min(0).max(1440).optional(),
+  })
+  .strict();
+export type PassiveActivitySummary = z.infer<typeof PassiveActivitySummarySchema>;
+
+/** Daily nocturnal/resting heart-rate aggregate. */
+export const PassiveCardioSummarySchema = z
+  .object({
+    restingHr: z.number().min(25).max(220).optional(),
+    sleepMeanHr: z.number().min(25).max(220).optional(),
+    hrvRmssd: z.number().min(1).max(300).optional(),
+  })
+  .strict();
+export type PassiveCardioSummary = z.infer<typeof PassiveCardioSummarySchema>;
+
+/**
+ * Signed, encrypted daily passive telemetry aggregate (E2EE inside `DiaryEnvelope.body`).
+ * All timestamps are Unix epoch milliseconds; the diary server never sees plaintext fields.
+ */
+export const PassiveDailySummarySchema = z
+  .object({
+    kind: z.literal('passive_daily'),
+    /** Unix timestamp (ms) of local midnight 00:00:00.000 in `tzOffsetMin` (idempotent upsert key). */
+    dayStartMs: z.number().int().min(PASSIVE_MIN_UNIX_MS).max(PASSIVE_MAX_UNIX_MS),
+    /** Local timezone offset in minutes (e.g. +180 for UTC+3). */
+    tzOffsetMin: z.number().int().min(-720).max(840),
+    source: TelemetrySourceSchema,
+    wearableConnected: z.boolean(),
+    deviceLabel: z.string().trim().min(1).max(80).optional(),
+    /** Fraction of the day with valid coverage, 0..1. */
+    completeness: z.number().min(0).max(1),
+    sleep: PassiveSleepSummarySchema.nullable().optional(),
+    activity: PassiveActivitySummarySchema.nullable().optional(),
+    cardio: PassiveCardioSummarySchema.nullable().optional(),
+    /** Unix timestamp (ms) when this aggregate was captured. */
+    capturedAtMs: z.number().int().min(PASSIVE_MIN_UNIX_MS).max(PASSIVE_MAX_UNIX_MS),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const shifted = value.dayStartMs + value.tzOffsetMin * PASSIVE_MS_PER_MIN;
+    if (((shifted % PASSIVE_MS_PER_DAY) + PASSIVE_MS_PER_DAY) % PASSIVE_MS_PER_DAY !== 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dayStartMs'],
+        message: 'dayStartMs must align to local midnight for tzOffsetMin',
+      });
+    }
+    if (value.sleep) {
+      const onsetOffsetMin = (value.sleep.onsetMs - value.dayStartMs) / PASSIVE_MS_PER_MIN;
+      const wakeOffsetMin = (value.sleep.wakeMs - value.dayStartMs) / PASSIVE_MS_PER_MIN;
+      if (onsetOffsetMin < -720 || onsetOffsetMin > 720) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['sleep', 'onsetMs'],
+          message: 'onsetMs must be within ±12h of dayStartMs',
+        });
+      }
+      if (
+        wakeOffsetMin < -180 ||
+        wakeOffsetMin > 1440 ||
+        value.sleep.wakeMs <= value.sleep.onsetMs
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['sleep', 'wakeMs'],
+          message: 'wakeMs must be after onsetMs and within [-3h, +24h] of dayStartMs',
+        });
+      }
+    }
+  });
+export type PassiveDailySummary = z.infer<typeof PassiveDailySummarySchema>;
+
 export const DIARY_MEDIA_RECORD = /^media-(offer|answer|cancel)-([a-z0-9]{20})$/u;
 export const DiaryMediaSignalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('offer'), sdp: z.string().min(1).max(12_000) }).strict(),

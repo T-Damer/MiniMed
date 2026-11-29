@@ -6,6 +6,10 @@ import { Switch } from '@/components/Switch';
 import { DiarySheet } from '@/diary/DiarySheet';
 import { ScreenHeader } from '@/diary/diary-ui';
 import { InstallWarning } from '@/diary/InstallWarning';
+import {
+  PassiveTelemetrySheet,
+  type PassiveTelemetrySheetProps,
+} from '@/diary/PassiveTelemetrySheet';
 import { PasteLinkCard } from '@/diary/PasteLinkCard';
 import { RestoreCard } from '@/diary/RestoreCard';
 import { studyRowStatus } from '@/diary/StudyConsent';
@@ -202,6 +206,8 @@ export function DiaryMore(props: {
     | undefined;
   /** The study of the plan and the patient's answer: a row that opens its text. */
   readonly study?: { readonly status: StudyConsentStatus; readonly onOpen: () => void } | undefined;
+  /** Patient-only passive telemetry consent & 7-day doctor preview (absent on carer phones). */
+  readonly passiveTelemetry?: PassiveTelemetrySheetProps | undefined;
 }): JSX.Element {
   const [push, setPush] = createSignal<PushState>(props.pushOn ? 'on' : 'off');
   const [sounds, setSounds] = createSignal(getSoundsEnabled());
@@ -209,7 +215,7 @@ export function DiaryMore(props: {
   const [confirming, setConfirming] = createSignal(false);
   const [withdrawError, setWithdrawError] = createSignal('');
   const [sheet, setSheet] = createSignal<
-    'restore' | 'link' | 'documents' | 'history' | undefined
+    'restore' | 'link' | 'documents' | 'history' | 'passive' | undefined
   >();
   const connected = (): boolean => Boolean(props.onWithdraw || props.access);
 
@@ -262,6 +268,18 @@ export function DiaryMore(props: {
             }
             onClick={() => setSheet('history')}
           />
+          <Show when={props.passiveTelemetry}>
+            {(telemetry) => (
+              <ActionRow
+                icon="chart-line"
+                tone="teal"
+                title="Браслет и шагомер"
+                status={telemetry().enabled ? 'включено' : 'выключено'}
+                divided
+                onClick={() => setSheet('passive')}
+              />
+            )}
+          </Show>
         </ul>
       </section>
 
@@ -492,6 +510,22 @@ export function DiaryMore(props: {
         )}
       </Show>
 
+      <Show when={sheet() === 'passive' && props.passiveTelemetry}>
+        {(telemetry) => (
+          <DiarySheet title="Браслет и шагомер" tall onClose={() => setSheet(undefined)}>
+            <PassiveTelemetrySheet
+              enabled={telemetry().enabled}
+              enabledAtMs={telemetry().enabledAtMs}
+              summaries={telemetry().summaries}
+              platformStatus={telemetry().platformStatus}
+              syncing={telemetry().syncing}
+              onToggle={telemetry().onToggle}
+              onSyncNow={telemetry().onSyncNow}
+              onImportFile={telemetry().onImportFile}
+            />
+          </DiarySheet>
+        )}
+      </Show>
       <Show when={sheet() === 'history'}>
         <DiarySheet title="Лекарства раньше" tall onClose={() => setSheet(undefined)}>
           <MedHistoryPanel

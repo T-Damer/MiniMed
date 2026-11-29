@@ -1,3 +1,8 @@
+import type {
+  PassiveShiftKind,
+  PassiveTelemetryAnalysis,
+} from '@/features/diary/telemetry/baseline';
+
 const followUps = [
   'Спасибо, что рассказали. Что из этого вам особенно важно сегодня?',
   'Можете рассказать ещё, если хочется. Что было дальше?',
@@ -62,4 +67,57 @@ export function companionReply(message: string, turn: number): string {
       }
       return followUps[Math.min(turn, followUps.length - 1)] ?? followUps[0];
   }
+}
+
+export interface PassiveCompanionPrompt {
+  readonly id: string;
+  readonly kind: PassiveShiftKind;
+  readonly message: string;
+  readonly draftPrefix: string;
+  readonly actionLabel: string;
+}
+
+/**
+ * Gentle, non-diagnostic prompt offered to the patient in Signum when passive telemetry shows a
+ * sustained (>= 4 days) deviation from their own baseline. Never diagnoses or names disorders.
+ */
+export function companionPassiveShiftPrompt(
+  analysis: PassiveTelemetryAnalysis,
+): PassiveCompanionPrompt | null {
+  const sleepFlag = analysis.flags.find(
+    (flag) => flag.kind === 'sleep_shortening' || flag.kind === 'sleep_phase_shift',
+  );
+  if (sleepFlag) {
+    return {
+      id: `${sleepFlag.kind}:${sleepFlag.endMs}`,
+      kind: sleepFlag.kind,
+      message:
+        'В последние дни режим сна заметно изменился по сравнению с привычным. Как вы себя чувствуете? Можем сохранить короткую заметку к следующему визиту.',
+      draftPrefix: 'Заметка о сне за последние дни: ',
+      actionLabel: 'Добавить заметку для врача',
+    };
+  }
+  const activityFlag = analysis.flags.find((flag) => flag.kind === 'activity_drop');
+  if (activityFlag) {
+    return {
+      id: `${activityFlag.kind}:${activityFlag.endMs}`,
+      kind: activityFlag.kind,
+      message:
+        'В последние дни движения стало заметно меньше обычного. Если хотите, запишите пару слов о самочувствии для врача.',
+      draftPrefix: 'Заметка об активности и самочувствии: ',
+      actionLabel: 'Добавить заметку для врача',
+    };
+  }
+  const hrFlag = analysis.flags.find((flag) => flag.kind === 'resting_hr_rise');
+  if (hrFlag) {
+    return {
+      id: `${hrFlag.kind}:${hrFlag.endMs}`,
+      kind: hrFlag.kind,
+      message:
+        'Ночной пульс покоя несколько ночей выше привычного. Если были перегрузки, простуда или изменения в режиме, можно добавить короткую заметку к визиту.',
+      draftPrefix: 'Заметка о самочувствии и режиме: ',
+      actionLabel: 'Добавить заметку для врача',
+    };
+  }
+  return null;
 }

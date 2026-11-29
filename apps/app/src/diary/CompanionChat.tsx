@@ -1,3 +1,4 @@
+import type { PassiveDailySummary } from '@localmed/contracts';
 import {
   batch,
   createEffect,
@@ -26,7 +27,11 @@ import {
 import type { CareSave } from '@/diary/care-sheets';
 import { COMPANION_PHOTO_TYPES, createCompanionAttachments } from '@/diary/companion-attachments';
 import { companionPresetId } from '@/diary/companion-avatar';
-import { companionHelpIntent, companionReply } from '@/diary/companion-dialogue';
+import {
+  companionHelpIntent,
+  companionPassiveShiftPrompt,
+  companionReply,
+} from '@/diary/companion-dialogue';
 import {
   type ChatFormat,
   type ChatText,
@@ -59,6 +64,7 @@ import {
   MAX_DIARY_NOTE,
 } from '@/features/diary/diary-model';
 import type { DiaryPlanChange } from '@/features/diary/plan-changes';
+import { analyzePassiveTelemetry } from '@/features/diary/telemetry/baseline';
 import '@/diary/companion-chat.css';
 
 const images = import.meta.glob<string>('@/diary/companion-assets/*.webp', {
@@ -306,6 +312,7 @@ export function CompanionChat(props: {
   readonly invitation: DiaryInvitation;
   readonly plan: DayPlan;
   readonly entries: readonly DiaryEntry[];
+  readonly passiveDaily?: readonly PassiveDailySummary[] | undefined;
   readonly planChanges: readonly DiaryPlanChange[];
   readonly mediaConnection?: PatientConnection | undefined;
   readonly mediaOffer?: MediaOffer | undefined;
@@ -340,6 +347,28 @@ export function CompanionChat(props: {
   const attachments = createCompanionAttachments();
   const [attachmentMenuOpen, setAttachmentMenuOpen] = createSignal(false);
   const [draggingPhotos, setDraggingPhotos] = createSignal(false);
+  const [dismissedPassiveId, setDismissedPassiveId] = createSignal(
+    readPreference(`${preferenceKey}.${props.diaryId}.passive-dismissed`),
+  );
+  const passivePrompt = createMemo(() => {
+    const summaries = props.passiveDaily;
+    if (!summaries?.length) return null;
+    const entryTimesMs = props.entries
+      .map((entry) => Date.parse(entry.at))
+      .filter((ms) => Number.isFinite(ms));
+    const analysis = analyzePassiveTelemetry({
+      summaries,
+      diaryEntryTimesMs: entryTimesMs,
+      asOfMs: Date.now(),
+    });
+    const prompt = companionPassiveShiftPrompt(analysis);
+    if (!prompt || prompt.id === dismissedPassiveId()) return null;
+    return prompt;
+  });
+  const dismissPassivePrompt = (id: string) => {
+    setDismissedPassiveId(id);
+    writePreference(`${preferenceKey}.${props.diaryId}.passive-dismissed`, id);
+  };
   let chooser: HTMLInputElement | undefined;
   const hasDraft = () => Boolean(input().trim() || attachments.draft().length);
   const currentDay = () => props.plan.day;
@@ -1049,6 +1078,30 @@ export function CompanionChat(props: {
                 />
               </div>
             </div>
+          )}
+        </Show>
+        <Show when={live() && !props.blockOpen && !review() && passivePrompt()}>
+          {(prompt) => (
+            <section class="companion-chat__passive-card" aria-label="Заметка о режиме">
+              <p class="companion-chat__passive-text">{prompt().message}</p>
+              <div class="companion-chat__passive-actions">
+                <CompanionMessageAction
+                  label={prompt().actionLabel}
+                  icon="note-pencil"
+                  emphasis
+                  run={() => {
+                    const current = input();
+                    if (!current.trim()) setInput(prompt().draftPrefix);
+                    dismissPassivePrompt(prompt().id);
+                  }}
+                />
+                <CompanionMessageAction
+                  label="Позже"
+                  icon="clock"
+                  run={() => dismissPassivePrompt(prompt().id)}
+                />
+              </div>
+            </section>
           )}
         </Show>
         <Show when={live() && !props.blockOpen && !review() && !reminder.snoozed() && suggested()}>

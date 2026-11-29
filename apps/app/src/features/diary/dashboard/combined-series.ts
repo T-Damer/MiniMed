@@ -4,6 +4,7 @@
  * view of a period with the doctor's choice applied. The share of the plan is a line; each medicine
  * is a track of intake marks under the lines, a missed dose a red cross on its track (DIARY23).
  */
+import type { PassiveDailySummary } from '@localmed/contracts';
 import type { ChartMark } from '@/features/diary/dashboard/chart-marks';
 import type { ChartSpan } from '@/features/diary/dashboard/chart-period';
 import { movingAverage } from '@/features/diary/dashboard/chart-settings';
@@ -18,6 +19,7 @@ import type { QuestionnaireSeries, SeriesPoint } from '@/features/diary/dashboar
 import type { IntakeDay, MedicineIntake } from '@/features/diary/dashboard/diary-intake';
 import { dayKey } from '@/features/diary/diary-care';
 import type { DiaryEntry } from '@/features/diary/diary-model';
+import { DEFAULT_BASELINE_CONFIG } from '@/features/diary/telemetry/baseline';
 import { crossesLimit } from '@/state/assessment-limits';
 
 /**
@@ -48,10 +50,11 @@ function lowerFirst(label: string): string {
     : label;
 }
 
-export type CombinedGroup = 'vitals' | 'quiz' | 'medicine';
+export type CombinedGroup = 'vitals' | 'passive' | 'quiz' | 'medicine';
 
 export const COMBINED_GROUP_LABEL: Record<CombinedGroup, string> = {
   vitals: 'Показатели',
+  passive: 'Датчик',
   quiz: 'Опросники',
   medicine: 'Лекарства',
 };
@@ -130,6 +133,7 @@ export function combinedSources(input: {
   readonly intakes: readonly MedicineIntake[];
   readonly entries: readonly DiaryEntry[];
   readonly quizzes: readonly QuestionnaireSeries[];
+  readonly passiveDaily?: readonly PassiveDailySummary[] | undefined;
   readonly today: string;
 }): { sources: CombinedSource[]; tracks: MedicineTrack[] } {
   const sources: Omit<CombinedSource, 'color'>[] = [];
@@ -154,6 +158,54 @@ export function combinedSources(input: {
         points: one.points,
         ...(fixed ? { fixed } : {}),
         ...(limit ? { alarm: (value: number) => crossesLimit(limit.id, value) } : {}),
+      });
+    }
+  }
+  const validPassive = (input.passiveDaily ?? []).filter(
+    (summary) => summary.completeness >= DEFAULT_BASELINE_CONFIG.minCompleteness,
+  );
+  if (validPassive.length) {
+    const sleepPoints: SeriesPoint[] = [];
+    const stepPoints: SeriesPoint[] = [];
+    const hrPoints: SeriesPoint[] = [];
+    for (const summary of validPassive) {
+      const at = new Date(summary.dayStartMs + 12 * 3_600_000).toISOString();
+      if (summary.sleep) {
+        sleepPoints.push({ at, value: Math.round((summary.sleep.durationMin / 60) * 10) / 10 });
+      }
+      if (summary.activity) {
+        stepPoints.push({ at, value: summary.activity.steps });
+      }
+      const hr = summary.cardio?.sleepMeanHr ?? summary.cardio?.restingHr;
+      if (hr !== undefined && Number.isFinite(hr)) {
+        hrPoints.push({ at, value: Math.round(hr) });
+      }
+    }
+    if (sleepPoints.length) {
+      sources.push({
+        key: 'passive:sleep-hours',
+        group: 'passive',
+        label: 'Сон (датчик)',
+        unit: 'ч',
+        points: sleepPoints,
+      });
+    }
+    if (stepPoints.length) {
+      sources.push({
+        key: 'passive:steps',
+        group: 'passive',
+        label: 'Шаги (датчик)',
+        unit: 'шагов',
+        points: stepPoints,
+      });
+    }
+    if (hrPoints.length) {
+      sources.push({
+        key: 'passive:resting-hr',
+        group: 'passive',
+        label: 'Ночной пульс (датчик)',
+        unit: 'уд/мин',
+        points: hrPoints,
       });
     }
   }

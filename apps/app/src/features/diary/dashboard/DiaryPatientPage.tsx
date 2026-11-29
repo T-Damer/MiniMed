@@ -215,6 +215,7 @@ export function DiaryPatientPage(props: {
       invitation: current.invitation,
       entries: current.entries,
       questionnaires: scored,
+      passiveDaily: current.passiveDaily,
       devices: props.patient.summary.devices,
     });
   });

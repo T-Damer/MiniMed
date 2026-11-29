@@ -510,6 +510,70 @@ describe('security audit fixes (SEC-AUDIT1)', () => {
     const phonePage = (await call('GET', page, undefined, fromPhone.token)).body;
     expect(phonePage['records']).toHaveLength(1);
     expect(JSON.stringify(phonePage)).not.toContain(text);
+
+    // Passive wearable daily aggregates travel strictly inside sealed E2EE envelopes: the server
+    // stores and returns only ciphertext and never sees sleep, steps, HR or device names.
+    const passiveDayStartMs = Date.UTC(2026, 10, 28, 0, 0, 0) - 180 * 60_000;
+    const passivePayload = {
+      kind: 'passive_daily',
+      summary: {
+        kind: 'passive_daily',
+        dayStartMs: passiveDayStartMs,
+        tzOffsetMin: 180,
+        source: 'health_connect',
+        wearableConnected: true,
+        deviceLabel: 'Xiaomi Smart Band 9',
+        completeness: 0.92,
+        sleep: {
+          onsetMs: passiveDayStartMs - 35 * 60_000,
+          wakeMs: passiveDayStartMs + 435 * 60_000,
+          durationMin: 455,
+        },
+        activity: { steps: 8123, nightSteps: 12 },
+        cardio: { restingHr: 61, sleepMeanHr: 57 },
+        capturedAtMs: passiveDayStartMs + 23 * 3_600_000 + 55 * 60_000,
+      },
+    };
+    const passiveEnvelope = await sealRecord(
+      {
+        patientId: patient.id,
+        id: `pd-${passiveDayStartMs}`,
+        rev: 1,
+        epoch: 1,
+        author: fromPhone.author,
+      },
+      passivePayload,
+      patient.key,
+      fromPhone.key,
+    );
+    const passivePosted = await call(
+      'POST',
+      `${root}/records`,
+      { records: [passiveEnvelope] },
+      fromPhone.token,
+    );
+    expect(passivePosted.status).toBe(201);
+    const [passiveSeq] = passivePosted.body['seqs'] as number[];
+    const doctorPassivePage = (
+      await call(
+        'GET',
+        `${root}/records?after=${(passiveSeq ?? 1) - 1}`,
+        undefined,
+        fromOwner.token,
+      )
+    ).body;
+    expect(doctorPassivePage['records']).toHaveLength(1);
+    const serialized = JSON.stringify(doctorPassivePage);
+    for (const secretField of [
+      'Xiaomi Smart Band 9',
+      'health_connect',
+      'durationMin',
+      'restingHr',
+      '8123',
+      'passive_daily',
+    ]) {
+      expect(serialized).not.toContain(secretField);
+    }
   });
 
   it('accepts push endpoints of push services only, a few per person', async () => {

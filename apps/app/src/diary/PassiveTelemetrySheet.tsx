@@ -1,0 +1,288 @@
+import type { PassiveDailySummary } from '@localmed/contracts';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
+
+import { AppGlyph } from '@/components/AppGlyph';
+import { Button } from '@/components/Button';
+import { Switch } from '@/components/Switch';
+import {
+  buildDoctorTelemetryPreview,
+  formatShortPassiveDate,
+  PASSIVE_TELEMETRY_CONSENT,
+} from '@/features/diary/consent/passive-telemetry-consent';
+import '@/diary/passive-telemetry.css';
+
+export type PassiveTelemetryPlatformStatus =
+  | 'available'
+  | 'install_required'
+  | 'permission_required'
+  | 'pwa_fallback'
+  | 'unsupported';
+
+export interface PassiveTelemetrySheetProps {
+  readonly enabled: boolean;
+  readonly enabledAtMs?: number | undefined;
+  readonly summaries: readonly PassiveDailySummary[];
+  readonly platformStatus?: PassiveTelemetryPlatformStatus | undefined;
+  readonly syncing?: boolean | undefined;
+  readonly onToggle: (enabled: boolean) => void;
+  readonly onSyncNow?: (() => void) | undefined;
+  readonly onImportFile?: ((file: File) => Promise<string>) | undefined;
+}
+
+function platformNote(status: PassiveTelemetryPlatformStatus): string {
+  switch (status) {
+    case 'available':
+      return 'Датчики устройства и браслет готовы к синхронизации суточных сводок.';
+    case 'install_required':
+      return 'Установите Health Connect на телефоне, чтобы получать данные сна, шагов и пульса с браслета.';
+    case 'permission_required':
+      return 'Разрешите доступ к данным сна, шагов и пульса в настройках здоровья на этом устройстве.';
+    case 'pwa_fallback':
+      return 'Signum PWA работает без браслета и шагомера. Автоматическая синхронизация с часами доступна в приложении Signum для Android и iOS.';
+    case 'unsupported':
+      return 'На этом устройстве датчики здоровья недоступны — дневник самочувствия и приёма лекарств работает в обычном режиме.';
+  }
+}
+
+function syncButtonLabel(status: PassiveTelemetryPlatformStatus, syncing: boolean): string {
+  if (syncing) return 'Обновляем…';
+  if (status === 'permission_required') return 'Выдать доступ и обновить';
+  if (status === 'install_required') return 'Проверить снова';
+  return 'Обновить сейчас';
+}
+
+/**
+ * Patient-facing passive telemetry consent controls, platform status, 7-day "Что именно видит
+ * врач" preview, and wearable setup guide rendered inside `DiarySheet`.
+ */
+export function PassiveTelemetrySheet(props: PassiveTelemetrySheetProps): JSX.Element {
+  const [guideOpen, setGuideOpen] = createSignal(false);
+  const [importing, setImporting] = createSignal(false);
+  const [importNote, setImportNote] = createSignal('');
+  const [importError, setImportError] = createSignal('');
+  let fileInput: HTMLInputElement | undefined;
+
+  const handleFileChange = async (file: File | undefined): Promise<void> => {
+    if (!file || !props.onImportFile) return;
+    setImporting(true);
+    setImportNote('');
+    setImportError('');
+    try {
+      const message = await props.onImportFile(file);
+      setImportNote(message);
+    } catch (cause) {
+      setImportError(cause instanceof Error ? cause.message : 'Не удалось прочитать файл.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const previewDays = createMemo(() => buildDoctorTelemetryPreview(props.summaries, Date.now()));
+
+  const resolvedPlatformStatus = (): PassiveTelemetryPlatformStatus =>
+    props.platformStatus ?? (props.onSyncNow ? 'available' : 'pwa_fallback');
+
+  const enabledSinceLabel = (): string => {
+    if (props.enabledAtMs === undefined || !Number.isFinite(props.enabledAtMs)) return '';
+    return formatShortPassiveDate(props.enabledAtMs);
+  };
+
+  const canShowSyncButton = (): boolean => {
+    const status = resolvedPlatformStatus();
+    return Boolean(
+      props.onSyncNow &&
+        (status === 'available' ||
+          status === 'permission_required' ||
+          status === 'install_required'),
+    );
+  };
+
+  return (
+    <div class="passive-telemetry">
+      <p class="passive-telemetry__summary">{PASSIVE_TELEMETRY_CONSENT.summary}</p>
+
+      <div class="passive-telemetry__consent-card">
+        <div class="passive-telemetry__toggle-row">
+          <span class="passive-telemetry__toggle-label">Передавать суточные сводки врачу</span>
+          <Switch
+            class="passive-telemetry__switch"
+            checked={props.enabled}
+            aria-label="Передавать суточные сводки врачу"
+            onChange={props.onToggle}
+          />
+        </div>
+        <p class="passive-telemetry__status" role="status">
+          <Show
+            when={props.enabled}
+            fallback="Передача остановлена. Новые сводки не отправляются врачу."
+          >
+            {enabledSinceLabel()
+              ? `Передача включена (с ${enabledSinceLabel()}). Сводки шифруются на устройстве.`
+              : 'Передача включена. Сводки шифруются на устройстве.'}
+          </Show>
+        </p>
+      </div>
+
+      <section class="passive-telemetry__platform" aria-label="Источник данных">
+        <div class="passive-telemetry__platform-body">
+          <AppGlyph name="device-mobile" class="passive-telemetry__platform-icon" />
+          <p class="passive-telemetry__platform-text">{platformNote(resolvedPlatformStatus())}</p>
+        </div>
+        <Show when={canShowSyncButton() || props.onImportFile}>
+          <div class="passive-telemetry__actions">
+            <Show when={canShowSyncButton()}>
+              <Button
+                type="button"
+                variant="secondary"
+                class="passive-telemetry__sync-button"
+                disabled={Boolean(props.syncing)}
+                icon={<AppGlyph name="refresh" class="passive-telemetry__sync-icon" />}
+                onClick={() => props.onSyncNow?.()}
+              >
+                {syncButtonLabel(resolvedPlatformStatus(), Boolean(props.syncing))}
+              </Button>
+            </Show>
+            <Show when={props.onImportFile}>
+              <>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".csv,.json,text/csv,application/json"
+                  class="passive-telemetry__file-input"
+                  onChange={(event) => {
+                    const selected = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    void handleFileChange(selected);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  class="passive-telemetry__import-button"
+                  disabled={importing()}
+                  icon={<AppGlyph name="file-arrow-down" class="passive-telemetry__sync-icon" />}
+                  onClick={() => fileInput?.click()}
+                >
+                  {importing() ? 'Читаем файл…' : 'Импорт файла (Gadgetbridge / JSON)'}
+                </Button>
+              </>
+            </Show>
+          </div>
+        </Show>
+        <Show when={importNote()}>
+          <p class="passive-telemetry__import-note" role="status">
+            {importNote()}
+          </p>
+        </Show>
+        <Show when={importError()}>
+          <p class="passive-telemetry__import-error" role="alert">
+            {importError()}
+          </p>
+        </Show>
+      </section>
+
+      <section class="passive-telemetry__preview" aria-label="Что именно видит врач">
+        <h3 class="passive-telemetry__section-title">Что именно видит врач (7 дней)</h3>
+        <ul class="passive-telemetry__days">
+          <For each={previewDays()}>
+            {(day) => (
+              <li
+                class="passive-telemetry__day"
+                classList={{ 'passive-telemetry__day--empty': !day.hasData }}
+              >
+                <div class="passive-telemetry__day-head">
+                  <span class="passive-telemetry__day-date">{day.dateLabel}</span>
+                  <span
+                    class="passive-telemetry__source-chip"
+                    classList={{
+                      'passive-telemetry__source-chip--wearable': day.wearableConnected,
+                      'passive-telemetry__source-chip--empty': !day.hasData,
+                    }}
+                  >
+                    {day.sourceLabel}
+                  </span>
+                  <Show when={day.completenessPct !== null}>
+                    <span
+                      class="passive-telemetry__completeness"
+                      title={`Полнота данных за день: ${day.completenessPct}%`}
+                    >
+                      {day.completenessPct}%
+                    </span>
+                  </Show>
+                </div>
+
+                <dl class="passive-telemetry__metrics">
+                  <div class="passive-telemetry__metric">
+                    <dt class="passive-telemetry__metric-label">
+                      <AppGlyph name="moon" class="passive-telemetry__metric-icon" />
+                      <span class="passive-telemetry__metric-name">Сон</span>
+                    </dt>
+                    <dd class="passive-telemetry__metric-value">{day.sleepText}</dd>
+                  </div>
+                  <div class="passive-telemetry__metric">
+                    <dt class="passive-telemetry__metric-label">
+                      <AppGlyph name="sneaker-move" class="passive-telemetry__metric-icon" />
+                      <span class="passive-telemetry__metric-name">Шаги</span>
+                    </dt>
+                    <dd class="passive-telemetry__metric-value">{day.stepsText}</dd>
+                  </div>
+                  <div class="passive-telemetry__metric">
+                    <dt class="passive-telemetry__metric-label">
+                      <AppGlyph name="heartbeat" class="passive-telemetry__metric-icon" />
+                      <span class="passive-telemetry__metric-name">Ночной пульс</span>
+                    </dt>
+                    <dd class="passive-telemetry__metric-value">{day.hrText}</dd>
+                  </div>
+                </dl>
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+
+      <section class="passive-telemetry__guide" aria-label="Инструкция по подключению">
+        <button
+          type="button"
+          class="passive-telemetry__guide-toggle"
+          aria-expanded={guideOpen()}
+          onClick={() => setGuideOpen((open) => !open)}
+        >
+          <span class="passive-telemetry__guide-title">
+            Как подключить Xiaomi Band / Amazfit / Apple Watch
+          </span>
+          <AppGlyph
+            name="caret-down"
+            class={
+              guideOpen()
+                ? 'passive-telemetry__guide-caret passive-telemetry__guide-caret--open'
+                : 'passive-telemetry__guide-caret'
+            }
+          />
+        </button>
+
+        <div
+          class="passive-telemetry__guide-panel"
+          classList={{ 'passive-telemetry__guide-panel--open': guideOpen() }}
+          aria-hidden={!guideOpen()}
+        >
+          <div class="passive-telemetry__guide-inner">
+            <ul class="passive-telemetry__guide-list">
+              <For each={PASSIVE_TELEMETRY_CONSENT.setupSteps}>
+                {(guide) => (
+                  <li class="passive-telemetry__guide-group">
+                    <h4 class="passive-telemetry__guide-heading">{guide.title}</h4>
+                    <ol class="passive-telemetry__guide-steps">
+                      <For each={guide.steps}>
+                        {(step) => <li class="passive-telemetry__guide-step">{step}</li>}
+                      </For>
+                    </ol>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -12,6 +12,7 @@ import { PATIENT_ORDER_LABEL, type PatientOrder } from '@/features/diary/dashboa
 const ORDER_TITLE: Readonly<Record<PatientOrder, string>> = {
   patient: 'Пациент · по последней записи',
   doctor: 'Врач · по правкам плана',
+  shift: 'Сдвиг режима · 4+ дня или пауза',
   name: 'А–Я · по имени',
 };
 
@@ -28,7 +29,7 @@ export function PatientListTools(props: {
   readonly onOrder: (order: PatientOrder) => void;
 }): JSX.Element {
   const actions = createMemo((): readonly AppContextMenuAction[] =>
-    (['patient', 'doctor', 'name'] as const).map((order) => ({
+    (['patient', 'doctor', 'shift', 'name'] as const).map((order) => ({
       id: order,
       label: ORDER_TITLE[order],
       icon: props.order === order ? 'check' : 'circle',

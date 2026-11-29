@@ -7,6 +7,7 @@ import {
   loadQuestionnaireShapes,
 } from '@/features/diary/dashboard/demo-patients';
 import type { DiaryPlanItem } from '@/features/diary/diary-model';
+import { generateDemoPassiveTelemetry } from '@/features/diary/telemetry/demo-telemetry';
 import { cohortSheets, dailyDose, studyCode, studyDiaries } from './diary-cohort-export';
 import { questionnaireSeries } from './diary-insights';
 
@@ -90,6 +91,35 @@ describe('RESEARCH1 cohort export', () => {
         if (entry.note && entry.note.length > 12) expect(text).not.toContain(entry.note);
       }
     }
+  });
+
+  it('adds de-identified passive telemetry and publication quality sheets when passiveDaily is present', async () => {
+    const base = await demoDiary(0);
+    const passiveDaily = generateDemoPassiveTelemetry({
+      pattern: 'sleep_shift',
+      now: NOW,
+      days: 30,
+      seed: 19,
+    });
+    const diaryWithPassive = {
+      ...base,
+      results: { ...base.results, passiveDaily },
+    };
+    const sheets = await cohortSheets('pilot-2026', [diaryWithPassive], NOW);
+    expect(sheets.map((sheet) => sheet.name)).toContain('Телеметрия по дням');
+    expect(sheets.map((sheet) => sheet.name)).toContain('Качество телеметрии');
+
+    const dailySheet = sheets.find((sheet) => sheet.name === 'Телеметрия по дням');
+    const qualitySheet = sheets.find((sheet) => sheet.name === 'Качество телеметрии');
+    expect(dailySheet?.rows).toHaveLength(30);
+    // 1 patient row + 1 cohort summary row («КОГОРТА»)
+    expect(qualitySheet?.rows).toHaveLength(2);
+    expect(qualitySheet?.rows[1]?.[0]).toBe('КОГОРТА');
+    // Still strictly de-identified: no calendar dates, no device labels, no diary id.
+    const serialized = JSON.stringify([dailySheet, qualitySheet]);
+    expect(serialized).not.toMatch(/\d{4}-\d{2}-\d{2}/u);
+    expect(serialized).not.toContain('Xiaomi');
+    expect(serialized).not.toContain(base.id);
   });
 });
 

@@ -67,6 +67,7 @@ export function ChartSettingsSheet(props: {
     }));
     return [
       { group: 'vitals' as const, choices: lines('vitals') },
+      { group: 'passive' as const, choices: lines('passive') },
       { group: 'quiz' as const, choices: lines('quiz') },
       { group: 'medicine' as const, choices: [...tracks, ...lines('medicine')] },
     ].filter((one) => one.choices.length);

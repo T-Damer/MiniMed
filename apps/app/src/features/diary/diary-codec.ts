@@ -335,11 +335,11 @@ async function checksum(text: string): Promise<string> {
 
 /** Splits results into QR texts `MMD1.<sum>.<index>.<count>.<chunk>`, 1-based index. */
 export async function encodeDiaryResults(results: DiaryResults): Promise<readonly string[]> {
-  const payload = await encodePayload([
-    DIARY_FORMAT_VERSION,
-    results.invitation,
-    results.entries.map((entry) => entryToWire(results.invitation, entry)),
-  ]);
+  const wireEntries = results.entries.map((entry) => entryToWire(results.invitation, entry));
+  const tuple = results.passiveDaily?.length
+    ? [DIARY_FORMAT_VERSION, results.invitation, wireEntries, results.passiveDaily]
+    : [DIARY_FORMAT_VERSION, results.invitation, wireEntries];
+  const payload = await encodePayload(tuple);
   if (payload.length > MAX_PAYLOAD) {
     throw new DiaryFormatError('В дневнике слишком много записей для передачи кодами.');
   }
@@ -436,7 +436,7 @@ export async function decodeDiaryResultsPayload(
   now = Date.now(),
 ): Promise<DiaryResults> {
   const value = await decodePayload(payload);
-  if (!Array.isArray(value) || value.length !== 3 || !Array.isArray(value[2])) {
+  if (!Array.isArray(value) || value.length < 3 || value.length > 4 || !Array.isArray(value[2])) {
     throw new DiaryFormatError('Повреждённые данные дневника.');
   }
   const wires = value[2] as unknown[];
@@ -457,6 +457,7 @@ export async function decodeDiaryResultsPayload(
       v: value[0],
       invitation,
       entries: wires.map((wire) => entryFromWire(invitation, wire)),
+      ...(value[3] === undefined ? {} : { passiveDaily: value[3] }),
     },
     now,
   );

@@ -47,6 +47,10 @@ import {
 } from '@/features/diary/diary-model';
 import { loadDiaryQuestionnaire } from '@/features/diary/diary-questionnaires';
 import { createDiaryStore } from '@/features/diary/diary-storage';
+import {
+  type DemoTelemetryPattern,
+  generateDemoPassiveTelemetry,
+} from '@/features/diary/telemetry/demo-telemetry';
 import type { UserWorksheet } from '@/state/user-worksheet-format';
 
 /** Every demo patient's label starts with this; the seeding skips labels that exist. */
@@ -80,6 +84,8 @@ export interface DemoPatientSpec extends DemoBehavior {
   /** Medicines taken before (MEDHIST1): the patient's go from the phone, the doctor's are signed. */
   readonly history?: readonly DemoPastMed[];
   readonly tasks?: readonly DemoTask[];
+  /** Synthetic wearable/phone passive daily series synced through the patient device's E2EE link. */
+  readonly telemetryPattern?: DemoTelemetryPattern;
 }
 
 /** A medicine of the demo history; years count back from the end of the history. */
@@ -200,10 +206,11 @@ export const DEMO_PATIENTS: readonly DemoPatientSpec[] = [
   {
     label: `${DEMO_LABEL_PREFIX} Лиса`,
     emoji: '🦊',
-    days: 28,
+    days: 30,
     trend: 'improving',
     adherence: 0.93,
     urgentAlert: false,
+    telemetryPattern: 'phone_only_gap',
     vitals: { pulse: 76, systolic: 118, diastolic: 76, spo2: 98 },
     // Evening drinks that fade, a daily smoker who cuts down, rare sleeping pills.
     use: {
@@ -359,6 +366,7 @@ export const DEMO_PATIENTS: readonly DemoPatientSpec[] = [
     trend: 'fluctuating',
     adherence: 0.88,
     urgentAlert: false,
+    telemetryPattern: 'sleep_shift',
     vitals: { pulse: 82, systolic: 126, diastolic: 80, spo2: 97 },
     history: [
       {
@@ -453,10 +461,11 @@ export const DEMO_PATIENTS: readonly DemoPatientSpec[] = [
   {
     label: `${DEMO_LABEL_PREFIX} Медведь`,
     emoji: '🐻',
-    days: 28,
+    days: 30,
     trend: 'worsening',
     adherence: 0.9,
     urgentAlert: true,
+    telemetryPattern: 'activity_drop',
     vitals: { pulse: 80, systolic: 124, diastolic: 78, spo2: 97 },
     history: [
       {
@@ -493,10 +502,11 @@ export const DEMO_PATIENTS: readonly DemoPatientSpec[] = [
   {
     label: `${DEMO_LABEL_PREFIX} Панда`,
     emoji: '🐼',
-    days: 21,
+    days: 30,
     trend: 'stable',
     adherence: 0.97,
     urgentAlert: false,
+    telemetryPattern: 'stable',
     vitals: { pulse: 68, systolic: 122, diastolic: 76, spo2: 98 },
     draft: () =>
       careDraft([
@@ -657,6 +667,14 @@ async function seedOne(
     const history = demoPastMeds(spec.history ?? [], now);
     const fromPhone = history.filter((item) => item.by !== 'doctor');
     const tasks = demoTaskEntries(spec, results.invitation, now);
+    const passiveDaily = spec.telemetryPattern
+      ? generateDemoPassiveTelemetry({
+          pattern: spec.telemetryPattern,
+          now,
+          days: Math.max(days, 30),
+          seed: BASE_SEED + index * 104729,
+        })
+      : [];
     store.save({
       v: DIARY_FORMAT_VERSION,
       invitation: results.invitation,
@@ -664,6 +682,7 @@ async function seedOne(
         left.at.localeCompare(right.at),
       ),
       ...(fromPhone.length ? { medHistory: fromPhone } : {}),
+      ...(passiveDaily.length ? { passiveDaily } : {}),
     });
     store.setMeta(id, {
       consentAt: diary.consentAt,
@@ -672,6 +691,9 @@ async function seedOne(
         version: document.version,
         at: diary.consentAt,
       })),
+      ...(passiveDaily.length
+        ? { passiveTelemetry: { enabled: true, atMs: Date.parse(diary.consentAt) } }
+        : {}),
     });
     const status = await connection.sync();
     if (status.phase !== 'idle' || status.pending > 0) {

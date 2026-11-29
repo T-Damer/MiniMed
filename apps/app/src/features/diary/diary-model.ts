@@ -9,12 +9,17 @@
  * Everything that crosses a device boundary is validated here.
  */
 
+import type { PassiveDailySummary } from '@localmed/contracts';
 import {
   PastMedFormatError,
   type PastMedication,
   parsePastMedications,
 } from '@/features/diary/diary-med-history';
 import { substanceSummary } from '@/features/diary/diary-substances';
+import {
+  PassiveDailyFormatError,
+  parsePassiveDailySummaries,
+} from '@/features/diary/telemetry/passive-daily';
 import {
   parseUserQuestionnaire,
   stripUntrustedQuestionnaireImages,
@@ -458,6 +463,8 @@ export interface DiaryResults {
   readonly entries: readonly DiaryEntry[];
   /** Medicines taken before (MEDHIST1), allergies first; absent when none was entered. */
   readonly medHistory?: readonly PastMedication[];
+  /** Daily passive telemetry summaries from wearables or phone sensors, oldest first. */
+  readonly passiveDaily?: readonly PassiveDailySummary[];
 }
 
 export class DiaryFormatError extends Error {
@@ -1700,11 +1707,19 @@ export function parseDiaryResults(value: unknown, now = Date.now()): DiaryResult
     if (cause instanceof PastMedFormatError) throw new DiaryFormatError(cause.message);
     throw cause;
   }
+  let passiveDaily: readonly PassiveDailySummary[];
+  try {
+    passiveDaily = parsePassiveDailySummaries(source['passiveDaily']);
+  } catch (cause) {
+    if (cause instanceof PassiveDailyFormatError) throw new DiaryFormatError(cause.message);
+    throw cause;
+  }
   return {
     v: DIARY_FORMAT_VERSION,
     invitation,
     entries: parsed.toSorted((left, right) => left.at.localeCompare(right.at)),
     ...(medHistory.length ? { medHistory } : {}),
+    ...(passiveDaily.length ? { passiveDaily } : {}),
   };
 }
 

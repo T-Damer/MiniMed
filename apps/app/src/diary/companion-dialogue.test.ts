@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { companionPresetId } from '@/diary/companion-avatar';
-import { companionHelpIntent, companionReply } from '@/diary/companion-dialogue';
+import {
+  companionHelpIntent,
+  companionPassiveShiftPrompt,
+  companionReply,
+} from '@/diary/companion-dialogue';
+import { analyzePassiveTelemetry } from '@/features/diary/telemetry/baseline';
+import { generateDemoPassiveTelemetry } from '@/features/diary/telemetry/demo-telemetry';
 
 describe('offline companion replies', () => {
   it('recognizes complete conversational acts without classifying patient narratives', () => {
@@ -31,5 +37,29 @@ describe('fixed companion identity', () => {
       Array.from({ length: 120 }, (_, index) => companionPresetId(`diary-${index}`)),
     );
     expect(assigned.size).toBe(12);
+  });
+});
+
+describe('passive telemetry companion prompt', () => {
+  const now = new Date(2026, 10, 29, 14, 0);
+  const tzOffsetMin = -now.getTimezoneOffset() || 0;
+
+  it('stays quiet for stable telemetry and offers a gentle non-diagnostic note prompt on sustained shift', () => {
+    const stable = analyzePassiveTelemetry({
+      summaries: generateDemoPassiveTelemetry({ pattern: 'stable', now, days: 30, seed: 7 }),
+      asOfMs: now.getTime(),
+      tzOffsetMin,
+    });
+    expect(companionPassiveShiftPrompt(stable)).toBeNull();
+
+    const shifted = analyzePassiveTelemetry({
+      summaries: generateDemoPassiveTelemetry({ pattern: 'sleep_shift', now, days: 35, seed: 19 }),
+      asOfMs: now.getTime(),
+      tzOffsetMin,
+    });
+    const prompt = companionPassiveShiftPrompt(shifted);
+    expect(prompt).not.toBeNull();
+    expect(prompt?.actionLabel).toContain('заметку');
+    expect(prompt?.message).not.toMatch(/диагноз|рецидив|риск|мани|депресс/iu);
   });
 });

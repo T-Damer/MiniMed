@@ -7,6 +7,7 @@ import {
   type DiaryResults,
   parseDiaryEntry,
 } from '@/features/diary/diary-model';
+import { mergePassiveDailySummaries } from '@/features/diary/telemetry/passive-daily';
 
 /**
  * What a link or a saved copy of the same diary does to the diary already on this device.
@@ -117,6 +118,7 @@ export function mergeResults(
   // Entries of the copy must also fit the header that survives the merge.
   const usable = fresh.filter((entry) => fits(header.invitation, [entry]));
   const medHistory = mergePastMedications(existing.medHistory, incoming.medHistory);
+  const passiveDaily = mergePassiveDailySummaries(existing.passiveDaily, incoming.passiveDaily);
   return {
     results: {
       v: DIARY_FORMAT_VERSION,
@@ -125,6 +127,7 @@ export function mergeResults(
         left.at.localeCompare(right.at),
       ),
       ...(medHistory.length ? { medHistory } : {}),
+      ...(passiveDaily.length ? { passiveDaily } : {}),
     },
     added: usable.length,
     kept,

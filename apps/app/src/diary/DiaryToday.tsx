@@ -830,6 +830,7 @@ export function DiaryToday(props: {
             invitation={invitation()}
             plan={plan()}
             entries={props.results.entries}
+            passiveDaily={props.results.passiveDaily}
             planChanges={props.chatPlanChanges ?? []}
             mediaConnection={props.mediaConnection}
             mediaOffer={props.mediaOffer}

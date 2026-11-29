@@ -9,6 +9,7 @@ import {
 import { questionnaireSeries } from '@/features/diary/dashboard/diary-insights';
 import { INTAKE_CHART_ID, overviewSignals } from '@/features/diary/dashboard/patient-overview';
 import type { DiaryEntry } from '@/features/diary/diary-model';
+import { generateDemoPassiveTelemetry } from '@/features/diary/telemetry/demo-telemetry';
 import { diariesPath, readNotesRoute } from '@/features/notes/notes-routing';
 
 const NOW = new Date(2026, 9, 27, 15, 30);
@@ -94,6 +95,48 @@ describe('patient overview', () => {
     expect(pressure?.value).toBe('Верхнее 185 · Нижнее 80');
     expect(pressure?.detail).toMatch(/за порогом 1 раз за неделю/u);
     expect(pressure?.target).toEqual({ chart: 'pressure' });
+  });
+
+  it('adds neutral warn signals for sustained passive shifts (never danger) and calm status when stable', async () => {
+    const { invitation } = await demo(0);
+    const shifted = generateDemoPassiveTelemetry({
+      pattern: 'sleep_shift',
+      now: NOW,
+      days: 35,
+      seed: 19,
+    });
+    const shiftSignals = overviewSignals({
+      invitation,
+      entries: [],
+      questionnaires: [],
+      passiveDaily: shifted,
+      devices: 1,
+      now: NOW,
+    });
+    const sleepFlag = shiftSignals.find((signal) => signal.id === 'passive-sleep_shortening');
+    expect(sleepFlag?.tone).toBe('warn');
+    expect(sleepFlag?.target).toEqual({ chart: 'passive-sleep' });
+    expect(
+      shiftSignals.some((signal) => signal.id.startsWith('passive-') && signal.tone === 'danger'),
+    ).toBe(false);
+
+    const stable = generateDemoPassiveTelemetry({
+      pattern: 'stable',
+      now: NOW,
+      days: 30,
+      seed: 7,
+    });
+    const stableSignals = overviewSignals({
+      invitation,
+      entries: [],
+      questionnaires: [],
+      passiveDaily: stable,
+      devices: 1,
+      now: NOW,
+    });
+    const status = stableSignals.find((signal) => signal.id === 'passive-status');
+    expect(status?.tone).toBe('default');
+    expect(status?.value).toContain('Xiaomi Smart Band 9');
   });
 });
 

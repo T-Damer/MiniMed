@@ -1,13 +1,28 @@
+import type { PassiveDailySummary } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { DoctorPatient } from '@/features/diary/connected/doctor-workspace';
-import { lastPatientEntry, orderPatients } from '@/features/diary/dashboard/patient-order';
+import {
+  lastPatientEntry,
+  orderPatients,
+  patientPassiveShiftCount,
+  patientPassiveSourceTag,
+} from '@/features/diary/dashboard/patient-order';
+import { generateDemoPassiveTelemetry } from '@/features/diary/telemetry/demo-telemetry';
 
 function patient(
   label: string,
-  options: { alerts?: number; issuedAt?: string; entries?: [string, string][] } = {},
+  options: {
+    alerts?: number;
+    issuedAt?: string;
+    entries?: [string, string][];
+    passiveDaily?: readonly PassiveDailySummary[];
+  } = {},
 ): DoctorPatient {
   const entries = (options.entries ?? []).map(([id, at]) => ({ id, at, values: {} }));
+  const passiveDaily = options.passiveDaily
+    ? Object.fromEntries(options.passiveDaily.map((item) => [String(item.dayStartMs), item]))
+    : undefined;
   return {
     summary: { id: label, openAlerts: options.alerts ?? 0, createdAt: '2026-10-01T00:00:00Z' },
     replica: {
@@ -17,6 +32,7 @@ function patient(
       entryAuthors: new Map(
         entries.map((entry) => [entry.id, entry.id.startsWith('d') ? 'd:1' : 'p:1']),
       ),
+      ...(passiveDaily ? { passiveDaily } : {}),
     },
     refused: 0,
   } as unknown as DoctorPatient;
@@ -54,5 +70,35 @@ describe('patient list order', () => {
 
   it('orders by the doctor’s latest plan change', () => {
     expect(orderPatients([a, b], 'doctor').map((one) => one.summary.id)).toEqual(['Борис', 'Анна']);
+  });
+
+  it('orders sustained passive regime shifts first in shift mode while keeping urgent alerts on top', () => {
+    const now = new Date(2026, 10, 29, 14, 0);
+    const stable = patient('Панда', {
+      passiveDaily: generateDemoPassiveTelemetry({ pattern: 'stable', now, days: 30, seed: 7 }),
+    });
+    const shifted = patient('Сова', {
+      passiveDaily: generateDemoPassiveTelemetry({
+        pattern: 'sleep_shift',
+        now,
+        days: 35,
+        seed: 19,
+      }),
+    });
+    const phoneOnly = patient('Лиса', {
+      passiveDaily: generateDemoPassiveTelemetry({
+        pattern: 'phone_only_gap',
+        now,
+        days: 30,
+        seed: 31,
+      }),
+    });
+    expect(patientPassiveShiftCount(stable, now.getTime())).toBe(0);
+    expect(patientPassiveShiftCount(shifted, now.getTime())).toBeGreaterThanOrEqual(1);
+    expect(patientPassiveSourceTag(stable)).toBe('браслет');
+    expect(patientPassiveSourceTag(phoneOnly)).toBe('только телефон');
+    expect(
+      orderPatients([stable, shifted, c], 'shift', now.getTime()).map((one) => one.summary.id),
+    ).toEqual(['Вера', 'Сова', 'Панда']);
   });
 });

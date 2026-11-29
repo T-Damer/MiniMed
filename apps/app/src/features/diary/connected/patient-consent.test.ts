@@ -315,3 +315,71 @@ describe('the doctor’s visit ratings on the patient’s phone', () => {
     expect(pushed[0]?.some((item) => item.id.includes('rating000001'))).toBe(false);
   });
 });
+
+describe('passive telemetry consent gate', () => {
+  const day1StartMs = Date.UTC(2026, 10, 4, 0, 0, 0) - 180 * 60_000;
+  const day2StartMs = day1StartMs + 86_400_000;
+  const day1 = {
+    kind: 'passive_daily' as const,
+    dayStartMs: day1StartMs,
+    tzOffsetMin: 180,
+    source: 'health_connect' as const,
+    wearableConnected: true,
+    deviceLabel: 'Xiaomi Smart Band 9',
+    completeness: 0.92,
+    sleep: {
+      onsetMs: day1StartMs - 20 * 60_000,
+      wakeMs: day1StartMs + 430 * 60_000,
+      durationMin: 440,
+    },
+    activity: { steps: 7100 },
+    cardio: { restingHr: 63, sleepMeanHr: 59 },
+    capturedAtMs: day1StartMs + 22 * 3_600_000 + 15 * 60_000,
+  };
+  const day2 = {
+    ...day1,
+    dayStartMs: day2StartMs,
+    sleep: {
+      onsetMs: day2StartMs - 20 * 60_000,
+      wakeMs: day2StartMs + 430 * 60_000,
+      durationMin: 440,
+    },
+    capturedAtMs: day2StartMs + 22 * 3_600_000 + 15 * 60_000,
+  };
+
+  it('sends passive daily summaries only while opt-in consent is enabled and stops on revocation', async () => {
+    const { store, connection } = await pairedPhone();
+    const consents = joiningDocuments(true).map((document) => ({
+      document: document.id,
+      version: document.version,
+      at: AT,
+    }));
+    store.setMeta(ID, { consentAt: AT, consents });
+    const initial = store.read(ID);
+    if (!initial) throw new Error('no diary');
+    store.save({ ...initial, passiveDaily: [day1] });
+
+    // Before passive telemetry opt-in: no pd- record leaves the phone.
+    await connection.sync();
+    expect(pushed[0]?.some((item) => item.id.startsWith('pd-'))).toBe(false);
+
+    // Enable passive telemetry consent: pd-<day1StartMs> is uploaded once.
+    store.setMeta(ID, {
+      passiveTelemetry: { enabled: true, atMs: day1StartMs + 22 * 3_600_000 + 20 * 60_000 },
+    });
+    await connection.sync();
+    expect(pushed[1]?.map((item) => item.id)).toEqual([`pd-${day1StartMs}`]);
+    await connection.sync();
+    expect(pushed[2]).toEqual([]);
+
+    // Revoke passive telemetry consent: a newly recorded day never leaves the phone.
+    store.setMeta(ID, {
+      passiveTelemetry: { enabled: false, atMs: day2StartMs + 9 * 3_600_000 },
+    });
+    const updated = store.read(ID);
+    if (!updated) throw new Error('no diary');
+    store.save({ ...updated, passiveDaily: [day1, day2] });
+    await connection.sync();
+    expect(pushed[3]).toEqual([]);
+  });
+});

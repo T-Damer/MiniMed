@@ -88,6 +88,8 @@ import {
   lastPatientEntry,
   orderPatients,
   type PatientOrder,
+  patientPassiveShiftCount,
+  patientPassiveSourceTag,
 } from '@/features/diary/dashboard/patient-order';
 import { markSeen, stampFirstSight } from '@/features/diary/dashboard/patient-seen';
 import { isOnline } from '@/features/diary/dashboard/presence';
@@ -109,7 +111,7 @@ const ORDER_KEY = 'minimed.diary.patient-order.v1';
 function readOrder(): PatientOrder {
   try {
     const stored = window.localStorage.getItem(ORDER_KEY);
-    return stored === 'doctor' || stored === 'name' ? stored : 'patient';
+    return stored === 'doctor' || stored === 'shift' || stored === 'name' ? stored : 'patient';
   } catch (cause) {
     console.warn('Порядок списка не прочитан', cause);
     return 'patient';
@@ -150,6 +152,8 @@ function PatientRow(props: {
     return current ? adherence(current.invitation, current.entries, 7) : undefined;
   };
   const status = () => props.patient.summary.status;
+  const shiftCount = () => patientPassiveShiftCount(props.patient);
+  const passiveTag = () => patientPassiveSourceTag(props.patient);
   return (
     <li class="diary-dash-row" data-patient-id={props.patient.summary.id}>
       <AppContextMenu actions={props.actions} hideButton class="diary-dash-row__menu">
@@ -190,6 +194,8 @@ function PatientRow(props: {
                   ? 'Согласие отозвано'
                   : `${relative(lastPatientEntry(props.patient) || null)} · за 7 дней ${percent(week()?.share)}${
                       props.patient.summary.devices === 0 ? ' · телефон не подключён' : ''
+                    }${passiveTag() ? ` · ${passiveTag()}` : ''}${
+                      shiftCount() > 0 ? ' · сдвиг режима' : ''
                     }`}
             </span>
           </span>

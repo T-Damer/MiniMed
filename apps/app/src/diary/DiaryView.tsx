@@ -21,6 +21,7 @@ import { DiaryRecords } from '@/diary/DiaryRecords';
 import { DiarySend } from '@/diary/DiarySend';
 import { DiarySheet } from '@/diary/DiarySheet';
 import { DiaryToday } from '@/diary/DiaryToday';
+import { pluralize } from '@/diary/diary-format';
 import { whenLabel } from '@/diary/diary-home';
 import { ScreenHeader } from '@/diary/diary-ui';
 import { InstallWarning } from '@/diary/InstallWarning';
@@ -60,7 +61,18 @@ import {
   type DiaryStore,
   withEntry,
   withoutEntry,
+  withPassiveDaily,
 } from '@/features/diary/diary-storage';
+import { parsePassiveTelemetryFile } from '@/features/diary/telemetry/gadgetbridge-import';
+import {
+  consumeCachedPassiveDailyTelemetry,
+  getHealthTelemetryStatus,
+  readPassiveDailyTelemetry,
+  requestHealthTelemetryPermissions,
+  setBackgroundHealthSync,
+  type TelemetryPlatformStatus,
+} from '@/features/diary/telemetry/health-plugin';
+import { MS_PER_DAY } from '@/features/diary/telemetry/passive-daily';
 
 const SYNC_DELAY_MS = 800;
 const SYNC_INTERVAL_MS = 60_000;
@@ -203,6 +215,9 @@ export function DiaryView(props: {
   // Who has the diary may change with any sync (DIARY25): the access list and the marks re-read it.
   const [people, setPeople] = createSignal(0);
   const carer = (): boolean => connection()?.kind === 'carer';
+  const [telemetryStatus, setTelemetryStatus] =
+    createSignal<TelemetryPlatformStatus>('pwa_fallback');
+  const [telemetrySyncing, setTelemetrySyncing] = createSignal(false);
   // The carer names their phone once, right after pairing; «Позже» puts it off to «Настройки».
   const [namePutOff, setNamePutOff] = createSignal(false);
   const reload = (): void => {
@@ -257,7 +272,89 @@ export function DiaryView(props: {
     window.clearTimeout(syncTimer);
     syncTimer = window.setTimeout(() => void runSync(), SYNC_DELAY_MS);
   };
+  const syncPassiveTelemetry = async (): Promise<void> => {
+    if (carer() || telemetrySyncing()) return;
+    setTelemetrySyncing(true);
+    try {
+      let current = await getHealthTelemetryStatus();
+      setTelemetryStatus(current.status);
+      if (current.status === 'permission_required') {
+        current = await requestHealthTelemetryPermissions();
+        setTelemetryStatus(current.status);
+      }
+      if (current.status !== 'available') return;
+      const nowMs = Date.now();
+      const tzOffsetMin = -new Date(nowMs).getTimezoneOffset() || 0;
+      const read = await readPassiveDailyTelemetry({
+        fromMs: nowMs - 30 * MS_PER_DAY,
+        toMs: nowMs,
+        tzOffsetMin,
+        nowMs,
+      });
+      setTelemetryStatus(read.status);
+      if (read.summaries.length > 0) {
+        const merged = withPassiveDaily(results(), read.summaries);
+        props.store.save(merged);
+        setResults(merged);
+        scheduleSync();
+      }
+    } catch {
+      // Passive telemetry errors never block the diary or surface raw plugin errors.
+    } finally {
+      setTelemetrySyncing(false);
+    }
+  };
+  const togglePassiveTelemetry = (enabled: boolean): void => {
+    props.store.setMeta(invitation().id, {
+      passiveTelemetry: { enabled, atMs: Date.now() },
+    });
+    setMeta(props.store.meta(invitation().id));
+    void setBackgroundHealthSync(enabled);
+    if (enabled) {
+      void syncPassiveTelemetry();
+      scheduleSync();
+    }
+  };
+  const importPassiveTelemetryFile = async (file: File): Promise<string> => {
+    const content = await file.text();
+    const nowMs = Date.now();
+    const tzOffsetMin = -new Date(nowMs).getTimezoneOffset() || 0;
+    const imported = parsePassiveTelemetryFile(content, { tzOffsetMin, nowMs });
+    if (imported.summaries.length === 0) {
+      return 'В файле не найдено суточных сводок сна, шагов или пульса.';
+    }
+    const merged = withPassiveDaily(results(), imported.summaries);
+    props.store.save(merged);
+    setResults(merged);
+    if (meta().passiveTelemetry?.enabled === true) {
+      scheduleSync();
+    }
+    const count = imported.summaries.length;
+    return `Загружено ${count} ${pluralize(count, 'день', 'дня', 'дней')} (локально, без облака).`;
+  };
   onMount(() => {
+    void getHealthTelemetryStatus()
+      .then(async (status) => {
+        setTelemetryStatus(status.status);
+        if (meta().passiveTelemetry?.enabled === true) {
+          const nowMs = Date.now();
+          const tzOffsetMin = -new Date(nowMs).getTimezoneOffset() || 0;
+          const cached = await consumeCachedPassiveDailyTelemetry({ tzOffsetMin, nowMs });
+          if (cached.length > 0) {
+            const merged = withPassiveDaily(results(), cached);
+            props.store.save(merged);
+            setResults(merged);
+            scheduleSync();
+          }
+          if (status.status === 'available') {
+            void setBackgroundHealthSync(true);
+            void syncPassiveTelemetry();
+          }
+        }
+      })
+      .catch(() => {
+        setTelemetryStatus('pwa_fallback');
+      });
     if (!isConnectedDiary(window.localStorage, props.initial.invitation.id)) return;
     void PatientConnection.open(window.localStorage, props.store, props.initial.invitation.id).then(
       (opened) => {
@@ -654,6 +751,20 @@ export function DiaryView(props: {
           study={
             study() && consentAt()
               ? { status: studyStatus(), onOpen: () => setStudyOpen(true) }
+              : undefined
+          }
+          passiveTelemetry={
+            !carer()
+              ? {
+                  enabled: meta().passiveTelemetry?.enabled === true,
+                  enabledAtMs: meta().passiveTelemetry?.atMs,
+                  summaries: results().passiveDaily ?? [],
+                  platformStatus: telemetryStatus(),
+                  syncing: telemetrySyncing(),
+                  onToggle: togglePassiveTelemetry,
+                  onSyncNow: () => void syncPassiveTelemetry(),
+                  onImportFile: importPassiveTelemetryFile,
+                }
               : undefined
           }
           onRestored={(id) => {

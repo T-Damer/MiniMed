@@ -1,3 +1,4 @@
+import type { PassiveDailySummary } from '@localmed/contracts';
 import {
   type JoiningAcceptance,
   parseJoiningAcceptances,
@@ -27,6 +28,10 @@ import {
   planChanges,
   prescriptionChanges,
 } from '@/features/diary/plan-changes';
+import {
+  mergePassiveDailySummaries,
+  parsePassiveDailySummary,
+} from '@/features/diary/telemetry/passive-daily';
 
 /** Entries live only in the patient's browser; there is no server copy. */
 const KEY_PREFIX = 'minimed.diary.v1.';
@@ -54,6 +59,8 @@ export interface DiaryMeta {
   /** What the doctor's latest plan changed, until the patient closes it on «Сегодня». */
   readonly planChange?: DiaryPlanChange;
   readonly chatPlanChanges?: readonly DiaryPlanChange[];
+  /** Explicit patient consent for sharing daily passive wearable/phone summaries with the doctor. */
+  readonly passiveTelemetry?: { readonly enabled: boolean; readonly atMs: number };
 }
 
 /** A patient's mark the doctor deleted: what it said and when, shown struck out in «Записи». */
@@ -251,6 +258,15 @@ export function createDiaryStore(storage: Storage, now: () => number = Date.now)
         : [];
       const consents = parseJoiningAcceptances(value['consents']);
       const study = parseStudyAnswer(value['study']);
+      const rawPassive = value['passiveTelemetry'];
+      const passiveTelemetry =
+        isRecord(rawPassive) &&
+        typeof rawPassive['enabled'] === 'boolean' &&
+        typeof rawPassive['atMs'] === 'number' &&
+        Number.isSafeInteger(rawPassive['atMs']) &&
+        rawPassive['atMs'] > 0
+          ? { enabled: rawPassive['enabled'], atMs: rawPassive['atMs'] }
+          : undefined;
       return {
         ...(typeof value['lastOpenedAt'] === 'string'
           ? { lastOpenedAt: value['lastOpenedAt'] }
@@ -267,6 +283,7 @@ export function createDiaryStore(storage: Storage, now: () => number = Date.now)
         ...(removed.length ? { removedByDoctor: removed.slice(-MAX_DIARY_REMOVALS) } : {}),
         ...(planChange ? { planChange } : {}),
         ...(chatPlanChanges.length ? { chatPlanChanges } : {}),
+        ...(passiveTelemetry ? { passiveTelemetry } : {}),
       };
     } catch {
       return {};
@@ -304,6 +321,16 @@ export function createDiaryStore(storage: Storage, now: () => number = Date.now)
           // An unreadable entry is skipped; the whole original record is preserved below.
         }
       }
+      const rawPassive = Array.isArray(stored['passiveDaily']) ? stored['passiveDaily'] : [];
+      const salvagedPassive: PassiveDailySummary[] = [];
+      for (const candidate of rawPassive) {
+        try {
+          salvagedPassive.push(parsePassiveDailySummary(candidate));
+        } catch {
+          // Skip unreadable passive summaries; original text is preserved under SALVAGE_PREFIX.
+        }
+      }
+      const passiveDaily = mergePassiveDailySummaries([], salvagedPassive);
       try {
         storage.setItem(SALVAGE_PREFIX + id, raw);
       } catch {
@@ -314,6 +341,7 @@ export function createDiaryStore(storage: Storage, now: () => number = Date.now)
           v: DIARY_FORMAT_VERSION,
           invitation,
           entries: entries.toSorted((left, right) => left.at.localeCompare(right.at)),
+          ...(passiveDaily.length ? { passiveDaily } : {}),
         },
         skipped: rawEntries.length - entries.length,
       };
@@ -483,4 +511,14 @@ export function withEntry(results: DiaryResults, entry: DiaryEntry): DiaryResult
 
 export function withoutEntry(results: DiaryResults, entryId: string): DiaryResults {
   return { ...results, entries: results.entries.filter((entry) => entry.id !== entryId) };
+}
+
+/** Idempotent upsert of daily passive telemetry summaries by local date `YYYY-MM-DD`. */
+export function withPassiveDaily(
+  results: DiaryResults,
+  summaries: readonly PassiveDailySummary[],
+): DiaryResults {
+  const passiveDaily = mergePassiveDailySummaries(results.passiveDaily, summaries);
+  const { passiveDaily: _prev, ...rest } = results;
+  return passiveDaily.length ? { ...rest, passiveDaily } : rest;
 }

@@ -19,6 +19,7 @@
 		7A0C10020000000000000002 /* LocalMedBridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C10120000000000000002 /* LocalMedBridgeViewController.swift */; };
 		7A0C10030000000000000003 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A0C10130000000000000003 /* libsqlite3.tbd */; };
 		7A0C10040000000000000004 /* LocalMedPatientVaultPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C10140000000000000004 /* LocalMedPatientVaultPlugin.swift */; };
+		7A0C10050000000000000005 /* LocalMedHealthTelemetryPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C10150000000000000005 /* LocalMedHealthTelemetryPlugin.swift */; };
 		7A0C20000000000000000006 /* RecordingActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C20000000000000000001; };
 		7A0C20000000000000000007 /* LocalMedRecordingActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C20000000000000000002; };
 		7A0C20000000000000000008 /* RecordingActivityAttributes.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = 7A0C20000000000000000001; };
@@ -63,6 +64,7 @@
 		7A0C10120000000000000002 /* LocalMedBridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMedBridgeViewController.swift; sourceTree = "<group>"; };
 		7A0C10130000000000000003 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
 		7A0C10140000000000000004 /* LocalMedPatientVaultPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMedPatientVaultPlugin.swift; sourceTree = "<group>"; };
+		7A0C10150000000000000005 /* LocalMedHealthTelemetryPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMedHealthTelemetryPlugin.swift; sourceTree = "<group>"; };
 		7A0C20000000000000000001 /* RecordingActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingActivityAttributes.swift; sourceTree = "<group>"; };
 		7A0C20000000000000000002 /* LocalMedRecordingActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMedRecordingActivityPlugin.swift; sourceTree = "<group>"; };
 		7A0C20000000000000000003 /* RecordingActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingActivityWidget.swift; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 				7A0C10110000000000000001 /* LocalMedDatabasePlugin.swift */,
 				7A0C10120000000000000002 /* LocalMedBridgeViewController.swift */,
 				7A0C10140000000000000004 /* LocalMedPatientVaultPlugin.swift */,
+				7A0C10150000000000000005 /* LocalMedHealthTelemetryPlugin.swift */,
 				7A0C20000000000000000001 /* RecordingActivityAttributes.swift */,
 				7A0C20000000000000000002 /* LocalMedRecordingActivityPlugin.swift */,
 				7A0C10130000000000000003 /* libsqlite3.tbd */,
@@ -237,6 +240,7 @@
 				7A0C10010000000000000001 /* LocalMedDatabasePlugin.swift in Sources */,
 				7A0C10020000000000000002 /* LocalMedBridgeViewController.swift in Sources */,
 				7A0C10040000000000000004 /* LocalMedPatientVaultPlugin.swift in Sources */,
+				7A0C10050000000000000005 /* LocalMedHealthTelemetryPlugin.swift in Sources */,
 				7A0C20000000000000000006 /* RecordingActivityAttributes.swift in Sources */,
 				7A0C20000000000000000007 /* LocalMedRecordingActivityPlugin.swift in Sources */,
 			);

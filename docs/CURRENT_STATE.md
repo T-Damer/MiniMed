@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 27 November 2026
-> Released version: `0.6.132` (public prerelease toward `1.0`)
+> Updated: 29 November 2026
+> Released version: `0.6.133` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -19,6 +19,10 @@ Detailed history, moved verbatim on 2026-09-24:
   baseline and runtime benchmark up to the 0.6.39 release.
 - [state/ecg-research-log.md](state/ecg-research-log.md) — ECG digitizer, rule layer and every
   measured or rejected model/engine candidate.
+
+## Wearables & passive telemetry in Signum — 2026-11-29
+
+Added opt-in E2EE daily passive telemetry (`PassiveDailySummary`, record id `pd-<dayStartMs>`, Unix ms timestamps throughout) covering sleep duration/onset, daily/night steps, and nocturnal resting heart rate without sleep stages or GPS. Includes deterministic personal-baseline calibration and sustained-shift analytics (`apps/app/src/features/diary/telemetry/baseline.ts`), clinician combined/individual charts, day-view sensor summary, «Сдвиг режима» list sorting, gentle non-diagnostic companion prompts, patient consent + 7-day «Что именно видит врач» preview, offline Gadgetbridge CSV/JSON & Signum JSON import for PWA, de-identified research quality metrics in cohort `.xlsx` export, and the `LocalMedHealthTelemetry` Capacitor plugin (Android Health Connect + `WorkManager` 6h sync, iOS HealthKit, graceful Web/PWA fallback).
 
 ## Reader enhancement progress — 2026-11-27
 

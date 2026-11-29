@@ -2,6 +2,7 @@ import { createMemo, createResource, For, type JSX, Show } from 'solid-js';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { pluralize } from '@/diary/diary-format';
 import { spokenWords } from '@/diary/spoken';
 import { carerLabel } from '@/features/diary/connected/carer';
 import type { DoctorDiaries, DoctorPatient } from '@/features/diary/connected/doctor-workspace';
@@ -24,6 +25,11 @@ import {
   describeDiaryEntry,
 } from '@/features/diary/diary-model';
 import { type PlanEdit, planOn } from '@/features/diary/plan-history';
+import {
+  localDayKeyFromMs,
+  sleepOnsetOffsetMin,
+  sleepWakeOffsetMin,
+} from '@/features/diary/telemetry/passive-daily';
 
 interface DayTask {
   readonly key: string;
@@ -46,6 +52,21 @@ const STATE: Readonly<
 
 function time(at: string): string {
   return new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatOffsetClock(offsetMin: number): string {
+  const normalized = ((Math.round(offsetMin) % 1440) + 1440) % 1440;
+  const hours = Math.floor(normalized / 60);
+  const mins = normalized % 60;
+  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+}
+
+function formatDurationRu(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const mins = Math.round(minutes % 60);
+  if (hours === 0) return `${mins} мин`;
+  if (mins === 0) return `${hours} ч`;
+  return `${hours} ч ${mins} мин`;
 }
 
 /**
@@ -109,6 +130,11 @@ export function PatientDayDetails(props: {
     );
   });
   const records = createMemo(() => entriesOfDay(props.results.entries, props.day).toReversed());
+  const passiveDay = createMemo(() =>
+    (props.results.passiveDaily ?? []).find(
+      (summary) => localDayKeyFromMs(summary.dayStartMs, summary.tzOffsetMin) === props.day,
+    ),
+  );
   // A questionnaire record opens to every question and answer (owner 2026-11-04), scored with its
   // schema only when the day has one.
   const [answered] = createResource(
@@ -170,6 +196,70 @@ export function PatientDayDetails(props: {
             )}
           </For>
         </section>
+      </Show>
+
+      <Show when={passiveDay()}>
+        {(summary) => {
+          const onset = () => sleepOnsetOffsetMin(summary());
+          const wake = () => sleepWakeOffsetMin(summary());
+          const sleepText = () => {
+            const sleep = summary().sleep;
+            if (!sleep) return '—';
+            const range =
+              onset() !== null && wake() !== null
+                ? ` · ${formatOffsetClock(onset() as number)}–${formatOffsetClock(wake() as number)}`
+                : '';
+            const awake =
+              sleep.awakenings !== undefined && sleep.awakenings > 0
+                ? ` · пробуждений: ${sleep.awakenings}`
+                : '';
+            return `${formatDurationRu(sleep.durationMin)}${range}${awake}`;
+          };
+          const stepsText = () => {
+            const activity = summary().activity;
+            if (!activity) return '—';
+            const main = `${activity.steps.toLocaleString('ru-RU')} ${pluralize(activity.steps, 'шаг', 'шага', 'шагов')}`;
+            const night =
+              activity.nightSteps !== undefined && activity.nightSteps > 0
+                ? ` · ночью ${activity.nightSteps}`
+                : '';
+            return `${main}${night}`;
+          };
+          const hrText = () => {
+            const cardio = summary().cardio;
+            const hr = cardio?.sleepMeanHr ?? cardio?.restingHr;
+            if (hr === undefined) return '—';
+            const hrv =
+              cardio?.hrvRmssd !== undefined ? ` · HRV ${Math.round(cardio.hrvRmssd)} мс` : '';
+            return `${Math.round(hr)} уд/мин${hrv}`;
+          };
+          const sourceLabel = () =>
+            summary().wearableConnected ? (summary().deviceLabel ?? 'Браслет') : 'Только телефон';
+          return (
+            <section class="diary-day-passive" aria-label="Данные датчика за день">
+              <div class="diary-day-passive__head">
+                <span class="diary-day-passive__title">Датчик за день</span>
+                <span class="diary-day-passive__source">
+                  {sourceLabel()} · {Math.round(summary().completeness * 100)}%
+                </span>
+              </div>
+              <dl class="diary-day-passive__grid">
+                <div class="diary-day-passive__item">
+                  <dt class="diary-day-passive__label">Сон</dt>
+                  <dd class="diary-day-passive__value">{sleepText()}</dd>
+                </div>
+                <div class="diary-day-passive__item">
+                  <dt class="diary-day-passive__label">Активность</dt>
+                  <dd class="diary-day-passive__value">{stepsText()}</dd>
+                </div>
+                <div class="diary-day-passive__item">
+                  <dt class="diary-day-passive__label">Ночной пульс</dt>
+                  <dd class="diary-day-passive__value">{hrText()}</dd>
+                </div>
+              </dl>
+            </section>
+          );
+        }}
       </Show>
 
       <Show when={tasks().length}>

@@ -5,12 +5,15 @@
  * declarations (`DIARY_CHARTS`), the questionnaire schemas, the plan — so a new chart or
  * questionnaire joins the list by itself; each opens its chart on the charts page.
  */
+import type { PassiveDailySummary } from '@localmed/contracts';
 import type { AppGlyphName } from '@/components/AppGlyph';
 import { pluralize } from '@/diary/diary-format';
 import {
   chartSeries,
   DIARY_CHARTS,
   type DiaryChart,
+  PASSIVE_CHART_IDS,
+  passiveSourceSummaryText,
 } from '@/features/diary/dashboard/diary-charts';
 import {
   adherence,
@@ -21,6 +24,10 @@ import {
   type SeriesPoint,
 } from '@/features/diary/dashboard/diary-insights';
 import type { DiaryEntry, DiaryInvitation } from '@/features/diary/diary-model';
+import {
+  analyzePassiveTelemetry,
+  type PassiveShiftKind,
+} from '@/features/diary/telemetry/baseline';
 import { crossesLimit } from '@/state/assessment-limits';
 
 export type SignalTone = 'default' | 'good' | 'warn' | 'danger';
@@ -212,10 +219,70 @@ const TONE_ORDER: Readonly<Record<SignalTone, number>> = {
  * doctor's red lines, questionnaires with alerts, then the rest in the order the charts are
  * declared.
  */
+function passiveFlagChartTarget(kind: PassiveShiftKind): string {
+  switch (kind) {
+    case 'sleep_shortening':
+    case 'sleep_phase_shift':
+      return PASSIVE_CHART_IDS.sleep;
+    case 'activity_drop':
+      return PASSIVE_CHART_IDS.steps;
+    case 'resting_hr_rise':
+      return PASSIVE_CHART_IDS.hr;
+    case 'engagement_gap':
+      return INTAKE_CHART_ID;
+  }
+}
+
+function passiveSignals(
+  summaries: readonly PassiveDailySummary[] | undefined,
+  entries: readonly DiaryEntry[],
+  now: Date,
+): OverviewSignal[] {
+  if (!summaries?.length) return [];
+  const entryTimesMs = entries
+    .map((entry) => Date.parse(entry.at))
+    .filter((ms) => Number.isFinite(ms));
+  const analysis = analyzePassiveTelemetry({
+    summaries,
+    diaryEntryTimesMs: entryTimesMs,
+    asOfMs: now.getTime(),
+  });
+  const sourceNote = passiveSourceSummaryText(analysis, summaries);
+  if (analysis.flags.length) {
+    return analysis.flags.map((flag) => ({
+      id: `passive-${flag.kind}`,
+      glyph: flag.kind === 'engagement_gap' ? 'clock' : 'chart-line',
+      title: flag.label,
+      detail: `${flag.description} · ${sourceNote}`,
+      // Never an emergency siren ('danger'): passive telemetry only highlights neutral baseline shifts.
+      tone: 'warn',
+      target: { chart: passiveFlagChartTarget(flag.kind) },
+    }));
+  }
+  const latestChart = summaries.some((item) => item.sleep)
+    ? PASSIVE_CHART_IDS.sleep
+    : PASSIVE_CHART_IDS.steps;
+  const regDetail = analysis.sleepRegularity7d
+    ? `регулярность сна ${analysis.sleepRegularity7d.score} из 100`
+    : undefined;
+  return [
+    {
+      id: 'passive-status',
+      glyph: 'chart-line',
+      title: 'Пассивная телеметрия',
+      value: sourceNote,
+      ...(regDetail ? { detail: regDetail } : {}),
+      tone: 'default',
+      target: { chart: latestChart },
+    },
+  ];
+}
+
 export function overviewSignals(input: {
   readonly invitation: DiaryInvitation;
   readonly entries: readonly DiaryEntry[];
   readonly questionnaires: readonly QuestionnaireSeries[];
+  readonly passiveDaily?: readonly PassiveDailySummary[] | undefined;
   /** Phones connected to the diary. */
   readonly devices: number;
   readonly now?: Date;
@@ -260,6 +327,9 @@ export function overviewSignals(input: {
   for (const series of input.questionnaires) {
     const signal = questionnaireSignal(series);
     if (signal) signals.push(signal);
+  }
+  for (const signal of passiveSignals(input.passiveDaily, input.entries, now)) {
+    signals.push(signal);
   }
   return signals
     .map((signal, index) => ({ signal, index }))

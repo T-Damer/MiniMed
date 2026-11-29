@@ -47,6 +47,8 @@ import {
   DIARY_CHARTS,
   type DiaryChart,
   intakeCharts,
+  passiveSourceSummaryText,
+  passiveTelemetryCharts,
 } from '@/features/diary/dashboard/diary-charts';
 import {
   medicineAdherence,
@@ -65,6 +67,7 @@ import { dayKey, diaryStarted } from '@/features/diary/diary-care';
 import type { DiaryEntry, DiaryResults } from '@/features/diary/diary-model';
 import { sortedVisitEntries } from '@/features/diary/diary-visit-scales';
 import { planEditDays, planOn } from '@/features/diary/plan-history';
+import { analyzePassiveTelemetry } from '@/features/diary/telemetry/baseline';
 import { assessmentBounds, crossesLimit, MEASUREMENT_LIMIT_LABEL } from '@/state/assessment-limits';
 
 import '@/features/diary/dashboard/chart-settings.css';
@@ -219,8 +222,31 @@ export function PatientChartsPage(props: {
       intakes: history(),
       entries: props.results.entries,
       quizzes: allQuizzes(),
+      passiveDaily: props.results.passiveDaily,
       today,
     }),
+  );
+  const passiveAll = createMemo(() => props.results.passiveDaily ?? []);
+  const passiveAnalysis = createMemo(() => {
+    const all = passiveAll();
+    if (!all.length) return undefined;
+    const entryTimesMs = props.results.entries
+      .map((entry) => Date.parse(entry.at))
+      .filter((ms) => Number.isFinite(ms));
+    return analyzePassiveTelemetry({
+      summaries: all,
+      diaryEntryTimesMs: entryTimesMs,
+      asOfMs: spanNow(span()).getTime(),
+    });
+  });
+  const passiveInSpan = createMemo(() => {
+    const { from: since, to: until } = times();
+    return passiveAll().filter(
+      (summary) => summary.dayStartMs + 12 * 3_600_000 >= since && summary.dayStartMs <= until,
+    );
+  });
+  const passiveCharts = createMemo(() =>
+    passiveTelemetryCharts(passiveInSpan(), passiveAnalysis()),
   );
   /** The period with the doctor's choice applied. */
   const combined = createMemo(() =>
@@ -517,6 +543,68 @@ export function PatientChartsPage(props: {
             </Show>
           )}
         </For>
+        <For each={passiveCharts()}>
+          {(chart) => (
+            <div id={chartAnchor(chart.id)} class="diary-charts-page__anchor">
+              <TrendChart
+                onDay={openDay}
+                from={from()}
+                to={to()}
+                title={chart.title}
+                min={chart.min}
+                max={chart.max}
+                rightMin={chart.rightMin}
+                rightMax={chart.rightMax}
+                daily
+                series={chart.series}
+                limits={
+                  chart.baselineLine
+                    ? [
+                        {
+                          value: chart.baselineLine.value,
+                          label: chart.baselineLine.label,
+                          kind: 'below',
+                        },
+                      ]
+                    : []
+                }
+              />
+            </div>
+          )}
+        </For>
+        <Show when={passiveAnalysis()}>
+          {(analysis) => (
+            <section
+              class="diary-patient__section diary-patient__section--card diary-charts-page__passive-meta"
+              aria-label="Источник и качество данных датчика"
+            >
+              <div class="diary-charts-page__passive-head">
+                <span class="diary-charts-page__passive-badge">
+                  {passiveSourceSummaryText(analysis(), passiveAll())}
+                </span>
+                <Show when={analysis().sleepRegularity7d}>
+                  {(reg) => (
+                    <span class="diary-charts-page__passive-regularity">
+                      Регулярность сна (7 дн.): {reg().score} из 100
+                    </span>
+                  )}
+                </Show>
+              </div>
+              <Show when={analysis().flags.length > 0}>
+                <ul class="diary-charts-page__passive-flags">
+                  <For each={analysis().flags}>
+                    {(flag) => (
+                      <li class="diary-charts-page__passive-flag">
+                        <span class="diary-charts-page__passive-flag-title">{flag.label}</span>
+                        <span class="diary-charts-page__passive-flag-desc">{flag.description}</span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+            </section>
+          )}
+        </Show>
         <For each={allQuizzes()}>
           {(series) => (
             <Show
@@ -573,7 +661,7 @@ export function PatientChartsPage(props: {
           )}
         </For>
       </div>
-      <Show when={!recent().length && !medicines().length}>
+      <Show when={!recent().length && !medicines().length && !passiveCharts().length}>
         <EmptyState glyph="chart-line" title={`За ${spanLabel(span(), today)} записей нет`} />
       </Show>
 

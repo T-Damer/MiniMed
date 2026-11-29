@@ -213,4 +213,74 @@ describe('connected diary replica', () => {
     ]);
     expect(fixed.invitation).toBeDefined();
   });
+
+  it('applies patient-authored passive daily summaries idempotently and rejects doctor/mismatched records', () => {
+    const dayStartMs = Date.UTC(2026, 9, 21, 0, 0, 0) - 180 * 60_000;
+    const otherDayStartMs = dayStartMs + 86_400_000;
+    const summaryV1 = {
+      kind: 'passive_daily' as const,
+      dayStartMs,
+      tzOffsetMin: 180,
+      source: 'health_connect' as const,
+      wearableConnected: true,
+      deviceLabel: 'Xiaomi Smart Band 9',
+      completeness: 0.75,
+      sleep: {
+        onsetMs: dayStartMs - 30 * 60_000,
+        wakeMs: dayStartMs + 430 * 60_000,
+        durationMin: 440,
+      },
+      activity: { steps: 5100 },
+      capturedAtMs: dayStartMs + 8 * 3_600_000,
+    };
+    const summaryV2 = {
+      ...summaryV1,
+      completeness: 0.95,
+      activity: { steps: 7420, nightSteps: 30 },
+      cardio: { restingHr: 62, sleepMeanHr: 58 },
+      capturedAtMs: dayStartMs + 23 * 3_600_000 + 50 * 60_000,
+    };
+    const replica = applyRevisions(EMPTY_REPLICA, [
+      {
+        id: 'plan',
+        rev: 1,
+        author: 'd:doctor0000001',
+        at: 't',
+        payload: { kind: 'plan', invitation },
+      },
+      {
+        id: `pd-${dayStartMs}`,
+        rev: 1,
+        author: 'd:doctor0000001',
+        at: 't',
+        payload: { kind: 'passive_daily', summary: summaryV1 },
+      },
+      {
+        id: `pd-${otherDayStartMs}`,
+        rev: 1,
+        author: 'p:device0000001',
+        at: 't',
+        payload: { kind: 'passive_daily', summary: summaryV1 },
+      },
+      {
+        id: `pd-${dayStartMs}`,
+        rev: 1,
+        author: 'p:device0000001',
+        at: 't',
+        payload: { kind: 'passive_daily', summary: summaryV1 },
+      },
+      {
+        id: `pd-${dayStartMs}`,
+        rev: 2,
+        author: 'p:device0000001',
+        at: 't',
+        payload: { kind: 'passive_daily', summary: summaryV2 },
+      },
+    ]);
+    // Doctor-authored and dayStartMs-mismatched records were rejected; rev 2 superseded rev 1 cleanly.
+    expect(replica.rejected).toBe(2);
+    expect(replica.passiveDaily?.[String(dayStartMs)]?.activity?.steps).toBe(7420);
+    expect(replica.passiveDaily?.[String(dayStartMs)]?.cardio?.sleepMeanHr).toBe(58);
+    expect(replicaResults(replica)?.passiveDaily).toEqual([summaryV2]);
+  });
 });

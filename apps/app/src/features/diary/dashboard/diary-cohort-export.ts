@@ -26,6 +26,12 @@ import type {
 } from '@/features/diary/diary-model';
 import { DIARY_MISS_REASON_SHORT, type DiaryMissReason } from '@/features/diary/diary-model';
 import { planOn } from '@/features/diary/plan-history';
+import { localDayKeyFromMs, sleepOnsetOffsetMin } from '@/features/diary/telemetry/passive-daily';
+import {
+  computePatientTelemetryQuality,
+  type PatientTelemetryQuality,
+  summarizeCohortTelemetryQuality,
+} from '@/features/diary/telemetry/research-metrics';
 import { adherence, type QuestionnaireSeries } from './diary-insights';
 import { medicineIntake, parseDose } from './diary-intake';
 
@@ -135,7 +141,11 @@ export async function cohortSheets(
   const intakes: CohortCell[][] = [];
   const measures: CohortCell[][] = [];
   const quizzes: CohortCell[][] = [];
+  const passiveRows: CohortCell[][] = [];
+  const passiveQualityRows: CohortCell[][] = [];
+  const qualityList: PatientTelemetryQuality[] = [];
   const today = dayKey(now);
+  const hasAnyPassive = diaries.some((diary) => (diary.results.passiveDaily?.length ?? 0) > 0);
 
   for (const diary of diaries) {
     const { invitation, entries } = diary.results;
@@ -249,6 +259,101 @@ export async function cohortSheets(
         ]);
       }
     }
+
+    if (hasAnyPassive) {
+      const summaries = diary.results.passiveDaily ?? [];
+      for (const summary of summaries) {
+        const obsDay = dayNumber(start, localDayKeyFromMs(summary.dayStartMs, summary.tzOffsetMin));
+        const onsetMin = sleepOnsetOffsetMin(summary);
+        passiveRows.push([
+          code,
+          obsDay,
+          summary.source,
+          summary.wearableConnected ? 'да' : 'нет',
+          Math.round(summary.completeness * 1000) / 10,
+          summary.sleep?.durationMin ?? '',
+          onsetMin === null ? '' : Math.round(onsetMin),
+          summary.sleep?.awakenings ?? '',
+          summary.activity?.steps ?? '',
+          summary.activity?.nightSteps ?? '',
+          summary.activity?.activeMinutes ?? '',
+          summary.cardio?.restingHr === undefined ? '' : Math.round(summary.cardio.restingHr),
+          summary.cardio?.sleepMeanHr === undefined ? '' : Math.round(summary.cardio.sleepMeanHr),
+          summary.cardio?.hrvRmssd === undefined ? '' : Math.round(summary.cardio.hrvRmssd),
+        ]);
+      }
+
+      const startMs = Date.parse(`${start}T00:00:00Z`);
+      const entryTimesMs = entries
+        .map((entry) => Date.parse(entry.at))
+        .filter((ms) => Number.isFinite(ms));
+      // Clinical events for lead-time evaluation: subsequent plan edits + quiz alerts.
+      const clinicalEventTimesMs: number[] = [];
+      for (const version of versions.slice(1)) {
+        const atMs = Date.parse(version.at);
+        if (Number.isFinite(atMs)) clinicalEventTimesMs.push(atMs);
+      }
+      for (const series of diary.quizzes) {
+        for (const point of series.points) {
+          if (point.alerts.length > 0) {
+            const atMs = Date.parse(point.at);
+            if (Number.isFinite(atMs)) clinicalEventTimesMs.push(atMs);
+          }
+        }
+      }
+      const quality = computePatientTelemetryQuality({
+        summaries,
+        diaryEntryTimesMs: entryTimesMs,
+        clinicalEventTimesMs,
+        startMs: Number.isFinite(startMs) ? startMs : now.getTime() - (days - 1) * 86_400_000,
+        endMs: now.getTime(),
+      });
+      qualityList.push(quality);
+      passiveQualityRows.push([
+        code,
+        quality.observedDays,
+        quality.validDays,
+        quality.validPct,
+        quality.wearableDays,
+        quality.phoneOnlyDays,
+        quality.sleepValidDays,
+        quality.hrValidDays,
+        quality.shiftEpisodes.length,
+        quality.shiftsPerPatientMonth,
+        quality.medianLeadTimeDays ?? '',
+        quality.missingByWeekdayPct.mon,
+        quality.missingByWeekdayPct.tue,
+        quality.missingByWeekdayPct.wed,
+        quality.missingByWeekdayPct.thu,
+        quality.missingByWeekdayPct.fri,
+        quality.missingByWeekdayPct.sat,
+        quality.missingByWeekdayPct.sun,
+      ]);
+    }
+  }
+
+  if (hasAnyPassive && qualityList.length > 0) {
+    const cohort = summarizeCohortTelemetryQuality(qualityList);
+    passiveQualityRows.push([
+      'КОГОРТА',
+      cohort.totalObservedDays,
+      cohort.totalValidDays,
+      cohort.validPct,
+      qualityList.reduce((sum, item) => sum + item.wearableDays, 0),
+      qualityList.reduce((sum, item) => sum + item.phoneOnlyDays, 0),
+      qualityList.reduce((sum, item) => sum + item.sleepValidDays, 0),
+      qualityList.reduce((sum, item) => sum + item.hrValidDays, 0),
+      cohort.totalShiftEpisodes,
+      cohort.shiftsPerPatientMonth,
+      cohort.medianLeadTimeDays ?? '',
+      cohort.missingByWeekdayPct.mon,
+      cohort.missingByWeekdayPct.tue,
+      cohort.missingByWeekdayPct.wed,
+      cohort.missingByWeekdayPct.thu,
+      cohort.missingByWeekdayPct.fri,
+      cohort.missingByWeekdayPct.sat,
+      cohort.missingByWeekdayPct.sun,
+    ]);
   }
 
   return [
@@ -319,6 +424,54 @@ export async function cohortSheets(
       columns: ['Код', 'День', 'Шкала', 'Название', 'Кто оценил', 'Сумма', 'Максимум'],
       rows: quizzes,
     },
+    ...(hasAnyPassive
+      ? [
+          {
+            name: 'Телеметрия по дням',
+            columns: [
+              'Код',
+              'День',
+              'Источник',
+              'Браслет',
+              'Полнота, %',
+              'Сон, мин',
+              'Засыпание, мин от 00:00',
+              'Пробуждений',
+              'Шаги',
+              'Ночные шаги (00–05)',
+              'Активные мин',
+              'Пульс покоя',
+              'Ночной пульс',
+              'HRV (RMSSD)',
+            ],
+            rows: passiveRows,
+          },
+          {
+            name: 'Качество телеметрии',
+            columns: [
+              'Код',
+              'Дней наблюдения',
+              'Валидных суток',
+              'Валидных, %',
+              'С браслетом, дн',
+              'Только телефон, дн',
+              'Валидных ночей сна',
+              'Валидных ночей ЧСС',
+              'Устойчивых сдвигов',
+              'Сдвигов / пациенто-месяц',
+              'Медиана упреждения, дн',
+              'Пропуски Пн, %',
+              'Пропуски Вт, %',
+              'Пропуски Ср, %',
+              'Пропуски Чт, %',
+              'Пропуски Пт, %',
+              'Пропуски Сб, %',
+              'Пропуски Вс, %',
+            ],
+            rows: passiveQualityRows,
+          },
+        ]
+      : []),
   ];
 }
 

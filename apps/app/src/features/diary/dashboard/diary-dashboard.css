@@ -2316,3 +2316,108 @@
     background: var(--theme-hover-surface);
   }
 }
+
+.diary-charts-page__passive-meta {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.diary-charts-page__passive-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.diary-charts-page__passive-badge {
+  font-size: 0.9rem;
+  font-weight: var(--theme-weight-strong, 600);
+  color: var(--theme-text);
+}
+
+.diary-charts-page__passive-regularity {
+  font-size: 0.85rem;
+  color: var(--theme-text-muted);
+}
+
+.diary-charts-page__passive-flags {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diary-charts-page__passive-flag {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--theme-radius-control, 0.65rem);
+  border: 1px solid color-mix(in srgb, var(--theme-warning) 35%, var(--theme-border));
+  background: color-mix(in srgb, var(--theme-warning) 8%, transparent);
+}
+
+.diary-charts-page__passive-flag-title {
+  font-size: 0.9rem;
+  font-weight: var(--theme-weight-strong, 600);
+  color: var(--theme-text);
+}
+
+.diary-charts-page__passive-flag-desc {
+  font-size: 0.85rem;
+  color: var(--theme-text-muted);
+}
+
+.diary-day-passive {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel, 0.75rem);
+  background: var(--theme-surface-raised);
+}
+
+.diary-day-passive__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 0.6rem;
+}
+
+.diary-day-passive__title {
+  font-size: 0.88rem;
+  font-weight: var(--theme-weight-strong, 600);
+  color: var(--theme-text);
+}
+
+.diary-day-passive__source {
+  font-size: 0.8rem;
+  color: var(--theme-text-muted);
+}
+
+.diary-day-passive__grid {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.diary-day-passive__item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.diary-day-passive__label {
+  font-size: 0.84rem;
+  color: var(--theme-text-muted);
+}
+
+.diary-day-passive__value {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--theme-text);
+}

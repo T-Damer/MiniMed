@@ -170,6 +170,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LocalMedTranscriberPlugin.class);
         registerPlugin(LocalMedRecordingActivityPlugin.class);
         registerPlugin(LocalMedPerfPlugin.class);
+        registerPlugin(LocalMedHealthTelemetryPlugin.class);
         super.onCreate(savedInstanceState);
 
         WebView webView = getBridge() == null ? null : getBridge().getWebView();

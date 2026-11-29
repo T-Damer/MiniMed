@@ -4,6 +4,13 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.133] - 2026-11-29
+
+- **Signum wearables & passive telemetry (E2EE, Unix time):** Add opt-in encrypted daily summaries (`PassiveDailySummary`, `pd-<dayStartMs>`) for sleep duration/onset, daily and night steps (`00:00–05:00`), and nocturnal resting heart rate with explicit `wearableConnected` and `completeness` tracking (missing channels stay absent, never `0`; zero-knowledge server sees only ciphertext).
+- **Personal baseline & anti-alert-fatigue analytics:** Add deterministic 10–28 day personal baseline calibration with midnight-safe circular sleep-onset math, 7-day sleep regularity score, neutral sustained-shift detection (`≥4` consecutive days) and engagement-gap tracking (`≥5` silent days), plus gentle non-diagnostic Signum companion note prompts.
+- **Clinician dashboard & research export:** Add sleep, steps, and nocturnal heart-rate charts on the shared timeline with medications and scales, a daily sensor summary in the day view, «Сдвиг режима» list sorting, and de-identified cohort `.xlsx` telemetry and data-quality sheets (completeness, weekday missingness, shifts per patient-month, and shift-to-event lead times).
+- **Android Health Connect, iOS HealthKit & Signum PWA cloudless import:** Add the `LocalMedHealthTelemetry` Capacitor plugin (Android Health Connect + 6-hour `WorkManager` background sync, iOS HealthKit bridge, graceful PWA fallback) and offline local file import for Gadgetbridge CSV/JSON and Signum JSON inside patient settings with a 7-day «Что именно видит врач» preview.
+
 ## [0.6.132] - 2026-11-27
 
 - Show a thin progress line while the reader prepares tables, links, and illustrations. The text remains available while they load.
