@@ -1,21 +1,35 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# MiniMed / Signum Android R8 / ProGuard keep rules.
+# Preserve line numbers for crash de-obfuscation (upload mapping.txt to store console).
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Capacitor core & custom plugins invoked via reflection (@CapacitorPlugin / @PluginMethod / @ActivityCallback).
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keep class * extends com.getcapacitor.Plugin {
+    @com.getcapacitor.PluginMethod <methods>;
+    @com.getcapacitor.annotation.ActivityCallback <methods>;
+    @com.getcapacitor.annotation.PermissionCallback <methods>;
+}
+-keep class dev.localmed.search.MainActivity { *; }
+-keep class dev.localmed.search.LocalMed* { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Android WorkManager workers, Services, BroadcastReceivers, and AppWidgetProviders.
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class dev.localmed.search.HealthTelemetrySyncWorker { *; }
+-keep class dev.localmed.search.ApkUpdate* { *; }
+-keep class dev.localmed.search.LocalMedWidgetProvider { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Android Health Connect SDK records & client classes.
+-keep class androidx.health.connect.client.** { *; }
+
+# Native JNI bridges (SQLCipher, Sherpa-ONNX, Arm llama.cpp AI chat).
+-keep class net.zetetic.** { *; }
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class com.arm.aichat.** { *; }
+-keep class dev.localmed.search.Native* { *; }
+
+# Keep native methods everywhere so JNI bindings cannot be stripped or renamed.
+-keepclasseswithmembernames class * {
+    native <methods>;
+}

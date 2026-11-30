@@ -111,6 +111,10 @@ import {
 } from '@/features/diary/diary-storage';
 import { mergePlanChange, planChanges } from '@/features/diary/plan-changes';
 import {
+  type BackgroundTelemetryUploadConfig,
+  clearBackgroundHealthUpload,
+} from '@/features/diary/telemetry/health-plugin';
+import {
   isPassiveDailyRecord,
   PassiveDailyFormatError,
   parsePassiveDailySummary,
@@ -580,8 +584,46 @@ export class PatientConnection {
   }
 
   private forget(): void {
+    void clearBackgroundHealthUpload();
     this.storage.removeItem(CONNECTION_PREFIX + this.patientId);
     this.store.remove(this.patientId);
+  }
+
+  /**
+   * Minimal credentials and revision state needed by the Android background worker to seal and
+   * upload `passive_daily` records while Signum is closed. Returns `undefined` for carers, ended
+   * diaries, or when no remote relay URL is configured.
+   */
+  async backgroundTelemetryUploadConfig(): Promise<BackgroundTelemetryUploadConfig | undefined> {
+    this.refresh();
+    if (this.kind !== 'patient' || this.connection.ended) return undefined;
+    const apiBase = diaryServiceBase().trim().replace(/\/+$/u, '');
+    if (!apiBase) return undefined;
+    const dataKey = this.connection.keys[String(this.connection.epoch)];
+    if (!dataKey) return undefined;
+    try {
+      const extractableSign = await crypto.subtle.importKey(
+        'jwk',
+        this.connection.identity.sign,
+        ECDSA,
+        true,
+        ['sign'],
+      );
+      const pkcs8 = await crypto.subtle.exportKey('pkcs8', extractableSign);
+      return {
+        apiBase,
+        patientId: this.patientId,
+        deviceId: this.deviceId,
+        token: this.connection.token,
+        epoch: this.connection.epoch,
+        dataKey,
+        signKeyPkcs8: toBase64Url(new Uint8Array(pkcs8)),
+        cursor: this.connection.session.cursor,
+        revs: this.connection.session.revs,
+      };
+    } catch {
+      return undefined;
+    }
   }
 
   status(): SyncStatus {
@@ -885,6 +927,7 @@ export class PatientConnection {
           };
         }
         this.save({ ended: true });
+        void clearBackgroundHealthUpload();
         return {
           ...this.status(),
           phase: 'ended',

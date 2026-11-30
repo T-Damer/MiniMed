@@ -44,6 +44,30 @@ export function diaryServiceBase(): string {
  * The patient page of the connected diary. `VITE_DIARY_CONNECTED_PAGE_URL` when the page lives apart
  * from the service (ADR-0027: page on GitHub Pages, API on its own domain); else the service's origin.
  */
+/** Direct HTTPS APK release page (never `market://`, which HyperOS/EMUI hijack to empty stores). */
+const PUBLIC_ANDROID_APK_URL = 'https://github.com/T-Damer/MiniMed/releases/tag/android-latest';
+
+export function androidApkDownloadUrl(): string {
+  const configured = import.meta.env['VITE_ANDROID_APP_URL'];
+  return typeof configured === 'string' && configured.trim().startsWith('https://')
+    ? configured.trim()
+    : PUBLIC_ANDROID_APK_URL;
+}
+
+/** True when Signum runs inside an Android web browser / PWA rather than the native APK. */
+export function isAndroidWebBrowser(): boolean {
+  if (Capacitor.isNativePlatform()) return false;
+  return typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+}
+
+/** Public privacy policy URL covering Signum E2EE diary sync and Health Connect / HealthKit use. */
+const PUBLIC_PRIVACY_POLICY_URL = 'https://med.1damer.com/diary/privacy.html';
+
+export function privacyPolicyUrl(): string {
+  if (Capacitor.isNativePlatform()) return PUBLIC_PRIVACY_POLICY_URL;
+  return new URL('privacy.html', diaryPageUrl()).toString();
+}
+
 export function connectedDiaryPageUrl(): string {
   const configured = import.meta.env.VITE_DIARY_CONNECTED_PAGE_URL;
   if (configured) return configured;

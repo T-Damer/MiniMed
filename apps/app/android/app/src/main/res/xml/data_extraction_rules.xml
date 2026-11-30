@@ -4,10 +4,14 @@
         <exclude domain="file" path="localmed/content/" />
         <exclude domain="external" path="minimed-downloads/" />
         <exclude domain="sharedpref" path="minimed.native.downloads.v1.xml" />
+        <exclude domain="sharedpref" path="LocalMedHealthTelemetryBgConfig.xml" />
+        <exclude domain="sharedpref" path="LocalMedHealthTelemetryCache.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="localmed/content/" />
         <exclude domain="external" path="minimed-downloads/" />
         <exclude domain="sharedpref" path="minimed.native.downloads.v1.xml" />
+        <exclude domain="sharedpref" path="LocalMedHealthTelemetryBgConfig.xml" />
+        <exclude domain="sharedpref" path="LocalMedHealthTelemetryCache.xml" />
     </device-transfer>
 </data-extraction-rules>

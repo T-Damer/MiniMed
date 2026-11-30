@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 
 import { applyWhenQuiet } from '@/state/auto-update';
+import { getAndroidInstallSource } from '@/state/native-update';
 
 import { RELEASE_VERSION } from '../../../../release';
 
@@ -178,6 +179,10 @@ export function selectLatestApkUpdate(
 
 export async function checkNativeApkUpdate(): Promise<AvailableApkUpdate | null> {
   if (Capacitor.getPlatform() !== 'android' || !navigator.onLine) return null;
+  // Store-installed builds (Google Play, RuStore, etc.) receive updates through their store;
+  // sideloaded APKs keep in-app self-update active.
+  const source = await getAndroidInstallSource();
+  if (source.managedByStore) return null;
   const response = await fetch(
     'https://api.github.com/repos/T-Damer/MiniMed/releases?per_page=20',
     {

@@ -137,6 +137,7 @@ const OFFICIAL_SOURCE_DIRS: readonly { readonly dir: string; readonly recursive:
   { dir: 'data/intermediate/vaccine-instructions-2026', recursive: false },
   { dir: 'data/intermediate/eaeu-sister-instructions', recursive: true },
   { dir: 'data/intermediate/manufacturer-instructions-m1', recursive: true },
+  { dir: 'data/intermediate/grls-vlm-ocr', recursive: false },
 ];
 
 const ALLMED_DIR = 'data/intermediate/allmed-medications';
@@ -336,7 +337,7 @@ const PASS1_DOSING_SCHEMA = {
         'oral',
         'iv',
         'im',
-        'sc',
+        'subcutaneous',
         'inhaled',
         'topical',
         'rectal',
@@ -387,7 +388,7 @@ const PASS1_DOSING_SCHEMA = {
       enum: ['skip', 'take_soon', 'ask_doctor', null],
     },
     taper: { type: ['boolean', 'null'] },
-    indications: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 60 } },
+    indications: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 140 } },
     regimens: {
       type: 'array',
       maxItems: 6,
@@ -412,7 +413,7 @@ const PASS1_DOSING_SCHEMA = {
           'dur_max_d',
         ],
         properties: {
-          ind: { type: 'string', maxLength: 56 },
+          ind: { type: 'string', maxLength: 100 },
           state: {
             type: ['string', 'null'],
             enum: [
@@ -486,7 +487,7 @@ const PASS1_DOSING_SCHEMA = {
           'rate_dep',
         ],
         properties: {
-          for: { type: 'string', maxLength: 48 },
+          for: { type: 'string', maxLength: 90 },
           dil_sol: {
             type: ['string', 'null'],
             enum: ['nacl_09', 'glucose_5', 'glucose_10', 'ringer', 'wfi', 'other', null],
@@ -518,9 +519,9 @@ const PASS1_DOSING_SCHEMA = {
         required: ['step', 'phase', 'route', 'dose', 'days', 'repeat_d'],
         properties: {
           step: { type: 'integer' },
-          phase: { type: 'string', maxLength: 44 },
-          route: { type: 'string', enum: ['iv', 'im', 'oral', 'sc', 'other'] },
-          dose: { type: 'string', maxLength: 44 },
+          phase: { type: 'string', maxLength: 80 },
+          route: { type: 'string', enum: ['iv', 'im', 'oral', 'subcutaneous', 'other'] },
+          dose: { type: 'string', maxLength: 80 },
           days: { type: ['number', 'null'] },
           repeat_d: { type: ['number', 'null'] },
         },
@@ -630,14 +631,14 @@ const PASS2_SAFETY_SCHEMA = {
       type: ['string', 'null'],
       enum: ['none', 'caution', 'avoid', null],
     },
-    contraindications: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 56 } },
-    caution_in: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 56 } },
-    avoid_with: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 56 } },
-    incompat_iv: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 48 } },
-    monitoring: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 52 } },
-    common_adverse: { type: 'array', maxItems: 5, items: { type: 'string', maxLength: 44 } },
-    red_flags: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 48 } },
-    overdose_antidote: { type: ['string', 'null'], maxLength: 48 },
+    contraindications: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 140 } },
+    caution_in: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 140 } },
+    avoid_with: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 120 } },
+    incompat_iv: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 96 } },
+    monitoring: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 120 } },
+    common_adverse: { type: 'array', maxItems: 5, items: { type: 'string', maxLength: 80 } },
+    red_flags: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 120 } },
+    overdose_antidote: { type: ['string', 'null'], maxLength: 96 },
     pk: {
       type: ['object', 'null'],
       additionalProperties: false,
@@ -664,7 +665,7 @@ const PASS2_SAFETY_SCHEMA = {
         additionalProperties: false,
         required: ['target', 'action', 'zone'],
         properties: {
-          target: { type: 'string', maxLength: 36 },
+          target: { type: 'string', maxLength: 64 },
           action: {
             type: 'string',
             enum: [
@@ -677,11 +678,11 @@ const PASS2_SAFETY_SCHEMA = {
               'other',
             ],
           },
-          zone: { type: ['string', 'null'], maxLength: 44 },
+          zone: { type: ['string', 'null'], maxLength: 80 },
         },
       },
     },
-    pd_effects: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 36 } },
+    pd_effects: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 72 } },
     doc_flaws: {
       type: 'array',
       maxItems: 2,
@@ -710,16 +711,16 @@ const PASS2_SAFETY_SCHEMA = {
 } as const;
 
 const PASS1_SYSTEM_PROMPT =
-  'Ты экстрактор дозировок и схем применения лекарств. Выводи КОМПАКТНЫЙ JSON в одну строку. Извлекай ТОЛЬКО факты из текста; отсутствующие значения -> null или [].\n' +
-  'Правила: atc = код АТХ; rx = true/false; strengths = ТОЛЬКО дозировка выпуска; shelf_open_d = срок годности после вскрытия в днях (если указан); missed_dose = что делать при пропуске дозы (skip/take_soon/ask_doctor); taper = true если нужна постепенная отмена.\n' +
+  'Ты экстрактор дозировок и схем применения лекарств. Выводи КОМПАКТНЫЙ JSON в одну строку. Извлекай ТОЛЬКО факты из текста; отсутствующие значения -> null или []. Формулируй пункты кратко, целыми фразами без обрыва слов.\n' +
+  'Правила: atc = код АТХ; rx = true/false; route: "subcutaneous" = подкожно (п/к, шприц-ручка), "sublingual" = ТОЛЬКО подъязычно (под язык, рассасывание), "iv" = в/в, "im" = в/м, "oral" = внутрь; strengths = ТОЛЬКО дозировка выпуска; shelf_open_d = срок годности после вскрытия в днях (если указан); missed_dose = что делать при пропуске дозы (skip/take_soon/ask_doctor); taper = true если нужна постепенная отмена.\n' +
   'regimens = до 6 ключевых схем: d_min/d_max = доза в единицах u (напр. 10-20 мл -> d_min:10, d_max:20, u:"ml"); max_day = ТОЛЬКО макс. суточная доза (НЕ дни курса!); dur_min_d/dur_max_d = длительность в днях; interval_h = интервал в часах (НЕ пиши часы в interval_d!); state = тяжесть/период (mild/moderate/severe/critical/acute/rehab/maintenance/prophylaxis/perioperative); pop:"neonate" для новорождённых.\n' +
   'iv_protocols = до 3 схем разведения/инфузии ТОЛЬКО для в/в препаратов (иначе []). stages = ТОЛЬКО при ступенчатой терапии в/в->таблетки или повторном курсе (иначе []). doc_flaws = ТОЛЬКО реальный брак текста (битый OCR, сломанная таблица, противоречивые цифры); иначе [].';
 
 const PASS2_SYSTEM_PROMPT =
-  'Ты экстрактор безопасности, особых групп, побочных эффектов и ФК/ФД лекарств. Выводи КОМПАКТНЫЙ JSON в одну строку. Извлекай ТОЛЬКО факты из текста; отсутствующие -> null или [].\n' +
+  'Ты экстрактор безопасности, особых групп, побочных эффектов и ФК/ФД лекарств. Выводи КОМПАКТНЫЙ JSON в одну строку. Извлекай ТОЛЬКО факты из текста; отсутствующие -> null или []. Формулируй пункты кратко, целыми фразами без обрыва слов.\n' +
   'Особые группы: min_age_y (0 для новорождённых, 18 если противопоказан детям), child_min_kg (мин. масса ребёнка в кг если указана), elderly (normal/reduce/caution/avoid) + elderly_age_y (60/65/75), pregnancy + preg_avoid_tri (массив запрещённых триместров [1],[2],[3] если ограничено по триместрам, иначе []), lactation.\n' +
   'Почки/печень: renal_adj + renal_red_egfr (порог СКФ/КК снижения дозы) + renal_contra_egfr (порог противопоказания, напр. 30 или 60); hepatic_adj + hepatic_cp_contra ("A"/"B"/"C" по Чайлд-Пью если указано).\n' +
-  'Безопасность: contraindications = жёсткие противопоказания; caution_in = «С осторожностью» / особые состояния (подагра, диабет, ХСН, эпилепсия, ЯБЖ и др.); avoid_with = нежелательные комбинации; incompat_iv = несовместимость в растворе; monitoring = что контролировать; common_adverse = частые побочные; red_flags = симптомы немедленной отмены (анафилаксия, отёк Квинке, сыпь/ССД, агранулоцитоз); overdose_antidote = специфический антидот если назван.\n' +
+  'Безопасность: contraindications = жёсткие противопоказания; caution_in = «С осторожностью» / особые состояния (подагра, диабет, ХСН, эпилепсия, ЯБЖ и др.); avoid_with = нежелательные комбинации; incompat_iv = несовместимость в растворе; monitoring = что контролировать; common_adverse = частые побочные; red_flags = симптомы немедленной отмены (анафилаксия, отёк Квинке, сыпь/ССД, агранулоцитоз); overdose_antidote = ТОЛЬКО специфический фармакологический антидот/антагонист (налоксон, протамина сульфат, ацетилцистеин, фитоменадион, флумазенил, кальция фолинат и т.п.), иначе null (НЕ пиши «симптоматическое лечение», «промывание желудка», «активированный уголь», «нет антидота»).\n' +
   'ФК/ФД: pk = null если нет Фармакокинетики (bbb только при явном упоминании ГЭБ); pd_targets = конкретные рецепторы/мишени с зоной действия (иначе []); pd_effects = 1–4 коротких эффекта (седативный, гипотензивный и т.п.). doc_flaws = ТОЛЬКО реальный брак OCR/таблиц/заголовков; иначе [].';
 
 interface ExcerptSlot {
@@ -941,7 +942,7 @@ const PASS2_SLOTS: readonly ExcerptSlot[] = [
     headingPattern: /передозировка/iu,
     inlinePattern: /Передозировка/iu,
     stopPattern: /Взаимодействие|Особые указания|Форма выпуска/iu,
-    cap: 260,
+    cap: 480,
   },
   {
     name: 'pd',
@@ -984,6 +985,11 @@ function prepareSafetyExcerpt(
   return extractSectionsBySlots(raw, PASS2_SLOTS, maxChars, [
     { tag: 'incompat', regex: /Несовместимость[\s\S]{0,200}/iu },
     { tag: 'alcohol', regex: /(?:алкогол|этанол|спиртн)[\s\S]{0,140}/iu },
+    {
+      tag: 'antidote',
+      regex:
+        /(?:антидот|антагонист|налоксон|флумазенил|ацетилцистеин|протамин|фитоменадион|витамин\s*K|кальция\s+фолинат|дефероксамин)[^\n]{0,180}/iu,
+    },
   ]);
 }
 
@@ -1160,21 +1166,53 @@ function buildSourceNumberSet(sourceText: string): Set<number> {
     const n = Number(normalized);
     if (!Number.isFinite(n)) continue;
     nums.add(n);
-    // Unit conversions (g <-> mg, mg <-> mcg, weeks <-> days, hours <-> freq/day)
+    // Unit conversions (g <-> mg, mg <-> mcg, weeks <-> days/hours, months/years <-> days, hours <-> freq/day)
     if (n > 0 && n <= 10) nums.add(Number((n * 1000).toFixed(4)));
     if (n >= 100 && n % 10 === 0) nums.add(Number((n / 1000).toFixed(4)));
-    if (n >= 1 && n <= 12) nums.add(n * 7);
-    if (n === 4 || n === 6 || n === 8 || n === 12 || n === 24) nums.add(24 / n);
+    if (n >= 1 && n <= 12) {
+      nums.add(n * 7);
+      nums.add(n * 168);
+      nums.add(n * 30);
+      nums.add(n * 31);
+      nums.add(n * 365);
+      nums.add(n * 360);
+    }
+    if (n === 1 || n === 2 || n === 3 || n === 4 || n === 6 || n === 8 || n === 12 || n === 24) {
+      nums.add(24 / n);
+    }
   }
-  // Russian word numerals common in dosing ("один раз", "два раза", "три раза", "четыре раза")
-  if (/\bодин\s+раз|\bоднократно|\b1\s*раз/iu.test(sourceText)) nums.add(1);
-  if (/\bдва\s+раза|\bдвукратно|\bдважды/iu.test(sourceText)) nums.add(2);
-  if (/\bтри\s+раза|\bтрехкратно|\bтрижды/iu.test(sourceText)) nums.add(3);
-  if (/\bчетыре\s+раза|\bчетырехкратно/iu.test(sourceText)) nums.add(4);
+  // Russian word numerals & duration units common in dosing
+  if (/\bодин\s+раз|\bоднократно|\b1\s*раз/iu.test(sourceText)) {
+    nums.add(1);
+    nums.add(24);
+  }
+  if (/\bдва\s+раза|\bдвукратно|\bдважды|\b2\s*раза/iu.test(sourceText)) {
+    nums.add(2);
+    nums.add(12);
+  }
+  if (/\bтри\s+раза|\bтрехкратно|\bтрижды|\b3\s*раза/iu.test(sourceText)) {
+    nums.add(3);
+    nums.add(8);
+  }
+  if (/\bчетыре\s+раза|\bчетырехкратно|\b4\s*раза/iu.test(sourceText)) {
+    nums.add(4);
+    nums.add(6);
+  }
   if (/\bнедел/iu.test(sourceText)) {
     nums.add(7);
     nums.add(14);
+    nums.add(168);
   }
+  if (/\bмесяц/iu.test(sourceText)) {
+    nums.add(30);
+    nums.add(31);
+  }
+  if (/\bполгода|\bполугод/iu.test(sourceText)) nums.add(180);
+  if (/\bгод\b|\bгода\b|\bлет\b/iu.test(sourceText)) {
+    nums.add(365);
+    nums.add(360);
+  }
+  if (/\bсут(?:ки|ок|очн)/iu.test(sourceText)) nums.add(24);
   return nums;
 }
 
@@ -1186,6 +1224,45 @@ interface VerificationResult {
   readonly sanity_warnings: readonly string[];
   readonly number_match_pct: number;
   readonly status: 'verified' | 'needs_review' | 'error';
+}
+
+const NON_ANTIDOTE_NOISE =
+  /^(?:нет\s+специфического|специфическ\w*\s+антидот\w*\s+(?:не\s+извест|отсутству|нет)|отсутствует|симптоматическ|поддерживающ|промывание\s+желудка|активированн\w+\s+уголь|молоко\s+или)/iu;
+
+function normalizeExtractedFields(
+  data: Record<string, unknown>,
+  metaDosageForm: string,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...data };
+  const formText = `${String(out['dosage_form'] ?? '')} ${metaDosageForm}`.toLowerCase();
+  const route = out['route'];
+  if (route === 'sc') {
+    out['route'] = 'subcutaneous';
+  } else if (
+    route === 'sublingual' &&
+    /(?:подкож|п\/к|шприц-ручк|для\s+подкожного)/iu.test(formText) &&
+    !/(?:подъязыч|сублингв|под\s+язык|рассасыв)/iu.test(formText)
+  ) {
+    out['route'] = 'subcutaneous';
+  }
+  const antidote = out['overdose_antidote'];
+  if (typeof antidote === 'string' && NON_ANTIDOTE_NOISE.test(antidote.trim())) {
+    out['overdose_antidote'] = null;
+  }
+  const stages = out['stages'];
+  if (Array.isArray(stages)) {
+    out['stages'] = stages.map((stage) => {
+      if (
+        stage &&
+        typeof stage === 'object' &&
+        (stage as Record<string, unknown>)['route'] === 'sc'
+      ) {
+        return { ...(stage as Record<string, unknown>), route: 'subcutaneous' };
+      }
+      return stage;
+    });
+  }
+  return out;
 }
 
 function checkClinicalSanity(parsed: Record<string, unknown>): string[] {
@@ -1207,7 +1284,7 @@ function checkClinicalSanity(parsed: Record<string, unknown>): string[] {
       }
     }
     if (
-      (route === 'iv' || route === 'im' || route === 'sc') &&
+      (route === 'iv' || route === 'im' || route === 'sc' || route === 'subcutaneous') &&
       (r['u'] === 'drops' || r['max_day_u'] === 'drops')
     ) {
       warnings.push(`regimens[${i}]:drops_on_${String(route)}`);
@@ -1597,7 +1674,7 @@ async function encodeSingleDrug(
   if (pass1.parsed && pass2.parsed) {
     const { doc_flaws: _f1, ...dosingData } = pass1.parsed;
     const { doc_flaws: _f2, ...safetyData } = pass2.parsed;
-    merged = { ...dosingData, ...safetyData };
+    merged = normalizeExtractedFields({ ...dosingData, ...safetyData }, doc.dosageForm);
   }
 
   const parseError =
@@ -1705,7 +1782,7 @@ function loadCompletedKeys(jsonlPath: string): {
   let docsWithFlaws = 0;
   for (const [key, entry] of latestByKey) {
     keys.add(key);
-    if (entry.schemaVersion >= SCHEMA_VERSION) {
+    if (entry.schemaVersion >= SCHEMA_VERSION && entry.status !== 'error') {
       v2Keys.add(key);
       v2Count += 1;
     } else {

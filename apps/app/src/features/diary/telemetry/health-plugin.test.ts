@@ -3,11 +3,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   aggregateRawHealthToDailySummaries,
+  clearBackgroundHealthUpload,
+  configureBackgroundHealthUpload,
   getHealthTelemetryStatus,
   type LocalMedHealthTelemetryPlugin,
+  needsBackgroundHealthPermission,
   type RawHealthReadResult,
   readPassiveDailyTelemetry,
   requestHealthTelemetryPermissions,
+  shouldShowWearableNudge,
 } from '@/features/diary/telemetry/health-plugin';
 import {
   localDayStartMs,
@@ -404,5 +408,121 @@ describe('aggregateRawHealthToDailySummaries', () => {
     expect(first).toEqual(second);
     expect(first).toHaveLength(1);
     expect(() => PassiveDailySummarySchema.parse(first[0])).not.toThrow();
+  });
+});
+
+describe('background health permission and wearable detection helpers', () => {
+  it('flags missing READ_HEALTH_DATA_IN_BACKGROUND when supported or previously denied', () => {
+    expect(
+      needsBackgroundHealthPermission({
+        status: 'available',
+        source: 'health_connect',
+        grantedPermissions: ['READ_SLEEP', 'READ_STEPS'],
+        backgroundReadSupported: true,
+        backgroundReadGranted: false,
+      }),
+    ).toBe(true);
+
+    expect(
+      needsBackgroundHealthPermission({
+        status: 'available',
+        source: 'health_connect',
+        grantedPermissions: ['READ_SLEEP', 'READ_STEPS'],
+        backgroundReadSupported: false,
+        lastBackgroundStatus: 'background_permission_denied',
+      }),
+    ).toBe(true);
+
+    expect(
+      needsBackgroundHealthPermission({
+        status: 'available',
+        source: 'health_connect',
+        grantedPermissions: ['READ_SLEEP', 'READ_HEALTH_DATA_IN_BACKGROUND'],
+        backgroundReadSupported: true,
+        backgroundReadGranted: true,
+        lastBackgroundStatus: 'ok',
+      }),
+    ).toBe(false);
+
+    expect(
+      needsBackgroundHealthPermission({
+        status: 'permission_required',
+        source: 'none',
+        grantedPermissions: [],
+        backgroundReadSupported: true,
+        backgroundReadGranted: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('shows wearable detection nudge only for patients with a detected wearable and telemetry off', () => {
+    const detected = {
+      status: 'permission_required' as const,
+      source: 'none' as const,
+      grantedPermissions: [],
+      wearableDetected: true,
+      detectedWearableApps: ['Mi Fitness'],
+    };
+
+    expect(
+      shouldShowWearableNudge({
+        isCarer: false,
+        enabled: false,
+        dismissed: false,
+        status: detected,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldShowWearableNudge({
+        isCarer: true,
+        enabled: false,
+        dismissed: false,
+        status: detected,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldShowWearableNudge({
+        isCarer: false,
+        enabled: true,
+        dismissed: false,
+        status: detected,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldShowWearableNudge({
+        isCarer: false,
+        enabled: false,
+        dismissed: true,
+        status: detected,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldShowWearableNudge({
+        isCarer: false,
+        enabled: false,
+        dismissed: false,
+        status: { ...detected, status: 'pwa_fallback' },
+      }),
+    ).toBe(false);
+  });
+
+  it('safely no-ops background upload config helpers on web/PWA', async () => {
+    const configured = await configureBackgroundHealthUpload({
+      apiBase: 'https://med.1damer.com',
+      patientId: 'patient1234567890abcd',
+      deviceId: 'device1234567890abcd',
+      token: 'tok',
+      epoch: 1,
+      dataKey: 'AAAA',
+      signKeyPkcs8: 'BBBB',
+      cursor: 0,
+      revs: {},
+    });
+    expect(configured).toBe(false);
+    await expect(clearBackgroundHealthUpload()).resolves.toBeUndefined();
   });
 });

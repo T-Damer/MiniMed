@@ -17,6 +17,11 @@ public final class LocalMedHealthTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readRawTelemetry", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "scheduleBackgroundSync", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelBackgroundSync", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "configureBackgroundUpload", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearBackgroundUpload", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "consumeCachedTelemetry", returnType: CAPPluginReturnPromise),
     ]
 
     private lazy var healthStore: HKHealthStore? =
@@ -325,6 +330,26 @@ public final class LocalMedHealthTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
                 "heartRateSamples": heartRateSamples,
             ])
         }
+    }
+
+    @objc public func scheduleBackgroundSync(_ call: CAPPluginCall) {
+        call.resolve(["scheduled": false])
+    }
+
+    @objc public func cancelBackgroundSync(_ call: CAPPluginCall) {
+        call.resolve(["cancelled": false])
+    }
+
+    @objc public func configureBackgroundUpload(_ call: CAPPluginCall) {
+        call.resolve(["configured": false])
+    }
+
+    @objc public func clearBackgroundUpload(_ call: CAPPluginCall) {
+        call.resolve(["cleared": true])
+    }
+
+    @objc public func consumeCachedTelemetry(_ call: CAPPluginCall) {
+        call.resolve(["hasCached": false])
     }
 
     private static func isAsleepValue(_ value: Int) -> Bool {

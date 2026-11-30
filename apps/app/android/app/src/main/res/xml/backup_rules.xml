@@ -4,4 +4,6 @@
     <!-- Reproducible staging bytes and device-specific system IDs are not user data. -->
     <exclude domain="external" path="minimed-downloads/" />
     <exclude domain="sharedpref" path="minimed.native.downloads.v1.xml" />
+    <exclude domain="sharedpref" path="LocalMedHealthTelemetryBgConfig.xml" />
+    <exclude domain="sharedpref" path="LocalMedHealthTelemetryCache.xml" />
 </full-backup-content>

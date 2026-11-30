@@ -16,10 +16,16 @@ import { studyRowStatus } from '@/diary/StudyConsent';
 import { ConsentRecord } from '@/features/diary/consent/ConsentRecord';
 import type { JoiningAcceptance } from '@/features/diary/consent/joining-documents';
 import type { StudyConsentStatus } from '@/features/diary/consent/study-consent';
+import {
+  androidApkDownloadUrl,
+  isAndroidWebBrowser,
+  privacyPolicyUrl,
+} from '@/features/diary/diary-links';
 import type { PastMedAuthor, PastMedication } from '@/features/diary/diary-med-history';
 import type { DiaryOperator } from '@/features/diary/diary-model';
 import type { DiaryOpenResult, DiaryStore } from '@/features/diary/diary-storage';
 import { MedHistoryPanel } from '@/features/diary/med-history/MedHistory';
+import { needsBackgroundHealthPermission } from '@/features/diary/telemetry/health-plugin';
 import type { SettingsTileTone } from '@/features/settings/settings-pages';
 import {
   getSoundsEnabled,
@@ -274,7 +280,15 @@ export function DiaryMore(props: {
                 icon="chart-line"
                 tone="teal"
                 title="Браслет и шагомер"
-                status={telemetry().enabled ? 'включено' : 'выключено'}
+                status={
+                  telemetry().enabled
+                    ? needsBackgroundHealthPermission(telemetry().healthStatus)
+                      ? 'нужен фон'
+                      : 'включено'
+                    : telemetry().healthStatus?.wearableDetected
+                      ? 'найден девайс'
+                      : 'выключено'
+                }
                 divided
                 onClick={() => setSheet('passive')}
               />
@@ -412,6 +426,18 @@ export function DiaryMore(props: {
             divided
             onClick={() => setSheet('link')}
           />
+          <Show when={isAndroidWebBrowser()}>
+            <ActionRow
+              icon="device-mobile"
+              tone="teal"
+              title="Приложение для Android"
+              status="APK"
+              divided
+              onClick={() => {
+                window.open(androidApkDownloadUrl(), '_blank', 'noopener,noreferrer');
+              }}
+            />
+          </Show>
           <Show when={props.hasOtherDiaries}>
             <ActionRow
               icon="books"
@@ -424,18 +450,27 @@ export function DiaryMore(props: {
         </ul>
       </section>
 
-      <Show when={props.consents}>
-        <section class="diary-settings__section" aria-label="Документы">
-          <ul class="settings-list__group">
+      <section class="diary-settings__section" aria-label="Документы">
+        <ul class="settings-list__group">
+          <Show when={props.consents}>
             <ActionRow
               icon="file-text"
               tone="blue"
               title="Принятые документы"
               onClick={() => setSheet('documents')}
             />
-          </ul>
-        </section>
-      </Show>
+          </Show>
+          <ActionRow
+            icon="lock"
+            tone="green"
+            title="Политика конфиденциальности"
+            divided={Boolean(props.consents)}
+            onClick={() => {
+              window.open(privacyPolicyUrl(), '_blank', 'noopener,noreferrer');
+            }}
+          />
+        </ul>
+      </section>
 
       <Show when={props.study}>
         {(study) => (
@@ -518,9 +553,11 @@ export function DiaryMore(props: {
               enabledAtMs={telemetry().enabledAtMs}
               summaries={telemetry().summaries}
               platformStatus={telemetry().platformStatus}
+              healthStatus={telemetry().healthStatus}
               syncing={telemetry().syncing}
               onToggle={telemetry().onToggle}
               onSyncNow={telemetry().onSyncNow}
+              onRequestBackgroundPermission={telemetry().onRequestBackgroundPermission}
               onImportFile={telemetry().onImportFile}
             />
           </DiarySheet>

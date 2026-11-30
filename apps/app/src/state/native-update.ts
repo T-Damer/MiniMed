@@ -19,7 +19,13 @@ export interface ApkTaskStatus {
   readonly transportActive: boolean;
 }
 
+export interface AndroidInstallSource {
+  readonly installerPackage: string | null;
+  readonly managedByStore: boolean;
+}
+
 export interface LocalMedUpdatePlugin {
+  getInstallSource?(): Promise<AndroidInstallSource>;
   startApkDownload(options: ApkDownloadRequest): Promise<{ readonly taskId: string }>;
   getApkDownloadStatus(options: { readonly taskId: string }): Promise<ApkTaskStatus>;
   getLatestApkDownloadStatus(
@@ -45,6 +51,24 @@ export function assertHttpsApkUrl(value: string): void {
   if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
     throw new Error('Only HTTPS APK URLs are allowed.');
   }
+}
+
+export async function getAndroidInstallSource(
+  plugin: Pick<LocalMedUpdatePlugin, 'getInstallSource'> = localMedUpdate,
+): Promise<AndroidInstallSource> {
+  try {
+    const result = await plugin.getInstallSource?.();
+    if (result && typeof result.managedByStore === 'boolean') {
+      return {
+        installerPackage:
+          typeof result.installerPackage === 'string' ? result.installerPackage : null,
+        managedByStore: result.managedByStore,
+      };
+    }
+  } catch {
+    // Older native shells without getInstallSource fall back to sideloaded APK update behavior.
+  }
+  return { installerPackage: null, managedByStore: false };
 }
 
 export async function startAndroidApkDownload(

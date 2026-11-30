@@ -1,8 +1,11 @@
 package dev.localmed.search
 
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.result.ActivityResult
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
@@ -30,14 +33,16 @@ import kotlinx.coroutines.launch
  * Capacitor plugin bridging Android Health Connect sleep, step, and heart-rate records to JS.
  *
  * Privacy invariants:
- *   - Never logs clinical values, raw telemetry samples, or query payloads.
+ *   - Never logs clinical values, raw telemetry samples, keys, or query payloads.
  *   - Emits Unix epoch milliseconds only; never exposes REM/Deep sleep stage breakdowns.
+ *   - Detects installed wearable companion apps purely locally via manifest `<queries>` (no extra
+ *     runtime permissions, never uploaded to any server).
  */
 @CapacitorPlugin(name = "LocalMedHealthTelemetry")
 class LocalMedHealthTelemetryPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val requiredPermissions: Set<String> by lazy {
+    private val dataPermissions: Set<String> by lazy {
         setOf(
             HealthPermission.getReadPermission(SleepSessionRecord::class),
             HealthPermission.getReadPermission(StepsRecord::class),
@@ -46,19 +51,38 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
         )
     }
 
+    private fun isBackgroundReadSupported(client: HealthConnectClient): Boolean =
+        try {
+            client.features.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND,
+            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        } catch (_: Exception) {
+            false
+        }
+
+    private fun requestedPermissionsFor(client: HealthConnectClient): Pair<Set<String>, Boolean> {
+        val bgSupported = isBackgroundReadSupported(client)
+        val perms = if (bgSupported) {
+            dataPermissions + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+        } else {
+            dataPermissions
+        }
+        return perms to bgSupported
+    }
+
     @PluginMethod
     fun getStatus(call: PluginCall) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            call.resolve(statusPayload("unsupported", "none", emptySet()))
+            call.resolve(statusPayload("unsupported", "none", emptySet(), false, false))
             return
         }
         when (HealthConnectClient.getSdkStatus(context)) {
             HealthConnectClient.SDK_UNAVAILABLE -> {
-                call.resolve(statusPayload("unsupported", "none", emptySet()))
+                call.resolve(statusPayload("unsupported", "none", emptySet(), false, false))
                 return
             }
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
-                call.resolve(statusPayload("install_required", "none", emptySet()))
+                call.resolve(statusPayload("install_required", "none", emptySet(), false, false))
                 return
             }
         }
@@ -66,17 +90,25 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
         scope.launch {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
-                val granted = client.permissionController.getGrantedPermissions()
-                    .intersect(requiredPermissions)
-                if (granted.isEmpty()) {
-                    call.resolve(statusPayload("permission_required", "none", emptySet()))
+                val (requested, bgSupported) = requestedPermissionsFor(client)
+                val allGranted = client.permissionController.getGrantedPermissions()
+                val grantedData = allGranted.intersect(dataPermissions)
+                val bgGranted = bgSupported &&
+                    (HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in allGranted)
+                val grantedRelevant = allGranted.intersect(requested)
+                if (grantedData.isEmpty()) {
+                    call.resolve(
+                        statusPayload("permission_required", "none", emptySet(), bgSupported, false),
+                    )
                 } else {
-                    call.resolve(statusPayload("available", "health_connect", granted))
+                    call.resolve(
+                        statusPayload("available", "health_connect", grantedRelevant, bgSupported, bgGranted),
+                    )
                 }
             } catch (_: SecurityException) {
-                call.resolve(statusPayload("permission_required", "none", emptySet()))
+                call.resolve(statusPayload("permission_required", "none", emptySet(), false, false))
             } catch (_: Exception) {
-                call.resolve(statusPayload("unsupported", "none", emptySet()))
+                call.resolve(statusPayload("unsupported", "none", emptySet(), false, false))
             }
         }
     }
@@ -84,16 +116,16 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
     @PluginMethod
     override fun requestPermissions(call: PluginCall) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            call.resolve(statusPayload("unsupported", "none", emptySet()))
+            call.resolve(statusPayload("unsupported", "none", emptySet(), false, false))
             return
         }
         when (HealthConnectClient.getSdkStatus(context)) {
             HealthConnectClient.SDK_UNAVAILABLE -> {
-                call.resolve(statusPayload("unsupported", "none", emptySet()))
+                call.resolve(statusPayload("unsupported", "none", emptySet(), false, false))
                 return
             }
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
-                call.resolve(statusPayload("install_required", "none", emptySet()))
+                call.resolve(statusPayload("install_required", "none", emptySet(), false, false))
                 return
             }
         }
@@ -101,17 +133,22 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
         scope.launch {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
-                val granted = client.permissionController.getGrantedPermissions()
-                    .intersect(requiredPermissions)
-                if (granted.containsAll(requiredPermissions)) {
-                    call.resolve(statusPayload("available", "health_connect", granted))
+                val (toRequest, bgSupported) = requestedPermissionsFor(client)
+                val allGranted = client.permissionController.getGrantedPermissions()
+                val grantedRelevant = allGranted.intersect(toRequest)
+                val bgGranted = bgSupported &&
+                    (HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in allGranted)
+                if (allGranted.containsAll(toRequest)) {
+                    call.resolve(
+                        statusPayload("available", "health_connect", grantedRelevant, bgSupported, bgGranted),
+                    )
                     return@launch
                 }
                 val contract = PermissionController.createRequestPermissionResultContract()
-                val intent = contract.createIntent(context, requiredPermissions)
+                val intent = contract.createIntent(context, toRequest)
                 startActivityForResult(call, intent, "onPermissionsResult")
             } catch (_: Exception) {
-                call.resolve(statusPayload("unsupported", "none", emptySet()))
+                call.resolve(statusPayload("unsupported", "none", emptySet(), false, false))
             }
         }
     }
@@ -120,21 +157,29 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
     fun onPermissionsResult(call: PluginCall?, @Suppress("UNUSED_PARAMETER") result: ActivityResult) {
         if (call == null) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            call.resolve(statusPayload("unsupported", "none", emptySet()))
+            call.resolve(statusPayload("unsupported", "none", emptySet(), false, false))
             return
         }
         scope.launch {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
-                val granted = client.permissionController.getGrantedPermissions()
-                    .intersect(requiredPermissions)
-                if (granted.isEmpty()) {
-                    call.resolve(statusPayload("permission_required", "none", emptySet()))
+                val (requested, bgSupported) = requestedPermissionsFor(client)
+                val allGranted = client.permissionController.getGrantedPermissions()
+                val grantedData = allGranted.intersect(dataPermissions)
+                val grantedRelevant = allGranted.intersect(requested)
+                val bgGranted = bgSupported &&
+                    (HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in allGranted)
+                if (grantedData.isEmpty()) {
+                    call.resolve(
+                        statusPayload("permission_required", "none", emptySet(), bgSupported, false),
+                    )
                 } else {
-                    call.resolve(statusPayload("available", "health_connect", granted))
+                    call.resolve(
+                        statusPayload("available", "health_connect", grantedRelevant, bgSupported, bgGranted),
+                    )
                 }
             } catch (_: Exception) {
-                call.resolve(statusPayload("permission_required", "none", emptySet()))
+                call.resolve(statusPayload("permission_required", "none", emptySet(), false, false))
             }
         }
     }
@@ -167,7 +212,7 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
                 val granted = client.permissionController.getGrantedPermissions()
-                    .intersect(requiredPermissions)
+                    .intersect(dataPermissions)
                 if (granted.isEmpty()) {
                     call.resolve(emptyReadPayload("permission_required"))
                     return@launch
@@ -209,6 +254,26 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun configureBackgroundUpload(call: PluginCall) {
+        try {
+            val saved = HealthTelemetryBackgroundSync.saveConfig(context, call.data)
+            call.resolve(JSObject().put("configured", saved))
+        } catch (_: Exception) {
+            call.resolve(JSObject().put("configured", false))
+        }
+    }
+
+    @PluginMethod
+    fun clearBackgroundUpload(call: PluginCall) {
+        try {
+            HealthTelemetryBackgroundSync.clearConfig(context)
+            call.resolve(JSObject().put("cleared", true))
+        } catch (_: Exception) {
+            call.resolve(JSObject().put("cleared", false))
+        }
+    }
+
+    @PluginMethod
     fun consumeCachedTelemetry(call: PluginCall) {
         val raw = HealthTelemetrySyncWorker.consumeCached(context)
         if (raw == null) {
@@ -233,15 +298,33 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
         status: String,
         source: String,
         granted: Set<String>,
+        backgroundReadSupported: Boolean,
+        backgroundReadGranted: Boolean,
     ): JSObject {
         val list = JSArray()
         for (perm in granted.sorted()) {
             list.put(perm.substringAfterLast('.'))
         }
+        val detectedApps = detectInstalledWearableApps(context)
+        val detectedArray = JSArray()
+        for (label in detectedApps) {
+            detectedArray.put(label)
+        }
+        val diag = HealthTelemetrySyncWorker.readDiagnostics(context)
         return JSObject()
             .put("status", status)
             .put("source", source)
             .put("grantedPermissions", list)
+            .put("backgroundReadSupported", backgroundReadSupported)
+            .put("backgroundReadGranted", backgroundReadGranted)
+            .put("backgroundUploadConfigured", HealthTelemetryBackgroundSync.hasConfig(context))
+            .put("wearableDetected", detectedApps.isNotEmpty())
+            .put("detectedWearableApps", detectedArray)
+            .apply {
+                if (diag.status != null) put("lastBackgroundStatus", diag.status)
+                if (diag.lastSyncAtMs > 0L) put("lastBackgroundSyncAtMs", diag.lastSyncAtMs)
+                if (diag.lastUploadAtMs > 0L) put("lastBackgroundUploadAtMs", diag.lastUploadAtMs)
+            }
     }
 
     private fun emptyReadPayload(status: String): JSObject =
@@ -278,6 +361,49 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
             "gadgetbridge",
             "wear",
         )
+
+        /** Known wearable companion apps queried via `<queries>` with zero runtime permissions. */
+        private val WEARABLE_COMPANION_APPS = listOf(
+            "com.mi.health" to "Mi Fitness",
+            "com.xiaomi.hm.health" to "Zepp Life",
+            "com.huami.watch.hmwatchmanager" to "Zepp",
+            "com.samsung.android.app.watchmanager" to "Galaxy Wearable",
+            "com.sec.android.app.shealth" to "Samsung Health",
+            "com.garmin.android.apps.connectmobile" to "Garmin Connect",
+            "com.huawei.health" to "Huawei Health",
+            "com.fitbit.FitbitMobile" to "Fitbit",
+            "fi.polar.polarflow" to "Polar Flow",
+            "com.ouraring.oura" to "Oura",
+            "com.whoop.android" to "WHOOP",
+            "com.withings.wiscale2" to "Withings",
+            "com.yf.smart.coros" to "COROS",
+            "com.stt.android.suunto" to "Suunto",
+            "nodomain.freeyourgadget.gadgetbridge" to "Gadgetbridge",
+            "com.google.android.wearable.app" to "Wear OS",
+            "com.google.android.apps.wear.companion" to "Pixel Watch",
+        )
+
+        internal fun detectInstalledWearableApps(context: Context): List<String> {
+            val pm = context.packageManager
+            val found = mutableListOf<String>()
+            for ((pkg, label) in WEARABLE_COMPANION_APPS) {
+                val installed = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(pkg, 0)
+                    }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                if (installed && label !in found) {
+                    found.add(label)
+                }
+            }
+            return found
+        }
 
         internal suspend fun readHealthConnectWindow(
             client: HealthConnectClient,

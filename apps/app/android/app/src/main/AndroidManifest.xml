@@ -6,6 +6,24 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Wearable companion apps queried locally (zero runtime permissions) to offer wearable sync. -->
+        <package android:name="com.mi.health" />
+        <package android:name="com.xiaomi.hm.health" />
+        <package android:name="com.huami.watch.hmwatchmanager" />
+        <package android:name="com.samsung.android.app.watchmanager" />
+        <package android:name="com.sec.android.app.shealth" />
+        <package android:name="com.garmin.android.apps.connectmobile" />
+        <package android:name="com.huawei.health" />
+        <package android:name="com.fitbit.FitbitMobile" />
+        <package android:name="fi.polar.polarflow" />
+        <package android:name="com.ouraring.oura" />
+        <package android:name="com.whoop.android" />
+        <package android:name="com.withings.wiscale2" />
+        <package android:name="com.yf.smart.coros" />
+        <package android:name="com.stt.android.suunto" />
+        <package android:name="nodomain.freeyourgadget.gadgetbridge" />
+        <package android:name="com.google.android.wearable.app" />
+        <package android:name="com.google.android.apps.wear.companion" />
     </queries>
 
     <application
@@ -37,6 +55,18 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Android 14+ Health Connect permissions rationale entry point (targetSdk >= 34). -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -101,4 +131,5 @@
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 </manifest>

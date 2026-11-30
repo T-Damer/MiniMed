@@ -410,6 +410,8 @@ export function DiaryToday(props: {
   readonly afterChecklist?: JSX.Element;
   /** A study waiting for the patient's answer (voluntary); shown once the documents are accepted. */
   readonly studyCard?: JSX.Element;
+  /** Wearable companion app detected locally: invites the patient to connect it to Signum. */
+  readonly wearableCard?: JSX.Element;
   readonly controls?: (api: {
     readonly openContacts: () => void;
     readonly openCrisis: () => void;
@@ -824,6 +826,7 @@ export function DiaryToday(props: {
           class="diary-page diary-page--care diary-page--companion diary-today"
         >
           {props.header}
+          {props.wearableCard}
           <CompanionChat
             diaryId={invitation().id}
             session={companionSession}
@@ -896,6 +899,7 @@ export function DiaryToday(props: {
         <AppointmentCard invitation={invitation()} now={now()} />
 
         {props.studyCard}
+        {props.wearableCard}
 
         <Show
           when={props.planMode}

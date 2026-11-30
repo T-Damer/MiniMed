@@ -35,11 +35,49 @@ export type TelemetryPlatformStatus =
   | 'pwa_fallback'
   | 'unsupported';
 
+export type BackgroundSyncDiagnosticStatus =
+  | 'ok'
+  | 'cached_only'
+  | 'background_permission_denied'
+  | 'permission_denied'
+  | 'upload_failed'
+  | 'auth_expired'
+  | 'epoch_rotated'
+  | 'unavailable'
+  | 'error';
+
 export interface HealthTelemetryStatus {
   readonly status: TelemetryPlatformStatus;
   readonly source: 'health_connect' | 'apple_health' | 'phone_steps' | 'none';
   readonly grantedPermissions: readonly string[];
   readonly message?: string;
+  /** Android Health Connect supports `READ_HEALTH_DATA_IN_BACKGROUND` on this device. */
+  readonly backgroundReadSupported?: boolean;
+  /** `READ_HEALTH_DATA_IN_BACKGROUND` has been granted by the user. */
+  readonly backgroundReadGranted?: boolean;
+  /** Native worker holds E2EE credentials for closed-app delivery. */
+  readonly backgroundUploadConfigured?: boolean;
+  /** Latest outcome recorded by the periodic Android background worker. */
+  readonly lastBackgroundStatus?: BackgroundSyncDiagnosticStatus;
+  /** Unix ms of the latest successful background Health Connect read. */
+  readonly lastBackgroundSyncAtMs?: number;
+  /** Unix ms of the latest successful closed-app E2EE upload to the diary relay. */
+  readonly lastBackgroundUploadAtMs?: number;
+  /** Locally detected wearable companion apps (Android `<queries>`, zero extra permissions). */
+  readonly wearableDetected?: boolean;
+  readonly detectedWearableApps?: readonly string[];
+}
+
+export interface BackgroundTelemetryUploadConfig {
+  readonly apiBase: string;
+  readonly patientId: string;
+  readonly deviceId: string;
+  readonly token: string;
+  readonly epoch: number;
+  readonly dataKey: string;
+  readonly signKeyPkcs8: string;
+  readonly cursor: number;
+  readonly revs: Readonly<Record<string, number>>;
 }
 
 export interface RawSleepSession {
@@ -93,6 +131,10 @@ export interface LocalMedHealthTelemetryPlugin {
   }): Promise<RawHealthReadResult & { readonly status?: TelemetryPlatformStatus }>;
   scheduleBackgroundSync?(): Promise<{ readonly scheduled: boolean }>;
   cancelBackgroundSync?(): Promise<{ readonly cancelled: boolean }>;
+  configureBackgroundUpload?(
+    config: BackgroundTelemetryUploadConfig,
+  ): Promise<{ readonly configured: boolean }>;
+  clearBackgroundUpload?(): Promise<{ readonly cleared: boolean }>;
   consumeCachedTelemetry?(): Promise<CachedRawTelemetryResult>;
 }
 
@@ -124,6 +166,12 @@ const webFallbackPlugin: LocalMedHealthTelemetryPlugin = {
   },
   async cancelBackgroundSync() {
     return { cancelled: false };
+  },
+  async configureBackgroundUpload() {
+    return { configured: false };
+  },
+  async clearBackgroundUpload() {
+    return { cleared: true };
   },
   async consumeCachedTelemetry() {
     return { hasCached: false };
@@ -848,11 +896,62 @@ export async function setBackgroundHealthSync(enabled: boolean): Promise<boolean
       const res = await LocalMedHealthTelemetry.scheduleBackgroundSync?.();
       return res?.scheduled === true;
     }
+    await LocalMedHealthTelemetry.clearBackgroundUpload?.();
     const res = await LocalMedHealthTelemetry.cancelBackgroundSync?.();
     return res?.cancelled === true;
   } catch {
     return false;
   }
+}
+
+/** Supplies the native Android background worker with E2EE credentials for closed-app delivery. */
+export async function configureBackgroundHealthUpload(
+  config: BackgroundTelemetryUploadConfig,
+): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    const res = await LocalMedHealthTelemetry.configureBackgroundUpload?.(config);
+    return res?.configured === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Immediately wipes closed-app E2EE upload credentials from Android native storage. */
+export async function clearBackgroundHealthUpload(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await LocalMedHealthTelemetry.clearBackgroundUpload?.();
+  } catch {
+    // Best-effort wipe; never blocks logout or consent withdrawal.
+  }
+}
+
+/**
+ * Whether the patient home screen should show the one-time wearable detection nudge.
+ * Only shown on patient devices (not carers) when passive telemetry is still off, not dismissed,
+ * and a wearable companion app was detected locally on the phone.
+ */
+export function shouldShowWearableNudge(options: {
+  readonly isCarer: boolean;
+  readonly enabled: boolean;
+  readonly dismissed: boolean;
+  readonly status: HealthTelemetryStatus | undefined;
+}): boolean {
+  if (options.isCarer || options.enabled || options.dismissed) return false;
+  const s = options.status;
+  if (!s) return false;
+  if (s.status === 'pwa_fallback' || s.status === 'unsupported') return false;
+  return s.wearableDetected === true;
+}
+
+/** Whether Android Health Connect still needs `READ_HEALTH_DATA_IN_BACKGROUND` for closed-app sync. */
+export function needsBackgroundHealthPermission(
+  status: HealthTelemetryStatus | undefined,
+): boolean {
+  if (!status || status.status !== 'available') return false;
+  if (status.backgroundReadSupported === true && status.backgroundReadGranted !== true) return true;
+  return status.lastBackgroundStatus === 'background_permission_denied';
 }
 
 /**

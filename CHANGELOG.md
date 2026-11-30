@@ -4,6 +4,13 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.134] - 2026-11-30
+
+- **Signum Health Connect background read & closed-app E2EE delivery:** Declare and request `READ_HEALTH_DATA_IN_BACKGROUND` alongside the Android 14+ `VIEW_PERMISSION_USAGE` rationale alias, record honest background worker diagnostics instead of silently swallowing `SecurityException`, and aggregate + seal (`AES-256-GCM` with AAD + `ECDSA P-256` IEEE P1363) changed `PassiveDailySummary` days directly from Android `WorkManager` every 6 hours even when Signum is closed.
+- **Resume sync & local wearable detection:** Pull cached and fresh Health Connect telemetry on app resume (`visibilitychange`, throttled to 15 min), surface missing background permission in «Браслет и шагомер», and detect locally installed wearable companion apps via `<queries>` (zero extra permissions) to offer a dismissible «Кажется, у вас есть носимый девайс» connection card.
+- **Store-aware APK updates, PWA auto-refresh & compliance hardening:** Automatically keep in-app APK self-updates active for direct APKs while deferring store-installed builds (Google Play / RuStore) to their store, recheck Signum PWA updates on resume/online, add direct HTTPS Android APK download links (never `market://`) in Signum PWA settings, enable Android R8 release minification with explicit ProGuard keep rules, add iOS `PrivacyInfo.xcprivacy` + `ITSAppUsesNonExemptEncryption=false`, and publish a standalone `diary/privacy.html` policy linked inside Signum.
+- **Drug-properties batch encoder fixes:** Normalize subcutaneous routes (`sc` → `subcutaneous`, fixing `sublingual` misclassifications), widen JSON schema string caps to eliminate mid-word truncation, expand the Pass 2 overdose/antidote budget, and add a deterministic post-cleaner with unit-conversion-aware verification.
+
 ## [0.6.133] - 2026-11-29
 
 - **Signum wearables & passive telemetry (E2EE, Unix time):** Add opt-in encrypted daily summaries (`PassiveDailySummary`, `pd-<dayStartMs>`) for sleep duration/onset, daily and night steps (`00:00–05:00`), and nocturnal resting heart rate with explicit `wearableConnected` and `completeness` tracking (missing channels stay absent, never `0`; zero-knowledge server sees only ciphertext).

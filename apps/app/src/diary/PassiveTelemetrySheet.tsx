@@ -9,6 +9,15 @@ import {
   formatShortPassiveDate,
   PASSIVE_TELEMETRY_CONSENT,
 } from '@/features/diary/consent/passive-telemetry-consent';
+import {
+  androidApkDownloadUrl,
+  isAndroidWebBrowser,
+  privacyPolicyUrl,
+} from '@/features/diary/diary-links';
+import {
+  type HealthTelemetryStatus,
+  needsBackgroundHealthPermission,
+} from '@/features/diary/telemetry/health-plugin';
 import '@/diary/passive-telemetry.css';
 
 export type PassiveTelemetryPlatformStatus =
@@ -23,10 +32,46 @@ export interface PassiveTelemetrySheetProps {
   readonly enabledAtMs?: number | undefined;
   readonly summaries: readonly PassiveDailySummary[];
   readonly platformStatus?: PassiveTelemetryPlatformStatus | undefined;
+  readonly healthStatus?: HealthTelemetryStatus | undefined;
   readonly syncing?: boolean | undefined;
   readonly onToggle: (enabled: boolean) => void;
   readonly onSyncNow?: (() => void) | undefined;
+  readonly onRequestBackgroundPermission?: (() => void) | undefined;
   readonly onImportFile?: ((file: File) => Promise<string>) | undefined;
+}
+
+function formatSyncStamp(ms: number): string {
+  const date = new Date(ms);
+  return date.toLocaleString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function backgroundSyncNote(
+  healthStatus: HealthTelemetryStatus | undefined,
+  enabled: boolean,
+): string | undefined {
+  if (!enabled || !healthStatus || healthStatus.status !== 'available') return undefined;
+  if (needsBackgroundHealthPermission(healthStatus)) {
+    return 'Фоновый доступ Health Connect не выдан: сводки обновляются только при открытии Signum.';
+  }
+  if (healthStatus.lastBackgroundStatus === 'upload_failed') {
+    return 'Фоновая отправка отложена до появления сети — данные сохранены на устройстве.';
+  }
+  if (healthStatus.lastBackgroundStatus === 'epoch_rotated') {
+    return 'Ключ дневника обновился — нажмите «Обновить сейчас», чтобы возобновить фоновую отправку.';
+  }
+  if (healthStatus.backgroundReadGranted) {
+    const latestMs = healthStatus.lastBackgroundUploadAtMs ?? healthStatus.lastBackgroundSyncAtMs;
+    if (latestMs && Number.isFinite(latestMs)) {
+      return `Фоновая доставка врачу активна · обновлено ${formatSyncStamp(latestMs)}.`;
+    }
+    return 'Фоновая доставка врачу активна (каждые 6 часов, даже когда Signum закрыт).';
+  }
+  return undefined;
 }
 
 function platformNote(status: PassiveTelemetryPlatformStatus): string {
@@ -97,6 +142,20 @@ export function PassiveTelemetrySheet(props: PassiveTelemetrySheetProps): JSX.El
     );
   };
 
+  const detectedAppsLabel = (): string => {
+    const apps = props.healthStatus?.detectedWearableApps;
+    if (!apps || apps.length === 0) return '';
+    return apps.slice(0, 2).join(', ');
+  };
+
+  const bgNote = (): string | undefined => backgroundSyncNote(props.healthStatus, props.enabled);
+
+  const needsBgPermission = (): boolean =>
+    props.enabled && needsBackgroundHealthPermission(props.healthStatus);
+
+  const showAndroidApkAction = (): boolean =>
+    resolvedPlatformStatus() === 'pwa_fallback' && isAndroidWebBrowser();
+
   return (
     <div class="passive-telemetry">
       <p class="passive-telemetry__summary">{PASSIVE_TELEMETRY_CONSENT.summary}</p>
@@ -126,10 +185,56 @@ export function PassiveTelemetrySheet(props: PassiveTelemetrySheetProps): JSX.El
       <section class="passive-telemetry__platform" aria-label="Источник данных">
         <div class="passive-telemetry__platform-body">
           <AppGlyph name="device-mobile" class="passive-telemetry__platform-icon" />
-          <p class="passive-telemetry__platform-text">{platformNote(resolvedPlatformStatus())}</p>
+          <div class="passive-telemetry__platform-copy">
+            <p class="passive-telemetry__platform-text">{platformNote(resolvedPlatformStatus())}</p>
+            <Show when={detectedAppsLabel()}>
+              <p class="passive-telemetry__platform-meta">
+                Обнаружено на телефоне: {detectedAppsLabel()}
+              </p>
+            </Show>
+            <Show when={bgNote()}>
+              {(note) => (
+                <p
+                  class="passive-telemetry__platform-meta"
+                  classList={{ 'passive-telemetry__platform-meta--warn': needsBgPermission() }}
+                >
+                  {note()}
+                </p>
+              )}
+            </Show>
+          </div>
         </div>
-        <Show when={canShowSyncButton() || props.onImportFile}>
+        <Show
+          when={
+            canShowSyncButton() ||
+            needsBgPermission() ||
+            showAndroidApkAction() ||
+            props.onImportFile
+          }
+        >
           <div class="passive-telemetry__actions">
+            <Show when={showAndroidApkAction()}>
+              <a
+                href={androidApkDownloadUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="passive-telemetry__apk-link"
+              >
+                <AppGlyph name="device-mobile" class="passive-telemetry__sync-icon" />
+                <span>Скачать приложение для Android (APK)</span>
+              </a>
+            </Show>
+            <Show when={needsBgPermission() && props.onRequestBackgroundPermission}>
+              <Button
+                type="button"
+                variant="primary"
+                class="passive-telemetry__sync-button"
+                disabled={Boolean(props.syncing)}
+                onClick={() => props.onRequestBackgroundPermission?.()}
+              >
+                Разрешить фоновый сбор
+              </Button>
+            </Show>
             <Show when={canShowSyncButton()}>
               <Button
                 type="button"
@@ -283,6 +388,77 @@ export function PassiveTelemetrySheet(props: PassiveTelemetrySheetProps): JSX.El
           </div>
         </div>
       </section>
+
+      <p class="passive-telemetry__privacy-row">
+        <a
+          href={privacyPolicyUrl()}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="passive-telemetry__privacy-link"
+        >
+          Политика конфиденциальности и обработка данных Health Connect
+        </a>
+      </p>
     </div>
+  );
+}
+
+/**
+ * Dismissible invitation card shown on the patient's diary home when a wearable companion app
+ * (Mi Fitness, Zepp, Garmin, Galaxy Wearable, etc.) is detected locally on the device and passive
+ * telemetry has not yet been connected.
+ */
+export function WearableDetectedCard(props: {
+  readonly detectedApps?: readonly string[] | undefined;
+  readonly onConnect: () => void;
+  readonly onDismiss: () => void;
+}): JSX.Element {
+  const appsText = (): string => {
+    const apps = props.detectedApps?.filter((name) => name.trim().length > 0) ?? [];
+    return apps.length > 0 ? ` (${apps.slice(0, 2).join(', ')})` : '';
+  };
+
+  return (
+    <section
+      class="wearable-nudge"
+      aria-label="Подключение носимого устройства"
+      data-testid="wearable-detected-card"
+    >
+      <span class="wearable-nudge__badge" aria-hidden="true">
+        <AppGlyph name="heartbeat" class="wearable-nudge__glyph" />
+      </span>
+      <div class="wearable-nudge__body">
+        <p class="wearable-nudge__title">Кажется, у вас есть носимый девайс{appsText()}</p>
+        <p class="wearable-nudge__lead">
+          Носите его каждый день и подключите к Signum для более точного анализа вашего состояния!
+        </p>
+        <div class="wearable-nudge__actions">
+          <Button
+            type="button"
+            variant="primary"
+            class="wearable-nudge__connect"
+            onClick={props.onConnect}
+          >
+            Подключить
+          </Button>
+          <Button
+            type="button"
+            variant="quiet"
+            class="wearable-nudge__later"
+            onClick={props.onDismiss}
+          >
+            Не сейчас
+          </Button>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="wearable-nudge__dismiss"
+        aria-label="Скрыть подсказку"
+        onClick={props.onDismiss}
+      >
+        <AppGlyph name="close" class="wearable-nudge__dismiss-icon" />
+      </button>
+    </section>
   );
 }

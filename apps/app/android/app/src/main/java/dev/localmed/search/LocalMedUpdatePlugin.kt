@@ -1,6 +1,7 @@
 package dev.localmed.search
 
 import android.content.Intent
+import android.os.Build
 import androidx.core.content.FileProvider
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -29,6 +30,27 @@ class LocalMedUpdatePlugin : Plugin() {
         removeUpdateListener = null
         cancellationExecutor.shutdown() // Accepted cancellations still acknowledge actual stream cleanup.
         super.handleOnDestroy()
+    }
+
+    @PluginMethod
+    fun getInstallSource(call: PluginCall) {
+        val installer = try {
+            val pm = context.packageManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                pm.getInstallSourceInfo(context.packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstallerPackageName(context.packageName)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val managedByStore = installer != null && installer in MANAGED_STORE_PACKAGES
+        call.resolve(
+            JSObject()
+                .put("installerPackage", installer ?: JSONObject.NULL)
+                .put("managedByStore", managedByStore),
+        )
     }
 
     @PluginMethod
@@ -169,4 +191,14 @@ class LocalMedUpdatePlugin : Plugin() {
 
     private fun safeMessage(error: Exception): String =
         error.message?.take(160) ?: "Unable to update the APK."
+
+    companion object {
+        private val MANAGED_STORE_PACKAGES = setOf(
+            "com.android.vending", // Google Play
+            "ru.vk.store", // RuStore
+            "com.huawei.appmarket", // AppGallery
+            "com.sec.android.app.samsungapps", // Galaxy Store
+            "com.amazon.venezia", // Amazon Appstore
+        )
+    }
 }
