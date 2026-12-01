@@ -35,11 +35,13 @@
 
 /* The wide-screen popover scales in from its button and out again before Kobalte unmounts it. */
 .sheet-popover__floating[data-expanded] {
+  transform-origin: var(--kb-popper-content-transform-origin, top left);
   animation: sheet-popover-in var(--motion-fast, 120ms) var(--motion-ease-out, ease-out) both;
 }
 
 .sheet-popover__floating[data-closed] {
   pointer-events: none;
+  transform-origin: var(--kb-popper-content-transform-origin, top left);
   animation: sheet-popover-out var(--motion-fast, 120ms) var(--motion-ease, ease-in) both;
 }
 

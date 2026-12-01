@@ -6,7 +6,7 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--theme-border);
-  border-radius: 0.875rem;
+  border-radius: 0.9rem;
   background: var(--theme-surface-raised);
   overflow: hidden;
 }
@@ -33,10 +33,18 @@
   font: inherit;
   font-size: 0.9rem;
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--motion-ease),
     color var(--motion-fast) var(--motion-ease);
+}
+
+.quick-note-split__action--wide {
+  justify-content: flex-start;
+  min-height: 4rem;
+  padding: 0.85rem 1rem;
+  gap: 0.75rem;
 }
 
 .quick-note-split__action:focus-visible {
@@ -53,7 +61,7 @@
   display: block;
   width: 1px;
   align-self: stretch;
-  margin-block: 0.5rem;
+  margin-block: 0.55rem;
   background: var(--theme-border);
 }
 
@@ -68,15 +76,39 @@
   color: var(--theme-accent);
 }
 
+.quick-note-split__icon-wrap--wide {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.65rem;
+}
+
 .quick-note-split__icon {
-  width: 1rem;
-  height: 1rem;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.quick-note-split__copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.08rem;
 }
 
 .quick-note-split__label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.quick-note-split__sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
 }
 
 @media (hover: hover) and (pointer: fine) {

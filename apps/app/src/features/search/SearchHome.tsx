@@ -17,12 +17,14 @@ import { toast } from 'solid-sonner';
 import { animatePageEnter } from '@/app/page-enter';
 import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import { Button } from '@/components/Button';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { PageHeroBand, remToPx, setLength, watchInsets } from '@/components/PageHero';
 import { SkeletonLines } from '@/components/PageSkeleton';
 import { ReleaseLinks } from '@/components/ReleaseLinks';
 import { SheetPopover } from '@/components/SheetPopover';
 import { useStickySurface } from '@/components/sticky-surface';
+import { CORE_DOWNLOAD_SIZE_LABEL } from '@/composition/core-download';
 import { ASSESSMENT_PACKS_EVENT } from '@/features/assessments/assessment-packs';
 import { CALCULATOR_PACKS_EVENT } from '@/features/calculators/calculator-packs';
 import {
@@ -50,6 +52,13 @@ import { medicationDocumentGroups } from '@/features/medications/medicationGroup
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
 import { SECTION_DOCUMENT_COUNTS } from '@/features/modules/module-catalog-shell';
 import { loadedModuleCatalog } from '@/features/modules/module-catalog-state';
+import {
+  diariesPath,
+  notesFormsPath,
+  notesPatientsPath,
+  notesTemplatesPath,
+  notesWorksheetsPath,
+} from '@/features/notes/notes-routing';
 import { QuickNoteSplitTile } from '@/features/notes/QuickNoteSplitTile';
 import { PRESCRIPTION_TOOL } from '@/features/prescription/prescription-tool';
 import { LazyDefinitionReferencePanel } from '@/features/reference/LazyDefinitionReferencePanel';
@@ -71,14 +80,13 @@ import {
   searchResultDocumentKind,
 } from '@/features/search/ScopedMedicalCore';
 import { SearchCoreStatusNote } from '@/features/search/SearchCoreStatusNote';
+import { SearchHomeHub } from '@/features/search/SearchHomeHub';
 import { type HomeFeature, SearchHomeIntro } from '@/features/search/SearchHomeIntro';
-import { SearchHomeToolsBlock } from '@/features/search/SearchHomeToolsBlock';
 import { SearchIcd11Offer } from '@/features/search/SearchIcd11Offer';
 import { SearchNoResults } from '@/features/search/SearchNoResults';
 import { SearchQuickAccess } from '@/features/search/SearchQuickAccess';
 import { SearchResultModuleDownload } from '@/features/search/SearchResultModuleDownload';
 import { SearchSectionPicker } from '@/features/search/SearchSectionPicker';
-import { SearchSectionsOverview } from '@/features/search/SearchSectionsOverview';
 import { SearchWorkspace } from '@/features/search/SearchWorkspace';
 import {
   SEARCH_CORE_NOTE_DELAY_MS,
@@ -111,6 +119,9 @@ import { sectionShortcutRows, sectionsOverviewRows } from '@/features/search/sec
 import { UnifiedSearchCatalog } from '@/features/search/UnifiedSearchCatalog';
 import { hideUsefulFeatures, USEFUL_FEATURES_NOTICE_ID } from '@/features/search/useful-features';
 import { useSearchSectionDownloads } from '@/features/search/useSearchSectionDownloads';
+import { isE5ModelInstalled } from '@/features/semantic/e5-model-source';
+import { subscribeE5Model } from '@/features/semantic/e5-model-store';
+import { SemanticModelOffer } from '@/features/semantic/SemanticModelOffer';
 import { settingsPageHash } from '@/features/settings/settings-routing';
 import { FeatureTour } from '@/features/setup/FeatureTour';
 import { SkinHomeEntry } from '@/features/skin/SkinHomeEntry';
@@ -381,6 +392,13 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     !browsingIcd11() &&
     !catalogQuery().trim() &&
     (catalogLoading() || (!props.baseCore && !catalogError()));
+  const [toolsSheetOpen, setToolsSheetOpen] = createSignal(false);
+  const [e5Installed, setE5Installed] = createSignal<boolean | undefined>(undefined);
+  const totalKnowledgeDocuments = createMemo(() => {
+    const allSection = sourceSections().find((entry) => entry.id === 'all');
+    if (allSection?.count !== undefined && allSection.count > 0) return allSection.count;
+    return documents().length;
+  });
   const catalogView = (): JSX.Element => (
     <Show
       when={showSectionsOverview()}
@@ -436,17 +454,17 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         </div>
       }
     >
-      <>
-        <QuickNoteSplitTile class="quick-note-split--home" />
-        <SearchHomeToolsBlock tools={builtInTools()} />
-        <SearchSectionsOverview
-          rows={sectionsOverviewRows(sourceSections())}
-          shortcuts={sectionShortcutRows(downloads.catalog().modules)}
-          locked={sectionLocked}
-          waitMark={sectionWaitMark(waitingCoreStatus())}
-          onSelect={(next) => openSection(next)}
-        />
-      </>
+      <QuickNoteSplitTile variant="wide" class="quick-note-split--home" />
+      <SearchHomeHub
+        totalDocuments={totalKnowledgeDocuments()}
+        totalTools={quickTools().length}
+        sectionRows={sectionsOverviewRows(sourceSections())}
+        sectionShortcuts={sectionShortcutRows(downloads.catalog().modules)}
+        sectionLocked={sectionLocked}
+        sectionWaitMark={sectionWaitMark(waitingCoreStatus())}
+        onSelectSection={(next) => openSection(next)}
+        onOpenTools={() => setToolsSheetOpen(true)}
+      />
     </Show>
   );
   /** Default graph: the current results and their neighbours, not the whole scope. */
@@ -630,6 +648,30 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   /** «Полезные функции» above the empty search field, starting from today's capability. The relation
    * map and the random record are not repeated here: both have buttons in the page header. */
   const homeFeatures = createMemo((): readonly HomeFeature[] => [
+    {
+      id: 'patients-and-diaries',
+      render: () => (
+        <HomeFeatureCard
+          icon="users"
+          title="Пациенты и дневники"
+          text="Карточки, визиты, динамика показателей и зашифрованное хранилище на устройстве"
+          action={{ label: 'Пациенты', icon: 'users', href: notesPatientsPath() }}
+          secondary={{ label: 'Дневники', icon: 'heartbeat', href: diariesPath() }}
+        />
+      ),
+    },
+    {
+      id: 'custom-templates',
+      render: () => (
+        <HomeFeatureCard
+          icon="notepad"
+          title="Свои опросники и шаблоны"
+          text="Создавайте личные бланки осмотра и анкеты с автоподстановкой данных пациента"
+          action={{ label: 'Шаблоны', icon: 'notepad', href: notesTemplatesPath() }}
+          secondary={{ label: 'Анкеты', icon: 'file-text', href: notesWorksheetsPath() }}
+        />
+      ),
+    },
     { id: 'ecg-photo', render: () => <EcgHomeEntry /> },
     ...(experimentalModulesEnabled()
       ? [{ id: 'skin-photo', render: () => <SkinHomeEntry /> }]
@@ -653,7 +695,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                 }
               : { label: 'Просмотр снимков', icon: 'image', run: () => setImagingOpen(true) }
           }
-          secondary={{ label: 'Мои файлы', icon: 'folder-open', href: '#/notes' }}
+          secondary={{ label: 'Бланки', icon: 'file-text', href: notesFormsPath() }}
         />
       ),
     },
@@ -1150,6 +1192,24 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     onCleanup(() => window.removeEventListener(SEARCH_EVERYWHERE_EVENT, searchEverywhere));
   });
 
+  createEffect(() => {
+    if (!clinicalAnalysis()) return;
+    let active = true;
+    const probe = (): void => {
+      void isE5ModelInstalled().then((installed) => {
+        if (active) setE5Installed(installed);
+      });
+    };
+    probe();
+    const unsubscribe = subscribeE5Model(probe);
+    onCleanup(() => {
+      active = false;
+      unsubscribe();
+    });
+  });
+
+  const coreNeedsDownload = (): boolean => props.coreStatus?.kind === 'download-required';
+
   return (
     <section class="search-home page-grain" aria-label="Поиск MiniMed">
       <PageHeroBand hero={PAGE_HEROES.search} class="page-hero--search" />
@@ -1245,44 +1305,75 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
             props.coreStatus.kind !== 'download-required' &&
             props.coreStatus.kind !== 'waiting'
           }
+          controlsReplacement={
+            coreNeedsDownload() ? (
+              <div class="search-base-download-row" data-testid="search-core-download-bar">
+                <span class="search-base-download-row__copy">
+                  <strong class="search-base-download-row__title">
+                    Для поиска нужна основная база
+                  </strong>
+                  <span class="search-base-download-row__hint">
+                    Можно уже вводить запрос — поиск заработает сразу после загрузки
+                  </span>
+                </span>
+                <Show when={props.onDownloadCore}>
+                  {(download) => (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      class="search-base-download-row__action"
+                      onClick={() => download()()}
+                    >
+                      Скачать · ~{CORE_DOWNLOAD_SIZE_LABEL}
+                    </Button>
+                  )}
+                </Show>
+              </div>
+            ) : undefined
+          }
           fieldStatus={
-            <Show when={!sectionHasLoader()}>
-              <Show
-                when={
-                  noteCoreStatus()?.kind !== 'opening' && noteCoreStatus()
-                    ? undefined
-                    : props.installedProgress
-                }
-                fallback={
-                  <Show when={noteCoreStatus()}>
-                    {(status) => (
-                      <SearchCoreStatusNote
-                        variant="inline"
-                        status={status()}
-                        {...(props.onRetryCore ? { onRetry: props.onRetryCore } : {})}
-                        {...(props.onDownloadCore ? { onDownload: props.onDownloadCore } : {})}
+            <>
+              <Show when={!sectionHasLoader() && !coreNeedsDownload()}>
+                <Show
+                  when={
+                    noteCoreStatus()?.kind !== 'opening' && noteCoreStatus()
+                      ? undefined
+                      : props.installedProgress
+                  }
+                  fallback={
+                    <Show when={noteCoreStatus()}>
+                      {(status) => (
+                        <SearchCoreStatusNote
+                          variant="inline"
+                          status={status()}
+                          {...(props.onRetryCore ? { onRetry: props.onRetryCore } : {})}
+                          {...(props.onDownloadCore ? { onDownload: props.onDownloadCore } : {})}
+                        />
+                      )}
+                    </Show>
+                  }
+                >
+                  {(progress) => (
+                    <div class="search-core-status search-core-status--inline">
+                      <span class="search-core-status__title">
+                        {progress().processed === progress().total
+                          ? 'Подготавливаем поиск по наборам…'
+                          : `Подключаем локальные наборы · ${progress().processed} / ${progress().total}`}
+                      </span>
+                      <progress
+                        class="search-core-status__progress"
+                        aria-label="Подключение локальных наборов"
+                        value={progress().processed}
+                        max={progress().total}
                       />
-                    )}
-                  </Show>
-                }
-              >
-                {(progress) => (
-                  <div class="search-core-status search-core-status--inline">
-                    <span class="search-core-status__title">
-                      {progress().processed === progress().total
-                        ? 'Подготавливаем поиск по наборам…'
-                        : `Подключаем локальные наборы · ${progress().processed} / ${progress().total}`}
-                    </span>
-                    <progress
-                      class="search-core-status__progress"
-                      aria-label="Подключение локальных наборов"
-                      value={progress().processed}
-                      max={progress().total}
-                    />
-                  </div>
-                )}
+                    </div>
+                  )}
+                </Show>
               </Show>
-            </Show>
+              <Show when={clinicalAnalysis() && e5Installed() === false && !coreNeedsDownload()}>
+                <SemanticModelOffer onInstalled={() => setE5Installed(true)} />
+              </Show>
+            </>
           }
           specialty={specialty()}
           catalogResultCount={visibleTools().length}
@@ -1315,7 +1406,13 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           )}
           catalogOnly={catalogOnly()}
           showExamples
-          toolStrip={<SearchQuickAccess tools={quickTools()} />}
+          toolStrip={
+            <SearchQuickAccess
+              tools={quickTools()}
+              open={toolsSheetOpen()}
+              onOpenChange={setToolsSheetOpen}
+            />
+          }
           // An open section (calculators, questionnaires, ...) starts at its own list: the promo
           // carousel belongs to the section list only.
           intro={
@@ -1343,11 +1440,13 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           // The field stays usable while the core opens; its status is a line at the block's bottom.
           // One line on a 375 px phone: a textarea placeholder cannot end with «…».
           placeholder={
-            scope() === 'diagnosis'
-              ? 'Опишите случай: жалобы, анамнез, находки'
-              : scope() === 'icd11'
-                ? 'Код МКБ-11 или название'
-                : 'Болезнь, код МКБ, препарат, фраза'
+            coreNeedsDownload()
+              ? 'Начните вводить запрос — найдём после загрузки базы'
+              : scope() === 'diagnosis'
+                ? 'Опишите случай: жалобы, анамнез, находки'
+                : scope() === 'icd11'
+                  ? 'Код МКБ-11 или название'
+                  : 'Болезнь, код МКБ, препарат, фраза'
           }
           modePicker={
             <div class="search-source-controls">

@@ -198,6 +198,8 @@ interface SearchWorkspaceProps {
   readonly onFieldElement?: (form: HTMLFormElement) => void;
   /** Empty-field content under the field (tools, capabilities); folds away once a search starts. */
   readonly intro?: JSX.Element;
+  /** Replaces the bottom search controls row (e.g. single download CTA before the core is installed). */
+  readonly controlsReplacement?: JSX.Element;
   /** A compact row right under the field that stays while results show (the doctor's tools). */
   readonly toolStrip?: JSX.Element;
   /** Document ids of the current result groups, e.g. to centre the knowledge graph on them. */
@@ -2038,96 +2040,106 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             </Show>
             <Show when={expanded()}>
               <div class="query-actions">
-                <Show when={query().length > 16_000}>
-                  <strong class="query-character-count">
-                    {query().length.toLocaleString('ru-RU')} / 20 000
-                  </strong>
-                </Show>
-                <div
-                  class="query-buttons"
-                  classList={{ 'query-buttons--with-picker': modePicker.toArray().length > 0 }}
+                <Show
+                  when={!props.controlsReplacement}
+                  fallback={
+                    <div class="query-actions__replacement">{props.controlsReplacement}</div>
+                  }
                 >
-                  {modePicker()}
-                  <Popover
-                    open={toolPickerOpen()}
-                    onOpenChange={setToolPickerOpen}
-                    placement="bottom-start"
-                    gutter={8}
-                    flip={false}
-                    slide
-                    fitViewport
-                    overflowPadding={8}
+                  <Show when={query().length > 16_000}>
+                    <strong class="query-character-count">
+                      {query().length.toLocaleString('ru-RU')} / 20 000
+                    </strong>
+                  </Show>
+                  <div
+                    class="query-buttons"
+                    classList={{ 'query-buttons--with-picker': modePicker.toArray().length > 0 }}
                   >
-                    <Popover.Anchor class="search-tool-picker" />
-                    <Popover.Portal>
-                      <Popover.Content
-                        class="search-tool-picker__menu"
-                        id="search-calculator-tools"
-                        role="listbox"
-                        aria-label="Калькуляторы"
-                        onOpenAutoFocus={(event) => event.preventDefault()}
-                        onFocusOutside={(event) => event.preventDefault()}
-                      >
-                        <p class="search-tool-picker__heading">Калькуляторы</p>
-                        <For each={toolSuggestions()}>
-                          {(definition, index) => (
-                            <button
-                              class="search-tool-picker__option"
-                              classList={{
-                                'search-tool-picker__option--active':
-                                  toolPickerActive() === index(),
-                              }}
-                              id={`search-calculator-tool-${index()}`}
-                              type="button"
-                              role="option"
-                              aria-selected={toolPickerActive() === index()}
-                              onMouseDown={(event) => event.preventDefault()}
-                              onMouseEnter={() => setToolPickerActive(index())}
-                              onClick={() =>
-                                definition.state === 'available' &&
-                                selectCalculatorTool(definition.slug)
-                              }
-                            >
-                              <AppGlyph class="search-tool-picker__option-icon" name="calculator" />
-                              <span class="search-tool-picker__option-copy">
-                                <strong class="search-tool-picker__option-title">
-                                  {definition.shortTitle}
-                                </strong>
-                                <span class="search-tool-picker__option-detail">
-                                  {definition.title}
+                    {modePicker()}
+                    <Popover
+                      open={toolPickerOpen()}
+                      onOpenChange={setToolPickerOpen}
+                      placement="bottom-start"
+                      gutter={8}
+                      flip={false}
+                      slide
+                      fitViewport
+                      overflowPadding={8}
+                    >
+                      <Popover.Anchor class="search-tool-picker" />
+                      <Popover.Portal>
+                        <Popover.Content
+                          class="search-tool-picker__menu"
+                          id="search-calculator-tools"
+                          role="listbox"
+                          aria-label="Калькуляторы"
+                          onOpenAutoFocus={(event) => event.preventDefault()}
+                          onFocusOutside={(event) => event.preventDefault()}
+                        >
+                          <p class="search-tool-picker__heading">Калькуляторы</p>
+                          <For each={toolSuggestions()}>
+                            {(definition, index) => (
+                              <button
+                                class="search-tool-picker__option"
+                                classList={{
+                                  'search-tool-picker__option--active':
+                                    toolPickerActive() === index(),
+                                }}
+                                id={`search-calculator-tool-${index()}`}
+                                type="button"
+                                role="option"
+                                aria-selected={toolPickerActive() === index()}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onMouseEnter={() => setToolPickerActive(index())}
+                                onClick={() =>
+                                  definition.state === 'available' &&
+                                  selectCalculatorTool(definition.slug)
+                                }
+                              >
+                                <AppGlyph
+                                  class="search-tool-picker__option-icon"
+                                  name="calculator"
+                                />
+                                <span class="search-tool-picker__option-copy">
+                                  <strong class="search-tool-picker__option-title">
+                                    {definition.shortTitle}
+                                  </strong>
+                                  <span class="search-tool-picker__option-detail">
+                                    {definition.title}
+                                  </span>
                                 </span>
-                              </span>
-                            </button>
-                          )}
-                        </For>
-                        <Show when={toolSuggestions().length === 0}>
-                          <p class="search-tool-picker__empty">
-                            Установленный калькулятор не найден
-                          </p>
-                        </Show>
-                      </Popover.Content>
-                    </Popover.Portal>
-                  </Popover>
-                  <div class="search-submit-reveal visible">
-                    <div class="search-submit-reveal__content search-submit-reveal__content--visible">
-                      <button
-                        class="search-button"
-                        data-testid="search-submit"
-                        data-haptic="medium"
-                        type="submit"
-                        aria-label={submitBusy() ? 'Ищем…' : 'Найти'}
-                        title={submitBusy() ? 'Ищем…' : 'Найти (Enter)'}
-                        aria-busy={submitBusy()}
-                        disabled={loading() || props.searchAllowed === false}
-                      >
-                        <AppGlyph
-                          name={submitBusy() ? 'refresh' : 'arrow-up'}
-                          class={`search-button__icon${submitBusy() ? ' search-button__icon--spinning' : ''}`}
-                        />
-                      </button>
+                              </button>
+                            )}
+                          </For>
+                          <Show when={toolSuggestions().length === 0}>
+                            <p class="search-tool-picker__empty">
+                              Установленный калькулятор не найден
+                            </p>
+                          </Show>
+                        </Popover.Content>
+                      </Popover.Portal>
+                    </Popover>
+                    <div class="search-submit-reveal visible">
+                      <div class="search-submit-reveal__content search-submit-reveal__content--visible">
+                        <button
+                          class="search-button"
+                          data-testid="search-submit"
+                          data-haptic="medium"
+                          type="submit"
+                          aria-label={submitBusy() ? 'Ищем…' : 'Найти'}
+                          title={submitBusy() ? 'Ищем…' : 'Найти (Enter)'}
+                          aria-busy={submitBusy()}
+                          disabled={loading() || props.searchAllowed === false}
+                        >
+                          <AppGlyph
+                            name={submitBusy() ? 'refresh' : 'arrow-up'}
+                            class={`search-button__icon${submitBusy() ? ' search-button__icon--spinning' : ''}`}
+                          />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
+                </Show>
               </div>
             </Show>
             {props.fieldStatus}

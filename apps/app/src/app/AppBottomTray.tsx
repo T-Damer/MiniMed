@@ -23,6 +23,7 @@ import { formatRecordingDuration } from '@/features/asr/visit-recording';
 import { conversationSession } from '@/features/conversations/conversation-session';
 import { getDownloadQueue } from '@/features/downloads/download-service';
 import type { SearchCoreStatus } from '@/features/search/search-core-status';
+import { isSearchHash } from '@/features/search/search-query-route';
 import { visitRoute } from '@/state/app-back';
 
 /** Portal target inside the left wing of Bottom Bar 2 for opt-in satellite controls (e.g. ClinicalTabsBar). */
@@ -86,13 +87,28 @@ export function AppBottomTray(props: {
     }
   });
 
-  const statusPill = createMemo<BottomTrayStatusPill | null>(() =>
-    resolveBottomTrayStatus({
+  const [hash, setHash] = createSignal(typeof window !== 'undefined' ? window.location.hash : '');
+  onMount(() => {
+    const onHash = (): void => {
+      setHash(window.location.hash);
+    };
+    window.addEventListener('hashchange', onHash);
+    onCleanup(() => window.removeEventListener('hashchange', onHash));
+  });
+
+  const statusPill = createMemo<BottomTrayStatusPill | null>(() => {
+    const resolved = resolveBottomTrayStatus({
       coreStatus: props.coreStatus(),
       installedProgress: props.installedProgress(),
       downloads: downloads(),
-    }),
-  );
+    });
+    // Search already presents a single primary download CTA inside the search box itself;
+    // avoid duplicating a second «Скачать базу» button in the bottom dock on the Search tab.
+    if (resolved?.action === 'download-core' && (hash() === '' || isSearchHash(hash()))) {
+      return null;
+    }
+    return resolved;
+  });
 
   const recordingActive = (): boolean =>
     props.recorderEnabled() && Boolean(conversationSession.recorder());

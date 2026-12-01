@@ -1,5 +1,4 @@
 import type { MedicalDocumentSummary } from '@localmed/contracts';
-import { OverlayScrollbarsComponent } from 'overlayscrollbars-solid';
 import {
   createDeferred,
   createEffect,
@@ -101,9 +100,9 @@ export function SearchSectionPicker(props: {
       onOpenChange={(value) => {
         setOpen(value);
         if (value) {
-          downloads.refresh();
           setQuery('');
           setExpanded(props.group ? props.scope : undefined);
+          requestAnimationFrame(() => downloads.refresh());
         }
       }}
       title="Разделы поиска"
@@ -159,15 +158,7 @@ export function SearchSectionPicker(props: {
         onInput={setQuery}
         onClear={() => setQuery('')}
       />
-      <OverlayScrollbarsComponent
-        class="search-section-menu__list"
-        options={{ overflow: { x: 'hidden', y: 'scroll' }, scrollbars: { autoHide: 'never' } }}
-        events={{
-          initialized: (instance) =>
-            instance.elements().viewport.classList.add('search-section-menu__viewport'),
-        }}
-        defer
-      >
+      <div class="search-section-menu__list scrollbar-themed">
         <div class="search-section-menu__items">
           <Index each={rows()}>
             {(row) => {
@@ -290,7 +281,7 @@ export function SearchSectionPicker(props: {
             <p class="search-section-menu__empty">Разделы не найдены</p>
           </Show>
         </div>
-      </OverlayScrollbarsComponent>
+      </div>
       <a
         class="search-section-menu__downloads"
         href={SETTINGS_DOWNLOADS_HASH}

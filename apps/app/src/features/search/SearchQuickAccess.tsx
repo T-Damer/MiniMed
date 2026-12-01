@@ -209,8 +209,16 @@ function CollectionRenameForm(props: {
 export function SearchQuickAccess(props: {
   /** Every tool that can be starred: app tools with a group, then the catalog. */
   readonly tools: readonly QuickTool[];
+  /** Optional external open state so another control (e.g. Home hub card) can open this sheet. */
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
 }): JSX.Element {
-  const [open, setOpen] = createSignal(false);
+  const [localOpen, setLocalOpen] = createSignal(false);
+  const open = (): boolean => (props.open !== undefined ? props.open : localOpen());
+  const setOpen = (next: boolean): void => {
+    setLocalOpen(next);
+    props.onOpenChange?.(next);
+  };
   const [expanded, setExpanded] = createSignal<string>();
   const [renaming, setRenaming] = createSignal<string>();
   const [pendingDelete, setPendingDelete] = createSignal<ItemCollection>();
@@ -244,7 +252,7 @@ export function SearchQuickAccess(props: {
           <li class="search-quick-access__chip-item">
             <button
               type="button"
-              class="search-quick-access__all search-quick-access__all--icon"
+              class="search-quick-access__all"
               data-tour="all-tools"
               aria-haspopup="dialog"
               aria-label="Все инструменты"
@@ -255,6 +263,7 @@ export function SearchQuickAccess(props: {
                 name="squares-four"
                 class="search-quick-access__chip-icon search-quick-access__chip-icon--on-primary"
               />
+              <span class="search-quick-access__all-label">Инструменты</span>
             </button>
           </li>
           <For each={chips()}>{(tool) => <QuickToolChip tool={tool} />}</For>
