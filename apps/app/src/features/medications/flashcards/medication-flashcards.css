@@ -1,0 +1,341 @@
+/* Medication flashcards study view (BEM, theme-aware, iOS fast motion). */
+
+.med-flashcards {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.med-flashcards__section {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.med-flashcards__heading {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--theme-text-muted);
+}
+
+.med-flashcards__decks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.65rem;
+}
+
+.med-flashcards__deck {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel, 0.75rem);
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease);
+}
+
+.med-flashcards__deck-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.med-flashcards__deck-title {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--theme-text);
+}
+
+.med-flashcards__deck-count {
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.med-flashcards__deck-sub {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--theme-text-muted);
+}
+
+.med-flashcards__custom-box {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel, 0.75rem);
+  background: var(--theme-surface-raised);
+}
+
+.med-flashcards__custom-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.med-flashcards__custom-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.med-flashcards__pick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.1rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: var(--theme-surface);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.med-flashcards__pick-chip--selected {
+  border-color: var(--theme-accent);
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+}
+
+/* ---------- Active study stage ---------- */
+
+.med-flashcards__stage {
+  display: grid;
+  gap: 0.8rem;
+  max-width: 38rem;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.med-flashcards__topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.med-flashcards__back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.med-flashcards__btn-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+}
+
+.med-flashcards__progress-meta {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--theme-text-muted);
+}
+
+.med-flashcards__progress-track {
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-border) 75%, transparent);
+}
+
+.med-flashcards__progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--theme-accent);
+  transition: width var(--motion-base) var(--motion-ease-out);
+}
+
+.med-flashcards__card {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-height: 15.5rem;
+  width: 100%;
+  padding: 1.25rem 1.15rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.95rem;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  box-shadow: var(--shadow-paper);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+.med-flashcards__card--flipped {
+  border-color: var(--theme-accent);
+}
+
+.med-flashcards__card-side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--theme-text-muted);
+}
+
+.med-flashcards__card-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--theme-text);
+}
+
+.med-flashcards__card-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--theme-text-muted);
+}
+
+.med-flashcards__clue {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.5;
+  color: var(--theme-text);
+}
+
+.med-flashcards__facts {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.med-flashcards__fact {
+  display: grid;
+  gap: 0.12rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.55rem;
+  background: var(--theme-surface);
+}
+
+.med-flashcards__fact-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--theme-text-muted);
+}
+
+.med-flashcards__fact-value {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--theme-text);
+}
+
+.med-flashcards__hint {
+  margin: auto 0 0;
+  font-size: 0.8125rem;
+  color: var(--theme-text-muted);
+}
+
+.med-flashcards__controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.med-flashcards__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.85rem;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-control, 0.75rem);
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.med-flashcards__action--repeat {
+  border-color: color-mix(in srgb, var(--theme-warning) 55%, var(--theme-border));
+  color: var(--theme-text);
+  background: color-mix(in srgb, var(--theme-warning) 16%, var(--theme-surface-raised));
+}
+
+.med-flashcards__action--know {
+  border-color: var(--theme-accent);
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+}
+
+.med-flashcards__action--wide {
+  grid-column: 1 / -1;
+}
+
+.med-flashcards__done {
+  display: grid;
+  justify-items: center;
+  gap: 0.65rem;
+  padding: 1.5rem 1.1rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.95rem;
+  background: var(--theme-surface-raised);
+  text-align: center;
+}
+
+.med-flashcards__done-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  color: var(--theme-text);
+}
+
+.med-flashcards__done-stats {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--theme-text-muted);
+}
+
+@media (hover: hover) {
+  .med-flashcards__deck:hover,
+  .med-flashcards__back-btn:hover,
+  .med-flashcards__pick-chip:hover,
+  .med-flashcards__action:hover {
+    border-color: var(--theme-accent);
+  }
+}

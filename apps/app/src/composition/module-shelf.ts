@@ -36,6 +36,7 @@ import type {
   ShelfResponse,
   ShelfStats,
 } from '@/composition/module-shelf-protocol';
+import { scheduleMacrotask } from '@/state/yield-task';
 
 import { RELEASE_VERSION } from '../../../../release';
 
@@ -474,18 +475,23 @@ class ShelfShard {
       const streamedParts = this.batchParts.get(data.id);
       this.batchParts.delete(data.id);
       if ('error' in data) {
-        pending.reject(new Error(data.error));
+        const error = new Error(data.error);
+        scheduleMacrotask(() => pending.reject(error));
         return;
       }
       if (streamedParts && Array.isArray(data.result)) {
-        const merged = (data.result as ShelfCallOutcome[]).map((outcome, index) => {
-          const rows = streamedParts.get(index);
-          return rows && 'value' in outcome ? { value: rows } : outcome;
+        const rawOutcomes = data.result as ShelfCallOutcome[];
+        scheduleMacrotask(() => {
+          const merged = rawOutcomes.map((outcome, index) => {
+            const rows = streamedParts.get(index);
+            return rows && 'value' in outcome ? { value: rows } : outcome;
+          });
+          pending.resolve(merged);
         });
-        pending.resolve(merged);
         return;
       }
-      pending.resolve(data.result);
+      const result = data.result;
+      scheduleMacrotask(() => pending.resolve(result));
     };
     worker.onerror = () => this.shutdown(new Error('The module shelf worker failed.'));
     const ready = this.request({ type: 'init', poolName: this.options.poolName }).then((names) => {

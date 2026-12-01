@@ -76,6 +76,12 @@ html:not(:has(.app-bottom-nav)) .floating-window-controls {
   bottom: max(0.75rem, calc(0.75rem + var(--safe-bottom)));
 }
 
+/* When Bottom Bar 2 is active, keep edge controls cleanly above the full two-layer dock. */
+html:has(.app-bottom-tray:not(.app-bottom-tray--empty))
+.floating-window-controls:not(.floating-window-controls--no-nav) {
+  bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem);
+}
+
 /* ---- Tap targets: a finger-sized hit area behind a small control, its look unchanged -------- */
 
 .help-icon-link,

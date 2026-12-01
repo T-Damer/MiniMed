@@ -32,6 +32,7 @@ import type {
 } from '@/composition/opfs-pack-protocol';
 import { recordEpochInstallPhase } from '@/features/modules/install-timing';
 import { perfSpan } from '@/state/perf-log';
+import { nextMacrotask, scheduleMacrotask } from '@/state/yield-task';
 
 type PendingCall = {
   readonly resolve: (result: unknown) => void;
@@ -59,7 +60,7 @@ type PackListingMethod =
 
 /** Hands `value` on in a later task, letting the browser draw a frame first. */
 function nextTask<T>(value: T): Promise<T> {
-  return new Promise((resolve) => setTimeout(() => resolve(value), 0));
+  return nextMacrotask(value);
 }
 
 function createPackWorker(): Worker {
@@ -137,8 +138,13 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
       this.pending.delete(event.data.id);
       const gathered = this.parts.get(event.data.id);
       this.parts.delete(event.data.id);
-      if ('error' in event.data) pending.reject(new Error(event.data.error));
-      else pending.resolve(gathered ?? event.data.result);
+      if ('error' in event.data) {
+        const error = new Error(event.data.error);
+        scheduleMacrotask(() => pending.reject(error));
+      } else {
+        const result = gathered ?? event.data.result;
+        scheduleMacrotask(() => pending.resolve(result));
+      }
     };
     worker.onerror = () => this.shutdown(new Error('OPFS pack worker failed.'));
   }

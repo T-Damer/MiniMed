@@ -3,9 +3,10 @@ import {
   OPENING_DOCUMENT_TITLE,
   rememberDocumentTitle,
 } from '@/features/library/document-title-hints';
+import { pushRoute } from '@/state/app-back';
 import { buildOfficialDocumentHash, type ExactDocumentIdentity } from '@/state/document-route';
 import { appendDocumentCrumb, beginDocumentTrail, loadDocumentTrail } from '@/state/document-trail';
-import { flushReaderPositions } from '@/state/history-entries';
+import { flushReaderPositions, stripHistoryLayerFlag } from '@/state/history-entries';
 
 export const OPEN_DOCUMENT_EVENT = 'minimed:open-document';
 const PREFER_SUMMARY_KEY = 'minimed:document-prefer-summary';
@@ -37,7 +38,7 @@ export interface OpenDocumentOverlayOptions {
  */
 export function replaceLocationHash(hash: string): void {
   const oldURL = window.location.href;
-  window.history.replaceState(window.history.state, '', hash);
+  window.history.replaceState(stripHistoryLayerFlag(window.history.state), '', hash);
   window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: window.location.href }));
 }
 
@@ -73,7 +74,11 @@ export function openDocumentOverlay(
     replaceLocationHash(hash);
     return;
   }
-  window.location.hash = hash;
+  // iOS standalone (Home Screen) can treat `location.hash =` as a real navigation. The service
+  // worker then serves `index.html`, the page remounts, OPFS workers die, and the reader that
+  // already painted fails on the follow-up `getDocument`. Safari tabs keep a fragment change as
+  // the same document. `pushState` stays in-document in both.
+  pushRoute(hash);
 }
 
 export function consumePreferSummaryDocumentId(): string | null {

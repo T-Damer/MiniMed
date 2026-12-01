@@ -105,34 +105,53 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+let cachedDatabase: Promise<IDBDatabase> | undefined;
+
+function openDatabase(): Promise<IDBDatabase> {
+  cachedDatabase ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open(SEARCH_CACHE_DATABASE, DATABASE_VERSION);
+    open.onupgradeneeded = () => {
+      // Version 1 keyed entries without a data version; its copies are not carried over.
+      if (open.result.objectStoreNames.contains(STORE)) open.result.deleteObjectStore(STORE);
+      const store = open.result.createObjectStore(STORE, { keyPath: 'key' });
+      store.createIndex(USED_AT, USED_AT);
+      store.createIndex(DATA_VERSION, DATA_VERSION);
+    };
+    open.onsuccess = () => {
+      const db = open.result;
+      db.onclose = () => {
+        cachedDatabase = undefined;
+      };
+      db.onversionchange = () => {
+        db.close();
+        cachedDatabase = undefined;
+      };
+      resolve(db);
+    };
+    open.onerror = () => {
+      cachedDatabase = undefined;
+      reject(open.error ?? new Error('Ошибка кэша результатов поиска.'));
+    };
+  });
+  return cachedDatabase;
+}
+
 async function withStore<T>(
   mode: IDBTransactionMode,
   action: (store: IDBObjectStore) => Promise<T>,
 ): Promise<T> {
-  const open = indexedDB.open(SEARCH_CACHE_DATABASE, DATABASE_VERSION);
-  open.onupgradeneeded = () => {
-    // Version 1 keyed entries without a data version; its copies are not carried over.
-    if (open.result.objectStoreNames.contains(STORE)) open.result.deleteObjectStore(STORE);
-    const store = open.result.createObjectStore(STORE, { keyPath: 'key' });
-    store.createIndex(USED_AT, USED_AT);
-    store.createIndex(DATA_VERSION, DATA_VERSION);
-  };
-  const database = await requestResult(open);
-  try {
-    const transaction = database.transaction(STORE, mode);
-    const done = new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () =>
-        reject(transaction.error ?? new Error('Ошибка записи кэша поиска.'));
-      transaction.onabort = () =>
-        reject(transaction.error ?? new Error('Запись кэша поиска прервана.'));
-    });
-    const result = await action(transaction.objectStore(STORE));
-    await done;
-    return result;
-  } finally {
-    database.close();
-  }
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE, mode);
+  const done = new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('Ошибка записи кэша поиска.'));
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('Запись кэша поиска прервана.'));
+  });
+  const result = await action(transaction.objectStore(STORE));
+  await done;
+  return result;
 }
 
 function available(): boolean {
@@ -208,11 +227,24 @@ export async function readCachedSearch(
   const used: StoredSearch = { ...stored, usedAt: new Date(now).toISOString() };
   remember(used);
   if (available() && !used.response.partial) {
-    void withStore('readwrite', (store) => requestResult(store.put(used))).catch(
-      (cause: unknown) => {
-        console.error('Не удалось отметить использование сохранённого поиска.', cause);
-      },
-    );
+    // Avoid cloning the entire SearchResponse into IndexedDB synchronously on repeated reads
+    // within a few minutes: LRU order only needs coarse recency persistence, done when idle.
+    const prevMs = Date.parse(stored.usedAt);
+    const staleTouch = !Number.isFinite(prevMs) || Math.abs(now - prevMs) >= 5 * 60_000;
+    if (staleTouch) {
+      const persistTouch = (): void => {
+        void withStore('readwrite', (store) => requestResult(store.put(used))).catch(
+          (cause: unknown) => {
+            console.error('Не удалось отметить использование сохранённого поиска.', cause);
+          },
+        );
+      };
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(persistTouch);
+      } else {
+        setTimeout(persistTouch, 0);
+      }
+    }
   }
   return { response: used.response, savedAt: used.savedAt };
 }

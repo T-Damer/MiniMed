@@ -99,14 +99,21 @@ const naturalWidths = new WeakMap<HTMLElement, { readonly key: string; readonly 
  * shrinks would otherwise pay it on every frame (owner 2026-11-03: «навигация дёргается»).
  */
 function cachedNaturalWidth(element: HTMLElement): number {
-  // The heading inside shrinks with the hero's pinned bar: every node's font is part of the key.
-  const key = [element, ...Array.from(element.querySelectorAll<HTMLElement>('*'))]
-    .map((node) => {
-      const style = getComputedStyle(node);
-      return `${style.font}/${style.letterSpacing}/${style.paddingInline}/${style.display}/${style.maxInlineSize}`;
-    })
-    .concat(element.textContent ?? '')
-    .join('|');
+  // The heading inside shrinks with the hero's pinned bar: inspect only the container and its
+  // primary heading rather than calling `getComputedStyle` on every descendant on each resize.
+  const heading = element.querySelector<HTMLElement>('h1, h2, .page__title');
+  const rootStyle = getComputedStyle(element);
+  const headingStyle = heading ? getComputedStyle(heading) : null;
+  const key = [
+    rootStyle.font,
+    rootStyle.letterSpacing,
+    rootStyle.paddingInline,
+    rootStyle.display,
+    rootStyle.maxInlineSize,
+    headingStyle?.font ?? '',
+    headingStyle?.letterSpacing ?? '',
+    element.textContent ?? '',
+  ].join('|');
   const known = naturalWidths.get(element);
   if (known?.key === key) return known.width;
   const width = naturalWidth(element);

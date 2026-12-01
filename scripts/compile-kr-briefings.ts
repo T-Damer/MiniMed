@@ -1,0 +1,631 @@
+#!/usr/bin/env bun
+/**
+ * Compiles structured first-screen briefings, verified missing cross-links (drugs/terms/scales),
+ * dual ICD-10 + ICD-11 codes, and an OCR/structural flaw audit across ALL active official
+ * Minzdrav Clinical Recommendations (КР).
+ *
+ * Reads (read-only):
+ *   - data/build/official-clinical-coverage-ledger.json   (active КР list)
+ *   - data/raw/official-clinical-documents/*.json        (official GetClinrec2 JSONs)
+ *   - data/build/kr-schemas/tables.jsonl                 (deterministic extracted tables)
+ *   - data/build/clinical-medication-relations/*.json    (existing deterministic КР->drug links)
+ *   - data/build/drug-codebook/drug-codebook.json        (compiled INN / trade-name vocabulary)
+ *   - apps/app/src/features/icd11/icd10-icd11-map.json   (WHO 2026-01 ICD-10 -> ICD-11 crosswalk)
+ *
+ * Outputs (in `data/build/kr-briefs/`):
+ *   - kr-briefings.json       (structured briefings for all active КР)
+ *   - kr-briefings.json.gz    (gzipped companion pack for core download)
+ *   - flaws.jsonl             (OCR/table/section defects queue for targeted re-OCR/repair)
+ *   - report.json             (corpus metrics)
+ *
+ * Usage:
+ *   bun scripts/compile-kr-briefings.ts [--out data/build/kr-briefs] [--publish-public]
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import type {
+  CompiledDrugCodebookPack,
+  CompiledKrBriefing,
+  CompiledKrBriefingsPack,
+  KrBriefCrossLink,
+  KrBriefTreatmentLine,
+  KrDocumentFlaw,
+} from '@localmed/contracts';
+
+const LEDGER_PATH = 'data/build/official-clinical-coverage-ledger.json';
+const RAW_KR_DIR = 'data/raw/official-clinical-documents';
+const REPAIRED_KR_DIR = 'data/intermediate/kr-ocr-repaired';
+const KR_RELATIONS_DIR = 'data/build/clinical-medication-relations';
+const KR_TABLES_JSONL = 'data/build/kr-schemas/tables.jsonl';
+const DRUG_CODEBOOK_PATH = 'data/build/drug-codebook/drug-codebook.json';
+const ICD10_TO_11_PATH = 'apps/app/src/features/icd11/icd10-icd11-map.json';
+
+function stripHtml(html: string): string {
+  if (!html) return '';
+  return html
+    .replace(/<img\b[^>]*>/giu, ' ')
+    .replace(/<style\b[\s\S]*?<\/style>/giu, ' ')
+    .replace(/<script\b[\s\S]*?<\/script>/giu, ' ')
+    .replace(/<(?:br|\/p|\/div|\/li|\/tr|\/h[1-6])[^>]*>/giu, '\n')
+    .replace(/<[^>]+>/gu, ' ')
+    .replace(/&nbsp;/giu, ' ')
+    .replace(/&laquo;/giu, '«')
+    .replace(/&raquo;/giu, '»')
+    .replace(/&ndash;/giu, '–')
+    .replace(/&mdash;/giu, '—')
+    .replace(/&quot;/giu, '"')
+    .replace(/&amp;/giu, '&')
+    .replace(/&lt;/giu, '<')
+    .replace(/&gt;/giu, '>')
+    .replace(/&#(\d+);/gu, (_, n: string) => String.fromCharCode(Number(n)))
+    .replace(/[ \t\r]+/gu, ' ')
+    .replace(/\n[ \t]+/gu, '\n')
+    .replace(/\n{3,}/gu, '\n\n')
+    .trim();
+}
+
+function cleanSentence(s: string): string {
+  return s
+    .replace(/\[\s*\d+(?:\s*[,–-]\s*\d+)*\s*\]/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+function splitSentences(text: string): string[] {
+  const cleaned = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(
+      (line) => line.length >= 18 && !/^(?:комментари|приложени|таблиц|рис\.|рисунок)/iu.test(line),
+    )
+    .join(' ');
+  const parts = cleaned
+    .split(/(?<=[.!?])\s+(?=[А-ЯЁA-Z0-9«(])/u)
+    .map(cleanSentence)
+    .filter((s) => s.length >= 24 && s.length <= 360);
+  return parts;
+}
+
+function pickKeyBullets(text: string, maxItems: number, preferredPattern?: RegExp): string[] {
+  const sentences = splitSentences(text);
+  if (sentences.length === 0) return [];
+  const prioritized = preferredPattern
+    ? [
+        ...sentences.filter((s) => preferredPattern.test(s)),
+        ...sentences.filter((s) => !preferredPattern.test(s)),
+      ]
+    : sentences;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of prioritized) {
+    const key = s.toLowerCase().slice(0, 48);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s.length > 260 ? `${s.slice(0, 257).trimEnd()}…` : s);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function parseIcd10List(raw: unknown): string[] {
+  const codes = new Set<string>();
+  const pushStr = (s: string) => {
+    for (const m of s.matchAll(/\b([A-Z]\d{2}(?:\.\d{1,2})?)\b/gu)) {
+      if (m[1]) codes.add(m[1].toUpperCase());
+    }
+  };
+  if (typeof raw === 'string') pushStr(raw);
+  else if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string') pushStr(item);
+      else if (item && typeof item === 'object') {
+        const rec = item as Record<string, unknown>;
+        if (typeof rec['MkbCode'] === 'string') pushStr(rec['MkbCode']);
+        if (typeof rec['code'] === 'string') pushStr(rec['code']);
+      }
+    }
+  }
+  return [...codes];
+}
+
+function loadIcd10To11Map(): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  if (!existsSync(ICD10_TO_11_PATH)) return map;
+  const raw = JSON.parse(readFileSync(ICD10_TO_11_PATH, 'utf8')) as {
+    targets: readonly [string, string, string, number, string][];
+    one: Record<string, number | [number, string]>;
+    multiple: Record<string, (number | [number, string])[]>;
+  };
+  const codeOf = (entry: number | [number, string]): string | null =>
+    typeof entry === 'number'
+      ? (raw.targets[entry]?.[1] ?? null)
+      : (raw.targets[entry[0]]?.[1] ?? null);
+  for (const [k, v] of Object.entries(raw.one)) {
+    const c = codeOf(v);
+    if (c) map.set(k.toUpperCase(), [c]);
+  }
+  for (const [k, arr] of Object.entries(raw.multiple)) {
+    const codes = [...new Set(arr.map(codeOf).filter((x): x is string => Boolean(x)))].slice(0, 2);
+    if (codes.length > 0 && !map.has(k.toUpperCase())) map.set(k.toUpperCase(), codes);
+  }
+  return map;
+}
+
+const LEGIT_MIXED_OR_CAMEL =
+  /^(?:ТлюбаяNлюбая|мкМоль|ФиброТест\w*|ФиброМакс\w*|иброТест\w*|иброМакс\w*|МакДональд\w*|акДональд\w*|МакРобертс\w*|акРобертс\w*|МакКензи\w*|акКензи\w*|МакКьюн\w*|акКьюн\w*|ИнформМед|нформМед|МедКом|едКом|СпецЛит|пецЛит|ФортеПринт|ортеПринт|ФенАмин|енАмин|АланинаминоТрансфераза|анинаминоТрансфераза|АспартатаминоТрансфераза|партатаминоТрансфераза|ГаммаГлутамилТрансфераза|лутамилТрансфераза)$/u;
+
+function detectSectionFlaws(
+  sectionId: string,
+  rawHtml: string,
+  plainText: string,
+): KrDocumentFlaw[] {
+  const flaws: KrDocumentFlaw[] = [];
+  if (/[\uFFFD]|Ð[\u0090-\u00BF]|Ñ[\u0080-\u008F]/u.test(plainText)) {
+    flaws.push({
+      kind: 'ocr_garbled',
+      where: sectionId,
+      note: 'Обнаружены битые символы кодировки (mojibake / replacement char)',
+    });
+  }
+  // Mixed Latin homoglyphs inside Cyrillic words (classic Russian PDF OCR defect)
+  const mixedMatches = (plainText.match(/[А-Яа-яЁё]{2,}[A-Za-z][А-Яа-яЁё]{2,}/gu) ?? []).filter(
+    (w) => !LEGIT_MIXED_OR_CAMEL.test(w),
+  );
+  if (mixedMatches.length >= 4) {
+    flaws.push({
+      kind: 'ocr_garbled',
+      where: sectionId,
+      note: `Смешение латиницы и кириллицы в словах (${mixedMatches.length}x: ${mixedMatches.slice(0, 3).join(', ')})`,
+    });
+  }
+  // Weird mid-word uppercase in Russian words (e.g. «выводЯтсЯ»), excluding known CamelCase brands/eponyms
+  const weirdCaps = (plainText.match(/[а-яё]{2,}[А-ЯЁ][а-яё]{2,}/gu) ?? []).filter(
+    (w) => !LEGIT_MIXED_OR_CAMEL.test(w),
+  );
+  if (weirdCaps.length >= 4) {
+    flaws.push({
+      kind: 'ocr_garbled',
+      where: sectionId,
+      note: `Сбой регистра внутри слов (${weirdCaps.length}x: ${weirdCaps.slice(0, 3).join(', ')})`,
+    });
+  }
+  // Broken HTML table artifacts or unclosed tags leaking into text
+  if (/<(?:td|tr|table)\b/iu.test(plainText)) {
+    flaws.push({
+      kind: 'broken_table',
+      where: sectionId,
+      note: 'Остатки HTML-разметки таблицы в тексте',
+    });
+  }
+  if (
+    /<table\b/iu.test(rawHtml) &&
+    /<td>\s*<\/td>\s*<td>\s*<\/td>\s*<td>\s*<\/td>/iu.test(rawHtml)
+  ) {
+    const emptyRuns = rawHtml.match(/<td>\s*<\/td>\s*<td>\s*<\/td>\s*<td>\s*<\/td>/giu) ?? [];
+    if (emptyRuns.length >= 5) {
+      flaws.push({
+        kind: 'broken_table',
+        where: sectionId,
+        note: `Таблица с множественными пустыми ячейками (${emptyRuns.length} фрагментов)`,
+      });
+    }
+  }
+  return flaws;
+}
+
+const UUR_UDD_RE =
+  /Уровень\s+убедительности\s+рекомендаций\s*[–—-]\s*([A-CА-С])[^.\n]{0,80}?уровень\s+достоверности\s+доказательств\s*[–—-]\s*([1-5])/iu;
+
+function normalizeUur(raw: string): string {
+  const c = raw.toUpperCase();
+  if (c === 'А') return 'A';
+  if (c === 'В') return 'B';
+  if (c === 'С') return 'C';
+  return c;
+}
+
+function inferTreatmentLineKind(text: string): KrBriefTreatmentLine['line'] {
+  const low = text.toLowerCase();
+  if (/перв\w*\s+лин|препарат\w*\s+выбора|стартов\w*\s+терап|рекомендуется\s+всем/u.test(low)) {
+    return '1st';
+  }
+  if (/втор\w*\s+лин|при\s+неэффективност|непереносимост/u.test(low)) return '2nd';
+  if (/альтернатив|резерв/u.test(low)) return 'alt';
+  if (/неотложн|экстрен|купирован|скор\w*\s+помощ/u.test(low)) return 'rescue';
+  if (/профилактик|предотвращен/u.test(low)) return 'prophylaxis';
+  if (/поддерживающ|длительн\w*\s+терап/u.test(low)) return 'maintenance';
+  return 'other';
+}
+
+interface DrugVocabItem {
+  readonly stem: string;
+  readonly inn: string;
+  readonly slug: string;
+}
+
+function loadDrugVocab(): DrugVocabItem[] {
+  if (!existsSync(DRUG_CODEBOOK_PATH)) return [];
+  const pack = JSON.parse(readFileSync(DRUG_CODEBOOK_PATH, 'utf8')) as CompiledDrugCodebookPack;
+  const out: DrugVocabItem[] = [];
+  const seen = new Set<string>();
+  for (const drug of pack.drugs) {
+    if (drug.inn.includes('+') || drug.inn.length < 6) continue;
+    const low = drug.inn.toLowerCase().replaceAll('ё', 'е').trim();
+    if (!/^[а-я]{6,28}$/u.test(low)) continue;
+    // Strip common 1-2 char Russian noun endings to match inflected forms («рисперидона», «амоксициллином»)
+    const stem = low.length >= 8 ? low.slice(0, -1) : low;
+    if (seen.has(stem)) continue;
+    seen.add(stem);
+    out.push({ stem, inn: drug.inn, slug: drug.slug });
+  }
+  return out;
+}
+
+function loadExistingKrDrugs(): Map<string, Set<string>> {
+  const map = new Map<string, Set<string>>();
+  if (!existsSync(KR_RELATIONS_DIR)) return map;
+  for (const file of readdirSync(KR_RELATIONS_DIR)) {
+    if (!file.endsWith('.json')) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(join(KR_RELATIONS_DIR, file), 'utf8')) as {
+        entities?: readonly {
+          entityType?: string;
+          canonicalName?: string;
+          externalIds?: { officialClinicalId?: string };
+          metadata?: { sourceDocumentId?: string };
+        }[];
+      };
+      const entities = parsed.entities ?? [];
+      const cond = entities.find((e) => e.entityType === 'condition');
+      const krId =
+        cond?.metadata?.sourceDocumentId ??
+        (cond?.externalIds?.officialClinicalId
+          ? `kr.rf.${cond.externalIds.officialClinicalId}`
+          : null);
+      if (!krId) continue;
+      let set = map.get(krId);
+      if (!set) {
+        set = new Set();
+        map.set(krId, set);
+      }
+      for (const ent of entities) {
+        if (ent.entityType === 'medication' && ent.canonicalName) {
+          set.add(ent.canonicalName.toLowerCase().replaceAll('ё', 'е').trim());
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return map;
+}
+
+function loadActiveKrIds(): Set<string> {
+  const ids = new Set<string>();
+  if (existsSync(LEDGER_PATH)) {
+    const ledger = JSON.parse(readFileSync(LEDGER_PATH, 'utf8')) as {
+      records?: readonly { officialId?: string; status?: string; applyStatus?: string }[];
+    };
+    for (const r of ledger.records ?? []) {
+      if (r.officialId && r.status !== 'superseded' && r.applyStatus !== 'replaced') {
+        ids.add(r.officialId);
+      }
+    }
+  }
+  if (ids.size === 0 && existsSync(RAW_KR_DIR)) {
+    for (const f of readdirSync(RAW_KR_DIR)) {
+      if (f.endsWith('.json')) ids.add(f.replace(/\.json$/u, ''));
+    }
+  }
+  return ids;
+}
+
+function main(): void {
+  const args = process.argv.slice(2);
+  let outDir = 'data/build/kr-briefs';
+  let publishPublic = false;
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--out' && args[i + 1]) outDir = args[++i] ?? outDir;
+    if (args[i] === '--publish-public') publishPublic = true;
+  }
+
+  console.log(
+    '[compile-kr-briefings] Loading ICD-10->11 map, drug vocabulary, existing КР links...',
+  );
+  const icd10To11 = loadIcd10To11Map();
+  const drugVocab = loadDrugVocab();
+  const existingKrDrugs = loadExistingKrDrugs();
+  const activeIds = loadActiveKrIds();
+  console.log(`  Active КР IDs: ${activeIds.size}, drug stems: ${drugVocab.length}`);
+
+  // Also load therapy table drugs per КР
+  const krTableDrugs = new Map<string, Set<string>>();
+  if (existsSync(KR_TABLES_JSONL)) {
+    for (const line of readFileSync(KR_TABLES_JSONL, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const t = JSON.parse(line) as { kr_id?: string; kind?: string; linked_inns?: string[] };
+        if (!t.kr_id || !t.linked_inns?.length) continue;
+        let set = krTableDrugs.get(t.kr_id);
+        if (!set) {
+          set = new Set();
+          krTableDrugs.set(t.kr_id, set);
+        }
+        for (const inn of t.linked_inns) set.add(inn);
+      } catch {
+        // skip
+      }
+    }
+  }
+
+  const briefings: CompiledKrBriefing[] = [];
+  const flawRecords: { krId: string; title: string; flaws: KrDocumentFlaw[] }[] = [];
+  let discoveredCrossLinksTotal = 0;
+
+  const sortedIds = [...activeIds].toSorted();
+  for (const officialId of sortedIds) {
+    const repairedPath = join(REPAIRED_KR_DIR, `${officialId}.json`);
+    const jsonPath = existsSync(repairedPath)
+      ? repairedPath
+      : join(RAW_KR_DIR, `${officialId}.json`);
+    if (!existsSync(jsonPath)) continue;
+    let raw: Record<string, unknown>;
+    try {
+      raw = JSON.parse(readFileSync(jsonPath, 'utf8')) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+
+    const krId = `kr.rf.${officialId}`;
+    const title = String(raw['name'] ?? officialId).trim();
+    const publishDate = String(raw['publish_date'] ?? raw['approved'] ?? '');
+    const yearMatch = publishDate.match(/\b(20\d{2})\b/u);
+    const year = yearMatch ? Number(yearMatch[1]) : null;
+    const isAdult = Boolean(raw['adult']);
+    const isChild = Boolean(raw['child']);
+    const population: CompiledKrBriefing['population'] =
+      isAdult && isChild ? 'both' : isChild ? 'child' : 'adult';
+
+    const icd10 = parseIcd10List(raw['mkbs'] ?? raw['mkb']);
+    const icd11Set = new Set<string>();
+    for (const c10 of icd10) {
+      const mapped = icd10To11.get(c10) ?? icd10To11.get(c10.split('.')[0] ?? c10);
+      for (const c11 of mapped ?? []) icd11Set.add(c11);
+    }
+
+    const obj =
+      (raw['obj'] as { sections?: { id?: string; title?: string; content?: string }[] }) ?? {};
+    const sections = obj.sections ?? [];
+    const secHtml = new Map<string, string>();
+    const secText = new Map<string, string>();
+    const allFlaws: KrDocumentFlaw[] = [];
+
+    for (const s of sections) {
+      const sid = s.id ?? '';
+      if (!sid || sid === 'doc_whole') continue;
+      const html = s.content ?? '';
+      const plain = stripHtml(html);
+      secHtml.set(sid, html);
+      secText.set(sid, plain);
+      if (plain.length > 40) {
+        allFlaws.push(...detectSectionFlaws(sid, html, plain));
+      }
+    }
+
+    const defText = secText.get('doc_crat_info_1_1') ?? '';
+    const epiText = secText.get('doc_crat_info_1_3') ?? '';
+    const classText = secText.get('doc_crat_info_1_5') ?? '';
+    const clinicText = secText.get('doc_crat_info_1_6') ?? '';
+    const diagText = [
+      secText.get('doc_diag_2'),
+      secText.get('doc_diag_2_1'),
+      secText.get('doc_diag_2_2'),
+      secText.get('doc_diag_2_3'),
+      secText.get('doc_diag_2_4'),
+      secText.get('doc_diag_2_5'),
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const treatText = secText.get('doc_3') ?? '';
+    const rehabText = [secText.get('doc_4'), secText.get('doc_5')].filter(Boolean).join('\n');
+    const orgText = secText.get('doc_6') ?? '';
+
+    if (defText.length < 30) {
+      allFlaws.push({
+        kind: 'missing_section',
+        where: 'doc_crat_info_1_1',
+        note: 'Отсутствует или пуст раздел 1.1 Определение',
+      });
+    }
+    if (treatText.length < 80) {
+      allFlaws.push({
+        kind: 'missing_section',
+        where: 'doc_3',
+        note: 'Отсутствует или слишком короткий раздел 3 Лечение',
+      });
+    }
+    if (diagText.length < 80) {
+      allFlaws.push({
+        kind: 'missing_section',
+        where: 'doc_diag_2',
+        note: 'Отсутствует или слишком короткий раздел 2 Диагностика',
+      });
+    }
+
+    // Build first-screen briefing fields
+    const defSentences = pickKeyBullets(defText, 2);
+    const definition = defSentences.join(' ') || title;
+    const epidemiology = pickKeyBullets(
+      epiText,
+      3,
+      /распространен|заболеваемост|чаще|возраст|мужчин|женщин|дет|случаев|на\s+100\s*000|%/iu,
+    );
+    const courseVariants = pickKeyBullets(
+      classText.length >= 40 ? classText : clinicText,
+      4,
+      /форм|стади|степен|течени|остр|хроническ|классификац|тип/iu,
+    );
+    const diagnostics = pickKeyBullets(
+      diagText,
+      5,
+      /рекомендуется|критери|анализ|кт|мрт|узи|экг|рентген|биопси|шкал|тест/iu,
+    );
+    const nonDrugAndUrgent = pickKeyBullets(
+      `${treatText}\n${orgText}`,
+      3,
+      /госпитализац|хирургическ|оперативн|неотложн|экстрен|диет|немедикаментозн/iu,
+    );
+    const rehabilitation = pickKeyBullets(
+      rehabText,
+      3,
+      /реабилитац|диспансер|наблюден|профилактик|лфк/iu,
+    );
+
+    // Discover verified drug mentions & missing cross-links in section 3 (Лечение)
+    const knownDrugs = existingKrDrugs.get(krId) ?? new Set<string>();
+    const treatLow = treatText.toLowerCase().replaceAll('ё', 'е');
+    const matchedInTreat: DrugVocabItem[] = [];
+    const crossLinks: KrBriefCrossLink[] = [];
+    if (treatLow.length > 40) {
+      for (const item of drugVocab) {
+        if (!treatLow.includes(item.stem)) continue;
+        // Verify word boundary so short stems never match inside unrelated words
+        const idx = treatLow.indexOf(item.stem);
+        const before = idx > 0 ? (treatLow[idx - 1] ?? ' ') : ' ';
+        if (/[а-яa-z]/u.test(before)) continue;
+        matchedInTreat.push(item);
+        const normInn = item.inn.toLowerCase().replaceAll('ё', 'е');
+        if (!knownDrugs.has(normInn) && crossLinks.length < 20) {
+          crossLinks.push({
+            kind: 'drug',
+            surface: item.stem,
+            canonical: item.inn,
+            targetId: `esklp.mnn.${item.slug}`,
+            sectionId: 'doc_3',
+          });
+        }
+      }
+    }
+    discoveredCrossLinksTotal += crossLinks.length;
+
+    // Extract structured treatment lines from recommendation paragraphs in doc_3
+    const treatmentLines: KrBriefTreatmentLine[] = [];
+    const treatParas = treatText
+      .split('\n')
+      .map(cleanSentence)
+      .filter((p) => p.length >= 35 && /рекомендуется|назнача|терапи|препарат/iu.test(p));
+    for (const para of treatParas) {
+      const low = para.toLowerCase().replaceAll('ё', 'е');
+      const drugsInPara = matchedInTreat
+        .filter((d) => low.includes(d.stem))
+        .map((d) => d.inn)
+        .slice(0, 6);
+      const uurMatch = UUR_UDD_RE.exec(para);
+      if (drugsInPara.length === 0 && !uurMatch) continue;
+      const summary = para
+        .replace(UUR_UDD_RE, '')
+        .replace(/\(\s*\)/gu, '')
+        .trim();
+      if (summary.length < 25) continue;
+      treatmentLines.push({
+        line: inferTreatmentLineKind(summary),
+        drugs: drugsInPara,
+        summary: summary.length > 240 ? `${summary.slice(0, 237).trimEnd()}…` : summary,
+        uur: uurMatch?.[1] ? normalizeUur(uurMatch[1]) : null,
+        udd: uurMatch?.[2] ? Number(uurMatch[2]) : null,
+        sectionId: 'doc_3',
+      });
+      if (treatmentLines.length >= 8) break;
+    }
+
+    // Fallback: if no paragraph lines matched, synthesize from linked therapy tables
+    if (treatmentLines.length === 0) {
+      const tableInns = [...(krTableDrugs.get(krId) ?? [])].slice(0, 8);
+      if (tableInns.length > 0) {
+        treatmentLines.push({
+          line: 'other',
+          drugs: tableInns,
+          summary: `Препараты из терапевтических таблиц КР: ${tableInns.join(', ')}.`,
+          sectionId: 'doc_3',
+        });
+      }
+    }
+
+    const dedupedFlaws = allFlaws.slice(0, 12);
+    const needsRepair = dedupedFlaws.some(
+      (f) => f.kind === 'ocr_garbled' || f.kind === 'broken_table' || f.kind === 'missing_section',
+    );
+    if (needsRepair) {
+      flawRecords.push({ krId, title, flaws: dedupedFlaws });
+    }
+
+    briefings.push({
+      krId,
+      officialId,
+      title,
+      year,
+      population,
+      icd10,
+      icd11: [...icd11Set],
+      definition,
+      epidemiology,
+      courseVariants,
+      diagnostics,
+      treatmentLines,
+      nonDrugAndUrgent,
+      rehabilitation,
+      crossLinks,
+      flaws: dedupedFlaws,
+      needsRepair,
+    });
+  }
+
+  const pack: CompiledKrBriefingsPack = {
+    schemaVersion: 1,
+    builtAt: new Date().toISOString(),
+    stats: {
+      totalKr: briefings.length,
+      withTreatmentLines: briefings.filter((b) => b.treatmentLines.length > 0).length,
+      flaggedForRepair: flawRecords.length,
+      discoveredCrossLinks: discoveredCrossLinksTotal,
+    },
+    briefings,
+  };
+
+  mkdirSync(outDir, { recursive: true });
+  const jsonStr = JSON.stringify(pack);
+  const jsonPath = join(outDir, 'kr-briefings.json');
+  const gzPath = join(outDir, 'kr-briefings.json.gz');
+  writeFileSync(jsonPath, jsonStr, 'utf8');
+  const gzBuf = gzipSync(Buffer.from(jsonStr, 'utf8'), { level: 9 });
+  writeFileSync(gzPath, gzBuf);
+
+  writeFileSync(
+    join(outDir, 'flaws.jsonl'),
+    `${flawRecords.map((r) => JSON.stringify(r)).join('\n')}\n`,
+    'utf8',
+  );
+
+  const report = {
+    builtAt: pack.builtAt,
+    stats: pack.stats,
+    ocrGarbledKr: flawRecords.filter((r) => r.flaws.some((f) => f.kind === 'ocr_garbled')).length,
+    brokenTableKr: flawRecords.filter((r) => r.flaws.some((f) => f.kind === 'broken_table')).length,
+    missingSectionKr: flawRecords.filter((r) => r.flaws.some((f) => f.kind === 'missing_section'))
+      .length,
+    jsonBytes: statSync(jsonPath).size,
+    gzBytes: gzBuf.byteLength,
+  };
+  writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2), 'utf8');
+
+  if (publishPublic) {
+    mkdirSync('apps/app/public/content', { recursive: true });
+    writeFileSync('apps/app/public/content/kr-briefings.json.gz', gzBuf);
+  }
+
+  console.log('[compile-kr-briefings] Done!');
+  console.log(JSON.stringify(report, null, 2));
+}
+
+main();

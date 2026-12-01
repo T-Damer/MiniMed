@@ -1,6 +1,8 @@
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
+import { DictationButton } from '@/components/DictationButton';
+import { appendDictatedText } from '@/components/dictation-text';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { highlightStatusNote } from '@/features/library/highlight-status';
 import { createDocumentHighlightStore } from '@/features/library/use-document-highlights';
@@ -41,17 +43,26 @@ export function DocumentHighlightsSheet(props: {
   const [docNote, setDocNote] = createSignal('');
   const [docNoteLoaded, setDocNoteLoaded] = createSignal(false);
   const [docNoteSavedAt, setDocNoteSavedAt] = createSignal<string | null>(null);
+  const [dictationError, setDictationError] = createSignal<string | null>(null);
   const [editingHighlightId, setEditingHighlightId] = createSignal<string | null>(null);
   const [highlightNoteDraft, setHighlightNoteDraft] = createSignal('');
 
   let autosaveTimer: number | undefined;
+  let docNoteTextarea: HTMLTextAreaElement | undefined;
+  /** Counts in-flight saves initiated by this sheet so our own DOCUMENT_NOTES_EVENT never overwrites live typing. */
+  let selfSavesInFlight = 0;
 
   const flushDocNote = async (documentId: string, text: string): Promise<void> => {
     window.clearTimeout(autosaveTimer);
     autosaveTimer = undefined;
-    const saved = await saveDocumentNote(documentId, text);
-    if (documentId === props.documentId) {
-      setDocNoteSavedAt(saved ? saved.updatedAt : null);
+    selfSavesInFlight += 1;
+    try {
+      const saved = await saveDocumentNote(documentId, text);
+      if (documentId === props.documentId) {
+        setDocNoteSavedAt(saved ? saved.updatedAt : null);
+      }
+    } finally {
+      selfSavesInFlight = Math.max(0, selfSavesInFlight - 1);
     }
   };
 
@@ -60,9 +71,15 @@ export function DocumentHighlightsSheet(props: {
     if (!props.open || !documentId) return;
     let cancelled = false;
     setDocNoteLoaded(false);
+    setDictationError(null);
     const refresh = (): void => {
       void loadDocumentNote(documentId).then((record) => {
         if (cancelled) return;
+        // Never clobber an actively edited textarea (e.g. stripping trailing spaces mid-typing).
+        if (docNoteLoaded() && docNoteTextarea && document.activeElement === docNoteTextarea) {
+          setDocNoteSavedAt(record?.updatedAt ?? null);
+          return;
+        }
         setDocNote(record?.text ?? '');
         setDocNoteSavedAt(record?.updatedAt ?? null);
         setDocNoteLoaded(true);
@@ -71,7 +88,13 @@ export function DocumentHighlightsSheet(props: {
     refresh();
     const onExternalChange = (event: Event): void => {
       const detail = (event as CustomEvent<{ readonly documentId?: string }>).detail;
-      if (detail?.documentId === documentId && autosaveTimer === undefined) refresh();
+      if (
+        detail?.documentId === documentId &&
+        autosaveTimer === undefined &&
+        selfSavesInFlight === 0
+      ) {
+        refresh();
+      }
     };
     window.addEventListener(DOCUMENT_NOTES_EVENT, onExternalChange);
     onCleanup(() => {
@@ -88,11 +111,17 @@ export function DocumentHighlightsSheet(props: {
   const handleDocNoteInput = (value: string): void => {
     const documentId = props.documentId;
     setDocNote(value);
+    setDictationError(null);
     window.clearTimeout(autosaveTimer);
     autosaveTimer = window.setTimeout(() => {
       autosaveTimer = undefined;
       void flushDocNote(documentId, value);
     }, NOTE_AUTOSAVE_DELAY_MS);
+  };
+
+  const handleDictateDocNote = (spoken: string): void => {
+    setDictationError(null);
+    handleDocNoteInput(appendDictatedText(docNote(), spoken));
   };
 
   const items = (): readonly UserDocumentHighlight[] =>
@@ -184,6 +213,14 @@ export function DocumentHighlightsSheet(props: {
               onInput={(event) => setHighlightNoteDraft(event.currentTarget.value)}
             />
             <div class="document-highlights__editor-actions">
+              <DictationButton
+                compact
+                label="Надиктовать комментарий"
+                onText={(spoken) =>
+                  setHighlightNoteDraft((prev) => appendDictatedText(prev, spoken))
+                }
+                onError={setDictationError}
+              />
               <button
                 type="button"
                 class="document-highlights__editor-btn"
@@ -215,11 +252,28 @@ export function DocumentHighlightsSheet(props: {
         <section class="document-highlights__doc-note" aria-label="Заметка по документу">
           <div class="document-highlights__doc-note-header">
             <h3 class="document-highlights__heading">Заметка по документу</h3>
-            <Show when={docNoteSavedAt()}>
-              <span class="document-highlights__saved-badge">Сохранено</span>
-            </Show>
+            <div class="document-highlights__doc-note-tools">
+              <Show when={docNoteSavedAt()}>
+                <span class="document-highlights__saved-badge">Сохранено</span>
+              </Show>
+              <DictationButton
+                disabled={!docNoteLoaded()}
+                onText={handleDictateDocNote}
+                onError={setDictationError}
+              />
+            </div>
           </div>
+          <Show when={dictationError()}>
+            {(message) => (
+              <p class="document-highlights__dictation-error" role="alert">
+                {message()}
+              </p>
+            )}
+          </Show>
           <textarea
+            ref={(element) => {
+              docNoteTextarea = element;
+            }}
             class="document-highlights__textarea"
             rows={3}
             disabled={!docNoteLoaded()}

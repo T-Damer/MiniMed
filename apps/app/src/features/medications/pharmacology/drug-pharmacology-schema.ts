@@ -97,6 +97,24 @@ export interface DrugFactSourceRef {
   readonly year: number;
 }
 
+export interface DoseDependentEffectTier {
+  /** Daily dose range where this receptor/clinical profile dominates, e.g. «25–100 мг/сут». */
+  readonly doseRange: string;
+  /** Predominant receptor/transporter engagement at this dose tier. */
+  readonly targets: string;
+  /** Expected clinical/adverse profile at this dose tier. */
+  readonly clinicalEffect: string;
+  /** Optional concise clinical pearl. */
+  readonly note?: string;
+}
+
+export interface ClinicalEffectManagementGuide {
+  readonly mechanism: string;
+  readonly monitoring: string;
+  readonly actions: readonly string[];
+  readonly sourceNote: string;
+}
+
 export type RegimenPatientGroup = 'adult' | 'child' | 'elderly' | 'acute' | 'all';
 
 export interface DrugRegimenStep {
@@ -147,6 +165,8 @@ export interface DrugPharmacologyProfile {
   readonly receptors: readonly DrugReceptorBinding[];
   /** Schema-declared clinical effect intensities rendered in the second icon row & Effects tab. */
   readonly effects: readonly DrugClinicalEffectMetric[];
+  /** Optional dose-dependent receptor & clinical shifts across dose tiers. */
+  readonly doseDependentEffects?: readonly DoseDependentEffectTier[];
   /** Optional block-schema usage protocols per patient group / route (GRLS & КР). */
   readonly regimenSchemas?: readonly DrugRegimenBranch[];
   readonly sources: readonly DrugFactSourceRef[];

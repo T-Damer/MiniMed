@@ -1,4 +1,5 @@
 .document-page {
+  position: relative;
   --document-chrome-height: var(--document-measured-chrome-height, 3.25rem);
   --document-heading-top: var(
     --document-measured-heading-top,
@@ -373,6 +374,23 @@
   min-width: 0;
 }
 
+.document-page__back-edge {
+  position: fixed;
+  z-index: var(--z-scroll-top);
+  inset-block-start: calc(var(--safe-top) + 3.75rem);
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  width: 1.75rem;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .document-page__back-edge {
+    display: none;
+  }
+}
+
 .document-overlay-layout.document-overlay-layout--outline-disabled {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -662,13 +680,42 @@
   }
 }
 
+.app-main--document-read {
+  overflow-x: clip;
+  min-height: 100dvh;
+}
+
+.app-view--reader-underlay,
+.app-main > .app-view.app-view--reader-underlay {
+  position: fixed;
+  z-index: var(--z-base);
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 100dvh;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.app-view--reader-underlay-swiping {
+  transform: translate3d(var(--document-underlay-shift, 0px), 0, 0);
+}
+
 .app-view--document-read,
 .app-main > .app-view.app-view--document-read {
+  position: relative;
   display: block;
   width: 100%;
+  min-height: 100dvh;
   max-width: none;
   margin-inline: 0;
   padding: 0;
+  overscroll-behavior-x: none;
+  background: var(--paper-surface, var(--theme-surface-raised));
+}
+
+.app-view--document-read.app-view--back-swipe {
+  box-shadow: -0.75rem 0 1.5rem rgb(0 0 0 / 18%);
+  transform: translate3d(var(--document-back-shift, 0px), 0, 0);
 }
 
 .app-view--document-read[hidden] {

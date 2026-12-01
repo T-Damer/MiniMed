@@ -7,6 +7,14 @@ export const MEDICATION_CATALOG_ROUTE = 'modules/documents/medications';
 export const MEDICATION_ATC_ROUTE = `${MEDICATION_CATALOG_ROUTE}/atc`;
 export const MEDICATION_ATC_HASH = `#/${MEDICATION_ATC_ROUTE}`;
 
+/** The dense tabular medication list view: `#/modules/documents/medications/table`. */
+export const MEDICATION_TABLE_ROUTE = `${MEDICATION_CATALOG_ROUTE}/table`;
+export const MEDICATION_TABLE_HASH = `#/${MEDICATION_TABLE_ROUTE}`;
+
+/** The flashcard study mode: `#/modules/documents/medications/flashcards`. */
+export const MEDICATION_FLASHCARDS_ROUTE = `${MEDICATION_CATALOG_ROUTE}/flashcards`;
+export const MEDICATION_FLASHCARDS_HASH = `#/${MEDICATION_FLASHCARDS_ROUTE}`;
+
 /** The synthetic group of substances without an ATC code. */
 export const ATC_NONE_CODE = 'none';
 
@@ -31,12 +39,16 @@ export function isMedicationCatalogRoute(hashOrRoute: string): boolean {
 
 export type MedicationCatalogView =
   | { readonly view: 'list' }
+  | { readonly view: 'table' }
+  | { readonly view: 'flashcards' }
   /** The ATC tree; `code` is the open node (levels 1-4, or `none`), null for the list of groups. */
   | { readonly view: 'atc'; readonly code: string | null };
 
-/** `#/modules/documents/medications/atc/N06B` → the ATC tree at `N06B`; anything else is the list. */
+/** `#/modules/documents/medications/atc/N06B` → the ATC tree at `N06B`; `/table` → table; `/flashcards` → flashcards; anything else is the list. */
 export function medicationCatalogViewFromHash(hash: string): MedicationCatalogView {
   const route = hash.replace(/^#\/?/u, '').replace(/[?#].*$/u, '');
+  if (route === MEDICATION_TABLE_ROUTE) return { view: 'table' };
+  if (route === MEDICATION_FLASHCARDS_ROUTE) return { view: 'flashcards' };
   if (route === MEDICATION_ATC_ROUTE) return { view: 'atc', code: null };
   const prefix = `${MEDICATION_ATC_ROUTE}/`;
   if (!route.startsWith(prefix)) return { view: 'list' };
@@ -81,7 +93,14 @@ export function legacyMedicationRegistrationFromHash(hash: string): string | nul
   const route = hash.replace(/^#\/?/u, '');
   const prefix = `${MEDICATION_CATALOG_ROUTE}/`;
   if (!route.startsWith(prefix)) return null;
-  if (route === MEDICATION_ATC_ROUTE || route.startsWith(`${MEDICATION_ATC_ROUTE}/`)) return null;
+  if (
+    route === MEDICATION_ATC_ROUTE ||
+    route.startsWith(`${MEDICATION_ATC_ROUTE}/`) ||
+    route === MEDICATION_TABLE_ROUTE ||
+    route === MEDICATION_FLASHCARDS_ROUTE
+  ) {
+    return null;
+  }
   try {
     return decodeURIComponent(route.slice(prefix.length)) || null;
   } catch {

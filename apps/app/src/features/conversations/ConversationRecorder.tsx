@@ -14,6 +14,7 @@ import {
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 
+import { BOTTOM_TRAY_SLOTS_ID } from '@/app/AppBottomTray';
 import { AppGlyph } from '@/components/AppGlyph';
 import { AsciiSpinner } from '@/components/AsciiSpinner';
 import { BOTTOM_LEFT_CONTROLS_HOST_ID } from '@/components/FloatingActionButton';
@@ -52,16 +53,26 @@ import './conversation-recorder.css';
  */
 function RecorderFab(): JSX.Element {
   const time = (): string => formatRecordingDuration(conversationSession.elapsedMs());
+  const [trayMounted, setTrayMounted] = createSignal(
+    typeof document !== 'undefined' && Boolean(document.getElementById(BOTTOM_TRAY_SLOTS_ID)),
+  );
   const [leftDock, setLeftDock] = createSignal<HTMLElement | undefined>(
     typeof document === 'undefined'
       ? undefined
       : (document.getElementById(BOTTOM_LEFT_CONTROLS_HOST_ID) ?? undefined),
   );
   onMount(() => {
-    setLeftDock(document.getElementById(BOTTOM_LEFT_CONTROLS_HOST_ID) ?? undefined);
+    const syncHosts = (): void => {
+      setTrayMounted(Boolean(document.getElementById(BOTTOM_TRAY_SLOTS_ID)));
+      setLeftDock(document.getElementById(BOTTOM_LEFT_CONTROLS_HOST_ID) ?? undefined);
+    };
+    syncHosts();
+    const observer = new MutationObserver(syncHosts);
+    observer.observe(document.body, { childList: true });
+    onCleanup(() => observer.disconnect());
   });
   return (
-    <Show when={conversationSession.recorder()}>
+    <Show when={conversationSession.recorder() && !trayMounted()}>
       <Portal mount={leftDock() ?? document.body}>
         <button
           type="button"

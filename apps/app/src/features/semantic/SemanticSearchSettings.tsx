@@ -121,14 +121,14 @@ export function SemanticSearchSettings(): JSX.Element {
             </Button>
           </Show>
           <Show when={view().actions.cancel}>
-            <Button type="button" variant="quiet" disabled={!task()?.canCancel} onClick={cancel}>
+            <Button type="button" variant="danger" disabled={!task()?.canCancel} onClick={cancel}>
               Отменить
             </Button>
           </Show>
           <Show when={view().actions.remove}>
             <Button
               type="button"
-              variant="quiet"
+              variant="danger"
               disabled={removing()}
               onClick={() => void remove()}
             >

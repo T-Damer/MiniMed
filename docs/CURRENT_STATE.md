@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 29 November 2026
-> Released version: `0.6.133` (public prerelease toward `1.0`)
+> Updated: 1 December 2026
+> Released version: `0.6.136` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -20,14 +20,111 @@ Detailed history, moved verbatim on 2026-09-24:
 - [state/ecg-research-log.md](state/ecg-research-log.md) — ECG digitizer, rule layer and every
   measured or rejected model/engine candidate.
 
+## Release 0.6.136 (iOS Home-Screen PWA stability, unified drug screen & UX fixes) — 2026-12-01
+
+- **iOS Home-Screen PWA (`com.apple.webapp`) Jetsam, status-bar gradient, GPU lag & icon:**
+  - Capped SQLite-WASM module shelf page cache to 48 MiB (`IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB`,
+    64 KiB floor) in `apps/app/src/composition/module-shelf-names.ts` and skipped eager idle
+    `drug-codebook.json` preloading on iOS standalone startup (`App.tsx`) to stay inside
+    `com.apple.webapp`'s stricter WebContent Jetsam ceiling (~450–600 MiB on 4 GB iPhones) compared
+    to regular MobileSafari tabs.
+  - Replaced transparent initial `<meta name="theme-color">` in `apps/app/index.html` with opaque
+    light (`#f3ecd9`) and dark (`#2d2721`) defaults and extended `.app-shell__status-cap` across the
+    full `--safe-top` area in standalone PWAs (`compact-release.css`) so iOS 26/27 Liquid Glass does
+    not paint a dark scroll-edge gradient under the status bar.
+  - Disabled full-screen/fixed `backdrop-filter` blur passes on iOS (`@supports (-webkit-touch-callout: none)`)
+    in `mobile-shell.css` and `doctor-ux.css`, and removed animated `backdrop-filter` from
+    `animations.css` overlay fade keyframes.
+  - Regenerated all PWA and favicon icons (`apps/app/public/`, `apps/landing/public/`,
+    `branding/app-icon-pack-v2.json`) from the detailed leather medical wallet native app icon;
+    verified with `bun run icons:check`.
+- **Reader, Drug First Screen, Bottom Bar 2, Dynamic Island & Settings:**
+  - Added `DrugUnifiedScreen` with trade-name→INN pre-paint redirect, synchronous `peekDrugCodebook`
+    / `peekKrBriefings` initial values, `ReaderSectionPath` rAF layout fix, and re-entry/idempotent
+    overlay close guards (`OverlayDialog`, `history-layer`).
+  - Redesigned bottom navigation into horizontal flanking `AppBottomTray`, preserved bottom bar on
+    search-header focus/tap, switched Android Dynamic Island stop action to silent broadcast save,
+    and updated destructive Settings actions to explicit `variant="danger"` styling.
+
+## Medications UX, receptor flower, pediatric safety/off-label & modal physics — 2026-11-30
+
+- **Notes spacing & voice dictation.** Fixed trailing-space stripping in `DocumentHighlightsSheet`
+  by ignoring self-originated `DOCUMENT_NOTES_EVENT` refreshes while a save is in flight or the
+  textarea is focused. Added `DictationButton` (`apps/app/src/components/DictationButton.tsx`)
+  supporting local on-device ASR (`transcribeBlob`) with Web Speech API fallback (`ru-RU`) in both
+  document/highlight notes and `NoteMarkdownEditor`.
+- **Safe-area page backgrounds.** Extended `.app-main`, `.search-home`, `.archive-desk`,
+  `.page-surface`, `.knowledge-base-page`, `.settings-page`, `.assessments-page`,
+  `.calculators-page`, and `.news-viewer` so full-page backgrounds reach seamlessly behind the
+  floating `BottomBar` and bottom safe area without introducing scroll on short pages.
+- **Receptor flower, clinical management & button contrast.**
+  - Center hub of `DrugReceptorFlower` is interactive: tapping it reveals all receptor targets
+    ranked by petal height/strength plus clickable clinical effect chips.
+  - Every effect card in `DrugPinnedFacts` expands to show mechanism, monitoring, and practical
+    clinical management (including prolactin management and weight/metabolic management per
+    Maudsley / NICE / КР), alongside structured `doseDependentEffects` tiers across dose ranges.
+  - Fixed light-on-light and dark-on-dark contrast on `.drug-psych-row__value`,
+    `.drug-facts-modal__tab--active`, `.drug-schema__filter--active`, `.document-overlay-action-button`,
+    and dark-theme receptor petals.
+- **Medication table view & flashcards.** Added `Таблица` (`#/modules/documents/medications/table`)
+  with pediatric age badges and «Разрешены детям» / «Off-label (дети)» filters, plus `Карточки`
+  (`#/modules/documents/medications/flashcards`) with ready-made clinical decks (Психиатрия,
+  Неврология, Реанимация), user collections/favorites decks, and custom catalog selection.
+- **Extracted clinical signals & pediatric off-label.** Added deterministic instruction extraction
+  (`drug-clinical-extract.ts`) for cardiotoxicity, ototoxicity, permitted pediatric age, and dosing
+  regimens with verbatim anchor links in `DrugConditionRow`. Added structured pediatric off-label
+  reference data (`pediatric-off-label.ts`, `docs/research/pediatric-off-label-sources-2026-11.md`)
+  attributed to Kinderformularium, BNFC, WHO EMLc, RF 1180-р, and Russian КР.
+- **iOS-style modal sheets.** `OverlayDialog` now animates backdrop blur alongside open, close, and
+  live drag progress (`--sheet-backdrop-factor`), and allows dragging down from anywhere on the
+  sheet (handing off smoothly from scrollable bodies once at `scrollTop === 0`).
+
+## iOS PWA reader back-swipe, clinical recommendations and medications — 2026-11-30
+
+- **Swipe-back (iOS standalone & Safari).** Opening a document no longer `display: none`s the
+  previous view. Instead, `.app-view--reader-underlay` pins the previous root view in the viewport
+  at its captured scroll offset (`readerUnderlayScroll`) behind `.app-view--document-read` (which
+  stays in normal flow so the floating bottom navigation stays visible and short documents are not
+  inflated). `.document-page__back-edge` sits after `.document-overlay-layout` as a fixed 28 px
+  left-edge hit strip below the back button; `use-document-edge-swipe.ts` cancels `touchstart`
+  (`passive: false`) on that strip so iOS WebKit does not hijack the gesture into a blank native
+  snapshot, and applies iOS-style parallax (`0.24`) to the underlay while dragging. Contents open
+  from the right edge and the outline button.
+- **Clinical recommendations & medications in PWA vs Safari.**
+  - **Navigation / Service Worker:** Ordinary Safari treats fragment changes as same-document,
+    whereas iOS standalone (`com.apple.webapp`) can dispatch them as `mode: navigate`, causing the
+    SW to serve cached `index.html`, remount the shell and tear down OPFS workers. Document opens,
+    knowledge-base section links (`ModuleCatalogView`) and medication/condition catalog navigations
+    now use `history.pushState` (`pushRoute`) instead of assigning `window.location.hash`.
+    `public/sw.js` `isShellNavigation` also matches the scope URL without a trailing slash.
+  - **Cold-start `servesBaseOnly` in Knowledge Base:** On a cold PWA launch the session opens in
+    discovery-only mode (`servesBaseOnly = true`) until installed modules are attached. Opening
+    `База знаний → Лекарства` (`#/modules/documents/medications`) or `Состояния` on cold start
+    previously showed «Справочника препаратов пока нет на устройстве» despite the pack being
+    installed. `KnowledgeBaseView` now passes `session.ensureInstalledModules` to
+    `MedicationCatalogView` and `ConditionCatalogView`, both of which attach installed packs on
+    entry and reload when `props.core` swaps.
+  - **Post-paint error wipe & paint-before-handover:** A loaded KR summary paints immediately
+    without blocking on full-text sibling discovery. In `DocumentPageHost`, base-first attachment
+    now uses `session.ensureInstalledModules`, and secondary failures (supplement/sibling/reconnect
+    lookups) no longer overwrite an already-painted document with an error screen.
+- **Verified (2026-11-30).** Verified directly on an iOS 26.5 Simulator (`iPhone 17 Pro`,
+  `com.apple.webapp` standalone PWA installed from Safari + ordinary `com.apple.mobilesafari`):
+  reproduced cold-start empty medications on live `0.6.133`, then verified the rebuilt bundle in
+  standalone PWA for KR full-text open, medication pack install (37 MB → 2,554 items) and cold-start
+  reload, offline cold launch, and interactive swipe-back from both top and scrolled (30,848 px)
+  documents with the previous screen visible underneath. Unit tests cover `sw.js`, swipe commit,
+  paint-before-handover and `pushRoute` navigation. Physical iPhone device was not tested.
+
 ## Wearables & passive telemetry in Signum — 2026-11-29
 
 Added opt-in E2EE daily passive telemetry (`PassiveDailySummary`, record id `pd-<dayStartMs>`, Unix ms timestamps throughout) covering sleep duration/onset, daily/night steps, and nocturnal resting heart rate without sleep stages or GPS. Includes deterministic personal-baseline calibration and sustained-shift analytics (`apps/app/src/features/diary/telemetry/baseline.ts`), clinician combined/individual charts, day-view sensor summary, «Сдвиг режима» list sorting, gentle non-diagnostic companion prompts, patient consent + 7-day «Что именно видит врач» preview, offline Gadgetbridge CSV/JSON & Signum JSON import for PWA, de-identified research quality metrics in cohort `.xlsx` export, and the `LocalMedHealthTelemetry` Capacitor plugin (Android Health Connect + `WorkManager` 6h sync, iOS HealthKit, graceful Web/PWA fallback).
 
 ## Reader enhancement progress — 2026-11-27
 
-The reader shows a thin progress line while it prepares tables, links and illustrations. Text
-remains available during preparation, and images outside the viewport load on demand.
+The official reader shows a thin progress line while it prepares tables, links and illustrations.
+The line clears when the deferred render stages are enabled. Images outside the viewport still
+load on demand.
 
 ## Signum patient chat and checklist — 2026-11-26
 

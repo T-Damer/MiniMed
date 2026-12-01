@@ -1288,18 +1288,11 @@
 }
 
 .module-remove-button,
-.recommendation-row-actions__remove {
-  color: var(--theme-danger);
-  border-color: var(--theme-danger);
-  background: var(--theme-surface-raised);
-  opacity: 1;
-}
-
 .module-card-actions__remove,
 .recommendation-row-actions__remove {
-  color: var(--theme-danger);
-  border-color: var(--theme-danger);
-  background: var(--theme-surface-raised);
+  color: var(--theme-danger-text, var(--theme-danger));
+  border-color: color-mix(in srgb, var(--theme-danger) 56%, var(--theme-border));
+  background: color-mix(in srgb, var(--theme-danger) 15%, var(--theme-surface-raised));
   opacity: 1;
 }
 

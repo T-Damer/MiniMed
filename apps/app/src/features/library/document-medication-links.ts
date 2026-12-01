@@ -1,5 +1,6 @@
 import type { MedicalDocumentSummary } from '@localmed/contracts';
 import { isSameDocumentFamily } from '@localmed/core';
+import { segmentTextWithExternalUrls } from '@/components/external-url-segments';
 import { documentMarkdownTables } from '@/features/library/document-markdown-tables';
 import {
   type DocumentTableBlock,
@@ -519,9 +520,24 @@ function matcherOverBuckets(
     segment(text: string): readonly LinkedTextSegment[] {
       if (!text || buckets.size === 0) return [{ kind: 'text', value: text }];
       const segments: LinkedTextSegment[] = [];
+      let offset = 0;
+      const externalLinks = text.includes('[')
+        ? segmentTextWithExternalUrls(text).flatMap((segment) => {
+            const start = offset;
+            offset += segment.value.length;
+            return segment.kind === 'url' && segment.label ? [{ start, end: offset }] : [];
+          })
+        : [];
+      let externalIndex = 0;
       let cursor = 0;
       let index = 0;
       while (index < text.length) {
+        const external = externalLinks[externalIndex];
+        if (external && index >= external.start) {
+          index = external.end;
+          externalIndex += 1;
+          continue;
+        }
         if (index > 0 && !isBoundaryChar(text[index - 1])) {
           index += 1;
           continue;
@@ -541,38 +557,46 @@ function matcherOverBuckets(
         }
         if (best) {
           const folded = best.link.folded;
-          const alternatives = [
-            ...new Map(
-              candidates
-                ?.filter(
-                  (link) =>
-                    link.folded === folded &&
-                    !excluded?.(link.documentId) &&
-                    (!link.exactCase || text.slice(index, best.end) === link.exactCase),
-                )
-                .map((link): [string, DocumentLinkAlternative] => [
-                  link.documentId,
-                  {
-                    documentId: link.documentId,
-                    title: link.title,
-                    ...(link.preview ? { preview: link.preview } : {}),
-                  },
-                ]),
-            ).values(),
-          ].toSorted(
-            (left, right) =>
-              left.title.localeCompare(right.title, 'ru') ||
-              left.documentId.localeCompare(right.documentId),
-          );
+          const meanings = new Map<string, IndexedDocumentLink>();
+          for (const link of candidates ?? []) {
+            if (
+              link.folded !== folded ||
+              excluded?.(link.documentId) ||
+              (link.exactCase && text.slice(index, best.end) !== link.exactCase)
+            )
+              continue;
+            const key =
+              link.linkKind === 'medication'
+                ? link.documentId
+                : `${link.linkKind}\u0000${foldPhrase(link.title)}`;
+            const kept = meanings.get(key);
+            if (!kept || (!kept.preview && link.preview)) meanings.set(key, link);
+          }
+          const selected = [...meanings.values()];
+          const primary =
+            selected.find((link) => link.documentId === best.link.documentId) ??
+            selected[0] ??
+            best.link;
+          const alternatives: DocumentLinkAlternative[] = selected
+            .map((link) => ({
+              documentId: link.documentId,
+              title: link.title,
+              ...(link.preview ? { preview: link.preview } : {}),
+            }))
+            .toSorted(
+              (left, right) =>
+                left.title.localeCompare(right.title, 'ru') ||
+                left.documentId.localeCompare(right.documentId),
+            );
           if (index > cursor) {
             segments.push({ kind: 'text', value: text.slice(cursor, index) });
           }
           segments.push({
             kind: 'link',
             value: text.slice(index, best.end),
-            documentId: best.link.documentId,
-            linkKind: best.link.linkKind,
-            ...(best.link.preview ? { preview: best.link.preview } : {}),
+            documentId: primary.documentId,
+            linkKind: primary.linkKind,
+            ...(primary.preview ? { preview: primary.preview } : {}),
             ...(alternatives.length > 1 ? { alternatives } : {}),
           });
           cursor = best.end;

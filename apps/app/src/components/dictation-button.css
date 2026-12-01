@@ -1,0 +1,65 @@
+/* Voice dictation trigger for document notes and note editors (BEM, theme-aware). */
+
+.dictation-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 2.15rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+.dictation-btn--compact {
+  min-width: 2.15rem;
+  padding: 0.25rem 0.45rem;
+}
+
+.dictation-btn--recording {
+  border-color: var(--theme-danger);
+  color: var(--theme-danger);
+  background: color-mix(in srgb, var(--theme-danger) 14%, var(--theme-surface-raised));
+}
+
+.dictation-btn--busy {
+  opacity: 0.78;
+  cursor: progress;
+}
+
+.dictation-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dictation-btn__icon.app-glyph {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+}
+
+.dictation-btn__label {
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .dictation-btn:hover:not(:disabled) {
+    border-color: var(--theme-accent);
+    background: var(--theme-hover-surface);
+  }
+
+  .dictation-btn--recording:hover:not(:disabled) {
+    border-color: var(--theme-danger);
+    background: color-mix(in srgb, var(--theme-danger) 20%, var(--theme-surface-raised));
+  }
+}

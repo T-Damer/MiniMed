@@ -1,0 +1,168 @@
+/* First-screen Clinical Recommendation (КР) briefing panel. */
+
+.kr-brief {
+  display: grid;
+  margin: 0.5rem 0 1rem;
+  gap: 0.625rem;
+}
+
+.kr-brief__meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.kr-brief__pill {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--theme-surface-muted, var(--theme-surface));
+  color: var(--theme-text-muted);
+  font-size: 0.8125rem;
+}
+
+.kr-brief__pill--pop {
+  border-color: color-mix(in srgb, var(--theme-accent) 35%, var(--theme-border));
+  background: color-mix(in srgb, var(--theme-accent) 10%, var(--theme-surface));
+  color: var(--theme-text);
+  font-weight: 600;
+}
+
+.kr-brief__code {
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 4px;
+  background: var(--theme-surface);
+  color: var(--theme-link);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.kr-brief__code--icd11 {
+  color: var(--theme-text-muted);
+  cursor: default;
+}
+
+.kr-brief__definition {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-inline-start: 3px solid var(--theme-accent);
+  border-radius: var(--theme-radius-control);
+  background: color-mix(in srgb, var(--theme-accent) 6%, var(--theme-surface));
+  color: var(--theme-text);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.kr-brief__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 0.5rem;
+}
+
+.kr-brief__card,
+.kr-brief__therapy {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel);
+  background: var(--theme-surface);
+}
+
+.kr-brief__card-title {
+  margin: 0;
+  color: var(--theme-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.kr-brief__list,
+.kr-brief__lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: 0.35rem;
+}
+
+.kr-brief__list-item {
+  color: var(--theme-text);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.kr-brief__line {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--theme-radius-control);
+  background: var(--theme-surface-muted, var(--theme-surface));
+  border: 1px solid var(--theme-border);
+}
+
+.kr-brief__line-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.kr-brief__line-badge {
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-accent) 14%, transparent);
+  color: var(--theme-accent-text, var(--theme-accent));
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.kr-brief__evidence {
+  color: var(--theme-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.kr-brief__drug-chip {
+  padding: 0.12rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 30%, var(--theme-border));
+  border-radius: 999px;
+  background: var(--theme-surface);
+  color: var(--theme-link);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kr-brief__drug-chip:hover {
+    background: color-mix(in srgb, var(--theme-accent) 10%, var(--theme-surface));
+  }
+}
+
+.kr-brief__line-text {
+  margin: 0;
+  color: var(--theme-text);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.kr-brief__crosslinks {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.kr-brief__crosslinks-label {
+  color: var(--theme-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.kr-brief__crosslinks-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}

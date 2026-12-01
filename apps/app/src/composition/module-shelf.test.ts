@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ModuleShelf, type ShelfWorker } from '@/composition/module-shelf';
 import type { ShelfFacts, ShelfFactsStore } from '@/composition/module-shelf-facts';
 import {
+  IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB,
+  isConstrainedIosStandalone,
   isOrphanedShelfFile,
   SHELF_CACHE_BUDGET_KIB,
   shelfCacheBudgetKiB,
@@ -90,6 +92,57 @@ describe('shelf names', () => {
     expect(shelfCacheKiB(300, shelfCacheBudgetKiB(2))).toBeGreaterThan(
       shelfCacheKiB(300, shelfCacheBudgetKiB(8)),
     );
+  });
+
+  it('caps the page-cache budget and floor in iOS standalone PWAs to avoid Jetsam kills', () => {
+    expect(
+      isConstrainedIosStandalone({
+        standalone: true,
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+      }),
+    ).toBe(true);
+    expect(
+      isConstrainedIosStandalone({
+        standalone: true,
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        platform: 'MacIntel',
+        maxTouchPoints: 5,
+      }),
+    ).toBe(true);
+    // Regular MobileSafari tab is not constrained like com.apple.webapp standalone.
+    expect(
+      isConstrainedIosStandalone({
+        standalone: false,
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+      }),
+    ).toBe(false);
+    expect(
+      isConstrainedIosStandalone({
+        standalone: true,
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        platform: 'MacIntel',
+        maxTouchPoints: 0,
+      }),
+    ).toBe(false);
+
+    expect(shelfCacheBudgetKiB(undefined, { constrainedIosStandalone: true })).toBe(
+      IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB,
+    );
+    expect(shelfCacheBudgetKiB(8, { constrainedIosStandalone: true })).toBe(
+      IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB,
+    );
+    expect(
+      shelfCacheKiB(1000, IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB, {
+        constrainedIosStandalone: true,
+      }),
+    ).toBe(-64);
+    expect(
+      shelfCacheKiB(100, IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB, {
+        constrainedIosStandalone: true,
+      }),
+    ).toBe(-Math.floor(IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB / 100));
   });
 });
 

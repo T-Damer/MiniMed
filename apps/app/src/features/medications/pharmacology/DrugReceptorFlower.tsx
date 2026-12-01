@@ -4,6 +4,9 @@ import {
   AFFINITY_TIER_LABELS,
   BBB_LEVEL_LABELS,
   BBB_SHORT_LABELS,
+  CLINICAL_EFFECT_LEVEL_TEXT,
+  CLINICAL_EFFECT_META,
+  type ClinicalEffectKind,
   type DrugPharmacologyProfile,
   type DrugReceptorBinding,
   type ReceptorFamily,
@@ -11,6 +14,8 @@ import {
   receptorPetalScale,
 } from '@/features/medications/pharmacology/drug-pharmacology-schema';
 import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor-encyclopedia';
+
+const HUB_SELECTION_ID = '__hub__';
 
 /**
  * Interactive radial SVG Receptor Flower (inspired by `drug-receptor-map.html`):
@@ -125,15 +130,33 @@ function buildFlowerRays(profile: DrugPharmacologyProfile): readonly FlowerRay[]
 export function DrugReceptorFlower(props: {
   readonly drugName: string;
   readonly profile: DrugPharmacologyProfile;
+  readonly onSelectEffect?: ((kind: ClinicalEffectKind) => void) | undefined;
 }): JSX.Element {
   const rays = createMemo(() => buildFlowerRays(props.profile));
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
+  const hubSelected = (): boolean => selectedId() === HUB_SELECTION_ID;
+
   const activeRay = createMemo(() => {
     const id = selectedId();
+    if (id === HUB_SELECTION_ID) return undefined;
     const list = rays();
     return (id ? list.find((ray) => ray.id === id) : undefined) ?? list[0];
   });
+
+  const rankedReceptors = createMemo(() =>
+    rays()
+      .filter((ray): ray is FlowerRay & { readonly binding: DrugReceptorBinding } =>
+        Boolean(ray.binding),
+      )
+      .toSorted((left, right) => right.scale - left.scale),
+  );
+
+  const rankedClinicalEffects = createMemo(() =>
+    props.profile.effects
+      .filter((metric) => metric.level > 0)
+      .toSorted((left, right) => right.level - left.level),
+  );
 
   const dialRotation = (): number => activeRay()?.angleDeg ?? -90;
 
@@ -203,26 +226,125 @@ export function DrugReceptorFlower(props: {
           </For>
         </g>
 
-        <g class="drug-flower__hub">
+        {/* biome-ignore lint/a11y/useSemanticElements: SVG center hub inside <svg> cannot be an HTML <button>. */}
+        <g
+          class="drug-flower__hub"
+          classList={{ 'drug-flower__hub--active': hubSelected() }}
+          role="button"
+          tabIndex={0}
+          data-testid="drug-flower-hub"
+          aria-label={`Сводка эффектов по силе: ${props.drugName}`}
+          aria-pressed={hubSelected()}
+          onClick={() =>
+            setSelectedId((prev) => (prev === HUB_SELECTION_ID ? null : HUB_SELECTION_ID))
+          }
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              setSelectedId((prev) => (prev === HUB_SELECTION_ID ? null : HUB_SELECTION_ID));
+            }
+          }}
+        >
           <circle class="drug-flower__hub-disc" cx={CX} cy={CY} r={HUB_RADIUS} />
-          <circle
-            class="drug-flower__dial"
-            cx={CX}
-            cy={CY}
-            r={DIAL_RADIUS}
-            transform={`rotate(${dialRotation()} ${CX} ${CY})`}
-          />
-          <text class="drug-flower__hub-name" x={CX} y={CY - 8} text-anchor="middle">
+          <Show when={!hubSelected()}>
+            <circle
+              class="drug-flower__dial"
+              cx={CX}
+              cy={CY}
+              r={DIAL_RADIUS}
+              transform={`rotate(${dialRotation()} ${CX} ${CY})`}
+            />
+          </Show>
+          <text class="drug-flower__hub-name" x={CX} y={CY - 12} text-anchor="middle">
             {props.drugName.length > 15 ? `${props.drugName.slice(0, 14)}…` : props.drugName}
           </text>
-          <text class="drug-flower__hub-selected" x={CX} y={CY + 14} text-anchor="middle">
-            {activeRay()?.label ?? ''}
+          <text class="drug-flower__hub-selected" x={CX} y={CY + 10} text-anchor="middle">
+            {hubSelected() ? 'Все эффекты' : (activeRay()?.label ?? '')}
           </text>
-          <text class="drug-flower__hub-count" x={CX} y={CY + 34} text-anchor="middle">
-            {props.profile.receptors.length} мишеней
+          <text class="drug-flower__hub-count" x={CX} y={CY + 30} text-anchor="middle">
+            {hubSelected() ? 'по силе ↓' : `${props.profile.receptors.length} мишеней · сводка`}
           </text>
         </g>
       </svg>
+
+      <Show when={hubSelected()}>
+        <div class="drug-flower__overview" data-testid="drug-flower-overview">
+          <div class="drug-flower__inspector-head">
+            <strong class="drug-flower__inspector-title">Эффекты по силе (высота лепестков)</strong>
+            <span class="drug-flower__inspector-tier">{rankedReceptors().length} мишеней</span>
+          </div>
+          <ol class="drug-flower__rank-list">
+            <For each={rankedReceptors()}>
+              {(ray) => {
+                const pct = Math.round(((ray.scale - 0.55) / 0.45) * 100);
+                return (
+                  <li class="drug-flower__rank-item">
+                    <button
+                      type="button"
+                      class={`drug-flower__rank-btn drug-flower__rank-btn--${ray.family}`}
+                      onClick={() => setSelectedId(ray.id)}
+                    >
+                      <div class="drug-flower__rank-top">
+                        <strong class="drug-flower__rank-name">{ray.detailTitle}</strong>
+                        <span class="drug-flower__rank-affinity">
+                          {AFFINITY_TIER_LABELS[ray.binding.affinity]}
+                          {ray.binding.kiNm ? ` · Ki ${ray.binding.kiNm}` : ''}
+                        </span>
+                      </div>
+                      <span class="drug-flower__rank-bar" aria-hidden="true">
+                        <span
+                          class="drug-flower__rank-fill"
+                          style={{ width: `${Math.max(18, Math.min(100, pct))}%` }}
+                        />
+                      </span>
+                      <span class="drug-flower__rank-effect">{ray.detailBody}</span>
+                    </button>
+                  </li>
+                );
+              }}
+            </For>
+          </ol>
+
+          <Show when={rankedClinicalEffects().length > 0}>
+            <div class="drug-flower__clinical-summary">
+              <strong class="drug-flower__overview-subhead">
+                Клинические эффекты (нажмите для тактики)
+              </strong>
+              <div class="drug-flower__effect-chips">
+                <For each={rankedClinicalEffects()}>
+                  {(metric) => {
+                    const meta = CLINICAL_EFFECT_META[metric.kind];
+                    const tone =
+                      meta.polarity === 'therapeutic'
+                        ? 'therapeutic'
+                        : meta.polarity === 'neutral'
+                          ? metric.level >= 3
+                            ? 'caution'
+                            : 'neutral'
+                          : metric.level >= 3
+                            ? 'danger'
+                            : metric.level === 2
+                              ? 'caution'
+                              : 'neutral';
+                    return (
+                      <button
+                        type="button"
+                        class={`drug-flower__effect-chip drug-flower__effect-chip--${tone}`}
+                        onClick={() => props.onSelectEffect?.(metric.kind)}
+                      >
+                        <span class="drug-flower__effect-chip-name">{meta.shortLabel}</span>
+                        <span class="drug-flower__effect-chip-level">
+                          {CLINICAL_EFFECT_LEVEL_TEXT[metric.level]}
+                        </span>
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+            </div>
+          </Show>
+        </div>
+      </Show>
 
       <Show when={activeRay()}>
         {(ray) => {

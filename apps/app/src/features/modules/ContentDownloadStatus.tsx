@@ -198,7 +198,7 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
                   </Show>
                   <Show when={canCancelAny()}>
                     <Button
-                      variant="secondary"
+                      variant="danger"
                       icon={<AppGlyph name="close" class="downloads-glyph" />}
                       onClick={() => act(() => queue.cancelAll())}
                     >

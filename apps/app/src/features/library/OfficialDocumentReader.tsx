@@ -8,6 +8,7 @@ import type {
 import {
   createEffect,
   createMemo,
+  createResource,
   createSignal,
   For,
   type JSX,
@@ -30,20 +31,20 @@ import { QueryHighlightedText } from '@/components/HighlightedText';
 import { PageSkeletonBody, SkeletonLines } from '@/components/PageSkeleton';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import {
+  loadKrBriefings,
+  lookupKrBriefing,
+  peekKrBriefings,
+} from '@/features/clinical/kr-briefings-load';
+import {
   createReaderBookmark,
   ReaderActionsMenu,
   ReaderTitleRow,
 } from '@/features/collections/ReaderItemActions';
-import { HerbalChapterPanel } from '@/features/herbal/HerbalChapterPanel';
 import { readHerbalChapter } from '@/features/herbal/herbal-chapter';
 import { herbalHeroPicture } from '@/features/herbal/herbal-hero';
-import { Icd10ToIcd11Panel } from '@/features/icd11/Icd10ToIcd11Panel';
-import { Icd11CardPanel } from '@/features/icd11/Icd11CardPanel';
 import { isIcd11Document } from '@/features/icd11/icd11-document';
 import { ClinicalEditionNoticeLine } from '@/features/library/ClinicalEditionNotice';
 import { DocumentFindBar, type DocumentFindResultState } from '@/features/library/DocumentFindBar';
-import { DocumentHighlightsSheet } from '@/features/library/DocumentHighlightsSheet';
-import { DocumentInfoDialog } from '@/features/library/DocumentInfoDialog';
 import { DocumentModulePointer } from '@/features/library/DocumentModulePointer';
 import { NotFoundState } from '@/features/library/DocumentNotFound';
 import {
@@ -88,7 +89,6 @@ import { PrintedContentsBlock } from '@/features/library/PrintedContentsBlock';
 import { type PrintedContents, splitPrintedContents } from '@/features/library/printed-contents';
 import { type HeroPicture, ReaderHero } from '@/features/library/ReaderHero';
 import { ReaderSectionPath } from '@/features/library/ReaderSectionPath';
-import { RlsMedicationPackagingPanel } from '@/features/library/RlsMedicationPackagingPanel';
 import { createReaderJumpHistory } from '@/features/library/reader-jump-history';
 import { readerMetaParts } from '@/features/library/reader-meta-line';
 import {
@@ -106,19 +106,27 @@ import {
   OFFICIAL_DOCUMENT_HIGHLIGHT_CONTAINERS,
   UserDocumentHighlights,
 } from '@/features/library/UserDocumentHighlights';
-import { DrugConditionRow } from '@/features/medication-safety/DrugConditionRow';
 import { textOf } from '@/features/medication-safety/safety-metadata';
+import { AtcCodeSheet } from '@/features/medications/AtcCodeSheet';
 import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
+import { DrugUnifiedScreen } from '@/features/medications/codebook/DrugUnifiedScreen';
+import {
+  decodeTextbookGroups,
+  loadDrugCodebook,
+  lookupCompiledDrug,
+  peekDrugCodebook,
+} from '@/features/medications/codebook/drug-codebook-load';
 import {
   CompositionComponents,
   DrugCompoundAside,
 } from '@/features/medications/compounds/DrugCompounds';
-import { DrugIndexAtc, esklpCardSlug } from '@/features/medications/DrugIndexAtc';
 import { DrugQuickLinks } from '@/features/medications/DrugQuickLinks';
 import { DrugScreenHeader } from '@/features/medications/DrugScreenHeader';
 import {
   buildDrugScreen,
+  type DrugAtcCode,
   displayDrugName,
+  drugGroupLinks,
   drugShareText,
   instructionIndexFromSummaries,
   instructionSourceClassIndexFromSummaries,
@@ -168,11 +176,9 @@ import {
   parseModulePointerMetadata,
 } from '@/features/modules/module-pointer-install';
 import { notesDrugComparisonPath, notesDrugInteractionsPath } from '@/features/notes/notes-routing';
-import { DrugRecipeSheet } from '@/features/prescription/DrugRecipeSheet';
 import { ReaderSelectionLookup } from '@/features/reader-dictionary/ReaderSelectionLookup';
 import { noteRecommendationOpened } from '@/features/reference/doctor-profile-feeds';
 import { searchResultDocumentKind } from '@/features/search/ScopedMedicalCore';
-import { SickLeavePanel } from '@/features/sick-leave/SickLeavePanel';
 import { specialtyLabel } from '@/i18n/labels';
 import { buildDocumentSectionLink, openDocumentOverlay } from '@/state/document-navigation';
 import type { DocumentTrail } from '@/state/document-trail';
@@ -187,11 +193,65 @@ import { holdReaderChrome } from '@/state/reader-chrome-hold';
 
 import '@/features/modules/module-download-offer.css';
 
-const DrugPinnedFacts = lazy(() =>
-  import('@/features/medications/pharmacology/DrugPinnedFacts').then(({ DrugPinnedFacts }) => ({
-    default: DrugPinnedFacts,
+const KrBriefingPanel = lazy(() =>
+  import('@/features/clinical/KrBriefingPanel').then(({ KrBriefingPanel }) => ({
+    default: KrBriefingPanel,
   })),
 );
+const DrugIndexAtc = lazy(() =>
+  import('@/features/medications/DrugIndexAtc').then(({ DrugIndexAtc: component }) => ({
+    default: component,
+  })),
+);
+const HerbalChapterPanel = lazy(() =>
+  import('@/features/herbal/HerbalChapterPanel').then(({ HerbalChapterPanel: component }) => ({
+    default: component,
+  })),
+);
+const Icd10ToIcd11Panel = lazy(() =>
+  import('@/features/icd11/Icd10ToIcd11Panel').then(({ Icd10ToIcd11Panel: component }) => ({
+    default: component,
+  })),
+);
+const Icd11CardPanel = lazy(() =>
+  import('@/features/icd11/Icd11CardPanel').then(({ Icd11CardPanel: component }) => ({
+    default: component,
+  })),
+);
+const SickLeavePanel = lazy(() =>
+  import('@/features/sick-leave/SickLeavePanel').then(({ SickLeavePanel: component }) => ({
+    default: component,
+  })),
+);
+const RlsMedicationPackagingPanel = lazy(() =>
+  import('@/features/library/RlsMedicationPackagingPanel').then(
+    ({ RlsMedicationPackagingPanel: component }) => ({
+      default: component,
+    }),
+  ),
+);
+const DocumentHighlightsSheet = lazy(() =>
+  import('@/features/library/DocumentHighlightsSheet').then(
+    ({ DocumentHighlightsSheet: component }) => ({
+      default: component,
+    }),
+  ),
+);
+const DocumentInfoDialog = lazy(() =>
+  import('@/features/library/DocumentInfoDialog').then(({ DocumentInfoDialog: component }) => ({
+    default: component,
+  })),
+);
+const DrugRecipeSheet = lazy(() =>
+  import('@/features/prescription/DrugRecipeSheet').then(({ DrugRecipeSheet: component }) => ({
+    default: component,
+  })),
+);
+
+const ESKLP_MNN_PREFIX = 'esklp.mnn.';
+function esklpCardSlug(documentId: string): string | null {
+  return documentId.startsWith(ESKLP_MNN_PREFIX) ? documentId.slice(ESKLP_MNN_PREFIX.length) : null;
+}
 
 interface OfficialDocumentReaderProps {
   readonly core?: MedicalCore | undefined;
@@ -208,6 +268,8 @@ interface OfficialDocumentReaderProps {
   readonly substanceInstructionPending?: boolean;
   /** The substance card (ЕСКЛП) the trade name belongs to; `document` is the instruction while it is open. */
   readonly medicationSource?: MedicalDocument;
+  /** Trade name opened from search («Торендо») to highlight on the canonical INN card («Рисперидон»). */
+  readonly highlightedTradeName?: string | null | undefined;
   /** Picks another trade name of the same substance; `undefined` shows the substance card itself. */
   readonly onSelectMedicationProduct?: (product: MedicationProduct | undefined) => void;
   /** Allmed material for the header (packaging photo, Latin name); unlike the panels it is kept in the instruction view. */
@@ -267,16 +329,27 @@ function sectionIndexForAnchor(
   );
 }
 
-function scheduleIdleWork(work: () => void, timeout: number | null = 100): number {
+interface IdleWorkDeadline {
+  readonly didTimeout: boolean;
+  readonly timeRemaining: () => number;
+}
+
+function scheduleIdleWork(
+  work: (deadline?: IdleWorkDeadline) => void,
+  timeout: number | null = null,
+): number {
   const requestIdleCallback = (
     globalThis as typeof globalThis & {
-      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      requestIdleCallback?: (
+        callback: (deadline: IdleWorkDeadline) => void,
+        options?: { timeout: number },
+      ) => number;
     }
   ).requestIdleCallback;
   if (typeof requestIdleCallback === 'function') {
     return requestIdleCallback(work, timeout === null ? undefined : { timeout });
   }
-  return window.setTimeout(work, 0);
+  return window.setTimeout(() => work(), 0);
 }
 
 function cancelIdleWork(handle: number): void {
@@ -725,20 +798,28 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   const linksReady = () => renderStage() === 'links' || renderStage() === 'graphics';
   const graphicsReady = () => renderStage() === 'graphics';
   const renderEdition = createMemo(() => props.document?.versionId);
+  let lastStagedDocumentId: string | undefined;
   createEffect(() => {
     const edition = renderEdition();
-    setRenderStage('text');
-    if (!edition) return;
+    const docId = props.document?.id;
+    if (!edition) {
+      lastStagedDocumentId = undefined;
+      setRenderStage('text');
+      return;
+    }
+    // Switching between a substance card and its representative instruction inside the same open
+    // reader keeps renderStage ready so top controls never blink through 4 stages a second time.
+    if (lastStagedDocumentId !== undefined && renderStage() === 'graphics') {
+      lastStagedDocumentId = docId;
+      return;
+    }
+    lastStagedDocumentId = docId;
+    setRenderStage('tables');
 
     let work: number | undefined;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        setRenderStage('tables');
-        work = scheduleIdleWork(() => {
-          setRenderStage('links');
-          work = scheduleIdleWork(() => setRenderStage('graphics'), null);
-        }, null);
-      });
+    const frame = requestAnimationFrame(() => {
+      setRenderStage('links');
+      work = scheduleIdleWork(() => setRenderStage('graphics'), null);
     });
     onCleanup(() => {
       cancelAnimationFrame(frame);
@@ -828,19 +909,52 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     let cancelled = false;
     let count = initialCount;
     let idleHandle: number | undefined;
+    let deferTimer: number | undefined;
+    let scrollQuietUntil = 0;
 
-    const appendBatch = (): void => {
+    // Never force-mount extra sections while the user is actively scrolling: forcing idle batches
+    // every 100 ms mid-scroll caused 150–300 ms frames and 46% dropped refreshes at 120 Hz.
+    const onActiveScroll = (): void => {
+      scrollQuietUntil = performance.now() + 200;
+    };
+    window.addEventListener('scroll', onActiveScroll, { passive: true });
+
+    const scheduleNext = (): void => {
+      if (cancelled || count >= sections.length) return;
+      const waitMs = scrollQuietUntil - performance.now();
+      if (waitMs > 0) {
+        deferTimer = window.setTimeout(() => {
+          deferTimer = undefined;
+          scheduleNext();
+        }, Math.ceil(waitMs));
+        return;
+      }
+      idleHandle = scheduleIdleWork(appendBatch, null);
+    };
+
+    const appendBatch = (deadline?: IdleWorkDeadline): void => {
+      idleHandle = undefined;
       if (cancelled) return;
+      if (performance.now() < scrollQuietUntil) {
+        scheduleNext();
+        return;
+      }
+      if (deadline && !deadline.didTimeout && deadline.timeRemaining() < 6) {
+        scheduleNext();
+        return;
+      }
       count = nextSliceCount(weights, Math.max(count, mountedSectionCount()));
       setMountedSectionCount(count);
       if (count < sections.length) {
-        idleHandle = scheduleIdleWork(appendBatch);
+        scheduleNext();
       }
     };
 
-    idleHandle = scheduleIdleWork(appendBatch);
+    scheduleNext();
     onCleanup(() => {
       cancelled = true;
+      window.removeEventListener('scroll', onActiveScroll);
+      if (deferTimer !== undefined) window.clearTimeout(deferTimer);
       if (idleHandle !== undefined) cancelIdleWork(idleHandle);
     });
   });
@@ -850,10 +964,9 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     const source = props.medicationSource ?? props.document;
     return !!props.medicationProduct || (!!source && isEsklpSubstanceDocument(source));
   });
-  const mfgCountries = useMfgCountries(() => linksReady() && isDrugDocument());
-  const fallbackAsset = useSubstanceFallback(() => linksReady() && isDrugDocument());
+  const mfgCountries = useMfgCountries(() => isDrugDocument());
+  const fallbackAsset = useSubstanceFallback(() => isDrugDocument());
   const drugSourceProducts = createMemo(() => {
-    if (!linksReady()) return [];
     const source = props.medicationSource ?? props.document;
     if (!source || !isEsklpSubstanceDocument(source)) return [];
     const index = instructionIndexFromSummaries(props.availableDocuments ?? []);
@@ -886,6 +999,76 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   const medicationPointerSlug = createMemo(() => {
     const target = parseModulePointerMetadata(props.document?.metadata)?.targetDocumentId;
     return target ? esklpCardSlug(target) : null;
+  });
+
+  const isMedicationDocument = createMemo(() =>
+    Boolean(
+      drugScreen() ||
+        medicationPointerSlug() ||
+        props.document?.sourceType === 'allmed_reference' ||
+        props.document?.sourceType === 'official_drug_instruction',
+    ),
+  );
+  const [drugCodebook] = createResource(
+    isMedicationDocument,
+    (wanted) => (wanted ? loadDrugCodebook() : Promise.resolve(null)),
+    { initialValue: peekDrugCodebook() },
+  );
+  const compiledDrug = createMemo(() => {
+    const loaded = drugCodebook();
+    const doc = props.document;
+    if (!loaded || !doc) return null;
+    return lookupCompiledDrug(
+      loaded,
+      [
+        medicationPointerSlug(),
+        textOf(props.medicationSource?.metadata['standardizedInn']),
+        textOf(props.medicationSource?.metadata['inn']),
+        textOf(doc.metadata['standardizedInn']),
+        textOf(doc.metadata['inn']),
+        drugScreen()?.links.substance?.label,
+        props.medicationProduct?.inn,
+        props.medicationProduct?.tradeName,
+        drugScreen()?.header.title,
+        displayDocumentTitle(doc),
+      ],
+      doc.id,
+    );
+  });
+  const compiledTextbookGroups = createMemo(() => {
+    const loaded = drugCodebook();
+    const drug = compiledDrug();
+    return loaded && drug ? decodeTextbookGroups(drug, loaded.pack.dict) : [];
+  });
+  const [headerAtcOpen, setHeaderAtcOpen] = createSignal(false);
+  const [headerAtcCode, setHeaderAtcCode] = createSignal<DrugAtcCode | undefined>();
+  const [headerImageUrl, setHeaderImageUrl] = createSignal<string | null>(null);
+
+  const isClinicalRecommendationDoc = createMemo(() => {
+    const doc = props.document;
+    if (!doc) return false;
+    if (
+      doc.sourceType === 'clinical_recommendation' ||
+      doc.sourceType === 'clinical_recommendation_summary' ||
+      doc.id.startsWith('kr.rf.')
+    ) {
+      return true;
+    }
+    const target = parseModulePointerMetadata(doc.metadata)?.targetDocumentId;
+    return Boolean(target?.startsWith('kr.rf.'));
+  });
+  const [krBriefings] = createResource(
+    isClinicalRecommendationDoc,
+    (wanted) => (wanted ? loadKrBriefings() : Promise.resolve(null)),
+    { initialValue: peekKrBriefings() },
+  );
+  const activeKrBriefing = createMemo(() => {
+    const loaded = krBriefings();
+    const doc = props.document;
+    if (!loaded || !doc) return null;
+    const pointerTarget = parseModulePointerMetadata(doc.metadata)?.targetDocumentId;
+    const officialId = textOf(doc.metadata['officialClinicalId']);
+    return lookupKrBriefing(loaded, pointerTarget ?? doc.id, officialId);
   });
 
   const findUnits = createMemo((): readonly DocumentFindUnit[] => {
@@ -1613,13 +1796,17 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                     predecessorDocumentIds={earlierEditionDocumentIds(documentValue())}
                   />
                 </Show>
-                <DocumentHighlightsSheet
-                  documentId={documentValue().id}
-                  open={highlightsOpen()}
-                  onClose={() => setHighlightsOpen(false)}
-                  onJump={(item) => chrome.scrollTo(item.pageAnchor)}
-                  onOpenEarlier={(documentId) => openDocumentOverlay(documentId, null)}
-                />
+                <Show when={highlightsOpen()}>
+                  <Suspense>
+                    <DocumentHighlightsSheet
+                      documentId={documentValue().id}
+                      open={highlightsOpen()}
+                      onClose={() => setHighlightsOpen(false)}
+                      onJump={(item) => chrome.scrollTo(item.pageAnchor)}
+                      onOpenEarlier={(documentId) => openDocumentOverlay(documentId, null)}
+                    />
+                  </Suspense>
+                </Show>
                 <Show
                   when={drugScreen()}
                   fallback={
@@ -1683,21 +1870,31 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                         documents={props.availableDocuments ?? NO_DOCUMENTS}
                       />
                       <Show when={medicationPointerSlug()}>
-                        {(slug) => <DrugIndexAtc slug={slug()} />}
+                        {(slug) => (
+                          <Suspense>
+                            <DrugIndexAtc slug={slug()} />
+                          </Suspense>
+                        )}
                       </Show>
                       <Show when={herbalChapter()}>
-                        {(chapter) => <HerbalChapterPanel chapter={chapter()} />}
+                        {(chapter) => (
+                          <Suspense>
+                            <HerbalChapterPanel chapter={chapter()} />
+                          </Suspense>
+                        )}
                       </Show>
                       <header class="document-overlay-paper__header">
                         <Show when={displayDocumentSubtitle(documentValue())}>
                           {(subtitle) => <p class="document-overlay-lead">{subtitle()}</p>}
                         </Show>
-                        <Show when={!isIcd11Document(documentValue())}>
-                          <Icd10ToIcd11Panel
-                            document={documentValue()}
-                            onContentChanged={props.onContentChanged}
-                          />
-                          <SickLeavePanel document={documentValue()} />
+                        <Show when={!isIcd11Document(documentValue()) && tablesReady()}>
+                          <Suspense>
+                            <Icd10ToIcd11Panel
+                              document={documentValue()}
+                              onContentChanged={props.onContentChanged}
+                            />
+                            <SickLeavePanel document={documentValue()} />
+                          </Suspense>
                         </Show>
                         <Show when={props.editionNotice}>
                           {(notice) => (
@@ -1803,14 +2000,26 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                     <>
                       <DrugScreenHeader
                         header={screen().header}
-                        graphicsReady={graphicsReady()}
+                        graphicsReady={true}
+                        groups={
+                          screen().links.groups.length > 0
+                            ? screen().links.groups
+                            : drugGroupLinks(compiledDrug()?.officialGroups ?? [])
+                        }
+                        textbookGroups={compiledTextbookGroups()}
+                        atcCodes={screen().links.atc}
+                        fallbackAtcCode={compiledDrug()?.atc[0]}
+                        onOpenGroup={(group) => openMedicationCatalogSearch(group.query)}
+                        onOpenAtc={(code) => {
+                          setHeaderAtcCode(code);
+                          setHeaderAtcOpen(true);
+                        }}
+                        onImageResolved={setHeaderImageUrl}
                         aside={
-                          <Show when={graphicsReady()}>
-                            <DrugCompoundAside
-                              screen={screen()}
-                              inn={textOf(documentValue().metadata['inn'])}
-                            />
-                          </Show>
+                          <DrugCompoundAside
+                            screen={screen()}
+                            inn={textOf(documentValue().metadata['inn'])}
+                          />
                         }
                         title={
                           <QueryHighlightedText
@@ -1833,138 +2042,204 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                           />
                         }
                       />
-                      <Show when={linksReady()}>
-                        <DrugQuickLinks
-                          links={screen().links}
-                          onSelectProduct={(product) => props.onSelectMedicationProduct?.(product)}
-                          onOpenSubstance={(link) => {
-                            if (link.target.kind === 'substance-card') {
-                              props.onSelectMedicationProduct?.(undefined);
-                              return;
-                            }
-                            openDocumentOverlay(link.target.documentId, null, {
-                              preferSummary: true,
-                            });
-                          }}
-                          onOpenGroup={(group) => openMedicationCatalogSearch(group.query)}
-                        />
-                      </Show>
-                      <Show when={!props.medicationProduct && props.substanceInstructionProduct}>
-                        {(product) => (
-                          <p class="drug-instruction-of" data-testid="drug-instruction-of">
-                            Инструкция:{' '}
-                            <button
-                              type="button"
-                              class="drug-link"
-                              onClick={() => props.onSelectMedicationProduct?.(product())}
-                            >
-                              {displayDrugName(product().tradeName)}
-                            </button>
-                            <Show when={product().holder ?? product().manufacturer}>
-                              {(holder) => (
-                                <span class="drug-instruction-of__holder"> · {holder()}</span>
-                              )}
-                            </Show>
-                          </p>
-                        )}
-                      </Show>
-                      <Show when={props.substanceInstructionPending}>
-                        <SkeletonLines
-                          class="document-overlay-paper__pending"
-                          label="Открываем инструкцию"
-                          lines={6}
-                        />
-                      </Show>
-                      <Show when={!props.medicationProduct && props.instructionOffer}>
-                        {(offer) => (
-                          <InstructionOfferRow
-                            offer={offer()}
-                            pending={props.instructionOfferPending}
-                            progress={props.instructionOfferProgress}
-                            error={props.instructionOfferError}
-                            onInstall={props.onInstallInstructionModule}
-                          />
-                        )}
-                      </Show>
-                      <DrugRecipeSheet
-                        core={props.core}
-                        drug={{
-                          documentIds: [
-                            props.medicationOpenedDocumentId,
-                            props.medicationSource?.id,
-                            parseModulePointerMetadata(props.document?.metadata)?.targetDocumentId,
-                            documentValue().id,
-                          ],
-                          names: [
-                            drugScreen()?.header.title,
-                            props.medicationProduct?.tradeName,
-                            displayDocumentTitle(documentValue()),
-                          ],
+                      <DrugQuickLinks
+                        links={screen().links}
+                        compactUnified={true}
+                        highlightedTradeName={props.highlightedTradeName}
+                        onSelectProduct={(product) => props.onSelectMedicationProduct?.(product)}
+                        onOpenSubstance={(link) => {
+                          if (link.target.kind === 'substance-card') {
+                            props.onSelectMedicationProduct?.(undefined);
+                            return;
+                          }
+                          openDocumentOverlay(link.target.documentId, null, {
+                            preferSummary: true,
+                          });
                         }}
-                        allmedDocuments={[
-                          ...(props.drugSupplements ?? []).map((item) => item.document),
-                          ...(props.supplementalPanels ?? []).map((item) => item.document),
-                          ...(documentValue().sourceType === 'allmed_reference'
-                            ? [documentValue()]
-                            : []),
-                        ]}
-                        open={recipeOpen()}
-                        onClose={() => setRecipeOpen(false)}
+                        onOpenGroup={(group) => openMedicationCatalogSearch(group.query)}
                       />
+                      <Show when={recipeOpen()}>
+                        <Suspense>
+                          <DrugRecipeSheet
+                            core={props.core}
+                            drug={{
+                              documentIds: [
+                                props.medicationOpenedDocumentId,
+                                props.medicationSource?.id,
+                                parseModulePointerMetadata(props.document?.metadata)
+                                  ?.targetDocumentId,
+                                documentValue().id,
+                              ],
+                              names: [
+                                drugScreen()?.header.title,
+                                props.medicationProduct?.tradeName,
+                                displayDocumentTitle(documentValue()),
+                              ],
+                            }}
+                            allmedDocuments={[
+                              ...(props.drugSupplements ?? []).map((item) => item.document),
+                              ...(props.supplementalPanels ?? []).map((item) => item.document),
+                              ...(documentValue().sourceType === 'allmed_reference'
+                                ? [documentValue()]
+                                : []),
+                            ]}
+                            open={recipeOpen()}
+                            onClose={() => setRecipeOpen(false)}
+                          />
+                        </Suspense>
+                      </Show>
                     </>
                   )}
                 </Show>
 
+                <Show when={isMedicationDocument()}>
+                  <DrugUnifiedScreen
+                    drugName={drugScreen()?.header.title ?? displayDocumentTitle(documentValue())}
+                    inn={
+                      compiledDrug()?.inn ??
+                      textOf(props.medicationSource?.metadata['standardizedInn']) ??
+                      textOf(props.medicationSource?.metadata['inn']) ??
+                      textOf(documentValue().metadata['standardizedInn']) ??
+                      textOf(documentValue().metadata['inn']) ??
+                      props.medicationProduct?.inn ??
+                      drugScreen()?.header.title ??
+                      displayDocumentTitle(documentValue())
+                    }
+                    document={documentValue()}
+                    compiledDrug={compiledDrug()}
+                    dict={drugCodebook()?.pack.dict ?? null}
+                    fallbackForms={drugScreen()?.links.forms}
+                    relatedProducts={drugScreen()?.links.related}
+                    highlightedTradeName={props.highlightedTradeName}
+                    clinicalMedicationLinks={props.clinicalMedicationLinks}
+                    imageUrl={headerImageUrl()}
+                    candidates={[
+                      textOf(props.medicationSource?.metadata['inn']),
+                      textOf(documentValue().metadata['standardizedInn']),
+                      drugScreen()?.links.substance?.label,
+                      props.medicationProduct?.tradeName,
+                      displayDocumentTitle(documentValue()),
+                    ]}
+                    onSelectProduct={(product) => props.onSelectMedicationProduct?.(product)}
+                    onOpenKr={(krId, sectionId) =>
+                      openDocumentOverlay(krId, sectionId ?? null, { preferSummary: true })
+                    }
+                    onOpenRecommendation={(link) =>
+                      openDocumentOverlay(link.pointerDocumentId, link.sourceAnchor, {
+                        preferSummary: true,
+                      })
+                    }
+                    onOpenIcd={(code) => {
+                      const normalizedId = `rls.mkb.node.${code.toLowerCase().replaceAll('.', '-')}`;
+                      const known = props.availableDocuments?.find((d) => d.id === normalizedId);
+                      if (known) {
+                        openDocumentOverlay(known.id, null, { preferSummary: true });
+                      } else {
+                        props.onNavigate(`#/search?q=${encodeURIComponent(code)}`);
+                      }
+                    }}
+                    onCompare={
+                      drugComparePath()
+                        ? () => {
+                            const path = drugComparePath();
+                            if (path) props.onNavigate(path);
+                          }
+                        : undefined
+                    }
+                    onInteractions={
+                      drugInteractionsPath()
+                        ? () => {
+                            const path = drugInteractionsPath();
+                            if (path) props.onNavigate(path);
+                          }
+                        : undefined
+                    }
+                  />
+                </Show>
+
+                <Show when={drugScreen()}>
+                  <>
+                    <Show when={!props.medicationProduct && props.substanceInstructionProduct}>
+                      {(product) => (
+                        <p class="drug-instruction-of" data-testid="drug-instruction-of">
+                          Инструкция:{' '}
+                          <button
+                            type="button"
+                            class="drug-link"
+                            onClick={() => props.onSelectMedicationProduct?.(product())}
+                          >
+                            {displayDrugName(product().tradeName)}
+                          </button>
+                          <Show when={product().holder ?? product().manufacturer}>
+                            {(holder) => (
+                              <span class="drug-instruction-of__holder"> · {holder()}</span>
+                            )}
+                          </Show>
+                        </p>
+                      )}
+                    </Show>
+                    <Show when={!props.medicationProduct && props.instructionOffer}>
+                      {(offer) => (
+                        <InstructionOfferRow
+                          offer={offer()}
+                          pending={props.instructionOfferPending}
+                          progress={props.instructionOfferProgress}
+                          error={props.instructionOfferError}
+                          onInstall={props.onInstallInstructionModule}
+                        />
+                      )}
+                    </Show>
+                  </>
+                </Show>
+
                 <Show when={tablesReady()}>
-                  <RlsMedicationPackagingPanel document={documentValue()} />
-                </Show>
-
-                <Show when={documentValue().sourceType === 'official_drug_instruction'}>
-                  <DrugConditionRow document={documentValue()} />
-                </Show>
-
-                <Show when={drugScreen() || documentValue().sourceType === 'allmed_reference'}>
                   <Suspense>
-                    <DrugPinnedFacts
-                      inn={textOf(documentValue().metadata['inn']) ?? props.medicationProduct?.inn}
-                      fallbackTitle={
-                        drugScreen()?.header.title ?? displayDocumentTitle(documentValue())
-                      }
-                      candidates={[
-                        textOf(props.medicationSource?.metadata['inn']),
-                        textOf(documentValue().metadata['standardizedInn']),
-                        drugScreen()?.links.substance?.label,
-                        props.medicationProduct?.tradeName,
-                        displayDocumentTitle(documentValue()),
-                      ]}
-                      clinicalMedicationLinks={props.clinicalMedicationLinks}
-                      onOpenRecommendation={(link) =>
-                        openDocumentOverlay(link.pointerDocumentId, link.sourceAnchor, {
-                          preferSummary: true,
-                        })
-                      }
-                      onCompare={
-                        drugComparePath()
-                          ? () => {
-                              const path = drugComparePath();
-                              if (path) props.onNavigate(path);
-                            }
-                          : undefined
-                      }
-                      onInteractions={
-                        drugInteractionsPath()
-                          ? () => {
-                              const path = drugInteractionsPath();
-                              if (path) props.onNavigate(path);
-                            }
-                          : undefined
-                      }
-                    />
+                    <RlsMedicationPackagingPanel document={documentValue()} />
                   </Suspense>
                 </Show>
 
+                <AtcCodeSheet
+                  code={headerAtcCode()}
+                  focus="main"
+                  open={headerAtcOpen()}
+                  onClose={() => setHeaderAtcOpen(false)}
+                />
+
+                <Show when={activeKrBriefing()}>
+                  {(briefing) => (
+                    <Suspense>
+                      <KrBriefingPanel
+                        briefing={briefing()}
+                        onOpenDrug={(drugName, targetId) => {
+                          if (
+                            targetId &&
+                            props.availableDocuments?.some((d) => d.id === targetId)
+                          ) {
+                            openDocumentOverlay(targetId, null, { preferSummary: true });
+                          } else {
+                            props.onNavigate(`#/search?q=${encodeURIComponent(drugName)}`);
+                          }
+                        }}
+                        onOpenIcd={(code) => {
+                          const normalizedId = `rls.mkb.node.${code.toLowerCase().replaceAll('.', '-')}`;
+                          const known = props.availableDocuments?.find(
+                            (d) => d.id === normalizedId,
+                          );
+                          if (known) {
+                            openDocumentOverlay(known.id, null, { preferSummary: true });
+                          } else {
+                            props.onNavigate(`#/search?q=${encodeURIComponent(code)}`);
+                          }
+                        }}
+                      />
+                    </Suspense>
+                  )}
+                </Show>
+
                 <Show when={isIcd11Document(documentValue())}>
-                  <Icd11CardPanel document={documentValue()} />
+                  <Suspense>
+                    <Icd11CardPanel document={documentValue()} />
+                  </Suspense>
                 </Show>
 
                 <Show when={props.medicationProduct}>
@@ -2249,29 +2524,33 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                     return renderSection(node);
                   }}
                 </For>
-                <DocumentInfoDialog
-                  open={infoOpen()}
-                  onClose={() => setInfoOpen(false)}
-                  document={documentValue()}
-                  referenceSections={registrationReferenceSections(
-                    documentValue().sections,
-                    documentValue().sourceType,
-                  )}
-                  instruction={instructionSourceInfo(
-                    documentValue(),
-                    props.medicationProduct?.instructionFallback?.registrationNumber ??
-                      props.medicationProduct?.registrationNumber ??
-                      props.substanceInstructionProduct?.registrationNumber,
-                  )}
-                  {...(drugScreen()
-                    ? {
-                        drugSources: props.medicationProduct
-                          ? productSourceNames(props.medicationProduct)
-                          : [],
-                        registrations: registrationRows(drugSourceProducts()),
-                      }
-                    : {})}
-                />
+                <Show when={infoOpen()}>
+                  <Suspense>
+                    <DocumentInfoDialog
+                      open={infoOpen()}
+                      onClose={() => setInfoOpen(false)}
+                      document={documentValue()}
+                      referenceSections={registrationReferenceSections(
+                        documentValue().sections,
+                        documentValue().sourceType,
+                      )}
+                      instruction={instructionSourceInfo(
+                        documentValue(),
+                        props.medicationProduct?.instructionFallback?.registrationNumber ??
+                          props.medicationProduct?.registrationNumber ??
+                          props.substanceInstructionProduct?.registrationNumber,
+                      )}
+                      {...(drugScreen()
+                        ? {
+                            drugSources: props.medicationProduct
+                              ? productSourceNames(props.medicationProduct)
+                              : [],
+                            registrations: registrationRows(drugSourceProducts()),
+                          }
+                        : {})}
+                    />
+                  </Suspense>
+                </Show>
                 <Show when={sectionsPending()}>
                   <SkeletonLines
                     class="document-overlay-paper__pending"

@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+
+import { resolveBottomTrayStatus, summarizeDownloadQueueTasks } from '@/app/bottom-tray-state';
+import type { DownloadTask } from '@/features/downloads/download-queue';
+
+function makeTask(partial: Partial<DownloadTask>): DownloadTask {
+  return {
+    id: partial.id ?? 'task-1',
+    kind: partial.kind ?? 'module',
+    title: partial.title ?? 'Модуль',
+    state: partial.state ?? 'downloading',
+    downloadedBytes: partial.downloadedBytes ?? 50,
+    totalBytes: partial.totalBytes ?? 100,
+    speedBytesPerSecond: null,
+    canCancel: true,
+    canRetry: false,
+    canPause: true,
+    error: null,
+    updatedAt: 0,
+    ...partial,
+  } as DownloadTask;
+}
+
+describe('bottom-tray-state', () => {
+  it('returns null when idle with no active downloads or core loading', () => {
+    expect(resolveBottomTrayStatus({})).toBeNull();
+    expect(
+      resolveBottomTrayStatus({
+        coreStatus: { kind: 'opening', slow: false },
+      }),
+    ).toBeNull();
+  });
+
+  it('prioritizes active downloads with percentage and task count', () => {
+    const downloads = summarizeDownloadQueueTasks(
+      [
+        makeTask({ id: 'a', state: 'downloading', downloadedBytes: 40, totalBytes: 100 }),
+        makeTask({ id: 'b', state: 'queued', downloadedBytes: 0, totalBytes: 100 }),
+      ],
+      true,
+    );
+    const pill = resolveBottomTrayStatus({
+      downloads,
+      installedProgress: { processed: 1, total: 3 },
+    });
+    expect(pill).toEqual({
+      markState: 'running',
+      progress: 0.2,
+      label: 'Загрузка 20% · 2',
+      ariaLabel: 'Загрузка 20% · 2. Открыть экран загрузок',
+      tone: 'neutral',
+      action: 'downloads',
+    });
+  });
+
+  it('surfaces failed downloads with attention tone', () => {
+    const downloads = summarizeDownloadQueueTasks(
+      [makeTask({ id: 'a', state: 'failed', downloadedBytes: 0, totalBytes: 100 })],
+      true,
+    );
+    const pill = resolveBottomTrayStatus({ downloads });
+    expect(pill?.tone).toBe('attention');
+    expect(pill?.action).toBe('downloads');
+    expect(pill?.label).toBe('Ошибка загрузки');
+  });
+
+  it('shows local pack connection progress when no downloads are active', () => {
+    const pill = resolveBottomTrayStatus({
+      installedProgress: { processed: 2, total: 5 },
+    });
+    expect(pill).toEqual({
+      markState: 'running',
+      progress: 0.4,
+      label: 'Наборы 2/5',
+      ariaLabel: 'Наборы 2/5. Открыть базу знаний',
+      tone: 'neutral',
+      action: 'modules',
+    });
+  });
+
+  it('shows core download progress and error retry actions', () => {
+    const downloading = resolveBottomTrayStatus({
+      coreStatus: { kind: 'downloading', loaded: 60, total: 100 },
+    });
+    expect(downloading?.label).toBe('База 60%');
+    expect(downloading?.markState).toBe('running');
+
+    const failed = resolveBottomTrayStatus({
+      coreStatus: { kind: 'error', message: 'fail' },
+    });
+    expect(failed?.action).toBe('retry-core');
+    expect(failed?.tone).toBe('attention');
+  });
+});

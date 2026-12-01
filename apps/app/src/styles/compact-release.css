@@ -20,7 +20,7 @@
 
 .app-main {
   position: relative;
-  min-height: calc(100dvh - 3.25rem - var(--safe-top) - var(--nav-safe-bottom));
+  min-height: 100dvh;
   overflow-x: clip;
 }
 
@@ -76,7 +76,7 @@
     var(--theme-grain-layer), linear-gradient(90deg, rgb(255 255 255 / 5%), transparent 16%),
     var(--folder-light);
   position: relative;
-  min-height: calc(100dvh - 3.25rem - var(--safe-bottom));
+  min-height: calc(100dvh + var(--safe-top));
   margin-top: calc(-1 * var(--safe-top));
   padding: calc(clamp(0.75rem, 1.8vw, 1.375rem) + 2 * var(--safe-top)) 0
     calc(1.5rem + var(--safe-bottom));
@@ -395,7 +395,7 @@
 }
 
 .search-workspace-main .archive-desk {
-  min-height: calc(100dvh - 8rem - var(--safe-top) - var(--safe-bottom));
+  min-height: 100dvh;
 }
 
 .search-workspace-main .case-folder {
@@ -2276,17 +2276,19 @@ fieldset.search-mode-picker {
 .knowledge-base-page,
 .settings-page,
 .patient-notes-view,
-.search-home {
-  min-height: 100dvh;
+.search-home,
+.model-status-view {
+  min-height: calc(100dvh + var(--safe-top));
   margin-bottom: 0;
-  padding-bottom: calc(6rem + var(--nav-safe-bottom));
-  scroll-padding-bottom: calc(6rem + var(--nav-safe-bottom));
+  padding-bottom: max(calc(6rem + var(--nav-safe-bottom)), calc(6rem + var(--safe-bottom)));
+  scroll-padding-bottom: max(calc(6rem + var(--nav-safe-bottom)), calc(6rem + var(--safe-bottom)));
 }
 
-/* These two are pulled under the status bar (`margin-top: -safe-top`): as much taller, or they stop
-   short of the bottom edge and the desk shows as a strip there (iOS app, 62 pt). */
+/* These surfaces are pulled under the status bar (`margin-top: -safe-top`): keep the height
+   expanded by `--safe-top` so the background reaches cleanly beneath the BottomBar and safe area. */
 .page-surface,
-.search-home {
+.search-home,
+.model-status-view {
   min-height: calc(100dvh + var(--safe-top));
 }
 
@@ -3813,6 +3815,29 @@ html:root > body {
 .app-shell--native:has(.app-view.active .search-home)
   > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
   height: calc(var(--safe-top) + 0.375rem);
+}
+
+/* iOS Home-Screen PWA (standalone + viewport-fit=cover): cover the full safe-top strip with an
+   opaque band so iOS 26/27 Liquid Glass does not composite a dark scroll-edge gradient under the
+   status bar. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .app-shell:not(.app-shell--native):has(.app-view.active :is(.page--hero, .search-home))
+    > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
+    height: calc(var(--safe-top) + 0.375rem);
+  }
+
+  .app-shell:not(.app-shell--native):not(:has(.app-view.active :is(.page--hero, .search-home)))
+    > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
+    display: block;
+    position: fixed;
+    z-index: var(--z-status-cap);
+    top: 0;
+    right: 0;
+    left: 0;
+    height: var(--safe-top);
+    background: var(--folder-light);
+    pointer-events: none;
+  }
 }
 
 /* Clear, layered over the field's top-right corner so the field stays one clean surface. */

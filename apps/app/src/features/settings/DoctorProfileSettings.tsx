@@ -93,7 +93,11 @@ export function DoctorProfileSettings(): JSX.Element {
           </SheetPopover>
         }
       >
-        <Button class="settings-row__action" onClick={() => setProfile(resetDoctorProfile())}>
+        <Button
+          variant="danger"
+          class="settings-row__action"
+          onClick={() => setProfile(resetDoctorProfile())}
+        >
           Сбросить
         </Button>
       </Show>

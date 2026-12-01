@@ -179,6 +179,15 @@ function presentationLabel(
   return text || null;
 }
 
+const instructionIndexCache = new WeakMap<
+  readonly Pick<MedicalDocumentSummary, 'id' | 'sourceType' | 'metadata'>[],
+  ReadonlyMap<string, string>
+>();
+const instructionSourceClassCache = new WeakMap<
+  readonly Pick<MedicalDocumentSummary, 'id' | 'sourceType' | 'metadata'>[],
+  ReturnType<typeof instructionSourceClassIndex>
+>();
+
 /**
  * Registration number → instruction document, from the catalog's document summaries. A PDF that
  * serves several registrations is indexed under each; when a registration has several documents
@@ -187,14 +196,22 @@ function presentationLabel(
 export function instructionIndexFromSummaries(
   summaries: readonly Pick<MedicalDocumentSummary, 'id' | 'sourceType' | 'metadata'>[],
 ): ReadonlyMap<string, string> {
-  return instructionIndexFromDocuments(summaries);
+  const cached = instructionIndexCache.get(summaries);
+  if (cached) return cached;
+  const built = instructionIndexFromDocuments(summaries);
+  instructionIndexCache.set(summaries, built);
+  return built;
 }
 
 /** Registration number → whether the indexed document is a ГРЛС file or a holder's own text. */
 export function instructionSourceClassIndexFromSummaries(
   summaries: readonly Pick<MedicalDocumentSummary, 'id' | 'sourceType' | 'metadata'>[],
 ): ReturnType<typeof instructionSourceClassIndex> {
-  return instructionSourceClassIndex(summaries);
+  const cached = instructionSourceClassCache.get(summaries);
+  if (cached) return cached;
+  const built = instructionSourceClassIndex(summaries);
+  instructionSourceClassCache.set(summaries, built);
+  return built;
 }
 
 export function isEsklpSubstanceDocument(document: Pick<MedicalDocument, 'metadata'>): boolean {

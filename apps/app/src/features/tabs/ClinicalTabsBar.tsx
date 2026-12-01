@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 
+import { BOTTOM_TRAY_SLOTS_ID } from '@/app/AppBottomTray';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { BOTTOM_LEFT_CONTROLS_HOST_ID } from '@/components/FloatingActionButton';
 import { OverlayDialog } from '@/components/OverlayDialog';
@@ -121,6 +122,11 @@ function captureVisibleScreenSnapshot(): {
 export function ClinicalTabsBar(props: { readonly currentHash: string }): JSX.Element {
   const [state, setState] = createSignal<ClinicalTabsState>(loadClinicalTabsState());
   const [switcherOpen, setSwitcherOpen] = createSignal(false);
+  const [trayDock, setTrayDock] = createSignal<HTMLElement | undefined>(
+    typeof document === 'undefined'
+      ? undefined
+      : (document.getElementById(BOTTOM_TRAY_SLOTS_ID) ?? undefined),
+  );
   const [leftDock, setLeftDock] = createSignal<HTMLElement | undefined>(
     typeof document === 'undefined'
       ? undefined
@@ -135,7 +141,14 @@ export function ClinicalTabsBar(props: { readonly currentHash: string }): JSX.El
   };
 
   onMount(() => {
-    setLeftDock(document.getElementById(BOTTOM_LEFT_CONTROLS_HOST_ID) ?? undefined);
+    const syncDocks = (): void => {
+      setTrayDock(document.getElementById(BOTTOM_TRAY_SLOTS_ID) ?? undefined);
+      setLeftDock(document.getElementById(BOTTOM_LEFT_CONTROLS_HOST_ID) ?? undefined);
+    };
+    syncDocks();
+    const dockObserver = new MutationObserver(syncDocks);
+    dockObserver.observe(document.body, { childList: true });
+    onCleanup(() => dockObserver.disconnect());
     let titleTimer: number | undefined;
     const scheduleCapture = (): void => {
       window.clearTimeout(titleTimer);
@@ -198,18 +211,32 @@ export function ClinicalTabsBar(props: { readonly currentHash: string }): JSX.El
 
   return (
     <Show when={visible()}>
-      <Portal mount={leftDock() ?? document.body}>
+      <Portal mount={trayDock() ?? leftDock() ?? document.body}>
         <button
           type="button"
           class="clinical-tabs-drop"
-          classList={{ 'clinical-tabs-drop--docked': Boolean(leftDock()) }}
+          classList={{
+            'clinical-tabs-drop--tray': Boolean(trayDock()),
+            'clinical-tabs-drop--docked': !trayDock() && Boolean(leftDock()),
+          }}
           data-testid="clinical-tabs-button"
           aria-label={`Открытые вкладки (${state().tabs.length})`}
           title={`Вкладки (${state().tabs.length})`}
           onClick={openSwitcher}
         >
-          <AppGlyph name="browsers" class="clinical-tabs-drop__icon" />
-          <span class="clinical-tabs-drop__badge" aria-hidden="true">
+          <AppGlyph
+            name="browsers"
+            class={
+              trayDock()
+                ? 'clinical-tabs-drop__icon clinical-tabs-drop__icon--tray'
+                : 'clinical-tabs-drop__icon'
+            }
+          />
+          <span
+            class="clinical-tabs-drop__badge"
+            classList={{ 'clinical-tabs-drop__badge--tray': Boolean(trayDock()) }}
+            aria-hidden="true"
+          >
             {state().tabs.length}
           </span>
         </button>

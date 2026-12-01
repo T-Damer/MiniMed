@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
+import { CLINICAL_EFFECT_MANAGEMENT } from '@/features/medications/pharmacology/clinical-effect-management';
 import { DrugReceptorFlower } from '@/features/medications/pharmacology/DrugReceptorFlower';
 import { DrugUsageSchemaView } from '@/features/medications/pharmacology/DrugUsageSchemaView';
 import {
@@ -13,6 +14,7 @@ import {
   CLINICAL_EFFECT_META,
   type ClinicalEffectKind,
   type ClinicalEffectLevel,
+  type DoseDependentEffectTier,
   type DrugClinicalEffectMetric,
   type DrugPharmacologyProfile,
   effectiveRegimenBranches,
@@ -100,6 +102,39 @@ function MeterCells(props: {
   );
 }
 
+function DoseDependentSection(props: {
+  readonly tiers: readonly DoseDependentEffectTier[];
+}): JSX.Element {
+  return (
+    <section
+      class="drug-dose-effects"
+      aria-label="Дозозависимые эффекты"
+      data-testid="drug-dose-dependent-effects"
+    >
+      <div class="drug-dose-effects__head">
+        <AppGlyph name="sliders-horizontal" class="drug-dose-effects__icon" />
+        <h3 class="drug-dose-effects__title">Дозозависимые эффекты</h3>
+      </div>
+      <ol class="drug-dose-effects__list">
+        <For each={props.tiers}>
+          {(tier) => (
+            <li class="drug-dose-effects__item">
+              <div class="drug-dose-effects__top">
+                <span class="drug-dose-effects__range">{tier.doseRange}</span>
+                <span class="drug-dose-effects__targets">{tier.targets}</span>
+              </div>
+              <p class="drug-dose-effects__effect">{tier.clinicalEffect}</p>
+              <Show when={tier.note}>
+                {(note) => <p class="drug-dose-effects__note">{note()}</p>}
+              </Show>
+            </li>
+          )}
+        </For>
+      </ol>
+    </section>
+  );
+}
+
 /**
  * Second row of circular pharmacology icons on psychiatric drug cards (receptor flower, t½, and
  * key clinical effects such as sedation, activation, mood, EPS, weight), opening the interactive
@@ -132,12 +167,14 @@ export function DrugPinnedFacts(props: {
 
   const [openTab, setOpenTab] = createSignal<ModalTab | null>(null);
   const [focusedEffect, setFocusedEffect] = createSignal<ClinicalEffectKind | null>(null);
+  const [expandedEffect, setExpandedEffect] = createSignal<ClinicalEffectKind | null>(null);
   const [listExpanded, setListExpanded] = createSignal(false);
   const [expandedReceptor, setExpandedReceptor] = createSignal<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = createSignal(false);
 
   const openModal = (tab: ModalTab, effect: ClinicalEffectKind | null = null): void => {
     setFocusedEffect(effect);
+    setExpandedEffect(effect);
     setOpenTab(tab);
   };
 
@@ -307,7 +344,18 @@ export function DrugPinnedFacts(props: {
               </Show>
 
               <Show when={openTab() === 'flower'}>
-                <DrugReceptorFlower drugName={displayName()} profile={facts()} />
+                <DrugReceptorFlower
+                  drugName={displayName()}
+                  profile={facts()}
+                  onSelectEffect={(kind) => openModal('effects', kind)}
+                />
+                <Show when={facts().doseDependentEffects}>
+                  {(tiers) => (
+                    <Show when={tiers().length > 0}>
+                      <DoseDependentSection tiers={tiers()} />
+                    </Show>
+                  )}
+                </Show>
                 <div class="drug-facts-list-toggle">
                   <button
                     type="button"
@@ -417,27 +465,68 @@ export function DrugPinnedFacts(props: {
                   const renderEffectCard = (metric: DrugClinicalEffectMetric): JSX.Element => {
                     const meta = CLINICAL_EFFECT_META[metric.kind];
                     const tone = effectTone(metric);
+                    const guide = CLINICAL_EFFECT_MANAGEMENT[metric.kind];
+                    const isExpanded = () => expandedEffect() === metric.kind;
                     return (
                       <li
                         class={`drug-effects__card drug-effects__card--${tone}`}
                         classList={{
                           'drug-effects__card--focused': focusedEffect() === metric.kind,
+                          'drug-effects__card--expanded': isExpanded(),
                         }}
                       >
-                        <div class="drug-effects__head">
-                          <span class={`drug-effects__icon drug-effects__icon--${tone}`}>
-                            <AppGlyph name={meta.glyph} class="drug-effects__glyph" />
-                          </span>
-                          <div class="drug-effects__meta">
-                            <strong class="drug-effects__title">{meta.label}</strong>
-                            <span class="drug-effects__level">
-                              {CLINICAL_EFFECT_LEVEL_DESCRIPTION[metric.level]} (
-                              {CLINICAL_EFFECT_LEVEL_TEXT[metric.level]})
+                        <button
+                          type="button"
+                          class="drug-effects__trigger"
+                          data-testid={`drug-effect-card-${metric.kind}`}
+                          aria-expanded={isExpanded()}
+                          onClick={() =>
+                            setExpandedEffect((prev) => (prev === metric.kind ? null : metric.kind))
+                          }
+                        >
+                          <div class="drug-effects__head">
+                            <span class={`drug-effects__icon drug-effects__icon--${tone}`}>
+                              <AppGlyph name={meta.glyph} class="drug-effects__glyph" />
                             </span>
+                            <div class="drug-effects__meta">
+                              <strong class="drug-effects__title">{meta.label}</strong>
+                              <span class="drug-effects__level">
+                                {CLINICAL_EFFECT_LEVEL_DESCRIPTION[metric.level]} (
+                                {CLINICAL_EFFECT_LEVEL_TEXT[metric.level]})
+                              </span>
+                            </div>
+                            <MeterCells level={metric.level} tone={tone} />
+                            <AppGlyph
+                              name={isExpanded() ? 'caret-up' : 'caret-down'}
+                              class="drug-effects__chevron"
+                            />
                           </div>
-                          <MeterCells level={metric.level} tone={tone} />
-                        </div>
-                        <p class="drug-effects__note">{metric.note}</p>
+                          <p class="drug-effects__note">{metric.note}</p>
+                        </button>
+                        <Show when={isExpanded()}>
+                          <div
+                            class="drug-effects__detail"
+                            data-testid={`drug-effect-detail-${metric.kind}`}
+                          >
+                            <p class="drug-effects__detail-line">
+                              <span class="drug-effects__detail-label">Механизм: </span>
+                              {guide.mechanism}
+                            </p>
+                            <div class="drug-effects__detail-block">
+                              <span class="drug-effects__detail-label">Что делать и тактика:</span>
+                              <ul class="drug-effects__actions">
+                                <For each={guide.actions}>
+                                  {(step) => <li class="drug-effects__action-item">{step}</li>}
+                                </For>
+                              </ul>
+                            </div>
+                            <p class="drug-effects__detail-line">
+                              <span class="drug-effects__detail-label">Мониторинг: </span>
+                              {guide.monitoring}
+                            </p>
+                            <p class="drug-effects__detail-source">{guide.sourceNote}</p>
+                          </div>
+                        </Show>
                       </li>
                     );
                   };
@@ -496,6 +585,14 @@ export function DrugPinnedFacts(props: {
                         <ul class="drug-effects">
                           <For each={adverse}>{renderEffectCard}</For>
                         </ul>
+                      </Show>
+
+                      <Show when={facts().doseDependentEffects}>
+                        {(tiers) => (
+                          <Show when={tiers().length > 0}>
+                            <DoseDependentSection tiers={tiers()} />
+                          </Show>
+                        )}
                       </Show>
                     </div>
                   );

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { CLINICAL_EFFECT_MANAGEMENT } from '@/features/medications/pharmacology/clinical-effect-management';
 import {
+  CLINICAL_EFFECT_META,
+  type ClinicalEffectKind,
   effectiveRegimenBranches,
   receptorPetalScale,
   sedationActivationBalance,
@@ -150,5 +153,23 @@ describe('psychotropic-pharmacology reference profiles', () => {
     expect(parsedCyp.substrates).toContain('CYP2D6');
     expect(parsedCyp.substrates).toContain('CYP3A4');
     expect(parsedCyp.inhibitors).toContain('CYP2D6');
+  });
+
+  it('provides dose-dependent effect tiers and clinical management guides for every effect kind', () => {
+    const quetiapine = lookupDrugPharmacology('Кветиапин');
+    expect(quetiapine?.doseDependentEffects?.length).toBeGreaterThanOrEqual(3);
+    expect(quetiapine?.doseDependentEffects?.[0]?.doseRange).toContain('25');
+
+    const venlafaxine = lookupDrugPharmacology('Венлафаксин');
+    expect(venlafaxine?.doseDependentEffects?.length).toBeGreaterThanOrEqual(3);
+
+    for (const kind of Object.keys(CLINICAL_EFFECT_META) as ClinicalEffectKind[]) {
+      const guide = CLINICAL_EFFECT_MANAGEMENT[kind];
+      expect(guide.mechanism.length).toBeGreaterThan(20);
+      expect(guide.monitoring.length).toBeGreaterThan(20);
+      expect(guide.actions.length).toBeGreaterThanOrEqual(3);
+    }
+    expect(CLINICAL_EFFECT_MANAGEMENT.prolactin.actions.join(' ')).toMatch(/арипипразол/iu);
+    expect(CLINICAL_EFFECT_MANAGEMENT.weight.actions.join(' ')).toMatch(/метформин/iu);
   });
 });

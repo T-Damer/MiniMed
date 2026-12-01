@@ -38,28 +38,6 @@ describe('buildDocumentSectionLink', () => {
       section: 'section-a',
     });
   });
-
-  it('writes source constraints into the route and the back-navigation crumb', () => {
-    const storage = new Map<string, string>();
-    vi.stubGlobal('sessionStorage', {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    });
-    vi.stubGlobal('window', { location: { hash: '#/search', search: '' } });
-    const expectedIdentity: ExactDocumentIdentity = {
-      type: 'document',
-      moduleId: 'module',
-      moduleVersion: '1',
-      documentId: 'doc-1',
-      documentVersionId: 'doc-1@1',
-      sourceChecksum: `sha256:${'a'.repeat(64)}`,
-      anchor: 'source-anchor',
-    };
-    openDocumentOverlay('doc-1', 'source-anchor', { expectedIdentity });
-    expect(parseDocumentReadRoute(window.location.hash)).toMatchObject({ expectedIdentity });
-    expect(loadDocumentTrail()?.crumbs[0]?.href).toBe(window.location.hash);
-  });
 });
 
 describe('openDocumentOverlay', () => {
@@ -72,10 +50,24 @@ describe('openDocumentOverlay', () => {
       setItem: (key: string, value: string) => storage.set(key, value),
       removeItem: (key: string) => storage.delete(key),
     });
-    const location = { hash, search: '', href: `http://127.0.0.1/${hash}` };
+    const location = {
+      hash,
+      search: '',
+      pathname: '/app',
+      origin: 'http://127.0.0.1',
+      href: `http://127.0.0.1/app${hash}`,
+    };
+    const applyUrl = (next: string) => {
+      const parsed = new URL(next, 'http://127.0.0.1/app');
+      location.hash = parsed.hash;
+      location.search = parsed.search;
+      location.href = `http://127.0.0.1/app${parsed.search}${parsed.hash}`;
+    };
+    const pushState = vi.fn((_state: unknown, _title: string, next: string) => {
+      applyUrl(next);
+    });
     const replaceState = vi.fn((_state: unknown, _title: string, next: string) => {
-      location.hash = next;
-      location.href = `http://127.0.0.1/${next}`;
+      applyUrl(next);
     });
     const dispatchEvent = vi.fn();
     vi.stubGlobal(
@@ -87,8 +79,12 @@ describe('openDocumentOverlay', () => {
         ) {}
       },
     );
-    vi.stubGlobal('window', { location, history: { state: null, replaceState }, dispatchEvent });
-    return { location, replaceState, dispatchEvent };
+    vi.stubGlobal('window', {
+      location,
+      history: { state: null, pushState, replaceState },
+      dispatchEvent,
+    });
+    return { location, pushState, replaceState, dispatchEvent };
   }
 
   afterEach(() => {
@@ -121,6 +117,7 @@ describe('openDocumentOverlay', () => {
     const { location, replaceState, dispatchEvent } = stubBrowser('#/search');
     openDocumentOverlay(POINTER);
     location.hash = parseHashFor(POINTER);
+    dispatchEvent.mockClear();
     openDocumentOverlay('kr.rf.1006_1', null, {
       preferSummary: true,
       replace: true,
@@ -135,11 +132,29 @@ describe('openDocumentOverlay', () => {
     expect(crumbs[0]?.title).toBe('Острая ишемия конечностей');
   });
 
-  it('an ordinary open sets the hash and leaves history to the browser', () => {
-    const { location, replaceState } = stubBrowser('#/search');
+  it('an ordinary open pushes the route instead of assigning location.hash', () => {
+    const { location, pushState, replaceState, dispatchEvent } = stubBrowser('#/search');
     openDocumentOverlay('doc-1');
+    expect(pushState).toHaveBeenCalledTimes(1);
     expect(replaceState).not.toHaveBeenCalled();
+    expect(dispatchEvent).toHaveBeenCalledTimes(1);
     expect(parseDocumentReadRoute(location.hash)).toMatchObject({ documentId: 'doc-1' });
+  });
+
+  it('writes source constraints into the route and the back-navigation crumb', () => {
+    stubBrowser('#/search');
+    const expectedIdentity: ExactDocumentIdentity = {
+      type: 'document',
+      moduleId: 'module',
+      moduleVersion: '1',
+      documentId: 'doc-1',
+      documentVersionId: 'doc-1@1',
+      sourceChecksum: `sha256:${'a'.repeat(64)}`,
+      anchor: 'source-anchor',
+    };
+    openDocumentOverlay('doc-1', 'source-anchor', { expectedIdentity });
+    expect(parseDocumentReadRoute(window.location.hash)).toMatchObject({ expectedIdentity });
+    expect(loadDocumentTrail()?.crumbs[0]?.href).toBe(window.location.hash);
   });
 });
 

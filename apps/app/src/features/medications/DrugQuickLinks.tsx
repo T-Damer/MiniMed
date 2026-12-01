@@ -168,8 +168,35 @@ function metaLinks(links: DrugQuickLinksModel): readonly MetaLink[] {
  * the extra classes its components bring) and its other trade names with their manufacturing
  * country. Only what the data supports is drawn; the comparison starts from the header's «⋯» menu.
  */
+function matchesHighlightedTradeName(
+  name: string,
+  highlighted: string | null | undefined,
+): boolean {
+  if (!highlighted?.trim()) return false;
+  const norm = (value: string) =>
+    value
+      .toLocaleLowerCase('ru-RU')
+      .replaceAll('ё', 'е')
+      .replace(/[®™]/gu, '')
+      .replace(/\s+/gu, ' ')
+      .trim();
+  const target = norm(highlighted);
+  const candidate = norm(name);
+  if (!target || !candidate) return false;
+  return (
+    candidate === target ||
+    candidate.startsWith(`${target} `) ||
+    candidate.startsWith(`${target}-`) ||
+    target.startsWith(`${candidate} `) ||
+    target.startsWith(`${candidate}-`)
+  );
+}
+
 export function DrugQuickLinks(props: {
   readonly links: DrugQuickLinksModel;
+  readonly highlightedTradeName?: string | null | undefined;
+  /** When true, forms/group/ATC/trade names are rendered by DrugScreenHeader + DrugUnifiedScreen. */
+  readonly compactUnified?: boolean | undefined;
   readonly onSelectProduct: (product: MedicationProduct) => void;
   readonly onOpenSubstance: (link: DrugSubstanceLink) => void;
   readonly onOpenGroup: (group: DrugGroupLink) => void;
@@ -182,16 +209,36 @@ export function DrugQuickLinks(props: {
     setAtcFocus(focus);
     setAtcOpen(true);
   };
-  const metas = (): readonly MetaLink[] => metaLinks(props.links);
+  const metas = (): readonly MetaLink[] =>
+    props.compactUnified
+      ? props.links.substance
+        ? [{ kind: 'substance' as const, link: props.links.substance }]
+        : []
+      : metaLinks(props.links);
+  const showForms = (): boolean => !props.compactUnified && props.links.forms.length > 0;
+  const showRelated = (): boolean => !props.compactUnified && orderedRelated().length > 0;
   const empty = (): boolean =>
-    metas().length === 0 && props.links.related.length === 0 && props.links.forms.length === 0;
+    metas().length === 0 && !showRelated() && !showForms() && !props.links.compare?.slug;
   const relatedLimit = (): number =>
     props.links.relatedAccordion ? DRUG_ACCORDION_VISIBLE : DRUG_LINK_LIMIT;
+  // Promote the matched trade name (e.g. opened «Торендо» -> «Рисперидон») to the front so it is
+  // immediately visible and highlighted without forcing the user to expand «ещё N».
+  const orderedRelated = (): readonly DrugRelatedProduct[] => {
+    const target = props.highlightedTradeName;
+    if (!target) return props.links.related;
+    const matched: DrugRelatedProduct[] = [];
+    const rest: DrugRelatedProduct[] = [];
+    for (const item of props.links.related) {
+      if (matchesHighlightedTradeName(item.name, target)) matched.push(item);
+      else rest.push(item);
+    }
+    return matched.length > 0 ? [...matched, ...rest] : props.links.related;
+  };
 
   return (
     <Show when={!empty()}>
       <nav class="drug-links" aria-label="Связанные сведения о препарате">
-        <Show when={props.links.forms.length > 0}>
+        <Show when={showForms()}>
           <section
             class="drug-links__group drug-links__forms"
             aria-label="Формы выпуска"
@@ -207,80 +254,89 @@ export function DrugQuickLinks(props: {
             </FoldedLinks>
           </section>
         </Show>
-        <Show when={metas().length > 0}>
+        <Show when={metas().length > 0 || (props.compactUnified && props.links.compare?.slug)}>
           <section class="drug-links__group" aria-label="Вещество, группа и код АТХ">
-            <FoldedLinks items={metas()} limit={DRUG_LINK_LIMIT} separator="dot">
-              {(entry: MetaLink) => (
-                <>
-                  <Show when={entry.kind === 'substance' ? entry : undefined}>
-                    {(substance) => (
-                      <button
-                        type="button"
-                        class="drug-link drug-link--substance"
-                        title="Действующее вещество"
-                        aria-label={`Действующее вещество: ${substance().link.label}`}
-                        onClick={() => props.onOpenSubstance(substance().link)}
-                      >
-                        {substance().link.label}
-                      </button>
-                    )}
-                  </Show>
-                  <Show when={entry.kind === 'group' ? entry : undefined}>
-                    {(group) => (
-                      <button
-                        type="button"
-                        class="drug-link"
-                        title={group().link.title}
-                        aria-label={`Препараты группы: ${group().link.label}`}
-                        onClick={() => props.onOpenGroup(group().link)}
-                      >
-                        {group().link.label}
-                      </button>
-                    )}
-                  </Show>
-                  <Show when={entry.kind === 'atc' ? entry : undefined}>
-                    {(code) => (
-                      <DrugAtcChip
-                        code={code().code}
-                        onOpen={openAtc}
-                        named={props.links.groups.length === 0}
-                      />
-                    )}
-                  </Show>
-                </>
-              )}
-            </FoldedLinks>
+            <Show when={metas().length > 0}>
+              <FoldedLinks items={metas()} limit={DRUG_LINK_LIMIT} separator="dot">
+                {(entry: MetaLink) => (
+                  <>
+                    <Show when={entry.kind === 'substance' ? entry : undefined}>
+                      {(substance) => (
+                        <button
+                          type="button"
+                          class="drug-link drug-link--substance"
+                          title="Действующее вещество"
+                          aria-label={`Действующее вещество: ${substance().link.label}`}
+                          onClick={() => props.onOpenSubstance(substance().link)}
+                        >
+                          {substance().link.label}
+                        </button>
+                      )}
+                    </Show>
+                    <Show when={entry.kind === 'group' ? entry : undefined}>
+                      {(group) => (
+                        <button
+                          type="button"
+                          class="drug-link"
+                          title={group().link.title}
+                          aria-label={`Препараты группы: ${group().link.label}`}
+                          onClick={() => props.onOpenGroup(group().link)}
+                        >
+                          {group().link.label}
+                        </button>
+                      )}
+                    </Show>
+                    <Show when={entry.kind === 'atc' ? entry : undefined}>
+                      {(code) => (
+                        <DrugAtcChip
+                          code={code().code}
+                          onOpen={openAtc}
+                          named={props.links.groups.length === 0}
+                        />
+                      )}
+                    </Show>
+                  </>
+                )}
+              </FoldedLinks>
+            </Show>
             <DrugSecondaryClasses slug={props.links.compare?.slug} />
           </section>
         </Show>
-        <Show when={props.links.related.length > 0}>
+        <Show when={showRelated()}>
           <section class="drug-links__group" aria-label={props.links.relatedTitle}>
             <FoldedLinks
-              items={props.links.related}
+              items={orderedRelated()}
               limit={relatedLimit()}
               separator="comma"
               lead={props.links.relatedLabel}
             >
-              {(item: DrugRelatedProduct) => (
-                <button
-                  type="button"
-                  class="drug-link"
-                  aria-label={`Открыть: ${item.label}`}
-                  onClick={() => props.onSelectProduct(item.product)}
-                >
-                  {item.name}
-                  <Show when={item.country}>
-                    {(country) => (
-                      <>
-                        {' '}
-                        <span class="drug-link__country" title={item.countryTitle}>
-                          ({country()})
-                        </span>
-                      </>
-                    )}
-                  </Show>
-                </button>
-              )}
+              {(item: DrugRelatedProduct) => {
+                const highlighted = () =>
+                  matchesHighlightedTradeName(item.name, props.highlightedTradeName);
+                return (
+                  <button
+                    type="button"
+                    class="drug-link"
+                    classList={{ 'drug-link--highlighted': highlighted() }}
+                    aria-current={highlighted() ? 'true' : undefined}
+                    aria-label={`Открыть: ${item.label}`}
+                    data-testid={highlighted() ? 'drug-trade-highlighted' : undefined}
+                    onClick={() => props.onSelectProduct(item.product)}
+                  >
+                    {item.name}
+                    <Show when={item.country}>
+                      {(country) => (
+                        <>
+                          {' '}
+                          <span class="drug-link__country" title={item.countryTitle}>
+                            ({country()})
+                          </span>
+                        </>
+                      )}
+                    </Show>
+                  </button>
+                );
+              }}
             </FoldedLinks>
           </section>
         </Show>

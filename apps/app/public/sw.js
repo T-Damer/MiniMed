@@ -153,7 +153,12 @@ self.addEventListener('message', (event) => {
 
 function isShellNavigation(url) {
   // `diary/` is its own page with its own worker; every other path is the hash-routed app.
-  return url.origin + url.pathname === scope || url.href.split(/[?#]/u)[0] === indexUrl;
+  // A fragment is ignored: iOS standalone may send `mode: navigate` for a hash-only change of
+  // the scope URL. Answering with the cached shell is correct for a real load, and is why the
+  // app must not assign `location.hash` for in-app routing (that remounts workers).
+  const scopeNoSlash = scope.endsWith('/') ? scope.slice(0, -1) : scope;
+  const pathUrl = url.origin + url.pathname;
+  return pathUrl === scope || pathUrl === scopeNoSlash || url.href.split(/[?#]/u)[0] === indexUrl;
 }
 
 async function serveShell(request) {

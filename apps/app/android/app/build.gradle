@@ -24,12 +24,12 @@ android {
         applicationId findProperty('localmedApplicationId') ?: "org.med.web"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode releaseMetadata.androidVersionCode
-        versionName releaseMetadata.version
+        versionCode ((findProperty('localmedVersionCode') ?: releaseMetadata.androidVersionCode).toString().toInteger())
+        versionName ((findProperty('localmedVersionName') ?: releaseMetadata.version).toString())
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             // Keep small shipped companions; core and large optional editions are downloaded.
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:core.db:medications.db:mkb.db:ambulatory.db'
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:core.db:medications.db:mkb.db:ambulatory.db:minimed-kb.db.gz'
         }
         ndk {
             abiFilters(storageSmoke ? 'x86_64' : 'arm64-v8a')
@@ -64,6 +64,9 @@ android {
             }
         }
         release {
+            if (prereleaseKeystore) {
+                signingConfig signingConfigs.prerelease
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

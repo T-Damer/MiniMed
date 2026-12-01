@@ -1,5 +1,16 @@
 import type { DocumentReadRoute } from '@/state/document-route';
 
+/**
+ * Pointers that redirect have no useful body yet, so the reader waits.
+ * Clinical summaries (and every other loaded document) paint at once; a full-text sibling
+ * can replace them when it arrives.
+ */
+export function shouldPaintOfficialDocumentBeforeHandover(input: {
+  readonly isRedirectPointer: boolean;
+}): boolean {
+  return !input.isRedirectPointer;
+}
+
 export function shouldReloadOfficialDocument(
   currentDocumentId: string | undefined,
   nextDocumentId: string,

@@ -4,6 +4,13 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.136] - 2026-12-01
+
+- **iOS Home-Screen PWA stability, status bar, performance & icon:** Cap SQLite-WASM module shelf page cache to 48 MiB (64 KiB floor) and skip eager startup codebook preloading inside iOS standalone PWAs (`com.apple.webapp`) to avoid Jetsam crashes on 4 GB iPhones; eliminate iOS 26/27 status-bar scroll-edge gradient via opaque initial light/dark `theme-color` tags and full-height standalone `.app-shell__status-cap`; disable full-screen/fixed `backdrop-filter` blur passes on iOS and remove animated `backdrop-filter` from overlay transitions; regenerate all PWA and favicon assets from the detailed leather medical wallet native app icon.
+- **Unified Drug First Screen & clinical readers:** Consolidate clinical drug overview, dosing, forms, analogues, and quick links into `DrugUnifiedScreen` with trade-name→INN pre-paint redirect, synchronous codebook/KR briefing peek to prevent reader flicker, and removal of forced synchronous layout loops in `ReaderSectionPath` and overlay modal-close double-back guards.
+- **Navigation, Dynamic Island & Settings UX:** Redesign bottom navigation into a horizontal flanking `AppBottomTray` that preserves controls on search-header taps; save Dynamic Island recording stops silently to the selected patient via broadcast without foregrounding `MainActivity`; give destructive Settings actions explicit danger button styling and polish toast/card surfaces.
+- **Medications UX, receptor flower, pediatric safety & voice dictation:** Add interactive receptor-flower center hub, expandable clinical management & dose-dependent effect tiers, medication table view with pediatric/off-label filters, clinical flashcards, voice dictation in notes, and full-bleed safe-area backgrounds.
+
 ## [0.6.134] - 2026-11-30
 
 - **Signum Health Connect background read & closed-app E2EE delivery:** Declare and request `READ_HEALTH_DATA_IN_BACKGROUND` alongside the Android 14+ `VIEW_PERMISSION_USAGE` rationale alias, record honest background worker diagnostics instead of silently swallowing `SecurityException`, and aggregate + seal (`AES-256-GCM` with AAD + `ECDSA P-256` IEEE P1363) changed `PassiveDailySummary` days directly from Android `WorkManager` every 6 hours even when Signum is closed.

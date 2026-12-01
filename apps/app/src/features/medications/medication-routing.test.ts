@@ -7,6 +7,8 @@ import {
   MEDICATION_ATC_HASH,
   MEDICATION_CATALOG_HASH,
   MEDICATION_CATALOG_ROUTE,
+  MEDICATION_FLASHCARDS_HASH,
+  MEDICATION_TABLE_HASH,
   medicationAtcHash,
   medicationCatalogViewFromHash,
 } from '@/features/medications/medication-routing';
@@ -56,6 +58,12 @@ describe('medication-routing', () => {
       view: 'atc',
       code: 'none',
     });
+    expect(medicationCatalogViewFromHash(MEDICATION_TABLE_HASH)).toEqual({ view: 'table' });
+    expect(medicationCatalogViewFromHash(MEDICATION_FLASHCARDS_HASH)).toEqual({
+      view: 'flashcards',
+    });
+    expect(legacyMedicationRegistrationFromHash(MEDICATION_TABLE_HASH)).toBeNull();
+    expect(legacyMedicationRegistrationFromHash(MEDICATION_FLASHCARDS_HASH)).toBeNull();
   });
 
   it('normalises look-alike letters and drops codes that are not groups', () => {

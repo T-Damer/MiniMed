@@ -24,7 +24,9 @@ const INSTRUCTION_QUERY =
 const REGISTRY_QUERY =
   /(?:грлс|регистрационн[а-я]*\s+(?:номер|карточк|запис)|регистрац[а-я]*\s+препарат)/u;
 
-type SearchDocumentDescriptor = Pick<MedicalDocumentSummary, 'id' | 'sourceType' | 'metadata'>;
+type SearchDocumentDescriptor = Pick<MedicalDocumentSummary, 'id' | 'sourceType' | 'metadata'> & {
+  readonly title?: string | undefined;
+};
 
 export function matchesNavigationAlias(
   query: string,
@@ -600,9 +602,49 @@ function isGenericVariantOfInn(titleKey: string, innKey: string): boolean {
  * «Акинетон®» across Allmed stubs and official instructions), duplicates collapse to one row at
  * the earliest rank slot, preferring the most complete source record.
  */
+function matchesTradeNameQuery(titleKey: string, queryKey: string): boolean {
+  if (!titleKey || !queryKey || queryKey.length < 3) return false;
+  return (
+    titleKey === queryKey ||
+    titleKey.startsWith(`${queryKey} `) ||
+    titleKey.startsWith(`${queryKey}-`)
+  );
+}
+
+function findCanonicalSubstanceDocumentForInn(
+  innKey: string,
+  documentsById: ReadonlyMap<string, SearchDocumentDescriptor>,
+): SearchDocumentDescriptor | undefined {
+  let best: SearchDocumentDescriptor | undefined;
+  let bestRank = -1;
+  for (const doc of documentsById.values()) {
+    if (!isCanonicalSubstanceGroup(doc)) continue;
+    const raw =
+      (typeof doc.metadata?.['standardizedInn'] === 'string'
+        ? doc.metadata['standardizedInn']
+        : undefined) ??
+      (typeof doc.metadata?.['inn'] === 'string' ? doc.metadata['inn'] : undefined) ??
+      doc.title;
+    if (!raw?.trim()) continue;
+    const parts = raw
+      .split(/\s*\+\s*/u)
+      .map((part) => canonicalMedicationGroupTitle(part))
+      .filter(Boolean)
+      .toSorted();
+    if (parts.join('+') !== innKey) continue;
+    const rank = doc.sourceType === 'official_registry_summary' ? 3 : 2;
+    if (rank > bestRank) {
+      best = doc;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
 export function collapseGroupsByTargetDocument(
   groups: readonly SearchResultGroup[],
   documentsById: ReadonlyMap<string, SearchDocumentDescriptor>,
+  query?: string,
 ): readonly SearchResultGroup[] {
   const identities = groups.map((group) => resolvedGroupIdentity(group.documentId, documentsById));
   // A reference monograph of the substance (an Allmed card) that carries the substance's own name
@@ -668,9 +710,16 @@ export function collapseGroupsByTargetDocument(
 
   // Third pass: collapse manufacturer-suffixed generic instructions / duplicates of the same
   // single-ingredient INN (e.g. «Изониазид-АКОС», «Изониазид-Ферейн», «Изониазид-Дарница») into
-  // the single canonical drug card, while preserving multi-ingredient combinations (`innA+innB`)
-  // and distinct branded products.
+  // the single canonical drug card, while preserving multi-ingredient combinations (`innA+innB`).
+  //
+  // Query-aware trade-name vs INN rule (owner 2026-11-30):
+  // - Searching an INN (e.g. «Рисперидон») collapses ALL single-ingredient trade names of that INN
+  //   so only the canonical INN card remains.
+  // - Searching a trade name (e.g. «Торендо») keeps BOTH the matching trade name AND its canonical
+  //   INN card («Рисперидон»), while collapsing other unrelated trade names of that INN.
+  const queryKey = query ? canonicalMedicationGroupTitle(query) : '';
   const substanceSlotByInn = new Map<string, number>();
+  const matchedTradeNameInns = new Map<string, SearchResultGroup>();
   const collapsed: SearchResultGroup[] = [];
   for (const group of collapsedByTitle) {
     const document = documentsById.get(group.documentId);
@@ -681,7 +730,25 @@ export function collapseGroupsByTargetDocument(
     const innKey = canonicalMedicationInnKey(group, document);
     const titleKey = canonicalMedicationGroupTitle(group.title);
     const isGeneric = innKey !== undefined && isGenericVariantOfInn(titleKey, innKey);
-    if (!innKey || (!isGeneric && !isCanonicalSubstanceGroup(document))) {
+    const isSingleInn = innKey !== undefined && !innKey.includes('+');
+    const queryMatchesInn = isSingleInn && queryKey.length >= 3 && queryKey === innKey;
+    const tradeMatchesQuery =
+      isSingleInn &&
+      !isCanonicalSubstanceGroup(document) &&
+      !isGeneric &&
+      matchesTradeNameQuery(titleKey, queryKey);
+
+    if (tradeMatchesQuery && innKey) {
+      matchedTradeNameInns.set(innKey, group);
+      collapsed.push(group);
+      continue;
+    }
+
+    const collapseIntoSubstance =
+      innKey !== undefined &&
+      (isGeneric || isCanonicalSubstanceGroup(document) || (queryMatchesInn && isSingleInn));
+
+    if (!innKey || !collapseIntoSubstance) {
       collapsed.push(group);
       continue;
     }
@@ -701,6 +768,49 @@ export function collapseGroupsByTargetDocument(
     if (candidateRank > existingRank) {
       collapsed[existingSlot] = group;
     }
+  }
+
+  // If the query matched a branded trade name («Торендо») and its canonical INN substance card
+  // («Рисперидон») is not yet present in `collapsed`, synthesize/pair the INN card right after it
+  // from `documentsById` so the user always sees «Торендо» + «Рисперидон».
+  if (matchedTradeNameInns.size > 0) {
+    const enriched: SearchResultGroup[] = [];
+    for (const group of collapsed) {
+      enriched.push(group);
+      const doc = documentsById.get(group.documentId);
+      const innKey = canonicalMedicationInnKey(group, doc);
+      if (!innKey || matchedTradeNameInns.get(innKey) !== group || substanceSlotByInn.has(innKey)) {
+        continue;
+      }
+      const linkedId = linkedSubstanceId(group.documentId, documentsById);
+      const substanceDoc =
+        (linkedId ? documentsById.get(linkedId) : undefined) ??
+        findCanonicalSubstanceDocumentForInn(innKey, documentsById);
+      if (!substanceDoc || enriched.some((g) => g.documentId === substanceDoc.id)) continue;
+      substanceSlotByInn.set(innKey, enriched.length);
+      const substanceTitle =
+        substanceDoc.title ??
+        (typeof substanceDoc.metadata?.['standardizedInn'] === 'string'
+          ? substanceDoc.metadata['standardizedInn']
+          : typeof substanceDoc.metadata?.['inn'] === 'string'
+            ? substanceDoc.metadata['inn']
+            : innKey);
+      enriched.push({
+        documentId: substanceDoc.id,
+        title: substanceTitle,
+        bestScore: Math.max(0, group.bestScore - 0.01),
+        categories: group.categories,
+        results: group.results.slice(0, 1).map((r) => ({
+          ...r,
+          documentId: substanceDoc.id,
+          documentTitle: substanceTitle,
+        })),
+        ...(substanceDoc.metadata?.['contentMode'] === 'module-pointer'
+          ? { contentKind: 'pointer' as const }
+          : {}),
+      });
+    }
+    return enriched;
   }
 
   return collapsed;

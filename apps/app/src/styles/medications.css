@@ -159,3 +159,179 @@
   color: var(--ink-faint);
   font-size: var(--type-small, 0.875rem);
 }
+
+/* ---------- Pediatric filter chips & dense table view ---------- */
+
+.medication-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.medication-filter-chip {
+  min-height: 2.15rem;
+  padding: 0.25rem 0.72rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+.medication-filter-chip--active {
+  border-color: var(--theme-accent);
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+}
+
+.medication-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0;
+}
+
+.medication-table {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  color: var(--theme-text);
+}
+
+.medication-table__head-row {
+  border-bottom: 1px solid var(--theme-border);
+  background: var(--theme-surface-muted);
+}
+
+.medication-table__th {
+  padding: 0.6rem 0.7rem;
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.medication-table__row {
+  border-bottom: 1px solid var(--theme-border);
+}
+
+.medication-table__td {
+  padding: 0.55rem 0.7rem;
+  vertical-align: top;
+  line-height: 1.38;
+}
+
+.medication-table__td--inn,
+.medication-table__td--desc {
+  color: var(--theme-text-muted);
+}
+
+.medication-table__td--variants {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.medication-table__open {
+  padding: 0;
+  border: 0;
+  color: var(--theme-link, var(--theme-accent-text));
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.medication-table__name {
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+}
+
+.medication-table__country {
+  color: var(--theme-text-muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.medication-table__age {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--theme-text);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+}
+
+.medication-table__age--allowed {
+  border-color: transparent;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-success, #2f6f4c);
+}
+
+.medication-table__age--caution {
+  border-color: transparent;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-warning);
+}
+
+.medication-table__age--adult-only {
+  border-color: transparent;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-danger);
+}
+
+.medication-table__offlabel {
+  display: inline-flex;
+  margin-left: 0.3rem;
+  padding: 0.08rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 55%, var(--theme-border));
+  border-radius: 999px;
+  color: var(--theme-accent-text, var(--theme-accent));
+  background: var(--theme-accent-soft);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.medication-table__more {
+  justify-self: center;
+  min-height: 2.5rem;
+  padding: 0.45rem 1rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .medication-filter-chip:hover,
+  .medication-table__more:hover {
+    border-color: var(--theme-accent);
+  }
+
+  .medication-table__open:hover {
+    text-decoration: underline;
+  }
+}

@@ -45,7 +45,7 @@ import {
   type ReaderPageHost,
   registerReaderPageHost,
 } from '@/features/library/reader-page-host';
-import { useDocumentOutlineSwipe } from '@/features/library/use-document-outline-swipe';
+import { useDocumentEdgeSwipe } from '@/features/library/use-document-edge-swipe';
 import type { DocumentTrail } from '@/state/document-trail';
 import { holdReaderChrome } from '@/state/reader-chrome-hold';
 
@@ -616,10 +616,22 @@ export function DocumentReaderChromeShell(props: DocumentReaderChromeShellProps)
   // three dialogs at once).
   const printButton = children(() => props.printButton);
   const headerSearchSlot = children(() => props.headerSearchSlot);
-  const outlineSwipe = useDocumentOutlineSwipe({
+  const handleBack = (): void => {
+    const header = chrome.chromeElement();
+    if (header && dismissOpenDocumentFind(header)) return;
+    if (props.onBackIntercept?.()) return;
+    if (props.onBack) {
+      props.onBack();
+      return;
+    }
+    navigateDocumentReaderBack(props.trail, props.onNavigate);
+  };
+
+  const edgeSwipe = useDocumentEdgeSwipe({
     outlineOpen: chrome.outlineOpen,
     openOutline: () => chrome.setOutlineOpen(true),
     closeOutline: chrome.closeOutline,
+    onBack: handleBack,
   });
 
   const pageModel = (): ReaderPageModel | null => props.pages?.() ?? null;
@@ -647,17 +659,6 @@ export function DocumentReaderChromeShell(props: DocumentReaderChromeShellProps)
     claim: pageClaims.claim,
   };
 
-  const handleBack = (): void => {
-    const header = chrome.chromeElement();
-    if (header && dismissOpenDocumentFind(header)) return;
-    if (props.onBackIntercept?.()) return;
-    if (props.onBack) {
-      props.onBack();
-      return;
-    }
-    navigateDocumentReaderBack(props.trail, props.onNavigate);
-  };
-
   return (
     <>
       <section
@@ -668,7 +669,7 @@ export function DocumentReaderChromeShell(props: DocumentReaderChromeShellProps)
         aria-label={props.ariaLabel}
       >
         <div
-          ref={outlineSwipe.ref}
+          ref={edgeSwipe.ref}
           class="document-overlay-layout"
           classList={{
             ...props.layoutClassList,
@@ -838,6 +839,7 @@ export function DocumentReaderChromeShell(props: DocumentReaderChromeShellProps)
             </Show>
           </div>
         </div>
+        <div ref={edgeSwipe.backEdgeRef} class="document-page__back-edge" aria-hidden="true" />
       </section>
     </>
   );

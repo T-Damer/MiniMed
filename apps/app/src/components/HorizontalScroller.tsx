@@ -82,28 +82,9 @@ export function HorizontalScroller(props: HorizontalScrollerProps): JSX.Element 
   let pendingScrolled = false;
   const viewportOf = (instance = scroller?.osInstance()): HTMLElement | undefined =>
     lightViewport ?? instance?.elements().viewport;
-  const measure = (viewport: HTMLElement | undefined): void => {
-    if (!viewport) return;
-    const maximum = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-    setCanScrollPrevious(viewport.scrollLeft > 2);
-    setCanScrollNext(viewport.scrollLeft < maximum - 2);
-  };
-  const updateControls = (instance = scroller?.osInstance()): void => measure(viewportOf(instance));
-  const handleScroll = (instance = scroller?.osInstance()): void => {
-    const viewport = viewportOf(instance);
-    if (viewport) {
-      const delta = Math.abs(viewport.scrollLeft - lastScrollLeft);
-      if (delta >= 28) {
-        lastScrollLeft = viewport.scrollLeft;
-        uiSounds.play('swipe');
-        hapticFeedback('selection');
-      }
-    }
-    measure(viewport);
-  };
-  const lightTask: LightMeasureTask = {
+  const measureTask: LightMeasureTask = {
     read: () => {
-      const viewport = lightViewport;
+      const viewport = viewportOf();
       if (!viewport) return null;
       const scrollLeft = viewport.scrollLeft;
       const maximum = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
@@ -128,8 +109,10 @@ export function HorizontalScroller(props: HorizontalScrollerProps): JSX.Element 
   };
   const measureSoon = (scrolled: boolean): void => {
     if (scrolled) pendingScrolled = true;
-    enqueueLightMeasure(lightTask);
+    enqueueLightMeasure(measureTask);
   };
+  const updateControls = (): void => measureSoon(false);
+  const handleScroll = (): void => measureSoon(true);
   onMount(() => {
     const viewport = lightViewport;
     if (!viewport || typeof IntersectionObserver === 'undefined') {
@@ -143,7 +126,7 @@ export function HorizontalScroller(props: HorizontalScrollerProps): JSX.Element 
     onCleanup(() => observer.disconnect());
   });
   onCleanup(() => {
-    pendingLightMeasures.delete(lightTask);
+    pendingLightMeasures.delete(measureTask);
   });
   const scroll = (direction: -1 | 1): void => {
     const viewport = viewportOf();
@@ -208,7 +191,7 @@ export function HorizontalScroller(props: HorizontalScrollerProps): JSX.Element 
           events={{
             initialized: (instance) => {
               lastScrollLeft = instance.elements().viewport?.scrollLeft ?? 0;
-              updateControls(instance);
+              updateControls();
             },
             updated: updateControls,
             scroll: handleScroll,

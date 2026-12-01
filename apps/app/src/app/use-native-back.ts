@@ -15,11 +15,13 @@ export function useNativeBack(options: {
   onMount(async () => {
     if (Capacitor.getPlatform() !== 'android') return;
     const listener = await NativeApp.addListener('backButton', () => {
-      const openDialogs = document.querySelectorAll<HTMLElement>('[aria-modal="true"]');
+      const openDialogs = document.querySelectorAll<HTMLElement>(
+        '[aria-modal="true"]:not(.overlay-dialog--closing)',
+      );
       const openDialog = openDialogs[openDialogs.length - 1];
       if (openDialog) {
         const closeButton = openDialog.querySelector<HTMLButtonElement>(
-          '.overlay-dialog-header button',
+          '.overlay-dialog__close-button, .overlay-dialog__back-button',
         );
         closeButton?.click();
         if (!closeButton) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

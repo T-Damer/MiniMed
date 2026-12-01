@@ -2,15 +2,19 @@
 # Preserve line numbers for crash de-obfuscation (upload mapping.txt to store console).
 -keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Capacitor core & custom plugins invoked via reflection (@CapacitorPlugin / @PluginMethod / @ActivityCallback).
+# Capacitor core, runtime annotations, and all official/third-party/custom plugins invoked via reflection.
+-keep class com.getcapacitor.** { *; }
+-keep class com.capacitorjs.** { *; }
+-keep class ee.forgr.** { *; }
+-keep @interface com.getcapacitor.annotation.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
--keep class * extends com.getcapacitor.Plugin {
-    @com.getcapacitor.PluginMethod <methods>;
-    @com.getcapacitor.annotation.ActivityCallback <methods>;
-    @com.getcapacitor.annotation.PermissionCallback <methods>;
-}
+-keep class * extends com.getcapacitor.Plugin { *; }
 -keep class dev.localmed.search.MainActivity { *; }
+-keep class dev.localmed.search.MainActivity$* { *; }
 -keep class dev.localmed.search.LocalMed* { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
 # Android WorkManager workers, Services, BroadcastReceivers, and AppWidgetProviders.
 -keep class * extends androidx.work.ListenableWorker {

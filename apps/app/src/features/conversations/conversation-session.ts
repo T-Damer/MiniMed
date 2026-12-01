@@ -399,9 +399,10 @@ export async function startConversation(): Promise<void> {
   }
 }
 
-export async function stopConversation(): Promise<void> {
+export async function stopConversation(options?: { readonly silent?: boolean }): Promise<void> {
   const current = recorder();
   if (!current) return;
+  const silent = options?.silent === true;
   if (ticker !== undefined) window.clearInterval(ticker);
   ticker = undefined;
   loadMonitor?.dispose();
@@ -423,13 +424,16 @@ export async function stopConversation(): Promise<void> {
   try {
     const recording = await current.stop();
     if (run) settleRun(run);
-    setFinishedFrom('stopped');
-    if (fill) setFinishedFormFill(() => fill);
-    setFinished(recording);
+    if (!silent) {
+      setFinishedFrom('stopped');
+      if (fill) setFinishedFormFill(() => fill);
+      setFinished(recording);
+    }
     if (patientId && isPatientVaultUnlocked()) {
       // The patient was chosen while recording: the recording goes to their card by itself.
       void attachConversation(recording, patientId, undefined)
         .then(async () => {
+          if (silent) return;
           const updated = await readConversationRecording(recording.id);
           if (updated && finished()?.id === recording.id) setFinished(updated);
         })
@@ -452,7 +456,7 @@ export function recoverConversations(): () => void {
   return watchNativeRecordingActions((action, id) => {
     const current = recorder();
     if (current && (!id || current.id === id)) {
-      if (action === 'stop') void stopConversation();
+      if (action === 'stop') void stopConversation({ silent: true });
       else conversationSession.openWindow();
       return;
     }

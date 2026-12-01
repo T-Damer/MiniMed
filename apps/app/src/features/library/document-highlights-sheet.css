@@ -12,9 +12,23 @@
 
 .document-highlights__doc-note-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.document-highlights__doc-note-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.document-highlights__dictation-error {
+  margin: 0;
+  color: var(--theme-danger);
+  font-size: 0.8125rem;
+  line-height: 1.35;
 }
 
 .document-highlights__saved-badge {

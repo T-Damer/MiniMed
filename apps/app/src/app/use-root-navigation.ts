@@ -53,6 +53,7 @@ export function useRootNavigation() {
   const [documentReadActive, setDocumentReadActive] = createSignal(
     isDocumentReadRoute(window.location.hash),
   );
+  const [readerUnderlayScroll, setReaderUnderlayScroll] = createSignal(0);
   // Keep-alive registry: a root pane constructs its component the first time it becomes
   // the navigation target and stays mounted (hidden) afterwards. Never-visited tabs cost
   // nothing at boot; visited tabs preserve scroll position, draft input, and local state
@@ -191,7 +192,12 @@ export function useRootNavigation() {
   };
 
   const applyDocumentReadState = (): void => {
-    setDocumentReadActive(syncDocumentReadState());
+    const wasActive = documentReadActive();
+    const nextActive = syncDocumentReadState();
+    if (!wasActive && nextActive) {
+      setReaderUnderlayScroll(window.scrollY);
+    }
+    setDocumentReadActive(nextActive);
   };
 
   const handleHashChange = (event: HashChangeEvent): void => {
@@ -424,6 +430,7 @@ export function useRootNavigation() {
   return {
     view,
     documentReadActive,
+    readerUnderlayScroll,
     chromeHidden,
     navigate,
     rootViewClasses,

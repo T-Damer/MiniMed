@@ -1,0 +1,315 @@
+/*
+ * Horizontal Flanking Bottom Bar ("Bottom Bar 2", owner 2026-12-01):
+ * - `.app-bottom-dock` arranges the primary navigation capsule (`.app-bottom-nav`, z-index 2)
+ *   in the center with contextual horizontal wings (`.app-bottom-wing--left` and
+ *   `.app-bottom-wing--right`, z-index 1) extending seamlessly out from behind its left and right
+ *   edges ONLY when contextual controls are needed (active recording, 2+ tabs, download status,
+ *   or floating-window toggle).
+ * - In idle state, both wings collapse cleanly so only the primary bar is shown.
+ */
+
+.app-bottom-dock {
+  position: fixed;
+  z-index: var(--z-bottom-nav);
+  right: 0;
+  bottom: var(--bottom-nav-offset);
+  left: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 0.75rem - var(--safe-left, 0px) - var(--safe-right, 0px));
+  margin-inline: auto;
+  pointer-events: none;
+  transition:
+    transform var(--motion-base, 180ms) var(--motion-ease, ease),
+    bottom var(--motion-base, 180ms) var(--motion-ease, ease);
+}
+
+.app-bottom-dock__nav {
+  position: relative;
+  z-index: 2;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  flex: none;
+  margin-inline: 0;
+  pointer-events: auto;
+}
+
+.app-bottom-wing {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 2.85rem;
+  gap: 0.25rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 42%, #8d826e);
+  color: #2b2822;
+  background: color-mix(in srgb, var(--theme-surface-raised, #f6f0e4) 88%, #4a453b 12%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    0 0.375rem 1.25rem rgb(38 32 24 / 18%);
+  pointer-events: auto;
+  transition:
+    transform var(--motion-base, 180ms) var(--motion-ease-out, ease-out),
+    opacity var(--motion-fast, 140ms) var(--motion-ease-out, ease-out);
+}
+
+.app-bottom-wing--left {
+  margin-right: -1.15rem;
+  padding: 0.25rem 1.45rem 0.25rem 0.375rem;
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
+}
+
+.app-bottom-wing--right {
+  margin-left: -1.15rem;
+  padding: 0.25rem 0.375rem 0.25rem 1.45rem;
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+}
+
+.app-bottom-wing--empty {
+  display: none;
+}
+
+.app-bottom-tray__slots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.app-bottom-tray__slots--empty {
+  display: none;
+}
+
+.app-bottom-tray__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 2.2rem;
+  max-width: 7.5rem;
+  padding: 0 0.55rem;
+  border: 1px solid rgb(58 57 51 / 12%);
+  border-radius: 999px;
+  color: inherit;
+  background: rgb(58 57 51 / 7%);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 140ms) var(--motion-ease, ease),
+    border-color var(--motion-fast, 140ms) var(--motion-ease, ease),
+    color var(--motion-fast, 140ms) var(--motion-ease, ease);
+}
+
+.app-bottom-tray__btn--icon {
+  width: 2.2rem;
+  padding: 0;
+}
+
+.app-bottom-tray__btn--passive {
+  cursor: default;
+}
+
+.app-bottom-tray__btn--recording {
+  border-color: rgb(200 64 46 / 38%);
+  color: #a62b1c;
+  background: rgb(200 64 46 / 14%);
+}
+
+.app-bottom-tray__btn--paused {
+  border-color: rgb(58 57 51 / 22%);
+  background: rgb(58 57 51 / 12%);
+}
+
+.app-bottom-tray__btn--attention {
+  border-color: color-mix(in srgb, var(--theme-danger) 44%, transparent);
+  color: var(--theme-danger);
+  background: color-mix(in srgb, var(--theme-danger) 14%, transparent);
+}
+
+.app-bottom-tray__icon {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  color: inherit;
+}
+
+.app-bottom-tray__rec-dot {
+  flex: none;
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  background: #c8402e;
+}
+
+.app-bottom-tray__time {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.app-bottom-tray__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-bottom-tray__progress {
+  --download-progress-mark-size: 0.95rem;
+  flex: none;
+}
+
+.app-bottom-tray__btn:focus-visible {
+  outline: 2px solid var(--theme-accent-text, var(--theme-accent));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-bottom-tray__btn:hover:not(:disabled) {
+    border-color: rgb(58 57 51 / 24%);
+    background: rgb(58 57 51 / 14%);
+  }
+
+  .app-bottom-tray__btn--recording:hover:not(:disabled) {
+    background: rgb(200 64 46 / 20%);
+  }
+}
+
+/* Hide the whole dock cleanly as ONE unit when chrome hides, outline opens, or keyboard opens. */
+html.app-chrome-hidden .app-bottom-dock,
+html.reader-outline-open .app-bottom-dock,
+html.app-keyboard-open .app-bottom-dock {
+  transform: translateY(calc(100% + var(--nav-safe-bottom, 0px) + 1.5rem));
+}
+
+html.reader-outline-open .app-bottom-dock,
+html.app-keyboard-open .app-bottom-dock {
+  pointer-events: none;
+}
+
+/* Critical fix: soft-keyboard.css targets `.app-bottom-nav` directly with visibility:hidden and
+   translateY. Because `.app-bottom-dock` already slides the entire assembly down as one unit,
+   keep `.app-bottom-dock__nav` visible and un-transformed inside it so tapping the search bar
+   header can never make the nav buttons vanish independently. */
+html.app-chrome-hidden .app-bottom-dock__nav,
+html.reader-outline-open .app-bottom-dock__nav,
+html.app-keyboard-open .app-bottom-dock__nav {
+  visibility: visible;
+  transform: none;
+  transition: none;
+}
+
+/* Clinical tabs button when portaled inside the left wing */
+.clinical-tabs-drop--tray {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: auto;
+  min-width: 2.2rem;
+  height: 2.2rem;
+  padding: 0 0.5rem;
+  border: 1px solid rgb(58 57 51 / 12%);
+  border-radius: 999px;
+  color: inherit;
+  background: rgb(58 57 51 / 7%);
+  box-shadow: none;
+  backdrop-filter: none;
+  animation: none;
+}
+
+.clinical-tabs-drop__icon--tray {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.clinical-tabs-drop__badge--tray {
+  position: static;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  border: 0;
+  font-size: 0.68rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .clinical-tabs-drop--tray:hover {
+    border-color: rgb(58 57 51 / 24%);
+    background: rgb(58 57 51 / 14%);
+  }
+}
+
+@media (max-width: 420px) {
+  .app-bottom-tray__btn {
+    max-width: 5.5rem;
+    padding: 0 0.45rem;
+    font-size: 0.72rem;
+  }
+
+  .app-bottom-tray__btn--icon {
+    width: 2.2rem;
+    padding: 0;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .app-bottom-wing {
+    border-color: rgb(255 255 255 / 16%);
+    color: #f2ead8;
+    background: rgb(68 64 57 / 94%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 10%),
+      0 0.375rem 1.25rem rgb(0 0 0 / 34%);
+  }
+
+  .app-bottom-tray__btn {
+    border-color: rgb(255 255 255 / 12%);
+    background: rgb(255 255 255 / 8%);
+  }
+
+  .app-bottom-tray__btn--recording {
+    border-color: rgb(255 130 112 / 38%);
+    color: #ff9c8e;
+    background: rgb(200 64 46 / 26%);
+  }
+
+  .app-bottom-tray__btn--paused {
+    border-color: rgb(255 255 255 / 20%);
+    background: rgb(255 255 255 / 14%);
+  }
+
+  .clinical-tabs-drop--tray {
+    border-color: rgb(255 255 255 / 12%);
+    background: rgb(255 255 255 / 8%);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .app-bottom-tray__btn:hover:not(:disabled),
+    .clinical-tabs-drop--tray:hover {
+      border-color: rgb(255 255 255 / 24%);
+      background: rgb(255 255 255 / 16%);
+    }
+
+    .app-bottom-tray__btn--recording:hover:not(:disabled) {
+      background: rgb(200 64 46 / 34%);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-bottom-dock,
+  .app-bottom-wing,
+  .app-bottom-tray__btn {
+    transition: none;
+  }
+}

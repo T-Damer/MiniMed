@@ -35,6 +35,7 @@ interface KnowledgeBaseViewProps {
   readonly onDownloadCore?: () => void;
   readonly active: boolean;
   readonly onContentChanged?: () => Promise<void>;
+  readonly onOpenInstalledCatalog?: () => Promise<void>;
   readonly onAvailableUpdates?: (count: number) => void;
   /** No «База знаний» tab in the navigation: «Мои файлы» offers it as a folder instead. */
   readonly knowledgeBaseEntry?: boolean;
@@ -157,11 +158,20 @@ export function KnowledgeBaseView(props: KnowledgeBaseViewProps): JSX.Element {
                 core={state().core}
                 onBack={leaveCatalogPage}
                 {...(props.onContentChanged ? { onContentChanged: props.onContentChanged } : {})}
+                {...(props.onOpenInstalledCatalog
+                  ? { onOpenInstalledCatalog: props.onOpenInstalledCatalog }
+                  : {})}
               />
             </Show>
 
             <Show when={route() === 'conditions'}>
-              <ConditionCatalogView core={state().core} onBack={leaveCatalogPage} />
+              <ConditionCatalogView
+                core={state().core}
+                onBack={leaveCatalogPage}
+                {...(props.onOpenInstalledCatalog
+                  ? { onOpenInstalledCatalog: props.onOpenInstalledCatalog }
+                  : {})}
+              />
             </Show>
           </>
         )}

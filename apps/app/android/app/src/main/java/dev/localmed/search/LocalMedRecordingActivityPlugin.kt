@@ -32,12 +32,23 @@ class LocalMedRecordingActivityPlugin : Plugin() {
     private var registered = false
     private var dismissedByUser = false
     private var promotedExpected = false
-    private val dismissed = object : BroadcastReceiver() {
+    private val notificationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            active = false
-            promotedExpected = false
-            dismissedByUser = true
-            notifyListeners("presentationChanged", presentation(false))
+            when (intent?.action) {
+                stopAction -> {
+                    // Stop & save in the background without bringing MainActivity to the foreground.
+                    val id = intent.getStringExtra(RECORDING_ID)
+                    clear()
+                    notifyListeners("presentationChanged", presentation(false))
+                    notifyListeners("stopRecording", JSObject().put("recordingId", id), true)
+                }
+                dismissAction -> {
+                    active = false
+                    promotedExpected = false
+                    dismissedByUser = true
+                    notifyListeners("presentationChanged", presentation(false))
+                }
+            }
         }
     }
 
@@ -124,8 +135,12 @@ class LocalMedRecordingActivityPlugin : Plugin() {
         }
         try {
             if (!registered) {
+                val filter = IntentFilter().apply {
+                    addAction(dismissAction)
+                    addAction(stopAction)
+                }
                 ContextCompat.registerReceiver(
-                    context, dismissed, IntentFilter(dismissAction),
+                    context, notificationReceiver, filter,
                     ContextCompat.RECEIVER_NOT_EXPORTED,
                 )
                 registered = true
@@ -142,11 +157,10 @@ class LocalMedRecordingActivityPlugin : Plugin() {
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val stop = PendingIntent.getActivity(
-                context, NOTIFICATION + 1, Intent(context, MainActivity::class.java)
-                    .setAction(stopAction)
-                    .putExtra(RECORDING_ID, recordingId)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            val stop = PendingIntent.getBroadcast(
+                context, NOTIFICATION + 1, Intent(stopAction)
+                    .setPackage(context.packageName)
+                    .putExtra(RECORDING_ID, recordingId),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val delete = PendingIntent.getBroadcast(
@@ -242,7 +256,7 @@ class LocalMedRecordingActivityPlugin : Plugin() {
     override fun handleOnDestroy() {
         handler.removeCallbacksAndMessages(null)
         clear()
-        if (registered) context.unregisterReceiver(dismissed)
+        if (registered) context.unregisterReceiver(notificationReceiver)
         super.handleOnDestroy()
     }
 

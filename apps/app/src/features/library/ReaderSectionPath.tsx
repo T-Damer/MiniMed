@@ -71,24 +71,22 @@ export function ReaderSectionPath(): JSX.Element {
       // The last path stays while the line fades out.
       if (heading) setPath(sectionTitlePath(heading));
     };
+    const SECTION_PATH_INTERVAL_MS = 180;
     let frame: number | undefined;
-    const SECTION_PATH_INTERVAL_MS = 100;
-    let task: number | undefined;
     let timer: number | undefined;
     let measuredAt = Number.NEGATIVE_INFINITY;
     const measureAfterPaint = (): void => {
-      if (frame !== undefined || task !== undefined) return;
+      if (frame !== undefined) return;
+      // Read geometry inside rAF (not a trailing setTimeout(0) which forces a second layout
+      // mid-frame after style recalculation — up to 105ms blocking on Xiaomi 14).
       frame = requestAnimationFrame(() => {
         frame = undefined;
-        task = window.setTimeout(() => {
-          task = undefined;
-          measuredAt = performance.now();
-          update();
-        }, 0);
+        measuredAt = performance.now();
+        update();
       });
     };
     const schedule = (): void => {
-      if (frame !== undefined || task !== undefined || timer !== undefined) return;
+      if (frame !== undefined || timer !== undefined) return;
       const wait = SECTION_PATH_INTERVAL_MS - (performance.now() - measuredAt);
       if (wait <= 0) {
         measureAfterPaint();
@@ -125,7 +123,6 @@ export function ReaderSectionPath(): JSX.Element {
     schedule();
     onCleanup(() => {
       if (frame !== undefined) cancelAnimationFrame(frame);
-      if (task !== undefined) window.clearTimeout(task);
       if (timer !== undefined) window.clearTimeout(timer);
       mutations.disconnect();
       paper.removeEventListener('contentvisibilityautostatechange', schedule, true);

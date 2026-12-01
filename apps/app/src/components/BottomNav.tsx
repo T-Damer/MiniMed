@@ -13,6 +13,7 @@ export function BottomNav<V extends string>(props: {
   readonly view: Accessor<V>;
   readonly items: Accessor<readonly NavItem<V>[]>;
   readonly label: string;
+  readonly class?: string;
   readonly showLabels?: boolean;
   /** The tab's accessible name when it says more than the label (a count, an update). */
   readonly itemLabel?: (item: NavItem<V>) => string;
@@ -38,7 +39,7 @@ export function BottomNav<V extends string>(props: {
         props.bindNav(element);
         onCleanup(watchNavCrowding(element));
       }}
-      class="app-bottom-nav"
+      class={props.class ? `app-bottom-nav ${props.class}` : 'app-bottom-nav'}
       data-tour={props.tour}
       classList={{
         'app-bottom-nav--dragging': props.dragging(),

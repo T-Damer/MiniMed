@@ -48,7 +48,7 @@ html {
 
 body {
   min-width: 20rem;
-  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   font-variant-numeric: tabular-nums slashed-zero;
   background:
@@ -283,7 +283,7 @@ code {
 
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  min-height: 100dvh;
   flex-direction: column;
 }
 

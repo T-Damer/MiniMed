@@ -1061,6 +1061,58 @@ describe('collapseGroupsByTargetDocument', () => {
         'esklp.mnn.izoniazid-rifampicin',
       ]);
     });
+
+    it('returns only the canonical INN when searching by INN, and trade name + INN when searching by trade name', () => {
+      const risperidoneDocs = new Map([
+        [
+          'esklp.mnn.risperidon',
+          {
+            id: 'esklp.mnn.risperidon',
+            title: 'РИСПЕРИДОН',
+            sourceType: 'official_registry_summary',
+            metadata: { contentMode: 'esklp-mnn', standardizedInn: 'РИСПЕРИДОН' },
+          },
+        ],
+        [
+          'drug.rf.torendo.instruction',
+          {
+            id: 'drug.rf.torendo.instruction',
+            title: 'Торендо Ку-таб: инструкция по медицинскому применению',
+            sourceType: 'official_drug_instruction',
+            metadata: { inn: 'Рисперидон', tradeName: 'Торендо Ку-таб', documentKind: 'ohlp' },
+          },
+        ],
+        [
+          'drug.rf.rispolept.instruction',
+          {
+            id: 'drug.rf.rispolept.instruction',
+            title: 'Рисполепт: инструкция по медицинскому применению',
+            sourceType: 'official_drug_instruction',
+            metadata: { inn: 'Рисперидон', tradeName: 'Рисполепт', documentKind: 'ohlp' },
+          },
+        ],
+      ]);
+
+      const innQueryGroups = [
+        group('esklp.mnn.risperidon', 'РИСПЕРИДОН', 10),
+        group('drug.rf.torendo.instruction', 'Торендо Ку-таб: инструкция', 8),
+        group('drug.rf.rispolept.instruction', 'Рисполепт: инструкция', 7),
+      ];
+      expect(
+        collapseGroupsByTargetDocument(innQueryGroups, risperidoneDocs, 'рисперидон').map(
+          (entry) => entry.documentId,
+        ),
+      ).toEqual(['esklp.mnn.risperidon']);
+
+      const tradeQueryGroups = [
+        group('drug.rf.torendo.instruction', 'Торендо Ку-таб: инструкция', 10),
+      ];
+      expect(
+        collapseGroupsByTargetDocument(tradeQueryGroups, risperidoneDocs, 'торендо').map(
+          (entry) => entry.documentId,
+        ),
+      ).toEqual(['drug.rf.torendo.instruction', 'esklp.mnn.risperidon']);
+    });
   });
 });
 

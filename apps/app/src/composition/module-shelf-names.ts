@@ -27,18 +27,62 @@ export function shelfShardOf(file: string, shardCount: number): number {
  * modules the floor decides, 256 KiB each.
  */
 export const SHELF_CACHE_BUDGET_KIB = 256 * 1024;
+/**
+ * iOS Home-Screen PWAs (`com.apple.webapp`) run under a much stricter Jetsam WebContent memory
+ * ceiling (~450–600 MiB on a 4 GB iPhone) than MobileSafari tabs, and Safari does not expose
+ * `navigator.deviceMemory`. Keeping the SQLite page-cache budget to 48 MiB with a 64 KiB floor
+ * prevents silent Jetsam reloads when many modules are mounted in an iOS standalone PWA.
+ */
+export const IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB = 48 * 1024;
 const SHELF_CACHE_MIN_KIB = 256;
+const IOS_STANDALONE_SHELF_CACHE_MIN_KIB = 64;
 const SHELF_CACHE_MAX_KIB = 4096;
 /** A search reads a few hundred pages per module; a smaller cache re-reads them inside one query. */
 const BUDGET_KIB_PER_DEVICE_GB = 48 * 1024;
 const BUDGET_MIN_KIB = 96 * 1024;
 const BUDGET_MAX_KIB = 384 * 1024;
 
+export interface ShelfCacheBudgetOptions {
+  readonly constrainedIosStandalone?: boolean | undefined;
+}
+
+/** True when running inside an iOS/iPadOS Home-Screen PWA (`com.apple.webapp`). */
+export function isConstrainedIosStandalone(
+  nav:
+    | {
+        readonly standalone?: boolean | undefined;
+        readonly userAgent?: string | undefined;
+        readonly platform?: string | undefined;
+        readonly maxTouchPoints?: number | undefined;
+      }
+    | undefined = globalThis.navigator as
+    | {
+        readonly standalone?: boolean | undefined;
+        readonly userAgent?: string | undefined;
+        readonly platform?: string | undefined;
+        readonly maxTouchPoints?: number | undefined;
+      }
+    | undefined,
+): boolean {
+  if (!nav || nav.standalone !== true) return false;
+  const ua = nav.userAgent ?? '';
+  return (
+    /iPhone|iPad|iPod/u.test(ua) || (nav.platform === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1)
+  );
+}
+
 /**
  * The page-cache budget for this device: a share of its memory (`navigator.deviceMemory`, in GB,
- * where the browser reports it), 96 MiB on a 2 GB phone and 384 MiB from 8 GB.
+ * where the browser reports it), 96 MiB on a 2 GB phone and 384 MiB from 8 GB, or 48 MiB in a
+ * memory-constrained iOS standalone Home-Screen PWA.
  */
-export function shelfCacheBudgetKiB(deviceMemoryGb: number | undefined): number {
+export function shelfCacheBudgetKiB(
+  deviceMemoryGb: number | undefined,
+  options?: ShelfCacheBudgetOptions,
+): number {
+  if (options?.constrainedIosStandalone) {
+    return IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB;
+  }
   if (deviceMemoryGb === undefined || !Number.isFinite(deviceMemoryGb) || deviceMemoryGb <= 0) {
     return SHELF_CACHE_BUDGET_KIB;
   }
@@ -54,9 +98,16 @@ export function shelfCacheBudgetKiB(deviceMemoryGb: number | undefined): number 
  * the budget, so the cache of the shelf is bounded by the budget (or the floor), not by how much
  * of each module a search has read.
  */
-export function shelfCacheKiB(moduleCount: number, budgetKiB = SHELF_CACHE_BUDGET_KIB): number {
+export function shelfCacheKiB(
+  moduleCount: number,
+  budgetKiB = SHELF_CACHE_BUDGET_KIB,
+  options?: ShelfCacheBudgetOptions,
+): number {
+  const minKiB = options?.constrainedIosStandalone
+    ? IOS_STANDALONE_SHELF_CACHE_MIN_KIB
+    : SHELF_CACHE_MIN_KIB;
   const share = Math.floor(budgetKiB / Math.max(1, moduleCount));
-  return -Math.min(SHELF_CACHE_MAX_KIB, Math.max(SHELF_CACHE_MIN_KIB, share));
+  return -Math.min(SHELF_CACHE_MAX_KIB, Math.max(minKiB, share));
 }
 
 /** Page cache of the connection `put` opens once to check a written file, then closes. */

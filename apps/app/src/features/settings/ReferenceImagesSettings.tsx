@@ -124,14 +124,14 @@ export function ReferenceImagesSettings(): JSX.Element {
             </Button>
           </Show>
           <Show when={busy()}>
-            <Button type="button" variant="quiet" disabled={!task()?.canCancel} onClick={cancel}>
+            <Button type="button" variant="danger" disabled={!task()?.canCancel} onClick={cancel}>
               Отменить
             </Button>
           </Show>
           <Show when={!busy() && (status()?.files ?? 0) > 0}>
             <Button
               type="button"
-              variant="quiet"
+              variant="danger"
               disabled={removing()}
               onClick={() => void remove()}
             >

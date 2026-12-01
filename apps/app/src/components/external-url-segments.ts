@@ -5,7 +5,7 @@
  * drawn as `[психическое расстройство](krasotaimedicina.ru)` (brackets kept, address shortened).
  */
 const EXTERNAL_URL_PATTERN =
-  /\[([^\]\n]{1,300})\]\((https?:\/\/[^\s<>"')\]]+)\)|https?:\/\/[^\s<>"')\]]+/gu;
+  /\[([^\]\n]{1,300})\]\s*\((https?:\/\/[^\s<>"')\]]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"')\]]*)?)\)|https?:\/\/[^\s<>"')\]]+/giu;
 
 export type PlainTextSegment =
   | { readonly kind: 'text'; readonly value: string }
@@ -33,7 +33,11 @@ export function segmentTextWithExternalUrls(text: string): readonly PlainTextSeg
     segments.push({
       kind: 'url',
       value: match[0],
-      href: match[2] ?? match[0],
+      href: match[2]
+        ? /^https?:\/\//iu.test(match[2])
+          ? match[2]
+          : `https://${match[2]}`
+        : match[0],
       ...(label ? { label } : {}),
     });
     lastIndex = start + match[0].length;

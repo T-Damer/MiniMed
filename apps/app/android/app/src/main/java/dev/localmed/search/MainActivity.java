@@ -54,24 +54,67 @@ public class MainActivity extends BridgeActivity {
         return fastest;
     }
 
-    @Override
-    public void onResume() {
-        super.onResume();
-        Display.Mode fastest = fastestModeAtCurrentResolution(getWindowManager().getDefaultDisplay());
+    /** The active display for this activity, preferring the API 30+ Context#getDisplay() path. */
+    private Display currentDisplay() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Display display = getDisplay();
+            if (display != null) return display;
+        }
+        return getWindowManager().getDefaultDisplay();
+    }
+
+    /**
+     * Requests the fastest refresh rate supported at the current resolution across the Window,
+     * DecorView and WebView hierarchy. Called from onCreate, onResume and onWindowFocusChanged
+     * because Android 15/16 ARR and HyperOS can step a WebView back down to 60 Hz after splash,
+     * IME or system-sheet focus transitions.
+     */
+    private void applyPreferredRefreshRate() {
+        Display display = currentDisplay();
+        if (display == null) return;
+        Display.Mode fastest = fastestModeAtCurrentResolution(display);
+        float targetRate = fastest.getRefreshRate();
         // Preferences only: Android keeps battery, thermal and user-policy limits. Some vendor
         // policies (observed on HyperOS) ignore preferredRefreshRate but honour an explicit mode.
         WindowManager.LayoutParams attributes = getWindow().getAttributes();
-        attributes.preferredRefreshRate = fastest.getRefreshRate();
-        attributes.preferredDisplayModeId = fastest.getModeId();
-        getWindow().setAttributes(attributes);
+        if (attributes.preferredRefreshRate != targetRate
+                || attributes.preferredDisplayModeId != fastest.getModeId()) {
+            attributes.preferredRefreshRate = targetRate;
+            attributes.preferredDisplayModeId = fastest.getModeId();
+            getWindow().setAttributes(attributes);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            // Android 15 adaptive refresh: ask for the high category instead of letting an idle
-            // WebView be classified as a low-rate surface, and opt out of power-saving lowering.
+            // Android 15/16 Adaptive Refresh Rate: opt out of power-saving lowering and vote with
+            // the explicit display refresh rate (e.g. 120f) rather than only CATEGORY_HIGH, which
+            // ARR/HyperOS frequently maps to 60 Hz for WebView surfaces without native OverScroller.
             getWindow().setFrameRatePowerSavingsBalanced(false);
+            float viewVote =
+                    targetRate > 60f ? targetRate : View.REQUESTED_FRAME_RATE_CATEGORY_HIGH;
+            View decor = getWindow().peekDecorView();
+            if (decor != null) {
+                decor.setRequestedFrameRate(viewVote);
+            }
             WebView webView = getBridge() == null ? null : getBridge().getWebView();
             if (webView != null) {
-                webView.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
+                webView.setRequestedFrameRate(viewVote);
+                if (webView.getParent() instanceof View) {
+                    ((View) webView.getParent()).setRequestedFrameRate(viewVote);
+                }
             }
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        applyPreferredRefreshRate();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyPreferredRefreshRate();
         }
     }
 
@@ -184,6 +227,7 @@ public class MainActivity extends BridgeActivity {
         if (webView != null && webView.getParent() instanceof View) {
             drawUnderSystemBars(webView, (View) webView.getParent());
         }
+        applyPreferredRefreshRate();
         if (webView != null && shouldClearWebAssetCache()) {
             webView.clearCache(true);
             webView.reload();

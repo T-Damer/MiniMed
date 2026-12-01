@@ -535,7 +535,7 @@
   }
 
   .overlay-backdrop {
-    background: rgb(5 6 5 / 78%);
+    background: rgb(5 6 5 / calc(78% * var(--sheet-backdrop-factor, 1)));
   }
 
   .overlay-dialog {

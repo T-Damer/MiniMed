@@ -111,7 +111,7 @@ import {
   recommendationCountLabel,
   sectionCountLabel,
 } from '@/i18n/labels';
-import { navigateBack } from '@/state/app-back';
+import { navigateBack, pushRoute } from '@/state/app-back';
 import { getModuleAutoUpdatesEnabled, subscribeAppPreferences } from '@/state/app-preferences';
 import { openDocumentOverlay } from '@/state/document-navigation';
 import { matchesFuzzyQuery } from '@/state/fuzzy-text';
@@ -293,7 +293,7 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
     setCatalogQuery('');
   };
   const openCollection = (collection: string): void => {
-    window.location.hash = `#/modules/documents/collection/${encodeURIComponent(collection)}`;
+    pushRoute(`#/modules/documents/collection/${encodeURIComponent(collection)}`);
     syncSelectionFromLocation();
   };
   const openBulkDownload = (): void => {
@@ -304,7 +304,7 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
     );
   };
   const openCoreLibrary = (): void => {
-    window.location.hash = '#/modules/documents/core-library';
+    pushRoute('#/modules/documents/core-library');
     syncSelectionFromLocation();
   };
   const closeCoreLibrary = (): void => {
@@ -312,21 +312,21 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
     syncSelectionFromLocation();
   };
   const openCategory = (categoryId: string): void => {
-    window.location.hash = `#/modules/documents/category/${encodeURIComponent(categoryId)}`;
+    pushRoute(`#/modules/documents/category/${encodeURIComponent(categoryId)}`);
     syncSelectionFromLocation();
   };
   const openRecommendations = (): void => {
-    window.location.hash = '#/modules/documents/recommendations';
+    pushRoute('#/modules/documents/recommendations');
     syncSelectionFromLocation();
   };
   const openMedications = (): void => {
-    window.location.hash = '#/modules/documents/medications';
+    pushRoute('#/modules/documents/medications');
   };
   const openConditions = (): void => {
-    window.location.hash = '#/modules/documents/conditions';
+    pushRoute('#/modules/documents/conditions');
   };
   const openHerbalBook = (): void => {
-    window.location.hash = HERBAL_BOOK_HASH;
+    pushRoute(HERBAL_BOOK_HASH);
   };
   const overviewSubtitle = (
     countLabel: string | null,

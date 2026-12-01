@@ -16,7 +16,12 @@
  * entries and back keeps its meaning); otherwise it pushes. Back from a tab's first screen then
  * returns to the previously used tab, and leaves the app only from the entry the session began on.
  */
-import { currentHistoryEntry, placeOf, stepsBackToPlace } from '@/state/history-entries';
+import {
+  currentHistoryEntry,
+  placeOf,
+  stepsBackToPlace,
+  stripHistoryLayerFlag,
+} from '@/state/history-entries';
 import {
   goBackToPlace,
   pendingLayerPops,
@@ -28,7 +33,7 @@ import {
 export function replaceRoute(hash: string, search = window.location.search): void {
   const oldURL = window.location.href;
   const newURL = `${window.location.origin}${window.location.pathname}${search}${hash}`;
-  window.history.replaceState(window.history.state, '', newURL);
+  window.history.replaceState(stripHistoryLayerFlag(window.history.state), '', newURL);
   window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL }));
 }
 

@@ -2,8 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import {
   isSameDocumentReadRoute,
+  shouldPaintOfficialDocumentBeforeHandover,
   shouldReloadOfficialDocument,
 } from '@/features/library/document-page-load';
+
+describe('shouldPaintOfficialDocumentBeforeHandover', () => {
+  it('paints a clinical summary instead of waiting for the full-text sibling', () => {
+    expect(shouldPaintOfficialDocumentBeforeHandover({ isRedirectPointer: false })).toBe(true);
+  });
+
+  it('waits when the opened record only redirects to another document', () => {
+    expect(shouldPaintOfficialDocumentBeforeHandover({ isRedirectPointer: true })).toBe(false);
+  });
+});
 
 describe('shouldReloadOfficialDocument', () => {
   it('skips reload when the same document is already loaded', () => {

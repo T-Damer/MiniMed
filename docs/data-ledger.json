@@ -194,24 +194,6 @@
       "modified": "2026-10-25"
     },
     {
-      "path": "data/build/core-pointers-base.db",
-      "class": "REBUILDABLE",
-      "producer": "bun run content:core:build (scripts/build-core.mjs) stage pointers-build",
-      "consumers": ["bun run content:core:build (scripts/build-core.mjs) (finalize)"],
-      "rebuild": "bun run content:core:build (scripts/build-core.mjs)",
-      "bytes": 267624448,
-      "modified": "2026-10-25"
-    },
-    {
-      "path": "data/build/core-medication-pointers-pinned.db",
-      "class": "REBUILDABLE",
-      "producer": "tools/ingest/scripts/pin_medication_pointers.py",
-      "consumers": ["bun run content:core:build (scripts/build-core.mjs) (finalize)"],
-      "rebuild": "bun run content:core:build (scripts/build-core.mjs) (~14 s)",
-      "bytes": 65306624,
-      "modified": "2026-10-25"
-    },
-    {
       "path": "data/build/diseases.db",
       "class": "REBUILDABLE",
       "producer": "bun run content:build:krasotaimedicina",
@@ -250,7 +232,7 @@
       "producer": "bun run content:module:krasotaimedicina",
       "consumers": [],
       "release": "reference-krasotaimedicina-2026.9.28 (.db.gz; catalog now .db.zst)",
-      "bytes": 876088887,
+      "bytes": 246259255,
       "modified": "2026-09-29"
     },
     {
@@ -264,7 +246,7 @@
         "tools/benchmarks/src/run-sense-ranking.ts, run-core-coverage.ts"
       ],
       "release": "definition-reference-2026.9.27, definition-reference-2026.9.30, definition-reference-2026.10.08 (catalog uses .db.zst; .db.gz kept)",
-      "bytes": 535880637,
+      "bytes": 80758877,
       "modified": "2026-10-08",
       "rebuild": "2026.10.08: docs/CURRENT_STATE.md «Definitions dictionary 2026.10.08» (definition_candidate with tag candidate-2026.10.08, then prepare-definition-reference.py, then scripts/lib/zstd-module-archive.ts framing); or gh release download definition-reference-2026.10.08"
     },
@@ -292,33 +274,6 @@
       "rebuild": "compact-module-search over medications.db (≈1 min), package (≈2 min)",
       "bytes": 48724984,
       "modified": "2026-10-05"
-    },
-    {
-      "path": "data/build/grls-instructions-current-189-v2.db",
-      "class": "REBUILDABLE",
-      "producer": "medbase build data/intermediate/grls-instructions-current-189-v2",
-      "consumers": ["data/build/medications-unified.db (compose input, checksum recorded)"],
-      "rebuild": "medbase build --lexical-only (minutes)",
-      "bytes": 65335296,
-      "modified": "2026-09-01"
-    },
-    {
-      "path": "data/build/medications-unified.db",
-      "class": "REBUILDABLE",
-      "producer": "data/build/medications-unified-run.sh",
-      "consumers": ["docs/research/allmed-ui-data-contract-2026-09-27.md"],
-      "rebuild": "medbase compose of public medications.db + grls-189-v2.db + esklp-full.db (asset of v0.6.31)",
-      "bytes": 3028381696,
-      "modified": "2026-09-02"
-    },
-    {
-      "path": "data/build/medication-instructions-2026",
-      "class": "REBUILDABLE",
-      "producer": "medbase build + compress of data/intermediate/medication-instructions-2026",
-      "consumers": ["catalog-entry.preview.json (not merged into the app catalog)"],
-      "rebuild": "medbase build + scripts/compress-module-index.mjs (minutes)",
-      "bytes": 79689571,
-      "modified": "2026-09-09"
     },
     {
       "path": "data/build/official-grls-coverage-ledger.json",
@@ -405,29 +360,9 @@
       ],
       "rebuild": "bun run content:module:rls-mkb",
       "note": "All original document/source identities, section/chunk anchors, text/spans and raw checksums match 2026.9.28; source-listed packaging links added. Packaging 2026.9.28 is reused unchanged. Re-downloaded and checksum-verified on 2026-10-14 after the output/ directory was lost (an `output` symlink committed from a worktree replaced it, fixed in 599c7cc2).",
-      "bytes": 397137179,
+      "bytes": 90490139,
       "modified": "2026-10-14",
       "release": "reference-rls-mkb-2026.9.30"
-    },
-    {
-      "path": "data/build/core-reference-merged.db",
-      "class": "REBUILDABLE",
-      "producer": "Deterministic content:core:build stages and checksum-verified core release staging",
-      "consumers": ["Core rebuild and release qualification"],
-      "rebuild": "CORE_BUILD_VERSION=0.6.47 CORE_BUILT_AT=2026-10-02T00:00:00Z bun run content:core:build -- --stage=finalize",
-      "note": "Build input of core 0.6.47 (pilot-free, with the 2026-10-02 clinical editions).",
-      "bytes": 1927856128,
-      "modified": "2026-09-29"
-    },
-    {
-      "path": "data/build/official-clinical-documents-merged",
-      "class": "REBUILDABLE",
-      "producer": "Deterministic content:core:build stages and checksum-verified core release staging",
-      "consumers": ["Core rebuild and release qualification"],
-      "rebuild": "CORE_BUILD_VERSION=0.6.64 CORE_BUILT_AT=2026-10-25T12:00:00Z bun run content:core:build",
-      "note": "Build input of core 0.6.64: the 774 published KR-PARSE module databases, 4 of them (940_1, 1016_1, 406_3, 801_1) from the older parse for their keywords.",
-      "bytes": 1737990144,
-      "modified": "2026-10-25"
     },
     {
       "path": "output/allmed-images-2026.10.13-c8e85a688094",
@@ -458,20 +393,6 @@
       "modified": "2026-10-02"
     },
     {
-      "path": "data/build/core.0.6.47.db",
-      "class": "REBUILDABLE",
-      "producer": "scripts/build-core.mjs stage finalize",
-      "consumers": [
-        "output/release-core-0.6.47",
-        "benchmark:real:release --core=",
-        "apps/app/public/content/core.db"
-      ],
-      "rebuild": "CORE_BUILD_VERSION=0.6.47 CORE_BUILT_AT=2026-10-02T00:00:00Z bun run content:core:build -- --stage=finalize",
-      "note": "Build output of the published core 0.6.47 (same bytes as the release asset).",
-      "bytes": 441597952,
-      "modified": "2026-10-02"
-    },
-    {
       "path": "data/raw/manufacturer-instructions",
       "class": "SOURCE",
       "producer": "medbase-manufacturer-instructions crawl (M1, 2026-10-02; docs/research/manufacturer-instructions-2026-10.md): official instruction texts from manufacturers' sites, source class manufacturer-site",
@@ -497,7 +418,7 @@
       "producer": "bun run content:module:icd11",
       "consumers": ["apps/app/e2e/icd11-module.spec.ts"],
       "release": "reference-icd11-2026.10.6 (.db.gz asset); the SQLite and release/ copies are the local release copy",
-      "bytes": 309358500,
+      "bytes": 47673252,
       "modified": "2026-10-06"
     },
     {
@@ -510,20 +431,6 @@
       "bytes": 529122413,
       "modified": "2026-10-14",
       "release": "core-0.6.57"
-    },
-    {
-      "path": "data/build/core.0.6.57.db",
-      "class": "REBUILDABLE",
-      "producer": "scripts/build-core.mjs stage finalize",
-      "consumers": [
-        "output/release-core-0.6.57",
-        "benchmark:real:release --core=",
-        "apps/app/public/content/core.db"
-      ],
-      "rebuild": "CORE_BUILD_VERSION=0.6.57 CORE_BUILT_AT=2026-10-08T12:00:00Z bun run content:core:build",
-      "note": "Build output of the published core 0.6.57 (same bytes as the release asset).",
-      "bytes": 445677568,
-      "modified": "2026-10-08"
     },
     {
       "path": "output/release-core-0.6.64",
@@ -541,20 +448,6 @@
       "release": "core-0.6.64"
     },
     {
-      "path": "data/build/core.0.6.64.db",
-      "class": "REBUILDABLE",
-      "producer": "scripts/build-core.mjs stage finalize",
-      "consumers": [
-        "output/release-core-0.6.64",
-        "benchmark:real:release --core=",
-        "apps/app/public/content/core.db"
-      ],
-      "rebuild": "CORE_BUILD_VERSION=0.6.64 CORE_BUILT_AT=2026-10-25T12:00:00Z bun run content:core:build",
-      "note": "Build output of the published core 0.6.64 (same bytes as the release asset).",
-      "bytes": 450084864,
-      "modified": "2026-10-25"
-    },
-    {
       "path": "output/module-zstd-drug-kd1-2026-10-11",
       "class": "RELEASED",
       "producer": "STATE KD1: tools/ingest/scripts/embed_modules.py --family medications then scripts/reframe-modules.ts --marker kd1 --family medications",
@@ -564,7 +457,7 @@
       "release": "branches datasets/grls-instructions-2026.10.05-056961ab2b54-kd1, datasets/allmed-2026.10.05-2d39a7fc2b43-kd1",
       "rebuild": "uv run tools/ingest/scripts/embed_modules.py --projection data/build/kd1/giga480m-projection-384.npy --family medications --source output/module-zstd-drug-e5-2026-10-05/grls-instructions-2026.10.05-056961ab2b54-e5 --source output/module-zstd-drug-e5-2026-10-05/allmed-2026.10.05-2d39a7fc2b43-e5 --out data/build/drug-kd1/decoded; bun scripts/reframe-modules.ts --marker kd1 --family medications --decoded-dir data/build/drug-kd1/decoded --out-dir output/module-zstd-drug-kd1-2026-10-11",
       "note": "16 medication modules with KD1 vectors for their indication sections (14 116 chunks); local release copy. Re-downloaded and checksum-verified on 2026-10-14 after the output/ directory was lost (an `output` symlink committed from a worktree replaced it, fixed in 599c7cc2).",
-      "bytes": 283359286,
+      "bytes": 50351101,
       "modified": "2026-10-14"
     },
     {
@@ -809,6 +702,16 @@
       "note": "Local Apple Silicon Metal build of AtomicBot-ai/atomic-engine (codex/expert-weight-source) with managed expert-memory budgeting (--engine-budget-mib).",
       "bytes": 418044999,
       "modified": "2026-11-23"
+    },
+    {
+      "path": "data/models/qwen3-vl-4b",
+      "class": "REBUILDABLE",
+      "producer": "Hugging Face download of Qwen/Qwen3-VL-4B-Instruct-GGUF (Qwen3VL-4B-Instruct-Q4_K_M.gguf + mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf)",
+      "consumers": ["scripts/vlm-ocr-repair.py", "scripts/vlm-ocr-repair.sh"],
+      "rebuild": "curl -L Qwen/Qwen3-VL-4B-Instruct-GGUF Qwen3VL-4B-Instruct-Q4_K_M.gguf + mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf into data/models/qwen3-vl-4b/",
+      "note": "Local 4B multilingual DocVLM OCR weights (2.75 GiB) served via Homebrew llama-server under a <4 GiB RAM limit for repairing flagged scanned Russian GRLS instructions.",
+      "bytes": 2951255968,
+      "modified": "2026-11-24"
     }
   ]
 }

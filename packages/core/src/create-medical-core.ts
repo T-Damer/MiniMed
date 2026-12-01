@@ -1969,10 +1969,11 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         analysis: plan.analysis,
         suggestions: plan.analysis.suggestions,
         groups: await withMedicationOverviews({
-          groups: collapseGroupsByTargetDocument(finalGroups, documentIndex.byId).slice(
-            0,
-            parsed.data.limit,
-          ),
+          groups: collapseGroupsByTargetDocument(
+            finalGroups,
+            documentIndex.byId,
+            plan.analysis.normalizedQuery,
+          ).slice(0, parsed.data.limit),
           enabled:
             parsed.data.analysisMode === 'lookup' &&
             requestedSectionType(plan.analysis.normalizedQuery) === null &&
@@ -2174,10 +2175,11 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
           ? { ...group, contentKind: 'pointer' as const }
           : group,
       );
-      const visibleGroups = collapseGroupsByTargetDocument(mergedGroups, documents).slice(
-        0,
-        request.limit,
-      );
+      const visibleGroups = collapseGroupsByTargetDocument(
+        mergedGroups,
+        documents,
+        plan.analysis.normalizedQuery,
+      ).slice(0, request.limit);
       return ok({
         requestId: requestId(),
         identities,

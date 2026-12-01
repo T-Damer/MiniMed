@@ -55,9 +55,17 @@
 }
 
 .ui-button--danger {
-  border-color: color-mix(in srgb, var(--theme-danger) 45%, transparent);
-  color: var(--theme-danger);
-  background: color-mix(in srgb, var(--theme-danger) 12%, var(--theme-surface-raised));
+  border-color: color-mix(in srgb, var(--theme-danger) 56%, var(--theme-border));
+  color: var(--theme-danger-text, var(--theme-danger));
+  background: color-mix(in srgb, var(--theme-danger) 16%, var(--theme-surface-raised));
+  box-shadow:
+    inset 0 0.05rem 0 0 rgb(255 255 255 / 12%),
+    0 0.14rem 0 0 color-mix(in srgb, var(--theme-danger) 36%, transparent),
+    0 0.2rem 0.45rem color-mix(in srgb, var(--theme-danger) 12%, transparent);
+}
+
+.ui-button--danger:is(:active, [data-pressed]):not(:disabled) {
+  background: color-mix(in srgb, var(--theme-danger) 24%, var(--theme-surface-raised));
 }
 
 .ui-button--quiet {

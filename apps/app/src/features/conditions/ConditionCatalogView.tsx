@@ -6,6 +6,7 @@ import {
   createSignal,
   For,
   type JSX,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -32,7 +33,7 @@ import {
   conditionCatalogHash,
   parseConditionCatalogRoute,
 } from '@/features/conditions/condition-routing';
-import { navigateBack } from '@/state/app-back';
+import { navigateBack, pushRoute } from '@/state/app-back';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
 import { openDocumentOverlay } from '@/state/document-navigation';
 import { fuzzyQueryScore } from '@/state/fuzzy-text';
@@ -40,6 +41,8 @@ import { fuzzyQueryScore } from '@/state/fuzzy-text';
 interface ConditionCatalogViewProps {
   readonly core: MedicalCore;
   readonly onBack: () => void;
+  /** Attaches installed packs when the app started on the discovery-only base core. */
+  readonly onOpenInstalledCatalog?: () => Promise<void>;
 }
 
 function sourceLabel(source: ConditionCatalogSource): string {
@@ -86,20 +89,42 @@ export function ConditionCatalogView(props: ConditionCatalogViewProps): JSX.Elem
 
   useStickySurface(toolbarElement);
 
+  let refreshGeneration = 0;
   const refresh = async (): Promise<void> => {
+    const generation = ++refreshGeneration;
     setLoading(true);
     setError(undefined);
     try {
+      if (props.onOpenInstalledCatalog) {
+        try {
+          await props.onOpenInstalledCatalog();
+        } catch (cause) {
+          console.warn('Unable to attach installed condition modules.', cause);
+        }
+        if (generation !== refreshGeneration) return;
+      }
       const core = props.core;
       const result = await (core.listNavigationDocuments?.() ?? core.listDocuments());
+      if (generation !== refreshGeneration) return;
       if (!result.ok) throw new Error(result.error.message);
       setEntries(buildConditionCatalog(result.value));
     } catch (cause) {
+      if (generation !== refreshGeneration) return;
       setError(cause instanceof Error ? cause.message : 'Не удалось открыть перечень.');
     } finally {
-      setLoading(false);
+      if (generation === refreshGeneration) setLoading(false);
     }
   };
+
+  createEffect(
+    on(
+      () => props.core,
+      () => {
+        void refresh();
+      },
+      { defer: true },
+    ),
+  );
 
   const syncRoute = (): void => {
     const route = parseConditionCatalogRoute(window.location.hash);
@@ -153,7 +178,7 @@ export function ConditionCatalogView(props: ConditionCatalogViewProps): JSX.Elem
   );
 
   const openSection = (next: ConditionCatalogSection): void => {
-    window.location.hash = conditionCatalogHash(next);
+    pushRoute(conditionCatalogHash(next));
   };
   const openSource = (source: ConditionCatalogSource): void => {
     openDocumentOverlay(source.documentId);

@@ -1,0 +1,86 @@
+import type { CompiledKrBriefing, CompiledKrBriefingsPack } from '@localmed/contracts';
+
+export interface LoadedKrBriefings {
+  readonly pack: CompiledKrBriefingsPack;
+  readonly byKrId: ReadonlyMap<string, CompiledKrBriefing>;
+  readonly byOfficialId: ReadonlyMap<string, CompiledKrBriefing>;
+}
+
+let cachedPromise: Promise<LoadedKrBriefings | null> | null = null;
+let cachedValue: LoadedKrBriefings | null = null;
+
+/** Synchronous peek of already-loaded KR briefings so opening a recommendation has zero async pop-in. */
+export function peekKrBriefings(): LoadedKrBriefings | null {
+  return cachedValue;
+}
+
+function resolveContentUrl(filename: string): string {
+  const base =
+    typeof import.meta !== 'undefined' && typeof import.meta.env?.BASE_URL === 'string'
+      ? import.meta.env.BASE_URL
+      : '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}content/${filename}`;
+}
+
+async function fetchGzipJson<T>(url: string): Promise<T | null> {
+  const response = await fetch(url);
+  if (!response.ok) return null;
+  const contentType = response.headers.get('content-type') ?? '';
+  if (contentType.includes('application/json')) {
+    return (await response.json()) as T;
+  }
+  if (typeof DecompressionStream !== 'undefined' && response.body) {
+    const decompressed = response.body.pipeThrough(new DecompressionStream('gzip'));
+    const text = await new Response(decompressed).text();
+    return JSON.parse(text) as T;
+  }
+  return null;
+}
+
+export function loadKrBriefings(): Promise<LoadedKrBriefings | null> {
+  if (cachedPromise) return cachedPromise;
+  cachedPromise = (async () => {
+    try {
+      // Android aapt strips the `.gz` suffix from packaged assets, so fall back to plain `.json`.
+      const pack =
+        (await fetchGzipJson<CompiledKrBriefingsPack>(resolveContentUrl('kr-briefings.json.gz'))) ??
+        (await fetchGzipJson<CompiledKrBriefingsPack>(resolveContentUrl('kr-briefings.json')));
+      if (pack?.schemaVersion !== 1 || !Array.isArray(pack.briefings)) return null;
+      const byKrId = new Map<string, CompiledKrBriefing>();
+      const byOfficialId = new Map<string, CompiledKrBriefing>();
+      for (const item of pack.briefings) {
+        byKrId.set(item.krId, item);
+        byOfficialId.set(item.officialId, item);
+      }
+      cachedValue = { pack, byKrId, byOfficialId };
+      return cachedValue;
+    } catch (cause: unknown) {
+      console.warn('KR briefings pack unavailable.', cause);
+      return null;
+    }
+  })();
+  return cachedPromise;
+}
+
+export function lookupKrBriefing(
+  loaded: LoadedKrBriefings | null | undefined,
+  documentId: string | null | undefined,
+  officialId?: string | null,
+): CompiledKrBriefing | null {
+  if (!loaded) return null;
+  if (documentId) {
+    const direct = loaded.byKrId.get(documentId);
+    if (direct) return direct;
+    const match = documentId.match(/^kr\.rf\.([^.]+)/u);
+    if (match?.[1]) {
+      const byMatch = loaded.byOfficialId.get(match[1]);
+      if (byMatch) return byMatch;
+    }
+  }
+  if (officialId) {
+    const byOff = loaded.byOfficialId.get(officialId);
+    if (byOff) return byOff;
+  }
+  return null;
+}

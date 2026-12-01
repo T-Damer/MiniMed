@@ -1356,6 +1356,15 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     return saved.response;
   }
 
+  let inFlightSearch:
+    | {
+        readonly key: string;
+        readonly core: MedicalCore;
+        readonly generation: number;
+        readonly promise: Promise<void>;
+      }
+    | undefined;
+
   async function runSearch(
     nextQuery = query(),
     recordHistory = true,
@@ -1372,6 +1381,50 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   ): Promise<void> {
     const rawQuery = nextQuery.trim();
     const trimmed = searchableQuery(nextQuery);
+    const specialty = options.specialty ?? props.specialty;
+    const core = props.core;
+    const everywhere = everywhereQuery() === trimmed;
+    const searchKey = JSON.stringify([
+      trimmed,
+      props.scope,
+      specialty ?? '',
+      everywhere,
+      props.filters ?? {},
+    ]);
+    if (
+      trimmed &&
+      core &&
+      !options.reloadContextDocuments &&
+      !options.apply &&
+      inFlightSearch &&
+      inFlightSearch.key === searchKey &&
+      inFlightSearch.core === core &&
+      inFlightSearch.generation === searchGeneration
+    ) {
+      return inFlightSearch.promise;
+    }
+    const run = executeSearch(rawQuery, trimmed, recordHistory, options);
+    if (trimmed && core) {
+      const active = { key: searchKey, core, generation: searchGeneration, promise: run };
+      inFlightSearch = active;
+      void run.finally(() => {
+        if (inFlightSearch === active) inFlightSearch = undefined;
+      });
+    }
+    return run;
+  }
+
+  async function executeSearch(
+    rawQuery: string,
+    trimmed: string,
+    recordHistory: boolean,
+    options: {
+      readonly specialty?: string | undefined;
+      readonly reloadContextDocuments?: boolean;
+      readonly apply?: boolean;
+      readonly autoRecord?: boolean;
+    },
+  ): Promise<void> {
     setSearchQueued(false);
     setCorrectionDismissed(false);
     if (props.catalogOnly) {

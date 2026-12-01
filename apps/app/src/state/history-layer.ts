@@ -178,9 +178,10 @@ export function openHistoryLayer(options: HistoryLayerOptions): HistoryLayer {
   ensureListening();
   let layerId: string | undefined;
   let disposed = false;
+  let popped = false;
 
   const open = (): void => {
-    if (disposed) return;
+    if (disposed || popped) return;
     const entry = pushStampedEntry(null, true);
     layerId = entry.id;
     live.push({ id: entry.id, onPop: options.onPop });
@@ -201,6 +202,11 @@ export function openHistoryLayer(options: HistoryLayerOptions): HistoryLayer {
 
   return {
     pop(): void {
+      // Idempotent: a second pop while the async history.back() is in flight (double tap,
+      // simultaneous pointerup + touchend on a sheet drag, or rapid Back) must NEVER pop twice
+      // and close the underlying reader page.
+      if (popped) return;
+      popped = true;
       if (layerId === undefined) {
         // Not pushed yet: the component closes before the layer exists.
         disposed = true;
@@ -221,8 +227,8 @@ export function openHistoryLayer(options: HistoryLayerOptions): HistoryLayer {
     dispose(): void {
       disposed = true;
       const layer = forget();
-      // Dismissed by the history or by a navigation already: nothing to take off.
-      if (!layer) return;
+      // Dismissed by the history, by pop(), or by a navigation already: nothing to take off.
+      if (!layer || popped) return;
       // A component that closes and then navigates (a link in a sheet, «Открыть» in a preview) is
       // not racing the step back: by the time this runs the new page is on top of the layer's
       // entry, which stays below it as a dead layer, and nothing is stepped back.

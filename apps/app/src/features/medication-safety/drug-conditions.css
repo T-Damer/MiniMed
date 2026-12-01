@@ -218,3 +218,232 @@
 .drug-conditions-sheet__text {
   line-height: 1.4;
 }
+
+/* ---------- Extracted pediatric age pill, cardiotoxicity / ototoxicity / regimen chips & off-label ---------- */
+
+.drug-conditions__badge {
+  position: relative;
+}
+
+.drug-conditions__age-pill {
+  position: absolute;
+  right: -0.35rem;
+  bottom: -0.25rem;
+  padding: 0.05rem 0.25rem;
+  border: 1.5px solid var(--document-paper-fill, var(--theme-surface));
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: var(--drug-condition-color);
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.drug-clinical-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 0.55rem;
+}
+
+.drug-clinical-chip {
+  --chip-color: var(--theme-accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2rem;
+  padding: 0.22rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--chip-color) 50%, var(--theme-border));
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: color-mix(in srgb, var(--chip-color) 12%, var(--theme-surface-raised));
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.drug-clinical-chip--contraindicated {
+  --chip-color: var(--theme-danger);
+}
+
+.drug-clinical-chip--caution {
+  --chip-color: var(--theme-warning);
+}
+
+.drug-clinical-chip--offlabel {
+  --chip-color: var(--theme-info, var(--theme-accent));
+}
+
+.drug-clinical-chip__icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--chip-color);
+  flex: none;
+}
+
+.drug-age-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.65rem;
+  background: var(--theme-surface);
+}
+
+.drug-age-banner__badge {
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.drug-age-banner__badge--allowed {
+  background: var(--theme-success, #2f6f4c);
+}
+
+.drug-age-banner__badge--adult-only {
+  background: var(--theme-danger);
+}
+
+.drug-age-banner__badge--caution {
+  background: var(--theme-warning);
+}
+
+.drug-age-banner__text {
+  font-size: 0.85rem;
+  color: var(--theme-text);
+}
+
+.drug-offlabel-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border));
+  border-left: 4px solid var(--theme-accent);
+  border-radius: 0.7rem;
+  background: var(--theme-surface);
+}
+
+.drug-offlabel-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.drug-offlabel-card__title {
+  font-size: 0.92rem;
+  color: var(--theme-text);
+}
+
+.drug-offlabel-card__badge {
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text-muted);
+  background: var(--theme-surface-raised);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.drug-offlabel-card__line,
+.drug-offlabel-card__regimen,
+.drug-offlabel-card__rf {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.42;
+  color: var(--theme-text);
+}
+
+.drug-offlabel-card__regimen {
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--theme-surface-raised);
+}
+
+.drug-offlabel-card__label {
+  font-weight: 700;
+  color: var(--theme-text);
+}
+
+.drug-offlabel-card__rf {
+  color: var(--theme-accent-text, var(--theme-accent));
+  font-weight: 600;
+}
+
+.drug-offlabel-card__sources {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.76rem;
+  color: var(--theme-text-muted);
+}
+
+.drug-offlabel-card__source {
+  line-height: 1.35;
+}
+
+.drug-regimen-extract {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.65rem;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  text-decoration: none;
+}
+
+.drug-regimen-extract__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.drug-regimen-extract__cohort {
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.drug-regimen-extract__cohort--child {
+  background: var(--theme-success, #2f6f4c);
+}
+
+.drug-regimen-extract__cohort--elderly {
+  background: var(--theme-warning);
+}
+
+.drug-regimen-extract__route {
+  padding: 0.08rem 0.42rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text-muted);
+  background: var(--theme-surface);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.drug-regimen-extract__text {
+  font-size: 0.84rem;
+  line-height: 1.42;
+}
+
+@media (hover: hover) {
+  .drug-clinical-chip:hover,
+  .drug-regimen-extract:hover {
+    border-color: var(--theme-accent);
+  }
+}

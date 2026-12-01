@@ -105,6 +105,11 @@
     transition: none;
   }
 
+  .overlay-backdrop.overlay-backdrop--dragging {
+    animation: none;
+    transition: none;
+  }
+
   /* Slides down from wherever it is, including part-way down a pull. */
   .overlay-dialog.overlay-dialog--sheet.overlay-dialog--closing {
     animation: overlay-sheet-out 280ms cubic-bezier(0.32, 0.72, 0, 1) both;

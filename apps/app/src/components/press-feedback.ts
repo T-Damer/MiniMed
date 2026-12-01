@@ -111,18 +111,20 @@ export function springBackKeyframes(from: number, peak: number): Keyframe[] {
 }
 
 /** The box a control may grow into: the screen, cut by every ancestor that clips its overflow. */
-function clipBox(element: HTMLElement): Box {
+function clipBox(element: HTMLElement, box: Box): Box {
   let clip: Box = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  if (maxUnclippedScale(box, clip) <= 1.001) return clip;
   for (let node = element.parentElement; node; node = node.parentElement) {
     const style = getComputedStyle(node);
     if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
-    const box = node.getBoundingClientRect();
+    const nodeBox = node.getBoundingClientRect();
     clip = {
-      left: Math.max(clip.left, box.left),
-      top: Math.max(clip.top, box.top),
-      right: Math.min(clip.right, box.right),
-      bottom: Math.min(clip.bottom, box.bottom),
+      left: Math.max(clip.left, nodeBox.left),
+      top: Math.max(clip.top, nodeBox.top),
+      right: Math.min(clip.right, nodeBox.right),
+      bottom: Math.min(clip.bottom, nodeBox.bottom),
     };
+    if (maxUnclippedScale(box, clip) <= 1.001) break;
   }
   return clip;
 }
@@ -148,18 +150,39 @@ interface Press {
   readonly element: HTMLElement;
   readonly pointerId: number;
   readonly startedAt: number;
+  /** Target shrink scale while held (0.96 or 0.98). */
+  readonly targetScale: number;
   /** Absent for a key on a ledge (it sinks in CSS) and with reduced motion (shade only). */
   readonly animation: Animation | undefined;
-  /** How far the release may spring past full size (1: no overshoot). */
-  readonly peak: number;
+  /** How far the release may spring past full size (1: no overshoot); refined on the next rAF. */
+  peak: number;
+  peakFrame: number | undefined;
   releaseTimer: number | undefined;
 }
 
 let current: Press | undefined;
 
+/** Estimates the current scale of the press-in animation without forcing a style/layout flush. */
+function currentPressScale(press: Press): number {
+  const { animation, targetScale, startedAt } = press;
+  const rawTime = animation?.currentTime;
+  const elapsed =
+    typeof rawTime === 'number' && Number.isFinite(rawTime)
+      ? rawTime
+      : Math.max(0, performance.now() - startedAt);
+  const progress = Math.min(1, Math.max(0, elapsed / PRESS_IN_MS));
+  // Ease-out approximation matching cubic-bezier(0.22, 1, 0.36, 1).
+  const eased = 1 - (1 - progress) ** 3;
+  return 1 + (targetScale - 1) * eased;
+}
+
 function release(press: Press): void {
   if (current === press) current = undefined;
   window.clearTimeout(press.releaseTimer);
+  if (press.peakFrame !== undefined) {
+    cancelAnimationFrame(press.peakFrame);
+    press.peakFrame = undefined;
+  }
   const { element, animation } = press;
   if (!animation) {
     element.removeAttribute(PRESSED_ATTRIBUTE);
@@ -170,9 +193,7 @@ function release(press: Press): void {
     animation.cancel();
     return;
   }
-  // Read computed scale before removing the attribute so release never forces synchronous layout.
-  const computed = getComputedStyle(element).scale;
-  const from = computed === 'none' ? 1 : Number.parseFloat(computed) || 1;
+  const from = currentPressScale(press);
   element.removeAttribute(PRESSED_ATTRIBUTE);
   animation.cancel();
   const back = element.animate(springBackKeyframes(from, press.peak), {
@@ -199,12 +220,7 @@ function onPointerDown(event: PointerEvent): void {
       ? 'shade'
       : '';
   const shouldAnimate = !ledged && scale !== null && moving();
-  const peak = shouldAnimate
-    ? Math.min(
-        scale === ROW_SCALE ? ROW_OVERSHOOT : CONTROL_OVERSHOOT,
-        maxUnclippedScale(box, clipBox(element)),
-      )
-    : 1;
+  const desiredOvershoot = scale === ROW_SCALE ? ROW_OVERSHOOT : CONTROL_OVERSHOOT;
   element.setAttribute(PRESSED_ATTRIBUTE, look);
   const animation = shouldAnimate
     ? element.animate([{ scale: '1' }, { scale: String(scale) }], {
@@ -213,14 +229,26 @@ function onPointerDown(event: PointerEvent): void {
         fill: 'forwards',
       })
     : undefined;
-  current = {
+  const press: Press = {
     element,
     pointerId: event.pointerId,
     startedAt: performance.now(),
+    targetScale: scale ?? 1,
     animation,
-    peak,
+    peak: 1,
+    peakFrame: undefined,
     releaseTimer: undefined,
   };
+  if (shouldAnimate) {
+    // Measure ancestor clip boxes in the next animation frame instead of synchronously inside
+    // pointerdown, avoiding forced layout chains on tap/click handlers (0.6.133 trace).
+    press.peakFrame = requestAnimationFrame(() => {
+      press.peakFrame = undefined;
+      if (current !== press || !element.isConnected) return;
+      press.peak = Math.min(desiredOvershoot, maxUnclippedScale(box, clipBox(element, box)));
+    });
+  }
+  current = press;
 }
 
 function onPointerEnd(event: PointerEvent): void {

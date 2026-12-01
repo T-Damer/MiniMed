@@ -99,7 +99,7 @@
   place-items: center;
   border: 1.5px solid var(--document-paper-fill, var(--theme-surface));
   border-radius: 999px;
-  color: var(--theme-surface-raised);
+  color: var(--theme-accent-contrast);
   background: var(--psych-tone);
   font-size: 0.58rem;
   font-weight: 700;
@@ -158,9 +158,9 @@
   gap: 0.25rem;
   min-height: 2.25rem;
   padding: 0.35rem 0.3rem;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 0.5rem;
-  color: var(--theme-text-muted);
+  color: var(--theme-text);
   background: transparent;
   cursor: pointer;
   font: inherit;
@@ -170,9 +170,10 @@
 }
 
 .drug-facts-modal__tab--active {
-  color: var(--theme-text);
-  background: var(--theme-surface-raised);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+  border-color: var(--theme-accent);
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
 }
 
 .drug-facts-modal__tab-icon {
@@ -783,7 +784,7 @@
 }
 
 .drug-schema__filter--active {
-  color: var(--theme-surface-raised);
+  color: var(--theme-accent-contrast);
   background: var(--theme-accent);
   border-color: var(--theme-accent);
 }
@@ -1261,5 +1262,423 @@
 
   .drug-schema__filter:hover {
     border-color: var(--theme-accent);
+  }
+}
+
+/* ---------- Interactive center hub, ranked effects overview, effect detail & dose tiers ---------- */
+
+.drug-flower__hub {
+  cursor: pointer;
+  outline: none;
+}
+
+.drug-flower__hub--active .drug-flower__hub-disc {
+  stroke: var(--theme-accent);
+  stroke-width: 3.5;
+  fill: color-mix(in srgb, var(--theme-accent) 16%, var(--theme-surface-raised));
+}
+
+.drug-flower__hub:focus-visible .drug-flower__hub-disc {
+  stroke: var(--theme-accent);
+  stroke-width: 3.5;
+}
+
+.drug-flower__overview {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--theme-border);
+  border-left: 4px solid var(--theme-accent);
+  border-radius: 0.7rem;
+  background: var(--theme-surface);
+}
+
+.drug-flower__rank-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drug-flower__rank-item {
+  margin: 0;
+}
+
+.drug-flower__rank-btn {
+  --rank-tone: var(--theme-accent);
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.55rem;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease);
+}
+
+.drug-flower__rank-btn--dopamine {
+  --rank-tone: #2e8b84;
+}
+
+.drug-flower__rank-btn--serotonin {
+  --rank-tone: #7956c8;
+}
+
+.drug-flower__rank-btn--histamine,
+.drug-flower__rank-btn--adrenergic,
+.drug-flower__rank-btn--cholinergic {
+  --rank-tone: #c87b22;
+}
+
+.drug-flower__rank-btn--transport {
+  --rank-tone: #3e7aa6;
+}
+
+.drug-flower__rank-btn--gaba {
+  --rank-tone: #3c8f5c;
+}
+
+.drug-flower__rank-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.drug-flower__rank-name {
+  font-size: 0.875rem;
+  color: var(--theme-text);
+}
+
+.drug-flower__rank-affinity {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--theme-text-muted);
+}
+
+.drug-flower__rank-bar {
+  display: block;
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-border) 65%, transparent);
+}
+
+.drug-flower__rank-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--rank-tone);
+}
+
+.drug-flower__rank-effect {
+  font-size: 0.8125rem;
+  line-height: 1.38;
+  color: var(--theme-text-muted);
+}
+
+.drug-flower__clinical-summary {
+  display: grid;
+  gap: 0.4rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--theme-border);
+}
+
+.drug-flower__overview-subhead {
+  font-size: 0.8125rem;
+  color: var(--theme-text);
+}
+
+.drug-flower__effect-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.drug-flower__effect-chip {
+  --chip-tone: var(--theme-accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.1rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--chip-tone) 55%, var(--theme-border));
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.drug-flower__effect-chip--therapeutic {
+  --chip-tone: var(--theme-success, #2f6f4c);
+}
+
+.drug-flower__effect-chip--caution {
+  --chip-tone: var(--theme-warning);
+}
+
+.drug-flower__effect-chip--danger {
+  --chip-tone: var(--theme-danger);
+}
+
+.drug-flower__effect-chip-level {
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: var(--chip-tone);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.drug-effects__trigger {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.drug-effects__chevron {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+  color: var(--theme-text-muted);
+}
+
+.drug-effects__detail {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.3rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--theme-border);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--theme-text);
+}
+
+.drug-effects__detail-line {
+  margin: 0;
+}
+
+.drug-effects__detail-block {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.drug-effects__detail-label {
+  font-weight: 700;
+  color: var(--theme-text);
+}
+
+.drug-effects__actions {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.drug-effects__action-item {
+  color: var(--theme-text);
+}
+
+.drug-effects__detail-source {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--theme-text-muted);
+}
+
+.drug-dose-effects {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.7rem;
+  background: var(--theme-surface);
+}
+
+.drug-dose-effects__head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.drug-dose-effects__icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: var(--theme-accent-text, var(--theme-accent));
+  flex: none;
+}
+
+.drug-dose-effects__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--theme-text);
+}
+
+.drug-dose-effects__list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drug-dose-effects__item {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--theme-border);
+  border-left: 3px solid var(--theme-accent);
+  border-radius: 0.55rem;
+  background: var(--theme-surface-raised);
+}
+
+.drug-dose-effects__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.drug-dose-effects__range {
+  display: inline-flex;
+  padding: 0.08rem 0.48rem;
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.drug-dose-effects__targets {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--theme-text-muted);
+}
+
+.drug-dose-effects__effect {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--theme-text);
+}
+
+.drug-dose-effects__note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.38;
+  color: var(--theme-text-muted);
+}
+
+/* Dark theme high-contrast overrides for receptor petals, pills and modal buttons */
+@media (prefers-color-scheme: dark) {
+  .drug-psych-row__badge--schema,
+  .drug-psych-row__badge--therapeutic {
+    --psych-tone: #7fc396;
+  }
+
+  .drug-flower__petal--dopamine,
+  .drug-flower__inspector--dopamine,
+  .drug-flower__rank-btn--dopamine {
+    --petal-fill: #64c4bc;
+    --inspector-accent: #64c4bc;
+    --rank-tone: #64c4bc;
+  }
+
+  .drug-flower__petal--serotonin,
+  .drug-flower__inspector--serotonin,
+  .drug-flower__rank-btn--serotonin {
+    --petal-fill: #b499f0;
+    --inspector-accent: #b499f0;
+    --rank-tone: #b499f0;
+  }
+
+  .drug-flower__petal--histamine,
+  .drug-flower__petal--adrenergic,
+  .drug-flower__petal--cholinergic,
+  .drug-flower__inspector--histamine,
+  .drug-flower__inspector--adrenergic,
+  .drug-flower__inspector--cholinergic,
+  .drug-flower__rank-btn--histamine,
+  .drug-flower__rank-btn--adrenergic,
+  .drug-flower__rank-btn--cholinergic {
+    --petal-fill: #e6a856;
+    --inspector-accent: #e6a856;
+    --rank-tone: #e6a856;
+  }
+
+  .drug-flower__petal--transport,
+  .drug-flower__inspector--transport,
+  .drug-flower__rank-btn--transport {
+    --petal-fill: #7cb6e0;
+    --inspector-accent: #7cb6e0;
+    --rank-tone: #7cb6e0;
+  }
+
+  .drug-flower__petal--gaba,
+  .drug-flower__inspector--gaba,
+  .drug-flower__rank-btn--gaba {
+    --petal-fill: #79c997;
+    --inspector-accent: #79c997;
+    --rank-tone: #79c997;
+  }
+
+  .drug-flower__petal--kinetics,
+  .drug-flower__inspector--kinetics {
+    --petal-fill: #8bb4d1;
+    --inspector-accent: #8bb4d1;
+  }
+
+  .drug-flower__petal--dose,
+  .drug-flower__inspector--dose {
+    --petal-fill: #e6927d;
+    --inspector-accent: #e6927d;
+  }
+
+  .drug-flower__petal-shape {
+    fill: color-mix(in srgb, var(--petal-fill) 24%, var(--theme-surface-raised));
+    stroke: color-mix(in srgb, var(--petal-fill) 82%, transparent);
+  }
+
+  .drug-flower__petal--active .drug-flower__petal-shape {
+    fill: color-mix(in srgb, var(--petal-fill) 38%, var(--theme-surface-raised));
+  }
+
+  .drug-facts-modal__tab {
+    color: var(--theme-text);
+  }
+
+  .drug-facts-sources__toggle {
+    color: var(--theme-text);
+  }
+}
+
+@media (hover: hover) {
+  .drug-flower__hub:hover .drug-flower__hub-disc {
+    stroke: var(--theme-accent);
+  }
+
+  .drug-flower__rank-btn:hover,
+  .drug-flower__effect-chip:hover {
+    border-color: var(--theme-accent);
+    background: var(--theme-hover-surface);
   }
 }

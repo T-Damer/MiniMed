@@ -98,20 +98,42 @@ html:has(.conversation-bar) [data-sonner-toaster].app-notification-host[data-y-p
   border-color: color-mix(in srgb, var(--theme-accent) 55%, black);
 }
 
-/* The way to open what a notice announces: a link, not a second button competing with close. */
+/* Action buttons inside toasts (e.g. «Страница восстановлена» → «В начало»): tactile pill buttons,
+   never plain underlined text links. */
 [data-sonner-toast][data-styled="true"].app-notification .app-notification__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2rem;
   height: auto;
-  padding: 0.125rem 0.25rem;
-  border: 0;
-  border-radius: var(--theme-radius-control);
-  color: var(--theme-link);
-  background: transparent;
+  padding: 0.35rem 0.78rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 48%, var(--theme-border));
+  border-radius: 999px;
+  color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 13%, var(--theme-surface-raised));
   font: inherit;
-  font-size: 0.875rem;
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: var(--theme-text-underline-offset);
+  font-size: 0.825rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
   cursor: pointer;
+  box-shadow: 0 0.08rem 0.25rem rgb(0 0 0 / 8%);
+  transition:
+    background-color var(--motion-fast, 120ms) var(--motion-ease, ease),
+    border-color var(--motion-fast, 120ms) var(--motion-ease, ease),
+    transform var(--motion-fast, 120ms) var(--motion-ease, ease);
+}
+
+@media (hover: hover) {
+  [data-sonner-toast][data-styled="true"].app-notification .app-notification__action:hover {
+    border-color: var(--theme-accent);
+    background: color-mix(in srgb, var(--theme-accent) 22%, var(--theme-surface-raised));
+  }
+}
+
+[data-sonner-toast][data-styled="true"].app-notification .app-notification__action:active {
+  transform: scale(0.96);
 }
 
 [data-sonner-toast][data-styled="true"].app-notification .app-notification__action:focus-visible {
@@ -122,6 +144,6 @@ html:has(.conversation-bar) [data-sonner-toaster].app-notification-host[data-y-p
 .app-notification__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  margin-top: 0.25rem;
+  gap: 0.4rem 0.5rem;
+  margin-top: 0.45rem;
 }

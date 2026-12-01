@@ -76,6 +76,18 @@ export function withHistoryEntry(state: unknown, entry: HistoryEntryInfo): Recor
   return { ...(isRecord(state) ? state : {}), [ENTRY_KEY]: entry };
 }
 
+/**
+ * Strips the `layer` flag from a history state object before replacing a route in place: a real
+ * page or document entry must never inherit `layer: true` from an earlier overlay, or closing a
+ * later modal on top of it would auto-step back right past the document.
+ */
+export function stripHistoryLayerFlag(state: unknown): unknown {
+  const entry = readHistoryEntry(state);
+  if (!entry?.layer) return state;
+  const { layer: _layer, ...page } = entry;
+  return withHistoryEntry(state, page);
+}
+
 export type NavigationKind = 'push' | 'replace' | 'traverse' | 'reload';
 
 export interface HistoryObservation {

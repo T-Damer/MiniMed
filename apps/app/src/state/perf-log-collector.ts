@@ -313,6 +313,7 @@ function sampleFramesOnInteraction(): void {
         worst,
         p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0,
         vsync,
+        windowVsync: low,
         scrollPx: Math.round(scrolled),
         // The size of the page being drawn: a count, cheap to read from the live collection.
         nodes: document.getElementsByTagName('*').length,
@@ -570,15 +571,31 @@ function startTicks(): void {
 const DB_NAME = 'minimed-perf-log';
 const STORE = 'sessions';
 
+let openDbPromise: Promise<IDBDatabase> | undefined;
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  openDbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => {
       request.result.createObjectStore(STORE, { keyPath: 'id' });
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('perf log storage'));
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onclose = () => {
+        openDbPromise = undefined;
+      };
+      db.onversionchange = () => {
+        db.close();
+        openDbPromise = undefined;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      openDbPromise = undefined;
+      reject(request.error ?? new Error('perf log storage'));
+    };
   });
+  return openDbPromise;
 }
 
 async function withStore<T>(
@@ -586,26 +603,24 @@ async function withStore<T>(
   run: (store: IDBObjectStore) => IDBRequest<T> | undefined,
 ): Promise<T | undefined> {
   const db = await openDb();
-  try {
-    return await new Promise<T | undefined>((resolve, reject) => {
-      const transaction = db.transaction(STORE, mode);
-      const request = run(transaction.objectStore(STORE));
-      transaction.oncomplete = () => resolve(request?.result);
-      transaction.onerror = () => reject(transaction.error ?? new Error('perf log storage'));
-      transaction.onabort = () => reject(transaction.error ?? new Error('perf log storage'));
-    });
-  } finally {
-    db.close();
-  }
+  return new Promise<T | undefined>((resolve, reject) => {
+    const transaction = db.transaction(STORE, mode);
+    const request = run(transaction.objectStore(STORE));
+    transaction.oncomplete = () => resolve(request?.result);
+    transaction.onerror = () => reject(transaction.error ?? new Error('perf log storage'));
+    transaction.onabort = () => reject(transaction.error ?? new Error('perf log storage'));
+  });
 }
 
 let flushing: Promise<void> | undefined;
+let lastFlushedEntries = -1;
 
 /** Writes the current session (its newest entries) to IndexedDB. */
 export async function flushPerfSession(): Promise<void> {
   const current = session;
   if (!current) return;
   if (flushing) return flushing;
+  if (current.entries.length === lastFlushedEntries) return;
   const started = performance.now();
   current.durationMs = Math.round(perfNow());
   const copy: PerfSession = { ...current, entries: current.entries.slice() };
@@ -617,6 +632,7 @@ export async function flushPerfSession(): Promise<void> {
     return request;
   })
     .then(() => {
+      lastFlushedEntries = copy.entries.length;
       push({
         t: started - origin,
         k: 'span',
@@ -650,6 +666,7 @@ export async function readPerfSessions(): Promise<PerfSession[]> {
 
 export async function clearPerfSessions(): Promise<void> {
   await withStore('readwrite', (store) => store.clear());
+  lastFlushedEntries = -1;
   if (session) {
     session.entries = [];
     session.droppedEntries = 0;
@@ -682,6 +699,7 @@ export function startPerfCollector(logOrigin: number): void {
   if (session) return;
   origin = logOrigin;
   lastTickAt = 0;
+  lastFlushedEntries = -1;
   screen = screenOf(window.location.hash);
   session = {
     id: `${new Date()

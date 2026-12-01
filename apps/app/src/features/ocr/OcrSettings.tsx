@@ -55,7 +55,7 @@ export function OcrSettings(): JSX.Element {
           <Show when={view().busy}>
             <Button
               type="button"
-              variant="quiet"
+              variant="danger"
               disabled={!view().cancellable}
               onClick={pack.cancel}
             >
@@ -65,7 +65,7 @@ export function OcrSettings(): JSX.Element {
           <Show when={view().kind === 'ready'}>
             <Button
               type="button"
-              variant="quiet"
+              variant="danger"
               disabled={pack.removing()}
               onClick={() => void pack.remove()}
             >

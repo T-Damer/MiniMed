@@ -30,7 +30,7 @@ import '@/features/medications/medication-atc-tree.css';
 import { visitRoute } from '@/state/app-back';
 
 function goTo(code: string | null): void {
-  window.location.hash = medicationAtcHash(code);
+  visitRoute(medicationAtcHash(code));
 }
 
 function nodeMeta(node: AtcTreeNode): string {
@@ -173,10 +173,15 @@ export function MedicationAtcTree(props: {
   const missingAny = () => (download.state()?.plan.pending.length ?? 0) > 0;
 
   return (
-    <section class="atc-tree" aria-label="Препараты по группам АТХ">
+    <section class="atc-tree" aria-label="Препараты по группам АТХ" aria-busy={props.loading}>
       <AppBreadcrumbs items={crumbs()} onNavigate={(href) => visitRoute(href)} />
       <Show when={props.code ?? 'root'} keyed>
         <div class="atc-tree__panel">
+          <Show when={props.loading && (!props.code || node())}>
+            <p class="atc-tree__loading" role="status">
+              Читаем локальную базу…
+            </p>
+          </Show>
           <Show
             when={props.code}
             fallback={

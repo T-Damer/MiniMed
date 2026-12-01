@@ -172,6 +172,42 @@ export function useAppSession(): AppSession {
   return session;
 }
 
+const INSTALLED_MODULES_STORAGE_KEY = 'localmed.installed-modules.v1';
+const PENDING_MODULE_INSTALLS_STORAGE_KEY = 'minimed.pending-module-installs.v1';
+
+/** Reads the installed module count from localStorage without parsing the 10 MB full catalog. */
+function readCachedInstalledModuleCount(): number {
+  try {
+    const raw = window.localStorage.getItem(INSTALLED_MODULES_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || !('entries' in parsed)) return 0;
+    const entries = (parsed as { readonly entries?: unknown }).entries;
+    if (!Array.isArray(entries)) return 0;
+    return entries.filter(
+      (entry) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        'active' in entry &&
+        (entry as { readonly active?: unknown }).active != null,
+    ).length;
+  } catch {
+    return 0;
+  }
+}
+
+/** True only when an interrupted download queue needs the full module catalog at startup. */
+function hasPendingModuleInstallsAtStartup(): boolean {
+  try {
+    const raw = window.localStorage.getItem(PENDING_MODULE_INSTALLS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function createAppSession() {
   const isNativeShell = Capacitor.getPlatform() !== 'web';
   const [ready, setReady] = createSignal<InitializedMedicalCore>();
@@ -645,10 +681,12 @@ function createAppSession() {
       .catch((cause: unknown) => {
         console.error('Фоновая обработка личных документов не запустилась.', cause);
       });
-    void import('@/features/downloads/restore-downloads')
+    void afterBootReveal()
+      .then(() => scheduleIdle(() => import('@/features/downloads/restore-downloads')))
       .then(({ restoreDownloadIntents }) => restoreDownloadIntents())
       .catch(() => setAppUpdateError('Не удалось восстановить очередь загрузок.'));
     reminderTimer = setInterval(refreshDueReminders, 30_000);
+    setDownloadedModuleCount(readCachedInstalledModuleCount());
     const bindModuleRuntime = (runtime: ContentModuleRuntime): void => {
       unsubscribeInstalledModules?.();
       const syncInstalledCount = (): void => {
@@ -656,6 +694,25 @@ function createAppSession() {
       };
       syncInstalledCount();
       unsubscribeInstalledModules = runtime.subscribe(syncInstalledCount);
+      setAvailableModuleCount(countPublishedCatalogModules(runtime.getCatalog().modules));
+      unsubscribeRecoveredInstalls?.();
+      // A download resumed after a reload has no screen waiting on it: connect it here.
+      // One rebuild per finished module of a long queue kept the phone stuttering.
+      const pacer = createReconnectPacer({
+        reconnect: () => {
+          void connectInstalledModules().catch((cause: unknown) => {
+            console.warn('Продолженная загрузка не подключилась к поиску.', cause);
+          });
+        },
+        hasPendingInstalls: () =>
+          runtime.listTasks().some((task) => !FINISHED_INSTALL_STATES.has(task.state)),
+        minGapMs: BULK_INSTALL_RECONNECT_GAP_MS,
+      });
+      const unsubscribe = runtime.subscribeRecoveredInstalls(pacer.request);
+      unsubscribeRecoveredInstalls = () => {
+        unsubscribe();
+        pacer.dispose();
+      };
     };
     // A profile that never searches (the doctors' diaries) opens no core and reads no module
     // catalog: its screens do not need them, and the first would fetch a database it never uses.
@@ -694,55 +751,31 @@ function createAppSession() {
           });
         warmModuleFiles();
       }
-      // Parse the release catalog after the reveal. The remote refresh reuses this load.
-      const moduleRuntimeLoad = afterBootReveal().then(() =>
-        scheduleIdle(() =>
-          Promise.all([
-            import('@/features/modules/module-catalog-state').then(({ loadModuleCatalog }) =>
-              loadModuleCatalog(),
-            ),
-            import('@/features/modules/module-runtime-service'),
-          ]),
-        ),
-      );
-      void moduleRuntimeLoad
-        .then(([catalog, runtimeService]) => {
+      // Defer the 10 MB full release catalog until either interrupted downloads need resuming or a
+      // modules/settings/pointer screen explicitly opens it. Subscribing to module-runtime-service
+      // stays cheap and picks up counts + reconnect pacing the moment any caller loads the catalog.
+      const needsStartupCatalog = hasPendingModuleInstallsAtStartup();
+      void afterBootReveal()
+        .then(() => scheduleIdle(() => import('@/features/modules/module-runtime-service')))
+        .then(async (runtimeService) => {
           if (disposed) return;
           moduleRuntimeService = runtimeService;
-          const contentRuntime = runtimeService.getContentModuleRuntime(catalog);
-          bindModuleRuntime(contentRuntime);
-          // A download resumed after a reload has no screen waiting on it: connect it here.
-          // One rebuild per finished module of a long queue kept the phone stuttering.
-          const pacer = createReconnectPacer({
-            reconnect: () => {
-              void connectInstalledModules().catch((cause: unknown) => {
-                console.warn('Продолженная загрузка не подключилась к поиску.', cause);
-              });
-            },
-            hasPendingInstalls: () =>
-              contentRuntime.listTasks().some((task) => !FINISHED_INSTALL_STATES.has(task.state)),
-            minGapMs: BULK_INSTALL_RECONNECT_GAP_MS,
-          });
-          const unsubscribe = contentRuntime.subscribeRecoveredInstalls(pacer.request);
-          unsubscribeRecoveredInstalls = () => {
-            unsubscribe();
-            pacer.dispose();
-          };
           unsubscribeModuleRuntime =
             runtimeService.subscribeContentModuleRuntime(bindModuleRuntime);
-        })
-        .catch((cause: unknown) => {
-          console.warn('Optional content module runtime could not be loaded.', cause);
-        });
-      void moduleRuntimeLoad
-        .then(() => import('@/features/modules/catalog-service'))
-        .then(({ refreshContentModuleCatalog }) => refreshContentModuleCatalog())
-        .then((result) => {
+          if (!needsStartupCatalog) return;
+          const { loadModuleCatalog } = await import('@/features/modules/module-catalog-state');
+          const catalog = await loadModuleCatalog();
+          if (disposed) return;
+          runtimeService.getContentModuleRuntime(catalog);
+          const { refreshContentModuleCatalog } = await import(
+            '@/features/modules/catalog-service'
+          );
+          const result = await refreshContentModuleCatalog();
           if (disposed) return;
           setAvailableModuleCount(countPublishedCatalogModules(result.catalog.modules));
         })
         .catch((cause: unknown) => {
-          console.warn('The module catalog could not be refreshed at start-up.', cause);
+          console.warn('Optional content module runtime could not be loaded.', cause);
         });
     } catch (cause) {
       const initialized = await initializedPromise.catch(() => undefined);

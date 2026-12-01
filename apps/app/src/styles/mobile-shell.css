@@ -170,6 +170,24 @@ body {
   will-change: height, opacity;
 }
 
+/* On iOS WebKit, fixed masked backdrop-filter blurs under the status bar both create a double
+   gradient with iOS 26/27 Liquid Glass scroll-edge effects and trigger per-frame offscreen GPU
+   re-blurs while scrolling. */
+@supports (-webkit-touch-callout: none) {
+  .masked-backdrop-blur,
+  .knowledge-subroute-heading--blurred::before,
+  .app-bottom-nav {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .knowledge-subroute-heading--blurred::before {
+    background-image: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
 .app-topbar {
   position: sticky;
   z-index: var(--z-graph);
@@ -374,7 +392,7 @@ body {
 }
 
 .app-main {
-  min-height: calc(100dvh - 3.625rem - var(--safe-top) - var(--safe-bottom));
+  min-height: 100dvh;
 }
 
 .app-main > .app-view {
@@ -456,7 +474,7 @@ body {
 /* Search is the sole primary workspace. Source reading opens only after a result is selected. */
 .archive-desk {
   display: block;
-  min-height: calc(100dvh - 3.625rem - var(--safe-top) - var(--safe-bottom));
+  min-height: 100dvh;
 }
 
 .case-folder {

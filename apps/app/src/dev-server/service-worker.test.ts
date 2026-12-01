@@ -285,10 +285,18 @@ describe('service worker requests while offline', () => {
   it('opens the app page for the scope root, index.html and a query string', async () => {
     const worker = await installed();
     worker.network.offline = true;
-    for (const address of [SCOPE, url('index.html'), `${SCOPE}?utm=1`]) {
+    for (const address of [SCOPE, SCOPE.slice(0, -1), url('index.html'), `${SCOPE}?utm=1`]) {
       const { response } = await worker.fetch({ url: address, mode: 'navigate' });
       expect(await response?.text(), address).toBe('index.html');
     }
+  });
+
+  it('opens the cached shell for a hash address of the scope (iOS standalone may navigate)', async () => {
+    const worker = await installed();
+    worker.network.offline = true;
+    const address = `${SCOPE}#/modules/documents/d/token`;
+    const { response } = await worker.fetch({ url: address, mode: 'navigate' });
+    expect(await response?.text(), address).toBe('index.html');
   });
 
   it('leaves the patient diary and foreign paths to their own worker', async () => {

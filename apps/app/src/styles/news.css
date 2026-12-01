@@ -1017,7 +1017,7 @@ html.news-vt::view-transition-new(news-sheet) {
 
 /* Viewer: a compact header row, then the article on a paper sheet. */
 .news-viewer {
-  min-height: 100dvh;
+  min-height: calc(100dvh + var(--safe-top));
 }
 
 /* A framed site owns the scrollable viewport below the app header. The surface starts

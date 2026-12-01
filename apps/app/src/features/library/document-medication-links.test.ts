@@ -205,6 +205,46 @@ describe('document-medication-links', () => {
     expect(other).toMatchObject({ kind: 'link', documentId: 'classification' });
   });
 
+  it('leaves an external Markdown label intact for the URL renderer', () => {
+    const matcher = createDocumentLinkMatcher([
+      { phrase: 'ВИЧ', documentId: 'hiv', kind: 'document' },
+    ]);
+    const source = 'При [ВИЧ] (krasotaimedicina.ru/diseases/hiv)';
+    expect(matcher.segment(source)).toEqual([{ kind: 'text', value: source }]);
+  });
+
+  it('offers one defined meaning for case variants of the same reference name', () => {
+    const matcher = createDocumentLinkMatcher([
+      { phrase: 'эпилепсия', documentId: 'empty', kind: 'document', title: 'эпилепсия' },
+      {
+        phrase: 'Эпилепсия',
+        documentId: 'defined',
+        kind: 'document',
+        title: 'Эпилепсия',
+        preview: { title: 'Эпилепсия', definition: 'Повторные приступы.' },
+      },
+    ]);
+    expect(matcher.segment('эпилепсия')[0]).toMatchObject({
+      kind: 'link',
+      documentId: 'defined',
+      preview: { definition: 'Повторные приступы.' },
+    });
+    const [link] = matcher.segment('эпилепсия');
+    expect(link?.kind === 'link' && link.alternatives).toBeUndefined();
+  });
+
+  it('keeps a recommendation distinct from a definition with the same title', () => {
+    const matcher = createDocumentLinkMatcher([
+      { phrase: 'эпилепсия', documentId: 'definition', kind: 'document', title: 'Эпилепсия' },
+      { phrase: 'эпилепсия', documentId: 'guideline', kind: 'recommendation', title: 'Эпилепсия' },
+    ]);
+    const [link] = matcher.segment('эпилепсия');
+    expect(link?.kind === 'link' ? link.alternatives?.map((item) => item.documentId) : []).toEqual([
+      'definition',
+      'guideline',
+    ]);
+  });
+
   it('turns OCR bullets into list items without losing the text', () => {
     expect(
       parseDocumentText(

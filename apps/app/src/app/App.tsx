@@ -13,6 +13,7 @@ import {
 import { Dynamic, Portal } from 'solid-js/web';
 import { Toaster, toast } from 'solid-sonner';
 import { AppBottomNav } from '@/app/AppBottomNav';
+import { AppBottomTray } from '@/app/AppBottomTray';
 import { BootScreen } from '@/app/BootScreen';
 import { afterBootReveal, firstScreenPainted, revealFromBootSurface } from '@/app/boot-surface';
 import { isFullScreen } from '@/app/full-screen-routes';
@@ -35,14 +36,12 @@ import { useNativeBack } from '@/app/use-native-back';
 import { useRestoredCameraPhoto } from '@/app/use-restored-camera-photo';
 import { useRootNavigation } from '@/app/use-root-navigation';
 import { AppGlyph } from '@/components/AppGlyph';
-import { FloatingWindowLayer } from '@/components/FloatingWindowLayer';
 import { PageSkeleton } from '@/components/PageSkeleton';
-import { PatientVaultRecoveryHost } from '@/components/PatientVaultRecovery';
 import { ScrollIndicator } from '@/components/ScrollIndicator';
 import { ScrollTop } from '@/components/ScrollTop';
-import { ConversationRecorderHost } from '@/features/conversations/ConversationRecorder';
 import { DocumentCoreWait } from '@/features/library/DocumentCoreWait';
 import { medicalImageViewerActive } from '@/features/library/document-reading-mode';
+import '@/styles/bottom-tray.css';
 import {
   isUserLibraryCatalogRoute,
   USER_LIBRARY_CATALOG_HASH,
@@ -52,7 +51,6 @@ import {
   handOffToOnboarding,
   onboardingRestartRequests,
 } from '@/features/onboarding/onboarding-state';
-import { ReaderDictionaryHost } from '@/features/reader-dictionary/ReaderDictionaryHost';
 import { searchCoreStatus } from '@/features/search/search-core-status';
 import { holdCoreStart, isSetupDismissed, releaseCoreStart } from '@/features/setup/setup-state';
 import { replaceRoute, visitRoute } from '@/state/app-back';
@@ -107,6 +105,30 @@ const AskAiSheetHost = lazy(() =>
   import('@/features/ask-ai/AskAiSheet').then(({ AskAiSheetHost: component }) => ({
     default: component,
   })),
+);
+const FloatingWindowLayer = lazy(() =>
+  import('@/components/FloatingWindowLayer').then(({ FloatingWindowLayer: component }) => ({
+    default: component,
+  })),
+);
+const PatientVaultRecoveryHost = lazy(() =>
+  import('@/components/PatientVaultRecovery').then(({ PatientVaultRecoveryHost: component }) => ({
+    default: component,
+  })),
+);
+const ConversationRecorderHost = lazy(() =>
+  import('@/features/conversations/ConversationRecorder').then(
+    ({ ConversationRecorderHost: component }) => ({
+      default: component,
+    }),
+  ),
+);
+const ReaderDictionaryHost = lazy(() =>
+  import('@/features/reader-dictionary/ReaderDictionaryHost').then(
+    ({ ReaderDictionaryHost: component }) => ({
+      default: component,
+    }),
+  ),
 );
 // First run (and «Пройти обучение заново»): the tour carries its own styles, a particle worker and
 // the optional downloads, which must stay out of the start-up bundle of every later launch.
@@ -281,6 +303,30 @@ export function App(): JSX.Element {
     void firstScreenPainted(firstScreen).then(() => revealFromBootSurface(handOff));
   });
   let statusCap: HTMLDivElement | undefined;
+  // Mount non-critical background hosts (recorder, vault recovery, dictionary, ask-AI) after the
+  // first screen is visible so their chunks never compete with startup painting.
+  const [deferredHostsReady, setDeferredHostsReady] = createSignal(false);
+  onMount(() => {
+    void afterBootReveal().then(() => {
+      setDeferredHostsReady(true);
+      // Warm the compact offline drug codebook in the background so opening the first drug card
+      // doesn't pay a 250ms JSON parse stall on the main thread. Skip eager boot pre-loading inside
+      // an iOS Home-Screen PWA (`navigator.standalone`), where WebApp Jetsam limits are tighter.
+      const isIosStandalone =
+        (navigator as Navigator & { readonly standalone?: boolean }).standalone === true;
+      if (isIosStandalone) return;
+      const warm = (): void => {
+        void import('@/features/medications/codebook/drug-codebook-load').then((m) =>
+          m.loadDrugCodebook(),
+        );
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(warm, { timeout: 3000 });
+      } else {
+        window.setTimeout(warm, 1500);
+      }
+    });
+  });
   onMount(() => {
     if (statusCap) onCleanup(holdLightStatusBarWhileShown(statusCap));
   });
@@ -468,32 +514,43 @@ export function App(): JSX.Element {
   const currentFloatingWindow = () =>
     floatingWindows.windowForRoute(navigation.view(), currentRoute());
 
-  const rootPane = (id: RootView, content: () => JSX.Element): JSX.Element => (
-    <section
-      class="app-view"
-      classList={{
-        ...navigation.rootViewClasses(id),
-        'app-view--floating-child': embeddedFloatingWindow,
-        'app-view--floating-child-scaled': scaledFloatingWindow,
-      }}
-      hidden={
-        showingBootScreen() || navigation.documentReadActive() || !navigation.isViewVisible(id)
-      }
-      // `inert`, not `aria-hidden`: a pane that is left may hold the focus (the link just tapped),
-      // and hiding a focused subtree from assistive tech is blocked; inert also moves the focus out.
-      inert={showingBootScreen() || navigation.view() !== id}
-    >
-      {/* Keep-alive: construct on first visit, then stay mounted so tab switches
-          preserve composer drafts, scroll position, and per-view state. */}
-      <Show when={navigation.hasMountedView(id)}>
-        <LazyBoundary>
-          <Suspense fallback={<RootPageSkeleton view={id} />}>
-            <Dynamic component={content} />
-          </Suspense>
-        </LazyBoundary>
-      </Show>
-    </section>
-  );
+  const rootPane = (id: RootView, content: () => JSX.Element): JSX.Element => {
+    const [paneEl, setPaneEl] = createSignal<HTMLElement>();
+    const isReaderUnderlay = (): boolean =>
+      navigation.documentReadActive() && navigation.isViewVisible(id);
+    createEffect(() => {
+      const element = paneEl();
+      if (!element || !isReaderUnderlay()) return;
+      element.scrollTop = navigation.readerUnderlayScroll();
+    });
+    return (
+      <section
+        ref={setPaneEl}
+        class="app-view"
+        classList={{
+          ...navigation.rootViewClasses(id),
+          'app-view--reader-underlay': isReaderUnderlay(),
+          'app-view--floating-child': embeddedFloatingWindow,
+          'app-view--floating-child-scaled': scaledFloatingWindow,
+        }}
+        hidden={showingBootScreen() || !navigation.isViewVisible(id)}
+        // `inert`, not `aria-hidden`: a pane that is left may hold the focus (the link just tapped),
+        // and hiding a focused subtree from assistive tech is blocked; inert also moves the focus out.
+        // A document keeps the page it came from painted underneath so an iOS back-swipe can show it.
+        inert={showingBootScreen() || navigation.view() !== id || navigation.documentReadActive()}
+      >
+        {/* Keep-alive: construct on first visit, then stay mounted so tab switches
+            preserve composer drafts, scroll position, and per-view state. */}
+        <Show when={navigation.hasMountedView(id)}>
+          <LazyBoundary>
+            <Suspense fallback={<RootPageSkeleton view={id} />}>
+              <Dynamic component={content} />
+            </Suspense>
+          </LazyBoundary>
+        </Show>
+      </section>
+    );
+  };
 
   return (
     <div
@@ -537,8 +594,12 @@ export function App(): JSX.Element {
         />
       </Portal>
       <Show when={!embeddedFloatingWindow}>
-        <ConversationRecorderHost />
-        <PatientVaultRecoveryHost />
+        <Show when={deferredHostsReady()}>
+          <Suspense>
+            <ConversationRecorderHost />
+            <PatientVaultRecoveryHost />
+          </Suspense>
+        </Show>
         <ScrollIndicator />
       </Show>
       <Show when={onboardingVisible()}>
@@ -562,6 +623,7 @@ export function App(): JSX.Element {
           'app-main--floating-child': embeddedFloatingWindow,
           'app-main--floating-child-scaled': scaledFloatingWindow,
           'app-main--medical-image': medicalImageViewerActive(),
+          'app-main--document-read': navigation.documentReadActive(),
         }}
       >
         {rootPane('settings', () => (
@@ -589,6 +651,7 @@ export function App(): JSX.Element {
             onDownloadCore={session.downloadCore}
             active={navigation.view() === 'modules'}
             onContentChanged={session.connectInstalledModules}
+            onOpenInstalledCatalog={session.ensureInstalledModules}
             onAvailableUpdates={session.setAvailableModuleCount}
             knowledgeBaseEntry={!expandedNavigation()}
           />
@@ -646,6 +709,7 @@ export function App(): JSX.Element {
                 <DocumentPageHost
                   getCore={() => session.ready()?.core}
                   reconnectContent={session.connectInstalledModules}
+                  ensureInstalledModules={session.ensureInstalledModules}
                   stagedModuleReader={session.stagedModuleReader}
                 />
               </Suspense>
@@ -671,13 +735,15 @@ export function App(): JSX.Element {
         </Show>
       </main>
 
-      <ReaderDictionaryHost
-        core={session.searchCore() ?? session.ready()?.core}
-        onContentChanged={session.connectInstalledModules}
-      />
-      <Suspense>
-        <AskAiSheetHost />
-      </Suspense>
+      <Show when={deferredHostsReady()}>
+        <Suspense>
+          <ReaderDictionaryHost
+            core={session.searchCore() ?? session.ready()?.core}
+            onContentChanged={session.connectInstalledModules}
+          />
+          <AskAiSheetHost />
+        </Suspense>
+      </Show>
 
       <Show
         when={
@@ -686,7 +752,9 @@ export function App(): JSX.Element {
           (floatingWindowsEnabled() || floatingWindows.hasTransientWindows())
         }
       >
-        <FloatingWindowLayer manager={floatingWindows} onClose={closeFloatingWindow} />
+        <Suspense>
+          <FloatingWindowLayer manager={floatingWindows} onClose={closeFloatingWindow} />
+        </Suspense>
       </Show>
 
       <Show
@@ -716,27 +784,75 @@ export function App(): JSX.Element {
         }
       >
         <Portal>
-          <AppBottomNav
-            downloadsReady={() => Boolean(session.ready())}
-            view={navView}
-            items={navItems}
-            dragIndex={bottomNav.dragIndex}
-            dragging={bottomNav.dragging}
-            pressed={bottomNav.pressed}
-            availableModuleCount={session.availableModuleCount}
-            downloadedModuleCount={session.downloadedModuleCount}
-            dueReminderCount={session.dueReminderCount}
-            newsUnreadCount={newsUnreadCount}
-            appUpdateReady={() => Boolean(session.appUpdateWorker() || session.availableApkUrl())}
-            bubbleStyle={bottomNav.bubbleStyle}
-            bindNav={bottomNav.bindNav}
-            onPrefetch={preloadRootView}
-            onPointerDown={bottomNav.handlePointerDown}
-            onPointerMove={bottomNav.handlePointerMove}
-            onPointerUp={bottomNav.handlePointerUp}
-            onPointerCancel={bottomNav.handlePointerCancel}
-            onItemClick={bottomNav.handleClick}
-          />
+          <div
+            ref={(element) => {
+              const root = document.documentElement;
+              const syncClearance = (): void => {
+                const height = Math.ceil(element.getBoundingClientRect().height);
+                if (height > 0) {
+                  root.style.setProperty(
+                    '--bottom-nav-clearance',
+                    `calc(${Math.max(76, height + 16)}px + var(--nav-safe-bottom, 0px))`,
+                  );
+                }
+              };
+              const observer = new ResizeObserver(syncClearance);
+              observer.observe(element);
+              syncClearance();
+              onCleanup(() => {
+                observer.disconnect();
+                root.style.removeProperty('--bottom-nav-clearance');
+              });
+            }}
+            class="app-bottom-dock"
+          >
+            <AppBottomTray
+              coreStatus={coreStatus}
+              installedProgress={session.installedProgress}
+              recorderEnabled={() => !activeProfile()}
+              showFloatingWindowToggle={() =>
+                Boolean(
+                  session.ready() && floatingWindowsEnabled() && navigation.view() !== 'settings',
+                )
+              }
+              floatingWindowActive={() => Boolean(currentFloatingWindow())}
+              onToggleFloatingWindow={() => {
+                const windowState = currentFloatingWindow();
+                if (windowState) {
+                  collapseFloatingWindow(windowState.id);
+                } else if (!floatingWindows.open(navigation.view(), currentRoute())) {
+                  toast('Открыто максимум маленьких окон — закройте одно, чтобы добавить новое.');
+                }
+              }}
+              onRetryCore={() => window.location.reload()}
+              onDownloadCore={session.downloadCore}
+            >
+              <AppBottomNav
+                class="app-bottom-dock__nav"
+                downloadsReady={() => Boolean(session.ready())}
+                view={navView}
+                items={navItems}
+                dragIndex={bottomNav.dragIndex}
+                dragging={bottomNav.dragging}
+                pressed={bottomNav.pressed}
+                availableModuleCount={session.availableModuleCount}
+                downloadedModuleCount={session.downloadedModuleCount}
+                dueReminderCount={session.dueReminderCount}
+                newsUnreadCount={newsUnreadCount}
+                appUpdateReady={() =>
+                  Boolean(session.appUpdateWorker() || session.availableApkUrl())
+                }
+                bubbleStyle={bottomNav.bubbleStyle}
+                bindNav={bottomNav.bindNav}
+                onPrefetch={preloadRootView}
+                onPointerDown={bottomNav.handlePointerDown}
+                onPointerMove={bottomNav.handlePointerMove}
+                onPointerUp={bottomNav.handlePointerUp}
+                onPointerCancel={bottomNav.handlePointerCancel}
+                onItemClick={bottomNav.handleClick}
+              />
+            </AppBottomTray>
+          </div>
         </Portal>
       </Show>
 
@@ -763,7 +879,8 @@ export function App(): JSX.Element {
             !embeddedFloatingWindow &&
             floatingWindowsEnabled() &&
             navigation.view() !== 'settings' &&
-            !floatingWindows.fullscreenWindowId()
+            !floatingWindows.fullscreenWindowId() &&
+            (profileHidesNavigation(activeProfile()) || isFullScreen(currentHash()))
           }
         >
           <button

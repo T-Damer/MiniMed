@@ -34,6 +34,7 @@ import type {
   SearchWorkerResponse,
   SearchWorkerResult,
 } from '@/features/search/search-worker-protocol';
+import { scheduleMacrotask } from '@/state/yield-task';
 
 /** A document opened later is named from these lists before its own text has loaded. */
 function rememberListedDocuments(
@@ -95,8 +96,13 @@ export class WorkerSearchMedicalCore implements MedicalCore {
       const pending = this.pending.get(event.data.id);
       if (!pending) return;
       this.pending.delete(event.data.id);
-      if ('error' in event.data) pending.reject(new Error(event.data.error));
-      else pending.resolve(event.data.result);
+      if ('error' in event.data) {
+        const error = new Error(event.data.error);
+        scheduleMacrotask(() => pending.reject(error));
+      } else {
+        const result = event.data.result;
+        scheduleMacrotask(() => pending.resolve(result));
+      }
     };
     this.worker.onerror = () => this.disableWorker();
   }

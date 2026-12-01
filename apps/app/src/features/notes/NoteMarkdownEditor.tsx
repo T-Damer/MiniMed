@@ -16,6 +16,7 @@ import { AppBreadcrumbs } from '@/components/AppBreadcrumbs';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { AudioWaveformPlayer } from '@/components/AudioWaveformPlayer';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
+import { DictationButton } from '@/components/DictationButton';
 import { ScrollStripArrows } from '@/components/ScrollStripArrows';
 import { isAsrReady, transcribeBlob } from '@/features/asr/asr-models';
 import { toastMicrophoneError } from '@/features/conversations/microphone-toast';
@@ -1058,6 +1059,18 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
               <AppGlyph name="clock" class="note-markdown-editor__tool-icon" />
             </button>
           </Show>
+          <DictationButton
+            compact
+            class="note-markdown-editor__tool"
+            label="Надиктовать в заметку"
+            disabled={Boolean(props.disabled)}
+            onText={(spoken) => {
+              const text = spoken.trim();
+              if (!text) return;
+              wysiwyg?.insert(`${text} `);
+            }}
+            onError={(message) => toast.error(message)}
+          />
           <Show when={props.onRecordAudio}>
             <VoiceRecordingButton
               disabled={Boolean(props.disabled)}

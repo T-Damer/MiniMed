@@ -8,6 +8,7 @@ function compactCount(value: number, cap: number): string {
 }
 
 export function AppBottomNav(props: {
+  readonly class?: string;
   readonly view: Accessor<RootView>;
   readonly items: Accessor<readonly RootViewItem[]>;
   readonly downloadsReady?: Accessor<boolean>;
@@ -31,6 +32,7 @@ export function AppBottomNav(props: {
 }): JSX.Element {
   return (
     <BottomNav
+      {...(props.class ? { class: props.class } : {})}
       view={props.view}
       items={props.items}
       label="Разделы приложения"

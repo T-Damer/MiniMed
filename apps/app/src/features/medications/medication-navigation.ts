@@ -1,6 +1,7 @@
 import type { MedicationProduct } from '@/features/medications/medication-record';
 import { readableMedicationDocumentId } from '@/features/medications/medication-record';
 import { atcGroupTarget, MEDICATION_CATALOG_HASH } from '@/features/medications/medication-routing';
+import { pushRoute } from '@/state/app-back';
 import { openDocumentOverlay } from '@/state/document-navigation';
 
 interface PendingMedicationProduct {
@@ -10,8 +11,52 @@ interface PendingMedicationProduct {
 
 /** History-state key: the catalog product stays with its document entry across reloads. */
 const HISTORY_PRODUCT_KEY = 'medicationProduct';
+const HISTORY_HIGHLIGHT_TRADE_KEY = 'highlightedTradeName';
 
 let pendingMedicationProduct: PendingMedicationProduct | null = null;
+let pendingHighlightedTradeName: {
+  readonly documentId: string;
+  readonly tradeName: string;
+} | null = null;
+
+export function queueHighlightedTradeName(documentId: string, tradeName: string): void {
+  const clean = tradeName.trim();
+  pendingHighlightedTradeName = clean ? { documentId, tradeName: clean } : null;
+}
+
+export function consumeHighlightedTradeName(documentId: string): string | null {
+  const pending = pendingHighlightedTradeName;
+  pendingHighlightedTradeName = null;
+  return pending?.documentId === documentId ? pending.tradeName : null;
+}
+
+export function highlightedTradeNameFromHistory(state: unknown, documentId: string): string | null {
+  if (!state || typeof state !== 'object') return null;
+  const saved = (state as Record<string, unknown>)[HISTORY_HIGHLIGHT_TRADE_KEY];
+  if (!saved || typeof saved !== 'object') return null;
+  const entry = saved as Record<string, unknown>;
+  if (entry['documentId'] !== documentId) return null;
+  return typeof entry['tradeName'] === 'string' && entry['tradeName'].trim()
+    ? entry['tradeName'].trim()
+    : null;
+}
+
+export function rememberHighlightedTradeName(
+  documentId: string,
+  tradeName: string | null | undefined,
+): void {
+  const state = window.history.state as Record<string, unknown> | null;
+  window.history.replaceState(
+    {
+      ...state,
+      [HISTORY_HIGHLIGHT_TRADE_KEY]: tradeName?.trim()
+        ? { documentId, tradeName: tradeName.trim() }
+        : null,
+    },
+    '',
+    window.location.href,
+  );
+}
 
 export function queueMedicationProductContext(product: MedicationProduct): string | null {
   const documentId = readableMedicationDocumentId(product);
@@ -143,14 +188,14 @@ let pendingCatalogQuery: string | null = null;
 /** Opens the medication catalog with its search field filled, e.g. from a pharmacological group. */
 export function openMedicationCatalogSearch(query: string): void {
   pendingCatalogQuery = query;
-  window.location.hash = MEDICATION_CATALOG_HASH;
+  pushRoute(MEDICATION_CATALOG_HASH);
 }
 
 /** Opens the drugs of an ATC code: a group in the ATC tree, a substance code in the medication list. */
 export function openAtcGroup(code: string): void {
   const target = atcGroupTarget(code);
   if (!target) return;
-  if (target.kind === 'tree') window.location.hash = target.hash;
+  if (target.kind === 'tree') pushRoute(target.hash);
   else openMedicationCatalogSearch(target.query);
 }
 

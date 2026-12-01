@@ -175,7 +175,7 @@ export function AsrSettings(): JSX.Element {
                 <Show when={cached().has(model.id) && busy() !== model.id}>
                   <Button
                     type="button"
-                    variant="quiet"
+                    variant="danger"
                     disabled={removing() === model.id}
                     aria-label={`Удалить модель «${model.choiceLabel}» с устройства`}
                     onClick={() => setRemoveTarget(model)}

@@ -80,7 +80,12 @@ export function AppUpdateChecker(props: {
           </Button>
         </Show>
         <Show when={props.updating() && props.cancellable()}>
-          <Button type="button" class="settings-update__cancel" onClick={props.onCancel}>
+          <Button
+            type="button"
+            variant="danger"
+            class="settings-update__cancel"
+            onClick={props.onCancel}
+          >
             Отменить
           </Button>
         </Show>

@@ -4,11 +4,14 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   type JSX,
   lazy,
+  on,
   onCleanup,
   onMount,
   Show,
+  Suspense,
 } from 'solid-js';
 import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph } from '@/components/AppGlyph';
@@ -21,6 +24,12 @@ import { SearchField } from '@/components/SearchField';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { useStickySurface } from '@/components/sticky-surface';
 import { Heading } from '@/components/Text';
+import {
+  type CatalogPediatricSummary,
+  pediatricSummaryFromSafetyIndex,
+} from '@/features/medication-safety/pediatric-catalog-summary';
+import type { SafetyIndex } from '@/features/medication-safety/safety-index';
+import { loadSafetyIndex } from '@/features/medication-safety/safety-load';
 import { type AtcSubstance, atcSubstanceFromDocument } from '@/features/medications/atc-tree';
 import {
   displayDrugName,
@@ -51,6 +60,8 @@ import {
   legacyMedicationRegistrationFromHash,
   MEDICATION_ATC_HASH,
   MEDICATION_CATALOG_HASH,
+  MEDICATION_FLASHCARDS_HASH,
+  MEDICATION_TABLE_HASH,
   medicationCatalogViewFromHash,
 } from '@/features/medications/medication-routing';
 import {
@@ -70,13 +81,23 @@ const MedicationAtcTree = lazy(() =>
   })),
 );
 
-type CatalogViewMode = 'list' | 'atc';
+const MedicationFlashcardsView = lazy(() =>
+  import('@/features/medications/flashcards/MedicationFlashcardsView').then((module) => ({
+    default: module.MedicationFlashcardsView,
+  })),
+);
+
+type CatalogViewMode = 'list' | 'table' | 'atc' | 'flashcards';
+type PediatricCatalogFilter = 'all' | 'children' | 'offlabel';
+const TABLE_PAGE_SIZE = 120;
 
 interface MedicationCatalogViewProps {
   readonly core: MedicalCore;
   readonly onBack: () => void;
   /** Reconnects the core after packages are installed; falls back to the content event. */
   readonly onContentChanged?: () => Promise<void>;
+  /** Attaches installed packs when the app started on the discovery-only base core. */
+  readonly onOpenInstalledCatalog?: () => Promise<void>;
 }
 
 interface MedicationSummaryMetadata extends Readonly<Record<string, unknown>> {
@@ -332,9 +353,20 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   const [catalogComplete, setCatalogComplete] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const [headingElement, setHeadingElement] = createSignal<HTMLElement | undefined>();
+  const [safetyIndex, setSafetyIndex] = createSignal<SafetyIndex | null>(null);
+  const [pediatricFilter, setPediatricFilter] = createSignal<PediatricCatalogFilter>('all');
+  const [tableLimit, setTableLimit] = createSignal(TABLE_PAGE_SIZE);
 
   useStickySurface(headingElement);
   const mfgCountries = useMfgCountries(() => true);
+
+  onMount(() => {
+    void loadSafetyIndex()
+      .then((index) => setSafetyIndex(index))
+      .catch(() => {
+        // Safety index is optional enhancement; catalog remains usable without it.
+      });
+  });
 
   let pending: AbortController | undefined;
   const refresh = async (): Promise<void> => {
@@ -348,6 +380,14 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     setSubstances([]);
     let firstBatchSeen = false;
     try {
+      if (props.onOpenInstalledCatalog) {
+        try {
+          await props.onOpenInstalledCatalog();
+        } catch (cause) {
+          console.warn('Unable to attach installed medication modules.', cause);
+        }
+        if (request.signal.aborted) return;
+      }
       const complete = await loadProducts(props.core, request.signal, (next, nextSubstances) => {
         setProducts(next);
         setSubstances(nextSubstances);
@@ -417,6 +457,16 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     if (active) void refresh();
   };
 
+  createEffect(
+    on(
+      () => props.core,
+      () => {
+        refreshIfVisible();
+      },
+      { defer: true },
+    ),
+  );
+
   onMount(() => {
     syncCatalogRoute();
     window.addEventListener('hashchange', syncCatalogRoute);
@@ -453,29 +503,66 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     return state.view === 'atc' ? state.code : null;
   };
   const switchMode = (next: CatalogViewMode): void => {
-    // The two views of the catalog are one page: switching replaces the entry, it adds no step.
-    replaceRoute(next === 'atc' ? MEDICATION_ATC_HASH : MEDICATION_CATALOG_HASH);
+    // Switching catalog modes replaces the entry instead of stacking history steps.
+    const nextHash =
+      next === 'atc'
+        ? MEDICATION_ATC_HASH
+        : next === 'table'
+          ? MEDICATION_TABLE_HASH
+          : next === 'flashcards'
+            ? MEDICATION_FLASHCARDS_HASH
+            : MEDICATION_CATALOG_HASH;
+    replaceRoute(nextHash);
   };
 
+  const pediatricSummaryFor = (product: MedicationProduct): CatalogPediatricSummary =>
+    pediatricSummaryFromSafetyIndex(
+      safetyIndex(),
+      product.mnnDocumentId,
+      product.inn,
+      product.tradeName,
+    );
+
+  const isListOrTableMode = (): boolean => mode() === 'list' || mode() === 'table';
+
   const deferredSearchQuery = createDeferred(searchQuery, { timeoutMs: 120 });
-  const [visibleProducts, setVisibleProducts] = createSignal<readonly MedicationProduct[]>([]);
+  const [rankedProducts, setRankedProducts] = createSignal<readonly MedicationProduct[]>([]);
   createEffect(() => {
     const query = deferredSearchQuery();
     const rows = products();
-    if (mode() !== 'list' || rows.length === 0) {
-      setVisibleProducts([]);
+    if (!isListOrTableMode() || rows.length === 0) {
+      setRankedProducts([]);
       return;
     }
     if (!query.trim()) {
-      setVisibleProducts(rows);
+      setRankedProducts(rows);
       return;
     }
     const request = new AbortController();
     onCleanup(() => request.abort());
     void rankMedicationCatalogSliced(rows, query, request.signal).then((matches) => {
-      if (!request.signal.aborted) setVisibleProducts(matches);
+      if (!request.signal.aborted) setRankedProducts(matches);
     });
   });
+
+  const visibleProducts = createMemo(() => {
+    const rows = rankedProducts();
+    const filter = pediatricFilter();
+    if (filter === 'all') return rows;
+    return rows.filter((product) => {
+      const summary = pediatricSummaryFor(product);
+      if (filter === 'children') {
+        return summary.status === 'allowed' || summary.status === 'caution';
+      }
+      return summary.hasOffLabelPediatric;
+    });
+  });
+
+  createEffect(
+    on([deferredSearchQuery, pediatricFilter, mode], () => {
+      setTableLimit(TABLE_PAGE_SIZE);
+    }),
+  );
 
   // The core holds only pointers until a medication package is installed: an empty catalog that
   // has finished loading is «not downloaded yet», not «no drugs».
@@ -518,11 +605,13 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
           onChange={switchMode}
           options={[
             { value: 'list', label: 'Список' },
-            { value: 'atc', label: 'По группам АТХ' },
+            { value: 'table', label: 'Таблица' },
+            { value: 'atc', label: 'АТХ' },
+            { value: 'flashcards', label: 'Карточки' },
           ]}
         />
       </div>
-      <Show when={mode() === 'list'}>
+      <Show when={isListOrTableMode()}>
         <div
           ref={setHeadingElement}
           class="knowledge-subroute-heading knowledge-subroute-heading--blurred medication-route-heading route-sticky-chrome route-sticky-chrome--transparent"
@@ -537,6 +626,45 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
             placeholder="Название, МНН или показание"
           />
         </div>
+        <fieldset class="medication-filter-bar" aria-label="Фильтр по детскому возрасту">
+          <button
+            type="button"
+            class="medication-filter-chip"
+            classList={{ 'medication-filter-chip--active': pediatricFilter() === 'all' }}
+            aria-pressed={pediatricFilter() === 'all'}
+            onClick={() => setPediatricFilter('all')}
+          >
+            Все
+          </button>
+          <button
+            type="button"
+            class="medication-filter-chip"
+            classList={{ 'medication-filter-chip--active': pediatricFilter() === 'children' }}
+            aria-pressed={pediatricFilter() === 'children'}
+            data-testid="medication-filter-children"
+            onClick={() => setPediatricFilter('children')}
+          >
+            Разрешены детям
+          </button>
+          <button
+            type="button"
+            class="medication-filter-chip"
+            classList={{ 'medication-filter-chip--active': pediatricFilter() === 'offlabel' }}
+            aria-pressed={pediatricFilter() === 'offlabel'}
+            data-testid="medication-filter-offlabel"
+            onClick={() => setPediatricFilter('offlabel')}
+          >
+            Off-label (дети)
+          </button>
+        </fieldset>
+      </Show>
+
+      <Show when={mode() === 'flashcards'}>
+        <section class="medication-catalog-section">
+          <Suspense fallback={<div class="medication-empty paper-card">Загружаем карточки…</div>}>
+            <MedicationFlashcardsView products={products()} onOpenProduct={openProduct} />
+          </Suspense>
+        </section>
       </Show>
 
       <Show when={mode() === 'atc'}>
@@ -550,12 +678,12 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
         </section>
       </Show>
 
-      <Show when={mode() === 'list'}>
+      <Show when={isListOrTableMode()}>
         <section class="medication-catalog-section">
           <div class="module-collection-heading">
             <h2 class="module-collection-heading__title">Препараты</h2>
             <Show when={!needsDownload()}>
-              <CountBadge value={products().length} />
+              <CountBadge value={visibleProducts().length} />
             </Show>
           </div>
           <Show when={needsDownload()}>
@@ -573,56 +701,158 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
               </div>
             )}
           </Show>
-          <div class="medication-grid">
-            <LayoutVirtualizedGrid data={visibleProducts()} bufferSize={500}>
-              {(product) => {
-                const variants = product.presentations.reduce(
-                  (count, presentation) => count + presentation.packages.length,
-                  0,
-                );
-                const description = () => productDescription(product);
-                const country = () =>
-                  countryMarkText(
-                    manufacturingCountries(mfgCountries(), product.registrationNumber),
-                  );
-                return (
-                  <button
-                    type="button"
-                    class="medication-product-card paper-card"
-                    onClick={() => openProduct(product)}
-                  >
-                    <AppGlyph name="arrow-up-right" class="medication-product-card__open-icon" />
-                    <strong class="medication-product-card__title">
-                      {displayDrugName(product.tradeName)}
-                      <Show when={country()}>
-                        {(text) => (
-                          <>
-                            {' '}
-                            <span
-                              class="medication-product-card__country"
-                              title={manufacturingBasisTitle(
-                                manufacturingBasis(mfgCountries(), product.registrationNumber),
-                              )}
+
+          <Show when={mode() === 'table' && visibleProducts().length > 0}>
+            <div class="medication-table-wrap paper-card" data-testid="medication-table-view">
+              <table class="medication-table">
+                <thead class="medication-table__head">
+                  <tr class="medication-table__head-row">
+                    <th class="medication-table__th" scope="col">
+                      Препарат
+                    </th>
+                    <th class="medication-table__th" scope="col">
+                      МНН
+                    </th>
+                    <th class="medication-table__th" scope="col">
+                      Форма / дозировка
+                    </th>
+                    <th class="medication-table__th" scope="col">
+                      Дети / возраст
+                    </th>
+                    <th class="medication-table__th" scope="col">
+                      Упаковки
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="medication-table__body">
+                  <For each={visibleProducts().slice(0, tableLimit())}>
+                    {(product) => {
+                      const variants = product.presentations.reduce(
+                        (count, presentation) => count + presentation.packages.length,
+                        0,
+                      );
+                      const country = () =>
+                        countryMarkText(
+                          manufacturingCountries(mfgCountries(), product.registrationNumber),
+                        );
+                      const age = () => pediatricSummaryFor(product);
+                      return (
+                        <tr class="medication-table__row">
+                          <td class="medication-table__td medication-table__td--name">
+                            <button
+                              type="button"
+                              class="medication-table__open"
+                              onClick={() => openProduct(product)}
                             >
-                              ({text()})
+                              <span class="medication-table__name">
+                                {displayDrugName(product.tradeName)}
+                              </span>
+                              <Show when={country()}>
+                                {(text) => (
+                                  <span class="medication-table__country"> ({text()})</span>
+                                )}
+                              </Show>
+                            </button>
+                          </td>
+                          <td class="medication-table__td medication-table__td--inn">
+                            {displayDrugName(product.inn)}
+                          </td>
+                          <td class="medication-table__td medication-table__td--desc">
+                            {productDescription(product)}
+                          </td>
+                          <td class="medication-table__td medication-table__td--age">
+                            <span
+                              class={`medication-table__age medication-table__age--${age().status}`}
+                            >
+                              {age().label}
                             </span>
-                          </>
-                        )}
-                      </Show>
-                    </strong>
-                    <p class="medication-product-card__inn">{displayDrugName(product.inn)}</p>
-                    <div class="medication-product-card__summary">
-                      <span class="medication-product-card__description">{description()}</span>
-                    </div>
-                    <p class="medication-product-card-meta">
-                      {product.registrationStatus} · {variants}{' '}
-                      {pluralRu(variants, 'вариант', 'варианта', 'вариантов')} упаковки
-                    </p>
-                  </button>
-                );
-              }}
-            </LayoutVirtualizedGrid>
-          </div>
+                            <Show when={age().hasOffLabelPediatric && age().label !== 'Off-label'}>
+                              <span class="medication-table__offlabel">off-label</span>
+                            </Show>
+                          </td>
+                          <td class="medication-table__td medication-table__td--variants">
+                            {variants}
+                          </td>
+                        </tr>
+                      );
+                    }}
+                  </For>
+                </tbody>
+              </table>
+            </div>
+            <Show when={visibleProducts().length > tableLimit()}>
+              <button
+                type="button"
+                class="medication-table__more"
+                onClick={() => setTableLimit((limit) => limit + TABLE_PAGE_SIZE)}
+              >
+                Показать ещё ({visibleProducts().length - tableLimit()})
+              </button>
+            </Show>
+          </Show>
+
+          <Show when={mode() === 'list'}>
+            <div class="medication-grid">
+              <LayoutVirtualizedGrid data={visibleProducts()} bufferSize={500}>
+                {(product) => {
+                  const variants = product.presentations.reduce(
+                    (count, presentation) => count + presentation.packages.length,
+                    0,
+                  );
+                  const description = () => productDescription(product);
+                  const country = () =>
+                    countryMarkText(
+                      manufacturingCountries(mfgCountries(), product.registrationNumber),
+                    );
+                  const age = () => pediatricSummaryFor(product);
+                  return (
+                    <button
+                      type="button"
+                      class="medication-product-card paper-card"
+                      onClick={() => openProduct(product)}
+                    >
+                      <AppGlyph name="arrow-up-right" class="medication-product-card__open-icon" />
+                      <strong class="medication-product-card__title">
+                        {displayDrugName(product.tradeName)}
+                        <Show when={country()}>
+                          {(text) => (
+                            <>
+                              {' '}
+                              <span
+                                class="medication-product-card__country"
+                                title={manufacturingBasisTitle(
+                                  manufacturingBasis(mfgCountries(), product.registrationNumber),
+                                )}
+                              >
+                                ({text()})
+                              </span>
+                            </>
+                          )}
+                        </Show>
+                      </strong>
+                      <p class="medication-product-card__inn">{displayDrugName(product.inn)}</p>
+                      <div class="medication-product-card__summary">
+                        <span class="medication-product-card__description">{description()}</span>
+                      </div>
+                      <p class="medication-product-card-meta">
+                        {product.registrationStatus} · {variants}{' '}
+                        {pluralRu(variants, 'вариант', 'варианта', 'вариантов')} упаковки
+                        <Show when={age().status !== 'unknown' || age().hasOffLabelPediatric}>
+                          {' '}
+                          ·{' '}
+                          <span
+                            class={`medication-table__age medication-table__age--${age().status}`}
+                          >
+                            {age().label}
+                          </span>
+                        </Show>
+                      </p>
+                    </button>
+                  );
+                }}
+              </LayoutVirtualizedGrid>
+            </div>
+          </Show>
         </section>
       </Show>
 

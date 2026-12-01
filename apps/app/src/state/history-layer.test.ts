@@ -177,4 +177,17 @@ describe('history layers', () => {
     await back();
     expect(onPop).toHaveBeenCalledTimes(1);
   });
+
+  it('calling pop() twice before popstate settles steps back only once and keeps the page below open', async () => {
+    await navigate('#/doc/esklp.mnn.ibuprofen');
+    const onPop = vi.fn();
+    const layer = openHistoryLayer({ onPop });
+    // Simulate a double-tap or simultaneous pointerup + touchend on a sheet drag-to-close.
+    layer.pop();
+    layer.pop();
+    await browser.settle();
+    await browser.settle();
+    expect(onPop).toHaveBeenCalledTimes(1);
+    expect(browser.hashes()[browser.cursor()]).toBe('#/doc/esklp.mnn.ibuprofen');
+  });
 });

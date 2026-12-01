@@ -121,12 +121,45 @@ describe('selecting a trade name inside an open document', () => {
   });
 });
 
+function stubNavigationWindow(initialHash = ''): { hash: string } {
+  const location = {
+    origin: 'https://example.test',
+    pathname: '/MiniMed/app/',
+    search: '',
+    href: `https://example.test/MiniMed/app/${initialHash}`,
+    hash: initialHash,
+  };
+  class FakeHashChangeEvent extends Event {
+    readonly oldURL: string;
+    readonly newURL: string;
+    constructor(type: string, init?: { oldURL?: string; newURL?: string }) {
+      super(type);
+      this.oldURL = init?.oldURL ?? '';
+      this.newURL = init?.newURL ?? '';
+    }
+  }
+  vi.stubGlobal('HashChangeEvent', FakeHashChangeEvent);
+  vi.stubGlobal('window', {
+    location,
+    history: {
+      pushState: (_state: unknown, _title: string, url?: string | URL | null) => {
+        if (typeof url === 'string') {
+          const parsed = new URL(url, location.href);
+          location.href = parsed.href;
+          location.hash = parsed.hash;
+        }
+      },
+    },
+    dispatchEvent: () => true,
+  });
+  return location;
+}
+
 describe('medication catalog search from a link', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('opens the catalog and hands its query over once', () => {
-    const location = { hash: '' };
-    vi.stubGlobal('window', { location });
+    const location = stubNavigationWindow();
     openMedicationCatalogSearch('ноотропное средство');
     expect(location.hash).toBe('#/modules/documents/medications');
     expect(consumeMedicationCatalogQuery()).toBe('ноотропное средство');
@@ -138,24 +171,21 @@ describe('opening the drugs of an ATC code', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('opens the group in the ATC tree', () => {
-    const location = { hash: '' };
-    vi.stubGlobal('window', { location });
+    const location = stubNavigationWindow();
     openAtcGroup('J05');
     expect(location.hash).toBe('#/modules/documents/medications/atc/J05');
     expect(consumeMedicationCatalogQuery()).toBe('');
   });
 
   it('opens the medication list filtered by a full code', () => {
-    const location = { hash: '' };
-    vi.stubGlobal('window', { location });
+    const location = stubNavigationWindow();
     openAtcGroup('J05AX13');
     expect(location.hash).toBe('#/modules/documents/medications');
     expect(consumeMedicationCatalogQuery()).toBe('J05AX13');
   });
 
   it('does nothing for a text that is no code', () => {
-    const location = { hash: '#/x' };
-    vi.stubGlobal('window', { location });
+    const location = stubNavigationWindow('#/x');
     openAtcGroup('ВИЧ');
     expect(location.hash).toBe('#/x');
   });

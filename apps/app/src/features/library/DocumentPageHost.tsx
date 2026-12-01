@@ -13,11 +13,14 @@ import {
   createMemo,
   createSignal,
   type JSX,
+  lazy,
   onCleanup,
   onMount,
   Show,
+  Suspense,
 } from 'solid-js';
 import { toast } from 'solid-sonner';
+import { PageSkeleton } from '@/components/PageSkeleton';
 import { DocumentNotFound } from '@/features/library/DocumentNotFound';
 import {
   displayDocumentTitle,
@@ -25,6 +28,7 @@ import {
 } from '@/features/library/document-display';
 import {
   isSameDocumentReadRoute,
+  shouldPaintOfficialDocumentBeforeHandover,
   shouldReloadOfficialDocument,
 } from '@/features/library/document-page-load';
 import {
@@ -38,9 +42,7 @@ import {
   OPENING_DOCUMENT_TITLE,
   rememberDocumentSummaries,
 } from '@/features/library/document-title-hints';
-import { OfficialDocumentReader } from '@/features/library/OfficialDocumentReader';
 import { tidyScannedDocument } from '@/features/library/scan-text-tidy';
-import { UserDocumentReader } from '@/features/library/UserDocumentReader';
 import { migrateLegacyUserDocumentHash } from '@/features/library/user-library-routing';
 import { allmedMatchesProduct } from '@/features/medications/allmed-matching';
 import {
@@ -66,10 +68,14 @@ import {
   instructionModuleOffer,
 } from '@/features/medications/instruction-offer';
 import {
+  consumeHighlightedTradeName,
   consumeMedicationProductContext,
   hasQueuedMedicationProduct,
+  highlightedTradeNameFromHistory,
   isSameMedicationProduct,
   medicationProductFromHistory,
+  queueHighlightedTradeName,
+  rememberHighlightedTradeName,
   rememberMedicationProduct,
 } from '@/features/medications/medication-navigation';
 import {
@@ -109,7 +115,7 @@ import {
   getContentModuleRuntime,
   peekContentModuleRuntime,
 } from '@/features/modules/module-runtime-service';
-import { canStepBack } from '@/state/app-back';
+import { canStepBack, pushRoute } from '@/state/app-back';
 import { getClinicalTabsEnabled } from '@/state/app-preferences';
 import { updateClinicalTabMeta } from '@/state/clinical-tabs';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
@@ -138,13 +144,29 @@ import {
   updateCurrentCrumbDocument,
   updateCurrentCrumbTitle,
 } from '@/state/document-trail';
+import { stripHistoryLayerFlag } from '@/state/history-entries';
 import { stepHistoryBackOnce } from '@/state/history-layer';
 import { perfMark, perfSpan } from '@/state/perf-log';
 import { coreServesInstalledSet } from '@/state/search-data-version';
 
+const OfficialDocumentReader = lazy(() =>
+  import('@/features/library/OfficialDocumentReader').then(
+    ({ OfficialDocumentReader: component }) => ({
+      default: component,
+    }),
+  ),
+);
+const UserDocumentReader = lazy(() =>
+  import('@/features/library/UserDocumentReader').then(({ UserDocumentReader: component }) => ({
+    default: component,
+  })),
+);
+
 interface DocumentPageHostProps {
   readonly getCore: () => MedicalCore | undefined;
   readonly reconnectContent?: () => Promise<void>;
+  /** Attaches installed packs on a discovery-only cold start without broadcasting a content change. */
+  readonly ensureInstalledModules?: () => Promise<void>;
   readonly stagedModuleReader?: () =>
     | ((
         module: ContentModuleCatalogEntry,
@@ -265,6 +287,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     [],
   );
   const [medicationProduct, setMedicationProduct] = createSignal<MedicationProduct>();
+  const [highlightedTradeName, setHighlightedTradeName] = createSignal<string | null>(null);
   const [medicationReadingMode, setMedicationReadingMode] =
     createSignal<MedicationReadingMode>('short');
   const [instructionDocument, setInstructionDocument] = createSignal<MedicalDocument>();
@@ -394,7 +417,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       replaceLocationHash(href);
       return;
     }
-    window.location.hash = href;
+    pushRoute(href);
   };
 
   const listDocuments = async (core: MedicalCore): Promise<readonly MedicalDocumentSummary[]> => {
@@ -495,6 +518,11 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const expectedIdentity = parsed.expectedIdentity;
     const identityKey = JSON.stringify(expectedIdentity ?? null);
     const queuedMedicationProduct = consumeMedicationProductContext(documentId);
+    const queuedHighlight = consumeHighlightedTradeName(documentId);
+    const nextHighlight =
+      queuedHighlight ?? highlightedTradeNameFromHistory(window.history.state, documentId);
+    if (queuedHighlight) rememberHighlightedTradeName(documentId, queuedHighlight);
+    setHighlightedTradeName(nextHighlight);
     // After a reload the catalog handoff is gone; the product saved with this history entry remains.
     const selectedMedicationProduct =
       queuedMedicationProduct ??
@@ -572,9 +600,20 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const preferSummary = !!expectedIdentity || preferSummaryId === documentId;
 
     const showText = (value: MedicalDocument): void => {
-      const first = document() === undefined;
-      setDocument(value);
-      setPendingTitle(undefined);
+      const currentDoc = document();
+      const first = currentDoc === undefined;
+      if (
+        currentDoc &&
+        currentDoc.id === value.id &&
+        currentDoc.versionId === value.versionId &&
+        currentDoc.sections.length === value.sections.length
+      ) {
+        return;
+      }
+      batch(() => {
+        setDocument(value);
+        setPendingTitle(undefined);
+      });
       if (getClinicalTabsEnabled()) {
         updateClinicalTabMeta('official', value.id, { title: displayDocumentTitle(value) });
       }
@@ -644,11 +683,12 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
             if (direct) return ok(direct.source);
           }
           const initial = await core.getDocument(documentId);
+          const attachInstalled = props.ensureInstalledModules ?? props.reconnectContent;
           if (
             !current() ||
             initial.ok ||
             initial.error.code !== 'CONTENT_NOT_FOUND' ||
-            !props.reconnectContent ||
+            !attachInstalled ||
             coreServesInstalledSet()
           )
             return initial;
@@ -658,7 +698,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
           if (staged) return ok(staged);
           // On a base-first start, join the in-flight attachment before asking for navigation
           // listings. A direct link into an installed pack can then open on its first attempt.
-          await props.reconnectContent();
+          await attachInstalled();
           const refreshed = props.getCore();
           if (!current() || !refreshed) return initial;
           core = refreshed;
@@ -688,17 +728,41 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         )
           return;
       }
-      // A pointer may hand over to the document it stands for, and a clinical summary to its full
-      // text: showing the stand-in first would flash it between two loading states. They wait for
-      // the lookups below and the reader opens once, on the document that stays.
-      const mayHandOver =
-        requested.ok &&
-        ((!expectedIdentity && requestedPointer !== null) ||
-          (!preferSummary && requested.value.sourceType === 'clinical_recommendation_summary'));
+      // A pointer that only redirects has no body yet. Clinical summaries paint immediately so
+      // iOS PWA is not left on a blank reader while the full-text sibling is looked up.
+      const paintBeforeHandover = shouldPaintOfficialDocumentBeforeHandover({
+        isRedirectPointer: Boolean(canFollowPointer),
+      });
       if (requested.ok) {
         const value = requested.value;
         assertIdentityDocumentTarget(value, expectedIdentity);
-        if (!mayHandOver) {
+        // If the user opened a branded trade-name instruction directly from search and its
+        // metadata already names the canonical INN substance card, redirect BEFORE painting
+        // 35 sections of the wrong document (eliminates 500ms+ stutter + reader double-open flicker).
+        if (
+          !selectedMedicationProduct &&
+          !expectedIdentity &&
+          (value.sourceType === 'official_drug_instruction' ||
+            value.sourceType === 'allmed_reference')
+        ) {
+          const meta = value.metadata;
+          const directMnnId =
+            (typeof meta['linkedMnnDocumentId'] === 'string' && meta['linkedMnnDocumentId']) ||
+            (typeof meta['mnnDocumentId'] === 'string' && meta['mnnDocumentId']) ||
+            null;
+          const rawTrade =
+            (typeof meta['tradeName'] === 'string' && meta['tradeName'].trim()) ||
+            value.title
+              .replace(/:\s*(?:инструкция|общая характеристика|листок-вкладыш).*$/iu, '')
+              .trim();
+          if (directMnnId && directMnnId !== value.id && rawTrade) {
+            queueHighlightedTradeName(directMnnId, rawTrade);
+            openDocumentOverlay(directMnnId, null, { preferSummary: true, replace: true });
+            rememberHighlightedTradeName(directMnnId, rawTrade);
+            return;
+          }
+        }
+        if (paintBeforeHandover) {
           batch(() => {
             const instruction = direct?.instruction;
             if (instruction) {
@@ -709,23 +773,32 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
           });
         }
       }
-      if (requested.ok && !mayHandOver && globalThis.document.visibilityState === 'visible') {
+      if (
+        requested.ok &&
+        paintBeforeHandover &&
+        globalThis.document.visibilityState === 'visible'
+      ) {
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         );
         if (!current()) return;
       }
+      const attachInstalled = props.ensureInstalledModules ?? props.reconnectContent;
       if (
         requested.ok &&
         isEsklpSubstanceDocument(requested.value) &&
         props.stagedModuleReader?.() &&
-        props.reconnectContent
+        attachInstalled
       ) {
         // The substance header is already visible. Its representative leaflet needs the
         // attached instruction packs, so resolve its registration against the new core.
-        await props.reconnectContent();
-        if (!current()) return;
-        core = props.getCore() ?? core;
+        try {
+          await attachInstalled();
+          if (!current()) return;
+          core = props.getCore() ?? core;
+        } catch (cause) {
+          console.warn('Unable to attach installed medication packs for the open card.', cause);
+        }
       }
       if (direct) {
         // The initial paint uses only the substance metadata. The registry sections are for
@@ -861,18 +934,62 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         return;
       }
       assertIdentityDocumentTarget(result.value, expectedIdentity);
+      // Opening a branded trade-name document directly from search («Торендо») lands on its
+      // canonical INN substance page («Рисперидон») with that trade name highlighted in the list.
+      if (
+        !selectedMedicationProduct &&
+        !expectedIdentity &&
+        (result.value.sourceType === 'official_drug_instruction' ||
+          result.value.sourceType === 'allmed_reference')
+      ) {
+        const meta = result.value.metadata;
+        const rawTrade =
+          (typeof meta['tradeName'] === 'string' && meta['tradeName'].trim()) ||
+          result.value.title
+            .replace(/:\s*(?:инструкция|общая характеристика|листок-вкладыш).*$/iu, '')
+            .trim();
+        const rawInn =
+          (typeof meta['standardizedInn'] === 'string' && meta['standardizedInn'].trim()) ||
+          (typeof meta['inn'] === 'string' && meta['inn'].trim()) ||
+          '';
+        const directMnnId =
+          (typeof meta['linkedMnnDocumentId'] === 'string' &&
+          availableIds.has(meta['linkedMnnDocumentId'])
+            ? meta['linkedMnnDocumentId']
+            : null) ??
+          (typeof meta['mnnDocumentId'] === 'string' && availableIds.has(meta['mnnDocumentId'])
+            ? meta['mnnDocumentId']
+            : null);
+        const normInn = rawInn.toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').trim();
+        const matchedMnn =
+          directMnnId ??
+          (normInn
+            ? (listed.find((item) => {
+                if (!item.id.startsWith('esklp.mnn.')) return false;
+                const itemInn = (
+                  typeof item.metadata?.['standardizedInn'] === 'string'
+                    ? item.metadata['standardizedInn']
+                    : item.title
+                )
+                  .toLocaleLowerCase('ru-RU')
+                  .replaceAll('ё', 'е')
+                  .trim();
+                return itemInn === normInn;
+              })?.id ?? null)
+            : null);
+        if (matchedMnn && matchedMnn !== result.value.id && rawTrade) {
+          queueHighlightedTradeName(matchedMnn, rawTrade);
+          openDocumentOverlay(matchedMnn, null, { preferSummary: true, replace: true });
+          rememberHighlightedTradeName(matchedMnn, rawTrade);
+          return;
+        }
+      }
       showText(result.value);
       loadedOfficialRequestId = documentId;
       if (result.value.metadata['contentMode'] === 'esklp-mnn') {
-        // The supplements read the navigation listing, the one already on screen: it carries the
-        // instruction registrations and the recommendations' drug links. The full listing ships
-        // every substance's whole product tree (megabytes each) to this thread; a drug card took
-        // ten seconds to open on a phone with the drug sets installed.
-        setClinicalMedicationLinks(
-          selectedMedicationProduct?.mnnDocumentId
-            ? parseClinicalMedicationLinks(listed, selectedMedicationProduct.mnnDocumentId)
-            : [],
-        );
+        const nextClinicalLinks = selectedMedicationProduct?.mnnDocumentId
+          ? parseClinicalMedicationLinks(listed, selectedMedicationProduct.mnnDocumentId)
+          : [];
         const supplements = await loadTradeNameSupplements(
           core,
           listed,
@@ -881,7 +998,10 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
           selectedMedicationProduct,
         );
         if (!current()) return;
-        setSupplementalPanels(supplements);
+        batch(() => {
+          setClinicalMedicationLinks(nextClinicalLinks);
+          setSupplementalPanels(supplements);
+        });
         if (!selectedMedicationProduct) {
           await loadSubstanceInstruction(core, result.value, listed);
           if (!current()) return;
@@ -911,6 +1031,12 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       }
     } catch (cause) {
       if (!current()) return;
+      // Once the document body is already painted on screen, keep it visible instead of
+      // replacing it with a full-screen error when secondary lookups or supplements fail.
+      if (document()?.id === documentId) {
+        console.warn('Secondary reader lookups failed after the document opened.', cause);
+        return;
+      }
       setOpenError(cause instanceof Error ? cause.message : 'Не удалось открыть документ.');
     } finally {
       if (current()) {
@@ -1436,7 +1562,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       setTrail(currentTrail);
     }
     const nextHash = buildOfficialDocumentHash(fullDocumentId);
-    window.history.replaceState(window.history.state, '', nextHash);
+    window.history.replaceState(stripHistoryLayerFlag(window.history.state), '', nextHash);
     setRoute(parseDocumentReadRoute(nextHash));
   };
 
@@ -1550,80 +1676,85 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         <>
           <Show when={userDocumentId()} keyed>
             {(documentId) => (
-              <UserDocumentReader
-                documentId={documentId}
-                {...(userPageIndex() !== undefined
-                  ? { initialPageIndex: userPageIndex() as number }
-                  : {})}
-                {...(trail() ? { trail: trail() } : {})}
-                onNavigate={navigateTrail}
-                onTitle={(title) => {
-                  if (getClinicalTabsEnabled()) {
-                    updateClinicalTabMeta('user', documentId, { title });
-                  }
-                  const currentTrail = trail();
-                  if (!currentTrail) return;
-                  setTrail(updateCurrentCrumbTitle(currentTrail, title));
-                }}
-              />
+              <Suspense fallback={<PageSkeleton />}>
+                <UserDocumentReader
+                  documentId={documentId}
+                  {...(userPageIndex() !== undefined
+                    ? { initialPageIndex: userPageIndex() as number }
+                    : {})}
+                  {...(trail() ? { trail: trail() } : {})}
+                  onNavigate={navigateTrail}
+                  onTitle={(title) => {
+                    if (getClinicalTabsEnabled()) {
+                      updateClinicalTabMeta('user', documentId, { title });
+                    }
+                    const currentTrail = trail();
+                    if (!currentTrail) return;
+                    setTrail(updateCurrentCrumbTitle(currentTrail, title));
+                  }}
+                />
+              </Suspense>
             )}
           </Show>
           <Show when={officialDocumentId()} keyed>
-            <OfficialDocumentReader
-              core={props.getCore()}
-              document={readerDocument()}
-              {...(readerPendingTitle() ? { pendingTitle: readerPendingTitle() as string } : {})}
-              availableDocuments={availableDocuments()}
-              {...(medicationProduct()
-                ? {
-                    medicationProduct: medicationProduct() as MedicationProduct,
-                    medicationReadingMode: medicationReadingMode(),
-                    onMedicationReadingModeChange: (mode: MedicationReadingMode) => {
-                      readingModeChosen = true;
-                      void changeMedicationReadingMode(mode);
-                    },
-                  }
-                : {})}
-              {...(document()
-                ? { medicationOpenedDocumentId: (document() as MedicalDocument).id }
-                : {})}
-              instructionOffer={instructionOffer()}
-              instructionOfferPending={instructionOfferPending()}
-              instructionOfferProgress={instructionOfferProgress()}
-              instructionOfferError={instructionOfferError()}
-              onInstallInstructionModule={() => void installInstructionModule()}
-              supplementalPanels={showsInstructionBody() ? [] : supplementalPanels()}
-              substanceInstructionPending={
-                !medicationProduct() && substanceInstructionPending() && !substanceInstruction()
-              }
-              {...(shownSubstanceInstruction()
-                ? {
-                    substanceInstructionProduct: (
-                      shownSubstanceInstruction() as { product: MedicationProduct }
-                    ).product,
-                  }
-                : {})}
-              drugSupplements={supplementalPanels()}
-              {...(document() ? { medicationSource: document() as MedicalDocument } : {})}
-              onSelectMedicationProduct={(product) => void selectMedicationProduct(product)}
-              clinicalMedicationLinks={clinicalMedicationLinks()}
-              initialAnchor={initialAnchor()}
-              trail={trail()}
-              openError={openError()}
-              modulePointer={modulePointer()}
-              modulePointerPending={modulePointerPending()}
-              modulePointerProgress={modulePointerProgress()}
-              modulePointerInstallError={modulePointerInstallError()}
-              onNavigate={navigateTrail}
-              onInstallModulePointer={requestModulePointerInstall}
-              {...(props.reconnectContent ? { onContentChanged: props.reconnectContent } : {})}
-              {...(editionNotice() ? { editionNotice: editionNotice() } : {})}
-              editionPending={editionPending()}
-              editionProgress={editionProgress()}
-              editionError={editionError()}
-              onOpenEdition={(target) => void openClinicalEdition(target)}
-              onRequestFullText={requestFullText}
-            />
+            <Suspense fallback={<PageSkeleton />}>
+              <OfficialDocumentReader
+                core={props.getCore()}
+                document={readerDocument()}
+                {...(readerPendingTitle() ? { pendingTitle: readerPendingTitle() as string } : {})}
+                availableDocuments={availableDocuments()}
+                {...(medicationProduct()
+                  ? {
+                      medicationProduct: medicationProduct() as MedicationProduct,
+                      medicationReadingMode: medicationReadingMode(),
+                      onMedicationReadingModeChange: (mode: MedicationReadingMode) => {
+                        readingModeChosen = true;
+                        void changeMedicationReadingMode(mode);
+                      },
+                    }
+                  : {})}
+                {...(document()
+                  ? { medicationOpenedDocumentId: (document() as MedicalDocument).id }
+                  : {})}
+                instructionOffer={instructionOffer()}
+                instructionOfferPending={instructionOfferPending()}
+                instructionOfferProgress={instructionOfferProgress()}
+                instructionOfferError={instructionOfferError()}
+                onInstallInstructionModule={() => void installInstructionModule()}
+                supplementalPanels={showsInstructionBody() ? [] : supplementalPanels()}
+                substanceInstructionPending={
+                  !medicationProduct() && substanceInstructionPending() && !substanceInstruction()
+                }
+                {...(shownSubstanceInstruction()
+                  ? {
+                      substanceInstructionProduct: (
+                        shownSubstanceInstruction() as { product: MedicationProduct }
+                      ).product,
+                    }
+                  : {})}
+                drugSupplements={supplementalPanels()}
+                {...(document() ? { medicationSource: document() as MedicalDocument } : {})}
+                highlightedTradeName={highlightedTradeName()}
+                onSelectMedicationProduct={(product) => void selectMedicationProduct(product)}
+                clinicalMedicationLinks={clinicalMedicationLinks()}
+                initialAnchor={initialAnchor()}
+                trail={trail()}
+                openError={openError()}
+                modulePointer={modulePointer()}
+                modulePointerPending={modulePointerPending()}
+                modulePointerProgress={modulePointerProgress()}
+                modulePointerInstallError={modulePointerInstallError()}
+                onNavigate={navigateTrail}
+                onInstallModulePointer={requestModulePointerInstall}
+                {...(props.reconnectContent ? { onContentChanged: props.reconnectContent } : {})}
+                {...(editionNotice() ? { editionNotice: editionNotice() } : {})}
+                editionPending={editionPending()}
+                editionProgress={editionProgress()}
+                editionError={editionError()}
+                onOpenEdition={(target) => void openClinicalEdition(target)}
+                onRequestFullText={requestFullText}
+              />
+            </Suspense>
           </Show>
         </>
       </Show>

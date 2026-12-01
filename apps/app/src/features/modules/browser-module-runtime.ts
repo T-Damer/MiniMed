@@ -26,6 +26,7 @@ import { createDeferredModuleStore } from '@/composition/deferred-module-store';
 import { getModuleShelf, type ShelfModuleStore } from '@/composition/module-shelf';
 import { getBrowserModuleFacts } from '@/composition/module-shelf-facts';
 import {
+  isConstrainedIosStandalone,
   SHELF_VERIFY_CACHE_KIB,
   shelfCacheBudgetKiB,
   shelfCacheKiB,
@@ -2080,11 +2081,14 @@ export async function loadInstalledModuleMounts(
   const database = await openDatabase();
   try {
     const pointers = await readActivePointers(database);
+    const constrainedIosStandalone = isConstrainedIosStandalone();
     const cacheSizeKiB = shelfCacheKiB(
       pointers.length,
       shelfCacheBudgetKiB(
         (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory,
+        { constrainedIosStandalone },
       ),
+      { constrainedIosStandalone },
     );
     // One module after another (a record read and a worker round trip each) took 18.8 s for ~800
     // installed modules on a phone. The records are read in batches and the modules are opened

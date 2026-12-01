@@ -1,3 +1,4 @@
+import { lookupDoseDependentEffects } from '@/features/medications/pharmacology/dose-dependent-effects';
 import {
   type DrugBbbPenetration,
   type DrugClinicalEffectMetric,
@@ -2411,10 +2412,13 @@ export const PSYCHOTROPIC_PHARMACOLOGY_PROFILES: readonly DrugPharmacologyProfil
   RAW_PSYCHOTROPIC_PROFILES.map((profile) => {
     const bbb = profile.pk.bbb ?? lookupBbbProfile(profile.inns);
     const regimenSchemas = profile.regimenSchemas ?? lookupPsychotropicRegimenSchemas(profile.inns);
+    const doseDependentEffects =
+      profile.doseDependentEffects ?? lookupDoseDependentEffects(profile.inns);
     return {
       ...profile,
       pk: bbb ? { ...profile.pk, bbb } : profile.pk,
       ...(regimenSchemas ? { regimenSchemas } : {}),
+      ...(doseDependentEffects ? { doseDependentEffects } : {}),
     };
   });
 

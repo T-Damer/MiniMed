@@ -254,9 +254,9 @@ reported.
   Account and rare actions (reminders, sign-out, demo data) are `menuOnly`: always in «⋯».
 - **Scroll only when it overflows (owner 2026-10-27).** A page or panel that fits shows no scroll:
   no `min-height` that pushes a short page past the screen. Vertical scroll is shown by the themed
-  overlay scrollbar (OverlayScrollbars / the thin themed native bar); horizontal scroll areas use
-  `HorizontalScroller` with its ‹ › arrows (`controls`, hidden bar) — never a bare horizontal
-  scrollbar. Month-by-month strips (heatmap, calendar) page with ‹ › in their title row.
+  overlay scrollbar (OverlayScrollbars / the thin themed native bar) plus a downward arrow or fade
+  while content remains below. Horizontal scroll areas use `HorizontalScroller` with only its ‹ ›
+  arrows and a hidden bar. Month-by-month strips (heatmap, calendar) page with ‹ › in their title row.
 - **Sounds and haptics (owner 2026-10-27).** Taps get sound and vibration from the shared feedback
   (`installUiFeedback`); non-tap moments (saved, failed, received) call
   `playFeedback(...FEEDBACK_MOMENTS.<moment>)`. Both follow the «Звуки» / «Вибрация» switches, and

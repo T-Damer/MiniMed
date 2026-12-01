@@ -51,7 +51,7 @@ export function SkinPackSettings(): JSX.Element {
             <Show when={pack.busy() === 'download'}>
               <Button
                 type="button"
-                variant="quiet"
+                variant="danger"
                 disabled={!pack.task()?.canCancel}
                 onClick={pack.cancel}
               >
@@ -61,7 +61,7 @@ export function SkinPackSettings(): JSX.Element {
             <Show when={pack.installed() && pack.busy() !== 'download'}>
               <Button
                 type="button"
-                variant="quiet"
+                variant="danger"
                 disabled={pack.busy() !== null}
                 onClick={() => void pack.remove()}
               >

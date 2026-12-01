@@ -157,14 +157,14 @@ export function EcgModelSettings(): JSX.Element {
             </Button>
           </Show>
           <Show when={busy() === 'download'}>
-            <Button type="button" variant="quiet" disabled={!task()?.canCancel} onClick={cancel}>
+            <Button type="button" variant="danger" disabled={!task()?.canCancel} onClick={cancel}>
               Отменить
             </Button>
           </Show>
           <Show when={hasFiles() && busy() !== 'download'}>
             <Button
               type="button"
-              variant="quiet"
+              variant="danger"
               disabled={busy() !== null}
               onClick={() => void remove()}
             >
