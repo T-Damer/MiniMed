@@ -34,6 +34,13 @@ export const SHELF_CACHE_BUDGET_KIB = 256 * 1024;
  * prevents silent Jetsam reloads when many modules are mounted in an iOS standalone PWA.
  */
 export const IOS_STANDALONE_SHELF_CACHE_BUDGET_KIB = 48 * 1024;
+/**
+ * Maximum number of large OPFS module workers (`DeferredModuleStore`) kept open simultaneously
+ * inside an iOS Home-Screen PWA, plus idle shutdown window so search across many large packs never
+ * accumulates 10+ concurrent WASM workers inside one `WebContent` process.
+ */
+export const IOS_STANDALONE_MAX_OPEN_DEFERRED_STORES = 2;
+export const IOS_STANDALONE_DEFERRED_IDLE_CLOSE_MS = 20_000;
 const SHELF_CACHE_MIN_KIB = 256;
 const IOS_STANDALONE_SHELF_CACHE_MIN_KIB = 64;
 const SHELF_CACHE_MAX_KIB = 4096;

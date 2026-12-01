@@ -13,6 +13,7 @@ import {
   swapMedicalCore,
 } from '@/composition/medical-core-lifecycle';
 import { getModuleShelf } from '@/composition/module-shelf';
+import { isConstrainedIosStandalone } from '@/composition/module-shelf-names';
 import { RetirableMedicalCore } from '@/composition/retirable-medical-core';
 import {
   cancelQueuedAndroidApkDownload,
@@ -567,6 +568,9 @@ function createAppSession() {
   let baseAttachmentVersion: string | undefined;
 
   function warmModuleFiles(): void {
+    // On iOS Home-Screen PWAs (`com.apple.webapp`), warming all shelf shards and every large OPFS
+    // module worker right after launch spikes WebContent past the Jetsam ceiling; open on demand.
+    if (isConstrainedIosStandalone()) return;
     void Promise.resolve(getModuleShelf()?.warm())
       .then(() => warmDeferredModuleStores())
       .catch((cause: unknown) => {

@@ -63,7 +63,13 @@ import { yieldToEventLoop } from './yield-to-event-loop';
 type SahPool = Awaited<ReturnType<Sqlite3Static['installOpfsSAHPoolVfs']>>;
 
 export const SQLITE_WASM_DESERIALIZE_MAX_BYTES = 32 * 1024 * 1024;
-const SQLITE_WASM_INITIAL_MEMORY_BYTES = 64 * 1024 * 1024;
+/**
+ * Start each SQLite-WASM instance at 16 MiB instead of 64 MiB: Emscripten grows linear memory on
+ * demand (`ALLOW_MEMORY_GROWTH=1`) when an in-memory pack needs more, while every OPFS worker
+ * (`core.db`, shelf shards, large modules) stays ~48 MiB lighter — critical under iOS WebKit's
+ * strict per-process Jetsam ceiling.
+ */
+const SQLITE_WASM_INITIAL_MEMORY_BYTES = 16 * 1024 * 1024;
 const SQLITE_OPFS_CACHE_SIZE_KIB = -2000;
 /** Free file slots a pool keeps beyond its files: an import needs one, and a journal takes one. */
 const OPFS_POOL_SPARE_SLOTS = 2;

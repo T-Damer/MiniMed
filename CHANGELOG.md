@@ -4,6 +4,11 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.137] - 2026-12-01
+
+- **iOS Home-Screen PWA Jetsam crash fix (SQLite-WASM worker memory):** Lower SQLite-WASM `INITIAL_MEMORY` from 64 MiB to 16 MiB (preserving `ALLOW_MEMORY_GROWTH=1`), skip background `warmModuleFiles()` on iOS standalone PWAs so shelf shards and large OPFS module workers open strictly on demand, and bound large OPFS module workers (`DeferredModuleStore`) to at most 2 simultaneously active workers with LRU eviction and 20 s idle shutdown.
+- **iOS 26/27 standalone PWA top haze fix:** Match `html`/`body` `background-color` to `--page-hero-band` (`#47453f`) on hero/search routes in standalone mode and set light initial `theme-color` to `#47453f` so iOS 26/27 `SafariViewService`'s native top scroll-edge pocket blends seamlessly into the dark hero header with light status-bar icons instead of painting a beige `--folder-light` haze over it.
+
 ## [0.6.136] - 2026-12-01
 
 - **iOS Home-Screen PWA stability, status bar, performance & icon:** Cap SQLite-WASM module shelf page cache to 48 MiB (64 KiB floor) and skip eager startup codebook preloading inside iOS standalone PWAs (`com.apple.webapp`) to avoid Jetsam crashes on 4 GB iPhones; eliminate iOS 26/27 status-bar scroll-edge gradient via opaque initial light/dark `theme-color` tags and full-height standalone `.app-shell__status-cap`; disable full-screen/fixed `backdrop-filter` blur passes on iOS and remove animated `backdrop-filter` from overlay transitions; regenerate all PWA and favicon assets from the detailed leather medical wallet native app icon.

@@ -184,4 +184,95 @@ describe('a large module mounted from kept facts', () => {
     await expect(store.search({} as never)).rejects.toThrow('gone');
     expect(facts.saved.get('k')).toEqual({});
   });
+
+  it('caps simultaneously open budgeted stores via LRU eviction and transparently reopens on demand', async () => {
+    let liveWorkers = 0;
+    let peakLiveWorkers = 0;
+    const opens = new Map<string, number>();
+
+    const make = (key: string) =>
+      createDeferredModuleStore({
+        key,
+        facts: factsStore(),
+        kept: { health: HEALTH },
+        maxOpenStores: 2,
+        methods: METHODS,
+        open: async () => {
+          opens.set(key, (opens.get(key) ?? 0) + 1);
+          liveWorkers += 1;
+          peakLiveWorkers = Math.max(peakLiveWorkers, liveWorkers);
+          const backing = realStore();
+          backing.search = vi.fn(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            return [{ chunk: { id: key } }] as never;
+          });
+          backing.close = vi.fn(async () => {
+            liveWorkers -= 1;
+          });
+          return backing;
+        },
+      });
+
+    const stores = ['m1', 'm2', 'm3', 'm4'].map(make);
+    // Budgeted stores are never eagerly opened by background warming.
+    await warmDeferredModuleStores();
+    expect(peakLiveWorkers).toBe(0);
+
+    // Run 4 concurrent searches across all 4 large modules: peak live workers must stay <= 2.
+    const results = await Promise.all(stores.map((store) => store.search({} as never)));
+    expect(results).toEqual([
+      [{ chunk: { id: 'm1' } }],
+      [{ chunk: { id: 'm2' } }],
+      [{ chunk: { id: 'm3' } }],
+      [{ chunk: { id: 'm4' } }],
+    ]);
+    expect(peakLiveWorkers).toBeLessThanOrEqual(2);
+    expect(liveWorkers).toBeLessThanOrEqual(2);
+
+    // Re-querying an evicted store transparently reopens it while still respecting the cap.
+    expect(await stores[0]?.search({} as never)).toEqual([{ chunk: { id: 'm1' } }]);
+    expect(opens.get('m1')).toBe(2);
+    expect(peakLiveWorkers).toBeLessThanOrEqual(2);
+
+    await Promise.all(stores.map((store) => store.close()));
+    expect(liveWorkers).toBe(0);
+  });
+
+  it('closes an idle budgeted store after idleCloseMs and reopens on next call', async () => {
+    vi.useFakeTimers();
+    try {
+      let liveWorkers = 0;
+      const store = createDeferredModuleStore({
+        key: 'idle-mod',
+        facts: factsStore(),
+        kept: { health: HEALTH },
+        maxOpenStores: 2,
+        idleCloseMs: 500,
+        methods: METHODS,
+        open: async () => {
+          liveWorkers += 1;
+          const backing = realStore();
+          backing.close = vi.fn(async () => {
+            liveWorkers -= 1;
+          });
+          return backing;
+        },
+      });
+
+      await store.search({} as never);
+      expect(liveWorkers).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(500);
+      expect(liveWorkers).toBe(0);
+
+      // Next call transparently reopens it.
+      await store.search({} as never);
+      expect(liveWorkers).toBe(1);
+
+      await store.close();
+      expect(liveWorkers).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

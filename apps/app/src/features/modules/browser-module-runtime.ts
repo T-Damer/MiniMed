@@ -26,6 +26,8 @@ import { createDeferredModuleStore } from '@/composition/deferred-module-store';
 import { getModuleShelf, type ShelfModuleStore } from '@/composition/module-shelf';
 import { getBrowserModuleFacts } from '@/composition/module-shelf-facts';
 import {
+  IOS_STANDALONE_DEFERRED_IDLE_CLOSE_MS,
+  IOS_STANDALONE_MAX_OPEN_DEFERRED_STORES,
   isConstrainedIosStandalone,
   SHELF_VERIFY_CACHE_KIB,
   shelfCacheBudgetKiB,
@@ -352,6 +354,7 @@ async function openMountedModuleStore(
     // A large set that lives in its own OPFS pool: mounted from what an earlier start kept about
     // the file, opened by the first call that needs it (`deferred-module-store.ts`).
     const key = `opfs:${moduleOpfsPoolName(stored.moduleId, stored.version, stored.indexSha256)}`;
+    const constrainedIos = isConstrainedIosStandalone();
     return {
       store: createDeferredModuleStore({
         key,
@@ -359,6 +362,12 @@ async function openMountedModuleStore(
         kept: await deferredFacts.load(key),
         open: () => openModuleStore(stored.moduleId, stored.version, source, stored.indexSha256),
         methods: WORKER_STORE_METHODS,
+        ...(constrainedIos
+          ? {
+              maxOpenStores: IOS_STANDALONE_MAX_OPEN_DEFERRED_STORES,
+              idleCloseMs: IOS_STANDALONE_DEFERRED_IDLE_CLOSE_MS,
+            }
+          : {}),
       }),
       movedToShelf: false,
     };

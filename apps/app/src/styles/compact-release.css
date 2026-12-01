@@ -3817,10 +3817,17 @@ html:root > body {
   height: calc(var(--safe-top) + 0.375rem);
 }
 
-/* iOS Home-Screen PWA (standalone + viewport-fit=cover): cover the full safe-top strip with an
-   opaque band so iOS 26/27 Liquid Glass does not composite a dark scroll-edge gradient under the
-   status bar. */
+/* iOS Home-Screen PWA (standalone + viewport-fit=cover): match `html`/`body` background to the
+   active hero band so iOS 26/27 `SafariViewService`'s native top scroll-edge pocket blends into
+   the dark hero with light status-bar icons instead of painting a beige `--folder-light` haze over
+   it, and cover `--safe-top` with an opaque cap on both hero and non-hero routes. */
 @media (display-mode: standalone), (display-mode: fullscreen) {
+  html:root:has(.app-shell:not(.app-shell--native) .app-view.active :is(.page--hero, .search-home)),
+  html:root:has(.app-shell:not(.app-shell--native) .app-view.active :is(.page--hero, .search-home))
+    > body {
+    background-color: var(--page-hero-band);
+  }
+
   .app-shell:not(.app-shell--native):has(.app-view.active :is(.page--hero, .search-home))
     > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
     height: calc(var(--safe-top) + 0.375rem);
