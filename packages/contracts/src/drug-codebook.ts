@@ -317,6 +317,8 @@ export interface CompiledKrBriefing {
   /** Official КР document ID (`kr.rf.<officialId>`). */
   readonly krId: string;
   readonly officialId: string;
+  /** SHA-256 hex digest of the raw source КР JSON file for exact version/change tracking. */
+  readonly sourceSha256?: string | undefined;
   readonly title: string;
   readonly year?: number | null | undefined;
   readonly population: 'adult' | 'child' | 'both';

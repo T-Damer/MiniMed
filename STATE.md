@@ -187,6 +187,7 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
+- 2026-12-01 release: 0.6.139 (`androidVersionCode: 155`) — iOS 26/27 standalone PWA `+1.5rem` top-haze clearance & reader paper cap, migration `012_compact_text_and_media.sql` (zstd text blocks + WebP/AVIF media assets + `document_briefings` with `source_sha256`), KR briefings compiled with `sourceSha256` and `0` flaws across 763 КР, measured WebP/AVIF savings, and restarted hung GRLS daily collector.
 - 2026-12-01 release: 0.6.138 (`androidVersionCode: 154`) — process-wide adaptive `MemoryBudget` (`<= 512 MiB` standard / `288 MiB` constrained / `192 MiB` minimal) across all devices with automatic foreground Jetsam/OOM tier step-down, `ModuleShelf` idle worker hibernation, global LRU cap on large OPFS workers, and evictable caches (`kr-briefings`, `search-result-cache`, `e5-query-embedder`).
 - 2026-12-01 release: 0.6.137 (`androidVersionCode: 153`) — iOS standalone PWA 16 MiB WASM initial memory, skip background `warmModuleFiles()`, bounded LRU worker cap (`maxOpenStores: 2`, 20 s idle close) on large OPFS modules, and iOS 26/27 top scroll-edge haze fix (`html`/`body` hero band background + `#47453f` initial `theme-color`).
 - 2026-12-01 release: 0.6.136 (`androidVersionCode: 152`) — iOS standalone PWA Jetsam/status-bar/GPU/icon fixes, unified Drug First Screen, reader modal/flicker/perf fixes, flanking Bottom Bar 2, Dynamic Island silent save, Settings danger buttons, and Medications UX/flashcards/dictation.

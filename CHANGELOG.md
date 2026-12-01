@@ -4,6 +4,11 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.139] - 2026-12-01
+
+- **iOS 26/27 standalone PWA top-haze clearance:** Add `1.5rem` (`--ios-pwa-top-haze`) extra `--safe-top` clearance strictly in iOS standalone PWAs so reader section breadcrumbs, headers, and hero controls sit cleanly below iOS 26/27's top progressive blur, and match `html`/`body` + `.app-shell__status-cap` to `--document-paper-fill` on document reader routes.
+- **Compact pack storage schema (`012_compact_text_and_media.sql`) & КР briefings SHA-256 versioning:** Add backward-compatible migration `012` (`pack_compression_dictionaries`, `chunk_text_blocks`, `chunk_text_spans`, deduplicated WebP/AVIF `media_assets`, `document_media_refs`, and `document_briefings` keyed by `source_sha256`); record per-document `sourceSha256` on all 763 КР briefings, fix Cyrillic CamelCase false positives and empty `1.1` fallbacks in `compile-kr-briefings.ts` (`0` flagged flaws across 763 КР), and document measured WebP/AVIF savings (`955.7 MB` base64 → `111.7 MB` AVIF / `190.6 MB` WebP q85).
+
 ## [0.6.138] - 2026-12-01
 
 - **Process-wide adaptive RAM budget across all devices (`<= 512 MiB` default):** Introduce a unified `MemoryBudget` (`apps/app/src/state/memory-budget.ts`) keeping total in-process RAM bounded on every platform (`512 MiB` standard, `288 MiB` iOS Home-Screen PWA / `<= 3 GB` devices, `192 MiB` minimal) while preserving unlimited disk storage in OPFS/IndexedDB.

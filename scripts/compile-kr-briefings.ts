@@ -21,6 +21,7 @@
  * Usage:
  *   bun scripts/compile-kr-briefings.ts [--out data/build/kr-briefs] [--publish-public]
  */
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -153,7 +154,7 @@ function loadIcd10To11Map(): Map<string, string[]> {
 }
 
 const LEGIT_MIXED_OR_CAMEL =
-  /^(?:ТлюбаяNлюбая|мкМоль|ФиброТест\w*|ФиброМакс\w*|иброТест\w*|иброМакс\w*|МакДональд\w*|акДональд\w*|МакРобертс\w*|акРобертс\w*|МакКензи\w*|акКензи\w*|МакКьюн\w*|акКьюн\w*|ИнформМед|нформМед|МедКом|едКом|СпецЛит|пецЛит|ФортеПринт|ортеПринт|ФенАмин|енАмин|АланинаминоТрансфераза|анинаминоТрансфераза|АспартатаминоТрансфераза|партатаминоТрансфераза|ГаммаГлутамилТрансфераза|лутамилТрансфераза)$/u;
+  /^(?:ТлюбаяNлюбая|мкМоль|ФиброТест[А-Яа-яЁё]*|ФиброМакс[А-Яа-яЁё]*|ФиброМетр[А-Яа-яЁё]*|СтеатоТест[А-Яа-яЁё]*|АктиТест[А-Яа-яЁё]*|иброТест[А-Яа-яЁё]*|иброМакс[А-Яа-яЁё]*|иброМетр[А-Яа-яЁё]*|театоТест[А-Яа-яЁё]*|ктиТест[А-Яа-яЁё]*|МакДональд[А-Яа-яЁё]*|акДональд[А-Яа-яЁё]*|МакРобертс[А-Яа-яЁё]*|акРобертс[А-Яа-яЁё]*|МакКензи[А-Яа-яЁё]*|акКензи[А-Яа-яЁё]*|МакКьюн[А-Яа-яЁё]*|акКьюн[А-Яа-яЁё]*|ИнформМед|нформМед|МедКом|едКом|СпецЛит|пецЛит|ФортеПринт|ортеПринт|ФенАмин|енАмин|АланинаминоТрансфераза|анинаминоТрансфераза|АспартатаминоТрансфераза|партатаминоТрансфераза|ГаммаГлутамилТрансфераза|лутамилТрансфераза)$/u;
 
 function detectSectionFlaws(
   sectionId: string,
@@ -370,12 +371,15 @@ function main(): void {
       ? repairedPath
       : join(RAW_KR_DIR, `${officialId}.json`);
     if (!existsSync(jsonPath)) continue;
+    let rawText: string;
     let raw: Record<string, unknown>;
     try {
-      raw = JSON.parse(readFileSync(jsonPath, 'utf8')) as Record<string, unknown>;
+      rawText = readFileSync(jsonPath, 'utf8');
+      raw = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
       continue;
     }
+    const sourceSha256 = createHash('sha256').update(rawText, 'utf8').digest('hex');
 
     const krId = `kr.rf.${officialId}`;
     const title = String(raw['name'] ?? officialId).trim();
@@ -413,7 +417,10 @@ function main(): void {
       }
     }
 
-    const defText = secText.get('doc_crat_info_1_1') ?? '';
+    const defText =
+      (secText.get('doc_crat_info_1_1') ?? '').trim() ||
+      (secText.get('doc_1') ?? '').trim() ||
+      (secText.get('doc_terms') ?? '').trim();
     const epiText = secText.get('doc_crat_info_1_3') ?? '';
     const classText = secText.get('doc_crat_info_1_5') ?? '';
     const clinicText = secText.get('doc_crat_info_1_6') ?? '';
@@ -563,6 +570,7 @@ function main(): void {
     briefings.push({
       krId,
       officialId,
+      sourceSha256,
       title,
       year,
       population,
