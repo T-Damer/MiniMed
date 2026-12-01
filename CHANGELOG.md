@@ -4,6 +4,12 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.140] - 2026-12-01
+
+- **Migration `012` compact `zstd` packs & transparent JS reader:** Add `localmed_ingest.compact_pack` (`medbase compact-pack` CLI) and `CompactTextReader` (`fzstd`) in `@localmed/storage-sqlite` with batch-safe multi-document hydration, deduplicated WebP/AVIF `media_assets`, non-clinical FTS5 filtering, dropped legacy `feature-hash` vectors, and embedded `document_briefings` keyed by `source_sha256` (measured `4.17×` size reduction on 50 real КР packs with `4.6 ms` p50 cold document open).
+- **Streamlined Home hub & single base-download bar:** Replace the duplicate download buttons and Home tool wall with a single inline base-download bar inside the search box (leaving the query placeholder usable while downloading and hiding the duplicate bottom-tray button on Search), a wide 50/50 «+ Заметка | Надиктовать» split tile (also added to «Мои файлы»), a 2×2 hub (`База знаний` with total document count, `Пациенты и формы` sheet, `Инструментарий`, and `Лента и новости` with unread star badge), enriched «Что умеет MiniMed» cards, and a brighter, jitter-free «Все источники» dropdown.
+- **Download sync fix, inline semantic model offer & Parakeet ASR:** Sync `DocumentPageHost` pointer/instruction downloads with the shared `ContentModuleRuntime` so opening a document during an active Search download shows live progress; surface `SemanticModelOffer` directly under Search when clinical analysis is enabled without the E5 model; add pinned NVIDIA Parakeet TDT 0.6B v3 INT8 (`sherpa-onnx`, `670.6 MB`) artifacts to the ASR catalog.
+
 ## [0.6.139] - 2026-12-01
 
 - **iOS 26/27 standalone PWA top-haze clearance:** Add `1.5rem` (`--ios-pwa-top-haze`) extra `--safe-top` clearance strictly in iOS standalone PWAs so reader section breadcrumbs, headers, and hero controls sit cleanly below iOS 26/27's top progressive blur, and match `html`/`body` + `.app-shell__status-cap` to `--document-paper-fill` on document reader routes.
