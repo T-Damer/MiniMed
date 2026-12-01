@@ -26,11 +26,7 @@ import { createDeferredModuleStore } from '@/composition/deferred-module-store';
 import { getModuleShelf, type ShelfModuleStore } from '@/composition/module-shelf';
 import { getBrowserModuleFacts } from '@/composition/module-shelf-facts';
 import {
-  IOS_STANDALONE_DEFERRED_IDLE_CLOSE_MS,
-  IOS_STANDALONE_MAX_OPEN_DEFERRED_STORES,
-  isConstrainedIosStandalone,
   SHELF_VERIFY_CACHE_KIB,
-  shelfCacheBudgetKiB,
   shelfCacheKiB,
   shelfFileName,
 } from '@/composition/module-shelf-names';
@@ -115,6 +111,7 @@ import {
   retireSupersededModuleDownloads,
 } from '@/features/modules/pending-module-installs';
 import { downloadWithRetry, isTransientDownloadError } from '@/features/network/download-retry';
+import { getMemoryPolicy } from '@/state/memory-budget';
 import { RELEASE_VERSION } from '../../../../../release';
 
 const DATABASE_NAME = 'minimed-content-modules-v1';
@@ -354,7 +351,7 @@ async function openMountedModuleStore(
     // A large set that lives in its own OPFS pool: mounted from what an earlier start kept about
     // the file, opened by the first call that needs it (`deferred-module-store.ts`).
     const key = `opfs:${moduleOpfsPoolName(stored.moduleId, stored.version, stored.indexSha256)}`;
-    const constrainedIos = isConstrainedIosStandalone();
+    const memoryPolicy = getMemoryPolicy();
     return {
       store: createDeferredModuleStore({
         key,
@@ -362,12 +359,8 @@ async function openMountedModuleStore(
         kept: await deferredFacts.load(key),
         open: () => openModuleStore(stored.moduleId, stored.version, source, stored.indexSha256),
         methods: WORKER_STORE_METHODS,
-        ...(constrainedIos
-          ? {
-              maxOpenStores: IOS_STANDALONE_MAX_OPEN_DEFERRED_STORES,
-              idleCloseMs: IOS_STANDALONE_DEFERRED_IDLE_CLOSE_MS,
-            }
-          : {}),
+        maxOpenStores: memoryPolicy.maxOpenDeferredStores,
+        idleCloseMs: memoryPolicy.deferredIdleCloseMs,
       }),
       movedToShelf: false,
     };
@@ -2090,15 +2083,10 @@ export async function loadInstalledModuleMounts(
   const database = await openDatabase();
   try {
     const pointers = await readActivePointers(database);
-    const constrainedIosStandalone = isConstrainedIosStandalone();
-    const cacheSizeKiB = shelfCacheKiB(
-      pointers.length,
-      shelfCacheBudgetKiB(
-        (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory,
-        { constrainedIosStandalone },
-      ),
-      { constrainedIosStandalone },
-    );
+    const memoryPolicy = getMemoryPolicy();
+    const cacheSizeKiB = shelfCacheKiB(pointers.length, memoryPolicy.shelfCacheBudgetKiB, {
+      minKiB: memoryPolicy.shelfCacheMinKiB,
+    });
     // One module after another (a record read and a worker round trip each) took 18.8 s for ~800
     // installed modules on a phone. The records are read in batches and the modules are opened
     // several at a time: the shelf's shard workers each take their share in parallel. The mounts

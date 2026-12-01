@@ -4,6 +4,12 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.138] - 2026-12-01
+
+- **Process-wide adaptive RAM budget across all devices (`<= 512 MiB` default):** Introduce a unified `MemoryBudget` (`apps/app/src/state/memory-budget.ts`) keeping total in-process RAM bounded on every platform (`512 MiB` standard, `288 MiB` iOS Home-Screen PWA / `<= 3 GB` devices, `192 MiB` minimal) while preserving unlimited disk storage in OPFS/IndexedDB.
+- **Automatic Jetsam / OOM tier step-down & background reclamation:** Detect unclean foreground process kills (missing `pagehide` / `visibilitychange`) and automatically step down one memory tier per device; reclaim idle caches and workers on backgrounding, `minimed:memory-pressure`, and before loading the ~119 MiB e5 ONNX query model.
+- **Idle worker hibernation & unified cache eviction:** Add transparent idle hibernation for `ModuleShelf` shard workers (`60 s / 20 s / 10 s`), apply bounded LRU caps (`4 / 2 / 1` concurrent workers) to large OPFS modules (`DeferredModuleStore`) on all devices, and register `kr-briefings`, `search-result-cache`, `ModuleShelf`, `DeferredModuleStore`, and `e5-query-embedder` as evictable memory consumers.
+
 ## [0.6.137] - 2026-12-01
 
 - **iOS Home-Screen PWA Jetsam crash fix (SQLite-WASM worker memory):** Lower SQLite-WASM `INITIAL_MEMORY` from 64 MiB to 16 MiB (preserving `ALLOW_MEMORY_GROWTH=1`), skip background `warmModuleFiles()` on iOS standalone PWAs so shelf shards and large OPFS module workers open strictly on demand, and bound large OPFS module workers (`DeferredModuleStore`) to at most 2 simultaneously active workers with LRU eviction and 20 s idle shutdown.

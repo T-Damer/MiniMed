@@ -1,6 +1,7 @@
 import type { SearchResponse } from '@localmed/contracts';
 
 import type { SearchScope } from '@/features/search/ScopedMedicalCore';
+import { registerMemoryConsumer } from '@/state/memory-budget';
 
 /**
  * Device-local copies of completed and in-progress searches (owner 2026-10-07, versioned 2026-10-08): a query asked
@@ -49,7 +50,17 @@ export interface CachedSearch {
   readonly savedAt: string;
 }
 
+const ESTIMATED_SEARCH_ENTRY_BYTES = 1.5 * 1024 * 1024;
 const memory = new Map<string, StoredSearch>();
+
+registerMemoryConsumer({
+  id: 'search-result-memory-cache',
+  priority: 'cache',
+  estimatedBytes: () => memory.size * ESTIMATED_SEARCH_ENTRY_BYTES,
+  evict: () => {
+    memory.clear();
+  },
+});
 
 /** One key per query as the search sees it, under one data version. */
 export function searchCacheKey(identity: SearchCacheIdentity, dataVersion: string): string {

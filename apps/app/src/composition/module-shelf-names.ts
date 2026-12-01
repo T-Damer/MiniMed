@@ -51,6 +51,7 @@ const BUDGET_MAX_KIB = 384 * 1024;
 
 export interface ShelfCacheBudgetOptions {
   readonly constrainedIosStandalone?: boolean | undefined;
+  readonly minKiB?: number | undefined;
 }
 
 /** True when running inside an iOS/iPadOS Home-Screen PWA (`com.apple.webapp`). */
@@ -110,9 +111,9 @@ export function shelfCacheKiB(
   budgetKiB = SHELF_CACHE_BUDGET_KIB,
   options?: ShelfCacheBudgetOptions,
 ): number {
-  const minKiB = options?.constrainedIosStandalone
-    ? IOS_STANDALONE_SHELF_CACHE_MIN_KIB
-    : SHELF_CACHE_MIN_KIB;
+  const minKiB =
+    options?.minKiB ??
+    (options?.constrainedIosStandalone ? IOS_STANDALONE_SHELF_CACHE_MIN_KIB : SHELF_CACHE_MIN_KIB);
   const share = Math.floor(budgetKiB / Math.max(1, moduleCount));
   return -Math.min(SHELF_CACHE_MAX_KIB, Math.max(minKiB, share));
 }

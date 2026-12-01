@@ -1,6 +1,7 @@
 import type { DocumentIdentity, MedicalStore, StorageHealth } from '@localmed/storage';
 
 import type { ShelfFacts, ShelfFactsStore } from '@/composition/module-shelf-facts';
+import { enforceMemoryBudget, registerMemoryConsumer } from '@/state/memory-budget';
 
 /**
  * A large module (a drug set: its own OPFS pool and worker) mounted without being opened. The 13
@@ -55,12 +56,41 @@ interface ActiveDeferredEntry {
   evict(): Promise<void>;
 }
 
+/** Estimated RAM footprint of one live large OPFS worker (16 MiB WASM init + ~20 MiB worker VM). */
+const ESTIMATED_DEFERRED_WORKER_BYTES = 36 * 1024 * 1024;
 /** Stores mounted from kept facts whose file is not open yet, in mount order. */
 const waiting = new Set<() => Promise<unknown>>();
 /** Live deferred stores managed by a bounded concurrency budget. */
 const activeBudgetedEntries = new Set<ActiveDeferredEntry>();
 /** Callers waiting for an active budgeted worker to finish so it can be evicted. */
 const budgetWaiters: (() => void)[] = [];
+let budgetConsumerRegistered = false;
+
+/** Evicts every currently idle large-module OPFS worker to return its WASM heap to the OS. */
+export async function evictIdleDeferredModuleStores(): Promise<number> {
+  const idle = [...activeBudgetedEntries].filter(
+    (entry) => entry.inFlight === 0 && !entry.evicting,
+  );
+  await Promise.all(idle.map((entry) => entry.evict()));
+  return idle.length;
+}
+
+export function estimatedDeferredModuleMemoryBytes(): number {
+  return activeBudgetedEntries.size * ESTIMATED_DEFERRED_WORKER_BYTES;
+}
+
+function ensureBudgetConsumerRegistered(): void {
+  if (budgetConsumerRegistered) return;
+  budgetConsumerRegistered = true;
+  registerMemoryConsumer({
+    id: 'deferred-opfs-modules',
+    priority: 'worker',
+    estimatedBytes: estimatedDeferredModuleMemoryBytes,
+    evict: async () => {
+      await evictIdleDeferredModuleStores();
+    },
+  });
+}
 
 function wakeBudgetWaiter(): void {
   const next = budgetWaiters.shift();
@@ -169,9 +199,11 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
 
   const acquireBudgetSlot = async (): Promise<void> => {
     if (maxOpenStores === undefined) return;
+    ensureBudgetConsumerRegistered();
     while (!closed && !opened && !activeBudgetedEntries.has(budgetEntry)) {
       if (activeBudgetedEntries.size < maxOpenStores) {
         activeBudgetedEntries.add(budgetEntry);
+        void enforceMemoryBudget(ESTIMATED_DEFERRED_WORKER_BYTES);
         return;
       }
       const victim = findIdleBudgetVictim(budgetEntry);
@@ -340,4 +372,5 @@ export function resetDeferredModuleStoresForTests(): void {
   waiting.clear();
   activeBudgetedEntries.clear();
   budgetWaiters.length = 0;
+  budgetConsumerRegistered = false;
 }

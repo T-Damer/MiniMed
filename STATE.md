@@ -187,6 +187,7 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
+- 2026-12-01 release: 0.6.138 (`androidVersionCode: 154`) — process-wide adaptive `MemoryBudget` (`<= 512 MiB` standard / `288 MiB` constrained / `192 MiB` minimal) across all devices with automatic foreground Jetsam/OOM tier step-down, `ModuleShelf` idle worker hibernation, global LRU cap on large OPFS workers, and evictable caches (`kr-briefings`, `search-result-cache`, `e5-query-embedder`).
 - 2026-12-01 release: 0.6.137 (`androidVersionCode: 153`) — iOS standalone PWA 16 MiB WASM initial memory, skip background `warmModuleFiles()`, bounded LRU worker cap (`maxOpenStores: 2`, 20 s idle close) on large OPFS modules, and iOS 26/27 top scroll-edge haze fix (`html`/`body` hero band background + `#47453f` initial `theme-color`).
 - 2026-12-01 release: 0.6.136 (`androidVersionCode: 152`) — iOS standalone PWA Jetsam/status-bar/GPU/icon fixes, unified Drug First Screen, reader modal/flicker/perf fixes, flanking Bottom Bar 2, Dynamic Island silent save, Settings danger buttons, and Medications UX/flashcards/dictation.
 - 2026-11-27 release: 0.6.132 candidate adds reader enhancement progress. Full verification, full-corpus retrieval ratchet, forms and regulatory checks, and 12 Chromium reader/diary tests passed. The owner approved a new Android signing key, created and verified locally before publication.

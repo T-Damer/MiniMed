@@ -551,4 +551,40 @@ describe('ModuleShelf', () => {
     expect(old.filter((request) => request.type === 'read')).toHaveLength(1);
     expect(await shelf.read(file)).toEqual(image);
   });
+
+  it('hibernates idle shard workers to free WASM RAM and transparently respawns on the next query', async () => {
+    const created: ReturnType<typeof fakeWorker>[] = [];
+    const shelf = new ModuleShelf({
+      shardCount: 1,
+      createWorker: () => {
+        const next = fakeWorker((request) =>
+          request.type === 'init'
+            ? ({ id: request.id, result: ['a'] } as ShelfResponse)
+            : undefined,
+        );
+        created.push(next);
+        return next.worker;
+      },
+    });
+    const store = await shelf.open('a', 10, { cacheSizeKiB: -128 });
+    expect(await store.getChunk('c1')).toBe('getChunk:a');
+    expect(created).toHaveLength(1);
+    expect(shelf.estimatedMemoryBytes()).toBeGreaterThan(0);
+
+    // Hibernating terminates the idle worker and drops estimated memory to 0.
+    expect(shelf.hibernateIdleShards()).toBe(1);
+    expect(created[0]?.worker.terminated).toBe(true);
+    expect(shelf.estimatedMemoryBytes()).toBe(0);
+
+    // Subsequent queries transparently spawn a fresh worker, reopen + initialize, and answer.
+    expect(await store.getChunk('c2')).toBe('getChunk:a');
+    expect(created).toHaveLength(2);
+    expect(created[1]?.requests.map((request) => request.type)).toEqual(['init', 'open', 'batch']);
+    const batch = created[1]?.requests.find((request) => request.type === 'batch');
+    expect(batch?.type === 'batch' ? batch.calls.map((call) => call.method) : []).toEqual([
+      'initialize',
+      'getChunk',
+    ]);
+    await store.close();
+  });
 });

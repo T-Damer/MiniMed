@@ -36,6 +36,7 @@ import type {
   ShelfResponse,
   ShelfStats,
 } from '@/composition/module-shelf-protocol';
+import { getMemoryPolicy, registerMemoryConsumer } from '@/state/memory-budget';
 import { scheduleMacrotask } from '@/state/yield-task';
 
 import { RELEASE_VERSION } from '../../../../release';
@@ -137,6 +138,11 @@ export interface ModuleShelfOptions {
   readonly poolName?: (shard: number) => string;
   /** How long a worker without open files lives on, for the next install or core rebuild. */
   readonly idleShutdownMs?: number;
+  /**
+   * How long a shard worker with mounted files stays idle before hibernating to release its WASM
+   * heap and SQLite page caches back to the OS (reopened transparently on the next call).
+   */
+  readonly hibernateAfterMs?: number;
   /** Health and listings kept across starts; without it every start asks the files. */
   readonly facts?: ShelfFactsStore;
 }
@@ -146,9 +152,12 @@ interface ShelfShardOptions {
   readonly createWorker?: (() => ShelfWorker) | undefined;
   readonly poolName: string;
   readonly idleShutdownMs?: number | undefined;
+  readonly hibernateAfterMs?: number | undefined;
 }
 
 const IDLE_SHUTDOWN_MS = 4_000;
+/** Estimated RAM footprint of one live shelf shard worker (16 MiB WASM init + ~20 MiB worker VM). */
+const ESTIMATED_SHARD_WORKER_BYTES = 36 * 1024 * 1024;
 
 /** One worker and its pool: the files of the modules whose names hash to it. */
 class ShelfShard {
@@ -160,6 +169,9 @@ class ShelfShard {
   private readonly entries = new Map<string, ShelfEntry>();
   private queued: QueuedCall[] = [];
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  private hibernateTimer: ReturnType<typeof setTimeout> | undefined;
+  private flushing = false;
+  private warming = false;
   private failure: Error | undefined;
   private waitingForOtherTab: ((waiting: boolean) => void) | undefined;
   /** The pool's files, as its worker listed them at start and the shelf changed them since. */
@@ -232,8 +244,7 @@ class ShelfShard {
     byteLength: number,
     options: { readonly bytes?: Uint8Array; readonly cacheSizeKiB: number },
   ): Promise<ShelfModuleStore> {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = undefined;
+    this.clearTimers();
     // A file just written (`bytes`) is asked itself; an installed one may have kept facts.
     const known =
       options.bytes || this.entries.has(file) || !this.options.facts
@@ -251,6 +262,9 @@ class ShelfShard {
       entry.leases += 1;
     } else {
       const keptHealth = known?.health;
+      // Release raw bytes once written into the OPFS pool so JS memory does not retain them, and
+      // so reopening after worker hibernation reads directly from the OPFS pool file.
+      let pendingBytes = options.bytes;
       const created: ShelfEntry = {
         leases: 1,
         connect: () => {
@@ -259,8 +273,9 @@ class ShelfShard {
             file,
             byteLength,
             cacheSizeKiB: options.cacheSizeKiB,
-            ...(options.bytes ? { bytes: options.bytes } : {}),
+            ...(pendingBytes ? { bytes: pendingBytes } : {}),
           }).then(() => {
+            pendingBytes = undefined;
             this.files.add(file);
           });
           return created.opened;
@@ -291,6 +306,7 @@ class ShelfShard {
       this.scheduleIdleShutdown();
       throw cause;
     }
+    this.scheduleHibernate();
     return new ShelfModuleStore(this, file, current);
   }
 
@@ -337,46 +353,53 @@ class ShelfShard {
   }
 
   private async flushCalls(): Promise<void> {
-    // Calls issued in the microtasks that ran before this one are in the queue now.
-    await Promise.resolve();
-    const queued = this.queued;
-    this.queued = [];
-    // Files whose connection was left for later are opened now; a file that cannot be opened
-    // fails its own calls only.
-    const unopened = new Map<string, Error>();
-    await Promise.all(
-      [...new Set(queued.map((call) => call.file))].map(async (file) => {
-        const entry = this.entries.get(file);
-        if (!entry) return;
-        try {
-          await entry.connect();
-        } catch (cause) {
-          unopened.set(
-            file,
-            cause instanceof Error ? cause : new Error('The module file could not be opened.'),
-          );
-        }
-      }),
-    );
-    const calls = queued.filter((call) => {
-      const failure = unopened.get(call.file);
-      if (failure) call.reject(failure);
-      return !failure;
-    });
-    if (calls.length === 0) return;
+    this.clearTimers();
+    this.flushing = true;
     try {
-      const outcomes = (await this.send({
-        type: 'batch',
-        calls: calls.map(({ file, method, args }) => ({ file, method, args })),
-      })) as readonly ShelfCallOutcome[];
-      calls.forEach((call, index) => {
-        const outcome = outcomes[index];
-        if (outcome && 'value' in outcome) call.resolve(outcome.value);
-        else call.reject(new Error(outcome?.error ?? 'The module store call failed.'));
+      // Calls issued in the microtasks that ran before this one are in the queue now.
+      await Promise.resolve();
+      const queued = this.queued;
+      this.queued = [];
+      // Files whose connection was left for later are opened now; a file that cannot be opened
+      // fails its own calls only.
+      const unopened = new Map<string, Error>();
+      await Promise.all(
+        [...new Set(queued.map((call) => call.file))].map(async (file) => {
+          const entry = this.entries.get(file);
+          if (!entry) return;
+          try {
+            await entry.connect();
+          } catch (cause) {
+            unopened.set(
+              file,
+              cause instanceof Error ? cause : new Error('The module file could not be opened.'),
+            );
+          }
+        }),
+      );
+      const calls = queued.filter((call) => {
+        const failure = unopened.get(call.file);
+        if (failure) call.reject(failure);
+        return !failure;
       });
-    } catch (cause) {
-      const error = cause instanceof Error ? cause : new Error('The module shelf call failed.');
-      for (const call of calls) call.reject(error);
+      if (calls.length === 0) return;
+      try {
+        const outcomes = (await this.send({
+          type: 'batch',
+          calls: calls.map(({ file, method, args }) => ({ file, method, args })),
+        })) as readonly ShelfCallOutcome[];
+        calls.forEach((call, index) => {
+          const outcome = outcomes[index];
+          if (outcome && 'value' in outcome) call.resolve(outcome.value);
+          else call.reject(new Error(outcome?.error ?? 'The module store call failed.'));
+        });
+      } catch (cause) {
+        const error = cause instanceof Error ? cause : new Error('The module shelf call failed.');
+        for (const call of calls) call.reject(error);
+      }
+    } finally {
+      this.flushing = false;
+      this.scheduleHibernate();
     }
   }
 
@@ -389,10 +412,11 @@ class ShelfShard {
       // A connection that was never asked for has nothing to close.
       if (entry.opened) {
         await entry.opened.catch(() => undefined);
-        await this.send({ type: 'close', file });
+        if (this.worker) await this.send({ type: 'close', file });
       }
     } finally {
       this.scheduleIdleShutdown();
+      this.scheduleHibernate();
     }
   }
 
@@ -401,23 +425,81 @@ class ShelfShard {
    * all of them at once. One at a time: a reader's call for a single file waits for one open.
    */
   public async warm(): Promise<void> {
-    for (const [file, entry] of [...this.entries]) {
-      if (this.failure) return;
-      if (!entry.opened) await entry.connect().catch(() => undefined);
-      // A file mounted from kept facts is initialised by its first real call: do that here too,
-      // or the first search initialises every file it asks (5.5 s of a first search over 774
-      // sets with the CPU throttled four times).
-      if (entry.initPending && this.entries.get(file) === entry) {
-        await this.call(file, 'initialize', []).catch(() => undefined);
+    this.warming = true;
+    try {
+      for (const [file, entry] of [...this.entries]) {
+        if (this.failure) return;
+        if (!entry.opened) await entry.connect().catch(() => undefined);
+        // A file mounted from kept facts is initialised by its first real call: do that here too,
+        // or the first search initialises every file it asks (5.5 s of a first search over 774
+        // sets with the CPU throttled four times).
+        if (entry.initPending && this.entries.get(file) === entry) {
+          await this.call(file, 'initialize', []).catch(() => undefined);
+        }
       }
+    } finally {
+      this.warming = false;
+      this.scheduleHibernate();
     }
   }
 
+  /**
+   * Terminates an idle shard worker to free its WASM heap, SQLite page caches, and worker VM while
+   * keeping all mounted leases, kept facts, and document membership shortcuts intact. The next call
+   * transparently respawns the worker and opens only the files it touches.
+   */
+  public hibernate(): boolean {
+    if (
+      !this.worker ||
+      this.pending.size > 0 ||
+      this.queued.length > 0 ||
+      this.flushing ||
+      this.warming
+    ) {
+      return false;
+    }
+    this.clearTimers();
+    this.shutdown(new Error('The module shelf hibernated.'), false);
+    for (const entry of this.entries.values()) {
+      entry.opened = undefined;
+      entry.initSent = false;
+      entry.initPending = true;
+    }
+    return true;
+  }
+
   public dispose(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = undefined;
+    this.clearTimers();
     this.shutdown(new Error('The module shelf was closed.'));
     this.entries.clear();
+  }
+
+  private clearTimers(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    if (this.hibernateTimer) clearTimeout(this.hibernateTimer);
+    this.hibernateTimer = undefined;
+  }
+
+  private scheduleHibernate(): void {
+    const afterMs = this.options.hibernateAfterMs;
+    if (
+      afterMs === undefined ||
+      afterMs <= 0 ||
+      !this.worker ||
+      this.entries.size === 0 ||
+      this.pending.size > 0 ||
+      this.queued.length > 0 ||
+      this.flushing ||
+      this.warming
+    ) {
+      return;
+    }
+    if (this.hibernateTimer) clearTimeout(this.hibernateTimer);
+    this.hibernateTimer = setTimeout(() => {
+      this.hibernateTimer = undefined;
+      this.hibernate();
+    }, afterMs);
   }
 
   private scheduleIdleShutdown(): void {
@@ -542,6 +624,7 @@ export class ModuleShelf {
         createWorker: create ? () => create(index) : undefined,
         poolName: (options.poolName ?? shelfPoolName)(index),
         idleShutdownMs: options.idleShutdownMs,
+        hibernateAfterMs: options.hibernateAfterMs,
       });
       shard.onWaitingForOtherTab((waiting) => {
         const before = this.waitingShards.size > 0;
@@ -556,6 +639,24 @@ export class ModuleShelf {
   /** True once a shard could not start (no OPFS, a worker error): callers keep modules in memory. */
   public get unavailable(): boolean {
     return this.shards.some((shard) => shard.unavailable);
+  }
+
+  /** Hibernates every currently idle shard worker to return its WASM heap and caches to the OS. */
+  public hibernateIdleShards(): number {
+    let hibernated = 0;
+    for (const shard of this.shards) {
+      if (shard.hibernate()) hibernated += 1;
+    }
+    return hibernated;
+  }
+
+  /** Estimated RAM footprint of currently running shard workers. */
+  public estimatedMemoryBytes(): number {
+    let running = 0;
+    for (const shard of this.shards) {
+      if (shard.running) running += 1;
+    }
+    return running * ESTIMATED_SHARD_WORKER_BYTES;
   }
 
   /** True while a shard worker is alive (files are open, or an install is writing). */
@@ -884,6 +985,7 @@ export class ShelfModuleStore implements MedicalStore {
 }
 
 let sharedShelf: ModuleShelf | undefined;
+let unregisterShelfBudget: (() => void) | undefined;
 
 /**
  * The page's module shelf, or undefined where one cannot run (no worker, no OPFS, or a shelf that
@@ -898,12 +1000,29 @@ export function getModuleShelf(): ModuleShelf | undefined {
   ) {
     return undefined;
   }
-  const facts = getBrowserModuleFacts(RELEASE_VERSION);
-  sharedShelf ??= new ModuleShelf(facts ? { facts } : {});
+  if (!sharedShelf) {
+    const facts = getBrowserModuleFacts(RELEASE_VERSION);
+    const { shelfHibernateAfterMs } = getMemoryPolicy();
+    const shelf = new ModuleShelf({
+      ...(facts ? { facts } : {}),
+      hibernateAfterMs: shelfHibernateAfterMs,
+    });
+    sharedShelf = shelf;
+    unregisterShelfBudget = registerMemoryConsumer({
+      id: 'module-shelf',
+      priority: 'worker',
+      estimatedBytes: () => shelf.estimatedMemoryBytes(),
+      evict: () => {
+        shelf.hibernateIdleShards();
+      },
+    });
+  }
   return sharedShelf.unavailable ? undefined : sharedShelf;
 }
 
 export function resetModuleShelfForTests(): void {
+  unregisterShelfBudget?.();
+  unregisterShelfBudget = undefined;
   sharedShelf?.dispose();
   sharedShelf = undefined;
 }

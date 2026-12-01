@@ -1,5 +1,6 @@
 import { KD1_FUSION, KD1_PROFILE, NeuralQueryEmbedder } from '@localmed/search-semantic';
 import { createIdleRelease } from '@/features/onnx/idle-release';
+import { reclaimMemory, registerMemoryConsumer } from '@/state/memory-budget';
 import type { E5EmbedMessage, E5WorkerOutMessage } from './e5.worker';
 import { discardDownloadedE5Model, isDownloadedE5ModelInstalled } from './e5-model-cache';
 import { resolveE5ModelSource } from './e5-model-source';
@@ -43,11 +44,24 @@ function embeddingWorker(): Worker {
  * The 119 MB model leaves memory after five minutes without a query; the next query loads it
  * again, as the first one after a start does.
  */
+const ESTIMATED_E5_WORKER_BYTES = 120 * 1024 * 1024;
+
 const idleRelease = createIdleRelease(() => {
   if (pending.size > 0) return;
   worker?.terminate();
   worker = null;
 }, 5 * 60_000);
+
+registerMemoryConsumer({
+  id: 'e5-query-embedder',
+  priority: 'heavy-worker',
+  estimatedBytes: () => (worker && pending.size === 0 ? ESTIMATED_E5_WORKER_BYTES : 0),
+  evict: () => {
+    if (pending.size > 0) return;
+    worker?.terminate();
+    worker = null;
+  },
+});
 
 let installed: boolean | null = null;
 
@@ -80,6 +94,10 @@ async function encode(text: string): Promise<Float32Array> {
       installed = null;
       throw new Error('semantic-model-not-installed');
     }
+  }
+  if (!worker) {
+    // Reclaim idle caches and SQLite workers before loading the ~119 MiB ONNX query model.
+    await reclaimMemory('heavy-op', ESTIMATED_E5_WORKER_BYTES);
   }
   const requestId = ++requestCounter;
   const values = await new Promise<Float32Array>((resolve, reject) => {

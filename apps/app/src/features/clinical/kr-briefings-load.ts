@@ -1,13 +1,29 @@
 import type { CompiledKrBriefing, CompiledKrBriefingsPack } from '@localmed/contracts';
 
+import { registerMemoryConsumer } from '@/state/memory-budget';
+
 export interface LoadedKrBriefings {
   readonly pack: CompiledKrBriefingsPack;
   readonly byKrId: ReadonlyMap<string, CompiledKrBriefing>;
   readonly byOfficialId: ReadonlyMap<string, CompiledKrBriefing>;
 }
 
+const ESTIMATED_KR_BRIEFINGS_BYTES = 14 * 1024 * 1024;
 let cachedPromise: Promise<LoadedKrBriefings | null> | null = null;
 let cachedValue: LoadedKrBriefings | null = null;
+
+/** Drops the in-memory KR briefings pack under memory pressure; reloaded lazily on next read. */
+export function evictKrBriefingsCache(): void {
+  cachedValue = null;
+  cachedPromise = null;
+}
+
+registerMemoryConsumer({
+  id: 'kr-briefings-cache',
+  priority: 'cache',
+  estimatedBytes: () => (cachedValue ? ESTIMATED_KR_BRIEFINGS_BYTES : 0),
+  evict: evictKrBriefingsCache,
+});
 
 /** Synchronous peek of already-loaded KR briefings so opening a recommendation has zero async pop-in. */
 export function peekKrBriefings(): LoadedKrBriefings | null {
