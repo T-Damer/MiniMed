@@ -104,6 +104,7 @@ import { loadModuleCatalog } from '@/features/modules/module-catalog-state';
 import { contentModuleTaskProgress } from '@/features/modules/module-display';
 import {
   assertIdentityDocumentTarget,
+  findActiveModuleDownloadTask,
   installModulePointer,
   type ModulePointerResolution,
   modulePointerTargetAnchor,
@@ -114,6 +115,7 @@ import {
 import {
   getContentModuleRuntime,
   peekContentModuleRuntime,
+  subscribeContentModuleRuntime,
 } from '@/features/modules/module-runtime-service';
 import { canStepBack, pushRoute } from '@/state/app-back';
 import { getClinicalTabsEnabled } from '@/state/app-preferences';
@@ -1349,7 +1351,9 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
   const readerPendingTitle = (): string | undefined =>
     showsInstruction() && !instructionDocument() ? 'Открываем инструкцию' : pendingTitle();
 
-  const requestModulePointerInstall = async (): Promise<void> => {
+  const requestModulePointerInstall = async (
+    running?: ContentModuleDownloadTask,
+  ): Promise<void> => {
     const resolution = modulePointer();
     if (resolution?.state !== 'available' || modulePointerPending()) return;
     const pointerDocument = document();
@@ -1363,13 +1367,20 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const runtime =
       peekContentModuleRuntime() ?? getContentModuleRuntime(await loadModuleCatalog());
     if (!current()) return;
+    const activeTask =
+      running ?? findActiveModuleDownloadTask(runtime.listTasks(), resolution.module);
     setModulePointerPending(true);
-    setModulePointerProgress(null);
+    setModulePointerProgress(activeTask ? contentModuleTaskProgress(activeTask) : null);
     setModulePointerInstallError(null);
     try {
-      await installModulePointer(runtime, resolution, (progress) => {
-        if (current()) setModulePointerProgress(progress);
-      });
+      await installModulePointer(
+        runtime,
+        resolution,
+        (progress) => {
+          if (current()) setModulePointerProgress(progress);
+        },
+        activeTask,
+      );
       expectInstallTarget(resolution.pointer.targetDocumentId);
       if (!props.reconnectContent) {
         throw new Error('Набор загружен, но локальный поиск не удалось обновить.');
@@ -1431,6 +1442,54 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       }
     }
   };
+
+  // Follow any download already queued or started from Search / Settings for the open document
+  // pointer or drug instruction offer so the inside button never resets to «Загрузить».
+  createEffect(() => {
+    const resolution = modulePointer();
+    const offer = instructionOffer();
+    const targetModule = resolution?.state === 'available' ? resolution.module : null;
+    const offerModuleId = offer?.moduleId ?? null;
+    if (!targetModule && !offerModuleId) return;
+
+    let unsubscribeTasks: (() => void) | undefined;
+    const syncRuntime = (runtime: ReturnType<typeof peekContentModuleRuntime>): void => {
+      unsubscribeTasks?.();
+      unsubscribeTasks = undefined;
+      if (!runtime) return;
+
+      const checkActive = (): void => {
+        const tasks = runtime.listTasks();
+        if (targetModule && !modulePointerPending()) {
+          const activePointerTask = findActiveModuleDownloadTask(tasks, targetModule);
+          if (activePointerTask) void requestModulePointerInstall(activePointerTask);
+        }
+        if (offerModuleId && !instructionOfferPending()) {
+          const offerModule = runtime
+            .getCatalog()
+            .modules.find((entry) => entry.id === offerModuleId);
+          const activeOfferTask = offerModule
+            ? findActiveModuleDownloadTask(tasks, offerModule)
+            : undefined;
+          if (activeOfferTask) void installInstructionModule(activeOfferTask);
+        }
+      };
+
+      checkActive();
+      unsubscribeTasks = runtime.subscribe(() => {
+        checkActive();
+      });
+    };
+
+    const unsubscribeRuntime = subscribeContentModuleRuntime((nextRuntime) => {
+      syncRuntime(nextRuntime);
+    });
+    syncRuntime(peekContentModuleRuntime());
+    onCleanup(() => {
+      unsubscribeTasks?.();
+      unsubscribeRuntime();
+    });
+  });
 
   /**
    * The other edition of a clinical recommendation opens in the reader; when its module is not
@@ -1745,7 +1804,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
                 modulePointerProgress={modulePointerProgress()}
                 modulePointerInstallError={modulePointerInstallError()}
                 onNavigate={navigateTrail}
-                onInstallModulePointer={requestModulePointerInstall}
+                onInstallModulePointer={() => requestModulePointerInstall()}
                 {...(props.reconnectContent ? { onContentChanged: props.reconnectContent } : {})}
                 {...(editionNotice() ? { editionNotice: editionNotice() } : {})}
                 editionPending={editionPending()}

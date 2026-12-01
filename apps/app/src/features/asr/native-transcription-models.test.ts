@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   NATIVE_TRANSCRIPTION_MODEL_BYTES,
   NATIVE_TRANSCRIPTION_MODELS,
+  nativeModelsForEngine,
+  PARAKEET_TDT_V3_MODEL_BYTES,
+  PARAKEET_TDT_V3_MODELS,
 } from './native-transcription-models';
 
 describe('native transcription model manifest', () => {
@@ -40,5 +43,21 @@ describe('native transcription model manifest', () => {
     expect(tokens?.expectedSha256).toBe(
       '39abae20e692998290c574e606f11a9edef2902a1995463fcff63d1490cf22b7',
     );
+  });
+
+  it('pins Parakeet TDT 0.6B v3 INT8 artifacts to one immutable revision and bundles diarization', () => {
+    expect(PARAKEET_TDT_V3_MODELS).toHaveLength(4);
+    expect(PARAKEET_TDT_V3_MODEL_BYTES).toBe(670_576_784);
+    for (const artifact of PARAKEET_TDT_V3_MODELS) {
+      expect(artifact.expectedBytes).toBeGreaterThan(0);
+      expect(artifact.expectedSha256).toMatch(/^[a-f0-9]{64}$/u);
+      expect(artifact.url).toContain('/ed5d745623472f97cfc2e6c2916ee248798fc5a8/');
+      expect(artifact.url).not.toContain('/main/');
+    }
+    const bundle = nativeModelsForEngine('parakeet-tdt-0.6b-v3');
+    expect(bundle).toHaveLength(6);
+    expect(bundle.some((item) => item.id === 'parakeet-v3-encoder')).toBe(true);
+    expect(bundle.some((item) => item.id === 'pyannote-segmentation')).toBe(true);
+    expect(bundle.some((item) => item.id === 'campplus-speaker')).toBe(true);
   });
 });

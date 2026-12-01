@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   assertIdentityDocumentTarget,
   catalogContainsIdentityDocumentTarget,
+  findActiveModuleDownloadTask,
   installModulePointer,
   type ModulePointerDescriptor,
   type ModulePointerRuntime,
@@ -457,4 +458,58 @@ it('opens the verified original at its start for a synthetic classification exce
       source,
     ),
   ).toBe('original@1/paragraph');
+});
+
+describe('active download synchronization', () => {
+  it('finds an in-flight task started from another screen and joins it without restarting install', async () => {
+    const entry = moduleEntry('primary', ['target.document']);
+    const existingTask: ContentModuleDownloadTask = {
+      id: 'task-existing',
+      moduleId: entry.id,
+      version: entry.version,
+      state: 'downloading',
+      downloadedBytes: 512,
+      totalBytes: 1024,
+      includeSourceAssets: false,
+      runsInBackground: false,
+      errorMessage: null,
+    };
+    const completedTask: ContentModuleDownloadTask = {
+      ...existingTask,
+      state: 'completed',
+      downloadedBytes: 1024,
+    };
+
+    expect(findActiveModuleDownloadTask([completedTask], entry)).toBeUndefined();
+    expect(findActiveModuleDownloadTask([completedTask, existingTask], entry)).toBe(existingTask);
+
+    let listener: ((task: ContentModuleDownloadTask) => void) | undefined;
+    const install = vi.fn<ModulePointerRuntime['install']>();
+    const runtime: ModulePointerRuntime = {
+      install,
+      wait: vi.fn(async () => {
+        listener?.({ ...existingTask, downloadedBytes: 768 });
+        return completedTask;
+      }),
+      subscribe: vi.fn((nextListener) => {
+        listener = nextListener;
+        return () => {
+          listener = undefined;
+        };
+      }),
+    };
+
+    const progressValues: (number | null)[] = [];
+    const result = await installModulePointer(
+      runtime,
+      { state: 'available', pointer: pointer(), module: entry, message: null },
+      (fraction) => progressValues.push(fraction),
+      existingTask,
+    );
+
+    expect(install).not.toHaveBeenCalled();
+    expect(result.state).toBe('completed');
+    expect(progressValues.length).toBeGreaterThanOrEqual(2);
+    expect(progressValues.at(-1)).toBe(1);
+  });
 });

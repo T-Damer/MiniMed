@@ -50,6 +50,7 @@ import { medicationDocumentGroups } from '@/features/medications/medicationGroup
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
 import { SECTION_DOCUMENT_COUNTS } from '@/features/modules/module-catalog-shell';
 import { loadedModuleCatalog } from '@/features/modules/module-catalog-state';
+import { QuickNoteSplitTile } from '@/features/notes/QuickNoteSplitTile';
 import { PRESCRIPTION_TOOL } from '@/features/prescription/prescription-tool';
 import { LazyDefinitionReferencePanel } from '@/features/reference/LazyDefinitionReferencePanel';
 import { sameDocumentList } from '@/features/search/document-list';
@@ -71,6 +72,7 @@ import {
 } from '@/features/search/ScopedMedicalCore';
 import { SearchCoreStatusNote } from '@/features/search/SearchCoreStatusNote';
 import { type HomeFeature, SearchHomeIntro } from '@/features/search/SearchHomeIntro';
+import { SearchHomeToolsBlock } from '@/features/search/SearchHomeToolsBlock';
 import { SearchIcd11Offer } from '@/features/search/SearchIcd11Offer';
 import { SearchNoResults } from '@/features/search/SearchNoResults';
 import { SearchQuickAccess } from '@/features/search/SearchQuickAccess';
@@ -434,13 +436,17 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         </div>
       }
     >
-      <SearchSectionsOverview
-        rows={sectionsOverviewRows(sourceSections())}
-        shortcuts={sectionShortcutRows(downloads.catalog().modules)}
-        locked={sectionLocked}
-        waitMark={sectionWaitMark(waitingCoreStatus())}
-        onSelect={(next) => openSection(next)}
-      />
+      <>
+        <QuickNoteSplitTile class="quick-note-split--home" />
+        <SearchHomeToolsBlock tools={builtInTools()} />
+        <SearchSectionsOverview
+          rows={sectionsOverviewRows(sourceSections())}
+          shortcuts={sectionShortcutRows(downloads.catalog().modules)}
+          locked={sectionLocked}
+          waitMark={sectionWaitMark(waitingCoreStatus())}
+          onSelect={(next) => openSection(next)}
+        />
+      </>
     </Show>
   );
   /** Default graph: the current results and their neighbours, not the whole scope. */

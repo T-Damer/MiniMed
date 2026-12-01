@@ -121,6 +121,7 @@ export function AsrSettings(): JSX.Element {
   };
 
   const available = ASR_MODELS.filter((model) => model.runtimeReady);
+  const nativeOnly = ASR_MODELS.filter((model) => !model.runtimeReady);
   const activeModel = () => available.find((model) => model.id === (busy() ?? selected()));
   const statusLabel = (): string => {
     const loading = busy();
@@ -183,6 +184,18 @@ export function AsrSettings(): JSX.Element {
                     {removing() === model.id ? 'Удаляем…' : 'Удалить'}
                   </Button>
                 </Show>
+              </div>
+            )}
+          </For>
+          <For each={nativeOnly}>
+            {(model) => (
+              <div class="asr-settings__model">
+                <span class="asr-settings__model-copy">
+                  <span class="asr-settings__model-name">
+                    {model.choiceLabel} — {model.name}
+                  </span>
+                  <span class="asr-settings__model-state">{model.choiceHint}</span>
+                </span>
               </div>
             )}
           </For>

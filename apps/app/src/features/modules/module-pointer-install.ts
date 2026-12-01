@@ -336,10 +336,37 @@ export function resolveCatalogDocumentPointer(
   );
 }
 
+const ACTIVE_TASK_STATES = new Set<ContentModuleDownloadTask['state']>([
+  'queued',
+  'downloading',
+  'verifying',
+  'installing',
+]);
+
+/** Returns an in-flight download task for the given module, so another screen joins instead of restarting it. */
+export function findActiveModuleDownloadTask(
+  tasks: readonly ContentModuleDownloadTask[],
+  module: Pick<ContentModuleCatalogEntry, 'id' | 'version'>,
+): ContentModuleDownloadTask | undefined {
+  for (let index = tasks.length - 1; index >= 0; index -= 1) {
+    const task = tasks[index];
+    if (
+      task &&
+      task.moduleId === module.id &&
+      task.version === module.version &&
+      ACTIVE_TASK_STATES.has(task.state)
+    ) {
+      return task;
+    }
+  }
+  return undefined;
+}
+
 export async function installModulePointer(
   runtime: ModulePointerRuntime,
   resolution: ModulePointerResolution,
   onProgress?: (fraction: number | null) => void,
+  existingTask?: ContentModuleDownloadTask,
 ): Promise<ContentModuleDownloadTask> {
   if (resolution.state === 'unavailable' || !resolution.module) {
     throw new Error(resolution.message);
@@ -358,7 +385,7 @@ export async function installModulePointer(
     };
   }
 
-  const task = runtime.install(resolution.module);
+  const task = existingTask ?? runtime.install(resolution.module);
   onProgress?.(contentModuleTaskProgress(task));
   const unsubscribe = runtime.subscribe((nextTask) => {
     if (nextTask.id === task.id) onProgress?.(contentModuleTaskProgress(nextTask));

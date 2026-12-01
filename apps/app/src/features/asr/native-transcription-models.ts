@@ -1,22 +1,32 @@
+export type NativeAsrEngineId = 'gigaam-v3' | 'parakeet-tdt-0.6b-v3';
+
 export interface NativeTranscriptionModelArtifact {
   readonly id:
     | 'gigaam-encoder'
     | 'gigaam-decoder'
     | 'gigaam-joiner'
     | 'gigaam-tokens'
+    | 'parakeet-v3-encoder'
+    | 'parakeet-v3-decoder'
+    | 'parakeet-v3-joiner'
+    | 'parakeet-v3-tokens'
     | 'pyannote-segmentation'
     | 'campplus-speaker';
   readonly fileName: string;
   readonly url: string;
   readonly expectedBytes: number;
   readonly expectedSha256: string;
-  readonly license: 'MIT' | 'Apache-2.0';
+  readonly license: 'MIT' | 'Apache-2.0' | 'CC-BY-4.0';
   readonly source: string;
 }
 
 const GIGAAM_V3_RNNT_REV = 'a6039be7cee829a9044a69ac0ebaf1c191217c97';
 const GIGAAM_V3_RNNT_SOURCE =
   'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16';
+
+const PARAKEET_TDT_V3_REV = 'ed5d745623472f97cfc2e6c2916ee248798fc5a8';
+const PARAKEET_TDT_V3_SOURCE =
+  'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8';
 
 export const NATIVE_TRANSCRIPTION_MODELS: readonly NativeTranscriptionModelArtifact[] = [
   {
@@ -79,3 +89,62 @@ export const NATIVE_TRANSCRIPTION_MODEL_BYTES = NATIVE_TRANSCRIPTION_MODELS.redu
   (total, artifact) => total + artifact.expectedBytes,
   0,
 );
+
+/**
+ * NVIDIA Parakeet TDT 0.6B v3 (INT8, 25 European languages including Russian, native punctuation)
+ * packaged for sherpa-onnx transducer inference on native Android / desktop runtimes.
+ */
+export const PARAKEET_TDT_V3_MODELS: readonly NativeTranscriptionModelArtifact[] = [
+  {
+    id: 'parakeet-v3-encoder',
+    fileName: 'parakeet-tdt-0.6b-v3.encoder.int8.onnx',
+    url: `${PARAKEET_TDT_V3_SOURCE}/resolve/${PARAKEET_TDT_V3_REV}/encoder.int8.onnx?download=true`,
+    expectedBytes: 652_282_294,
+    expectedSha256: '1afbe69c1ffdabee94755f42e4daf1d93549131a3da11356bda84fcef0f2c479',
+    license: 'CC-BY-4.0',
+    source: PARAKEET_TDT_V3_SOURCE,
+  },
+  {
+    id: 'parakeet-v3-decoder',
+    fileName: 'parakeet-tdt-0.6b-v3.decoder.int8.onnx',
+    url: `${PARAKEET_TDT_V3_SOURCE}/resolve/${PARAKEET_TDT_V3_REV}/decoder.int8.onnx?download=true`,
+    expectedBytes: 11_845_274,
+    expectedSha256: '0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5',
+    license: 'CC-BY-4.0',
+    source: PARAKEET_TDT_V3_SOURCE,
+  },
+  {
+    id: 'parakeet-v3-joiner',
+    fileName: 'parakeet-tdt-0.6b-v3.joiner.int8.onnx',
+    url: `${PARAKEET_TDT_V3_SOURCE}/resolve/${PARAKEET_TDT_V3_REV}/joiner.int8.onnx?download=true`,
+    expectedBytes: 6_355_277,
+    expectedSha256: 'cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98',
+    license: 'CC-BY-4.0',
+    source: PARAKEET_TDT_V3_SOURCE,
+  },
+  {
+    id: 'parakeet-v3-tokens',
+    fileName: 'parakeet-tdt-0.6b-v3.tokens.txt',
+    url: `${PARAKEET_TDT_V3_SOURCE}/resolve/${PARAKEET_TDT_V3_REV}/tokens.txt?download=true`,
+    expectedBytes: 93_939,
+    expectedSha256: 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d',
+    license: 'CC-BY-4.0',
+    source: PARAKEET_TDT_V3_SOURCE,
+  },
+] as const;
+
+export const PARAKEET_TDT_V3_MODEL_BYTES = PARAKEET_TDT_V3_MODELS.reduce(
+  (total, artifact) => total + artifact.expectedBytes,
+  0,
+);
+
+/** Returns the complete sherpa-onnx artifact bundle (ASR + speaker diarization) for the chosen engine. */
+export function nativeModelsForEngine(
+  engine: NativeAsrEngineId,
+): readonly NativeTranscriptionModelArtifact[] {
+  if (engine === 'gigaam-v3') return NATIVE_TRANSCRIPTION_MODELS;
+  const diarization = NATIVE_TRANSCRIPTION_MODELS.filter(
+    (artifact) => artifact.id === 'pyannote-segmentation' || artifact.id === 'campplus-speaker',
+  );
+  return [...PARAKEET_TDT_V3_MODELS, ...diarization];
+}

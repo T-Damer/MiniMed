@@ -77,6 +77,19 @@ export const ASR_MODELS: readonly AsrModelDescriptor[] = [
     downloadBytes: 805_400_000,
   },
   {
+    id: 'parakeet-tdt-0.6b-v3-onnx',
+    name: 'Parakeet TDT 0.6B v3 (INT8 ONNX)',
+    description:
+      'Быстрая многоязычная диктовка NVIDIA с русской пунктуацией через sherpa-onnx (нативное приложение).',
+    choiceLabel: 'Ультра (Parakeet)',
+    choiceHint:
+      'Точная и быстрая диктовка с пунктуацией (~671 МБ, ~1.2 ГБ ОЗУ). Работает через sherpa-onnx в нативном приложении.',
+    language: 'multilingual',
+    preferredForRussian: true,
+    runtimeReady: false,
+    downloadBytes: 670_576_784,
+  },
+  {
     id: 'gigaam-v3-onnx',
     name: 'GigaAM v3 RNN-T (ONNX)',
     description: 'работает в приложении Android через sherpa-onnx',

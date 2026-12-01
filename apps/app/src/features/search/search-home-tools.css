@@ -1,0 +1,111 @@
+.search-home-tools {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: var(--home-gap, 1rem);
+}
+
+.search-home-tools__title {
+  margin: 0;
+  padding-inline: 0.25rem;
+  color: var(--theme-text);
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.search-home-tools__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 720px) {
+  .search-home-tools__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.search-home-tools__item {
+  min-width: 0;
+}
+
+.search-home-tools__card {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.85rem;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+.search-home-tools__card:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: -2px;
+}
+
+.search-home-tools__card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.search-home-tools__icon-frame {
+  display: grid;
+  width: 2.125rem;
+  height: 2.125rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.55rem;
+  color: var(--theme-accent);
+  background: var(--theme-accent-soft);
+}
+
+.search-home-tools__icon {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.search-home-tools__copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.search-home-tools__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.search-home-tools__hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search-home-tools__card:not(:disabled):hover {
+    background: var(--theme-hover-surface);
+    border-color: color-mix(in srgb, var(--theme-accent) 40%, var(--theme-border));
+  }
+}

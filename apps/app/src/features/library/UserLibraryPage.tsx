@@ -22,6 +22,7 @@ import {
   ConversationRecordingList,
   useConversationRecordings,
 } from '@/features/conversations/ConversationRecordingList';
+import { conversationSession } from '@/features/conversations/conversation-session';
 import { ComputerFolderView, computerPlaceTitle } from '@/features/library/ComputerFolderView';
 import { UserLibraryPlaces } from '@/features/library/UserLibraryPlaces';
 import { createLibraryDropHandlers, FOLDER_DRAG_TYPE } from '@/features/library/user-library-drag';
@@ -59,6 +60,8 @@ import {
   notesWorksheetPath,
   notesWorksheetsPath,
 } from '@/features/notes/notes-routing';
+import { QuickNoteSplitTile } from '@/features/notes/QuickNoteSplitTile';
+import { openNewQuickNote } from '@/features/notes/quick-note-entry';
 import { OcrLanguagePackSheet } from '@/features/ocr/OcrLanguagePackSheet';
 import { ensureOcrLanguagePackFiles } from '@/features/ocr/ocr-language-pack';
 import { quickToolsFromCatalog } from '@/features/search/quick-tools';
@@ -1417,6 +1420,18 @@ export function UserLibraryPage(props: {
 
   const pageActions = (): readonly AppContextMenuAction[] => [
     {
+      id: 'new-note',
+      label: 'Новая заметка',
+      icon: 'note-pencil',
+      onSelect: openNewQuickNote,
+    },
+    {
+      id: 'dictate-note',
+      label: conversationSession.recorder() ? 'Открыть запись' : 'Надиктовать',
+      icon: 'microphone',
+      onSelect: () => void conversationSession.prepare(),
+    },
+    {
       id: 'folder',
       label: 'Создать папку',
       icon: 'folder-open',
@@ -2233,6 +2248,15 @@ export function UserLibraryPage(props: {
             </form>
           </OverlayDialog>
 
+          <Show
+            when={
+              !sourceView() &&
+              searchQuery().trim().length === 0 &&
+              (showPlaces() || currentFolderId() === USER_LIBRARY_NOTES_FOLDER_ID)
+            }
+          >
+            <QuickNoteSplitTile class="quick-note-split--files" />
+          </Show>
           <Show when={showPlaces()}>
             <UserLibraryPlaces kinds={kindCounts()} onOpen={navigate} />
           </Show>

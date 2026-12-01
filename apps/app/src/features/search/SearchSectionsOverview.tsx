@@ -27,7 +27,7 @@ export function SearchSectionsOverview(props: {
   return (
     <section class="search-sections" aria-labelledby="search-sections-title">
       <h2 class="search-sections__title" id="search-sections-title">
-        Разделы
+        Базы знаний
       </h2>
       <ul class="search-sections__list">
         <For each={props.rows}>
