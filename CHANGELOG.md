@@ -4,6 +4,10 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.141] - 2026-12-01
+
+- **Hotfix Search screen crash (`ReferenceError` TDZ in `SearchHome`):** Move `sourceSections` memo declaration above `totalKnowledgeDocuments` in `SearchHome.tsx` so opening `#/search` never throws `Cannot access '<var>' before initialization` during initial reactive setup on iOS/web.
+
 ## [0.6.140] - 2026-12-01
 
 - **Migration `012` compact `zstd` packs & transparent JS reader:** Add `localmed_ingest.compact_pack` (`medbase compact-pack` CLI) and `CompactTextReader` (`fzstd`) in `@localmed/storage-sqlite` with batch-safe multi-document hydration, deduplicated WebP/AVIF `media_assets`, non-clinical FTS5 filtering, dropped legacy `feature-hash` vectors, and embedded `document_briefings` keyed by `source_sha256` (measured `4.17×` size reduction on 50 real КР packs with `4.6 ms` p50 cold document open).

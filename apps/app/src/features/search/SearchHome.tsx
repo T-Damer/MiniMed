@@ -238,6 +238,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   const [sections, setSections] = createSignal(
     searchCatalogSections([], displayedSources.tools, SECTION_DOCUMENT_COUNTS),
   );
+  // Clinical analysis is a way of reading any source, so it is a switch, not a source.
+  const sourceSections = createMemo(() =>
+    sections().filter((section) => section.id !== 'diagnosis'),
+  );
   createEffect(() => {
     const sources = sectionSources();
     if (!props.active || sources === displayedSources) return;
@@ -887,10 +891,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   /** The source the clinical-analysis switch returns to when it is turned off. */
   const [sourceScope, setSourceScope] = createSignal<SearchScope>('all');
   const clinicalAnalysis = () => scope() === 'diagnosis';
-  // Clinical analysis is a way of reading any source, so it is a switch, not a source.
-  const sourceSections = createMemo(() =>
-    sections().filter((section) => section.id !== 'diagnosis'),
-  );
   /**
    * The chosen section (or its subsection) names the empty field's pill once it scrolled away, so
    * the reader still sees where the search looks (owner 2026-11-06); «Все источники» says «Поиск».
