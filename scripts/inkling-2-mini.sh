@@ -5,10 +5,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+GLOBAL_MODELS_DIR="${GLOBAL_MODELS_DIR:-$HOME/Models}"
 ENGINE_DIR="${ATOMIC_ENGINE_DIR:-$ROOT_DIR/data/tools/atomic-engine}"
 SERVER_BIN="$ENGINE_DIR/build-metal-release/bin/llama-server"
-MODEL_DIR="${INKLING_MODEL_DIR:-$ROOT_DIR/data/models/inkling-2-mini}"
-MODEL_FILE="${INKLING_MODEL_FILE:-$MODEL_DIR/Inkling-2-Mini-AD-IQ2_M.gguf}"
+MODEL_DIR="${INKLING_MODEL_DIR:-$GLOBAL_MODELS_DIR/oracomputing/Inkling-2-Mini-Ora-GGUF}"
+MODEL_FILE="${INKLING_MODEL_FILE:-$MODEL_DIR/Inkling-2-Mini-Ora-2.6bpw.gguf}"
 DRAFT_FILE="${INKLING_DRAFT_FILE:-$MODEL_DIR/dspark-Inkling-2-Mini-Q8_0.gguf}"
 
 BUDGET_GIB="${INKLING_BUDGET_GIB:-16}"
@@ -46,7 +47,7 @@ setup_engine() {
   if [ ! -f "$MODEL_FILE" ]; then
     curl -fL --http1.1 --retry 5 --retry-delay 3 -C - \
       -o "$MODEL_FILE" \
-      "https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/resolve/main/$(basename "$MODEL_FILE")"
+      "https://huggingface.co/oracomputing/Inkling-2-Mini-Ora-GGUF/resolve/main/$(basename "$MODEL_FILE")"
   fi
 }
 

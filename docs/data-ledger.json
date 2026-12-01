@@ -684,34 +684,14 @@
       "modified": "2026-11-06"
     },
     {
-      "path": "data/models/inkling-2-mini",
-      "class": "REBUILDABLE",
-      "producer": "scripts/inkling-2-mini.sh setup (downloads AtomicChat/Inkling-2-Mini-GGUF Inkling-2-Mini-AD-IQ2_M.gguf + dspark-Inkling-2-Mini-Q8_0.gguf from Hugging Face)",
-      "consumers": ["scripts/inkling-2-mini.sh serve", "scripts/inkling-drug-extract.ts"],
-      "rebuild": "bash scripts/inkling-2-mini.sh setup",
-      "note": "Local workstation weights for Inkling 2 Mini (AD-IQ2_M 8.67 GB + DSpark Q8_0 481 MiB) run under Atomic Engine's 16 GiB managed RAM budget for typed drug & КР schema extraction experiments.",
-      "bytes": 9168949376,
-      "modified": "2026-11-23"
-    },
-    {
       "path": "data/tools/atomic-engine",
       "class": "REBUILDABLE",
       "producer": "scripts/inkling-2-mini.sh setup (git clone codex/expert-weight-source + CMake Metal release build)",
       "consumers": ["scripts/inkling-2-mini.sh serve"],
       "rebuild": "bash scripts/inkling-2-mini.sh setup",
-      "note": "Local Apple Silicon Metal build of AtomicBot-ai/atomic-engine (codex/expert-weight-source) with managed expert-memory budgeting (--engine-budget-mib).",
+      "note": "Local Apple Silicon Metal build of AtomicBot-ai/atomic-engine (codex/expert-weight-source) with managed expert-memory budgeting (--engine-budget-mib). Models live globally in ~/Models.",
       "bytes": 418044999,
       "modified": "2026-11-23"
-    },
-    {
-      "path": "data/models/qwen3-vl-4b",
-      "class": "REBUILDABLE",
-      "producer": "Hugging Face download of Qwen/Qwen3-VL-4B-Instruct-GGUF (Qwen3VL-4B-Instruct-Q4_K_M.gguf + mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf)",
-      "consumers": ["scripts/vlm-ocr-repair.py", "scripts/vlm-ocr-repair.sh"],
-      "rebuild": "curl -L Qwen/Qwen3-VL-4B-Instruct-GGUF Qwen3VL-4B-Instruct-Q4_K_M.gguf + mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf into data/models/qwen3-vl-4b/",
-      "note": "Local 4B multilingual DocVLM OCR weights (2.75 GiB) served via Homebrew llama-server under a <4 GiB RAM limit for repairing flagged scanned Russian GRLS instructions.",
-      "bytes": 2951255968,
-      "modified": "2026-11-24"
     }
   ]
 }

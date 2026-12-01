@@ -28,6 +28,7 @@ import {
   renameSync,
   writeFileSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 
 const SCHEMA_VERSION = 3;
@@ -1369,9 +1370,15 @@ class ManagedInklingServer {
   async ensureRunning(): Promise<void> {
     if (await this.isHealthy()) return;
     await this.stop();
+    const globalModelsDir = process.env['GLOBAL_MODELS_DIR'] ?? join(homedir(), 'Models');
+    const inklingDir =
+      process.env['INKLING_MODEL_DIR'] ??
+      join(globalModelsDir, 'oracomputing/Inkling-2-Mini-Ora-GGUF');
     const bin = 'data/tools/atomic-engine/build-metal-release/bin/llama-server';
-    const model = 'data/models/inkling-2-mini/Inkling-2-Mini-AD-IQ2_M.gguf';
-    const draft = 'data/models/inkling-2-mini/dspark-Inkling-2-Mini-Q8_0.gguf';
+    const model =
+      process.env['INKLING_MODEL_FILE'] ?? join(inklingDir, 'Inkling-2-Mini-Ora-2.6bpw.gguf');
+    const draft =
+      process.env['INKLING_DRAFT_FILE'] ?? join(inklingDir, 'dspark-Inkling-2-Mini-Q8_0.gguf');
 
     const args =
       this.mode === 'batched'
@@ -1702,7 +1709,7 @@ async function encodeSingleDrug(
     sections_used: combinedSections,
     excerpt_chars: pass1Excerpt.excerpt.length + pass2Excerpt.excerpt.length,
     encoded_at: new Date().toISOString(),
-    model: 'Inkling-2-Mini-AD-IQ2_M',
+    model: basename(process.env['INKLING_MODEL_FILE'] ?? 'Inkling-2-Mini-Ora-2.6bpw.gguf', '.gguf'),
     finish_reason:
       pass1.finishReason === 'limit' || pass2.finishReason === 'limit'
         ? `p1:${pass1.finishReason},p2:${pass2.finishReason}`

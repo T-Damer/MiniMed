@@ -37,8 +37,11 @@ from typing import Any
 import pymupdf
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL = REPO / "data/models/qwen3-vl-4b/Qwen3VL-4B-Instruct-Q4_K_M.gguf"
-DEFAULT_MMPROJ = REPO / "data/models/qwen3-vl-4b/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
+GLOBAL_MODELS_DIR = Path(os.environ.get("GLOBAL_MODELS_DIR") or (Path.home() / "Models"))
+DEFAULT_MODEL = GLOBAL_MODELS_DIR / "Qwen/Qwen3-VL-4B-Instruct-GGUF/Qwen3VL-4B-Instruct-Q4_K_M.gguf"
+DEFAULT_MMPROJ = (
+    GLOBAL_MODELS_DIR / "Qwen/Qwen3-VL-4B-Instruct-GGUF/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
+)
 DEFAULT_FLAWS = REPO / "data/build/drug-properties-inkling/flaws.jsonl"
 DEFAULT_LEXICON = REPO / "data/build/grls-ocr-lexicon.json"
 DEFAULT_OUT_MD = REPO / "data/intermediate/grls-vlm-ocr"

@@ -19,7 +19,8 @@
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
 
 const LEDGER_PATH = 'data/build/official-clinical-coverage-ledger.json';
 const RAW_KR_DIR = 'data/raw/official-clinical-documents';
@@ -147,9 +148,15 @@ function buildExcerpt(raw: Record<string, unknown>, maxChars: number): string {
 }
 
 async function startInklingServer(port: number, logPath: string): Promise<ChildProcess> {
+  const globalModelsDir = process.env['GLOBAL_MODELS_DIR'] ?? join(homedir(), 'Models');
+  const inklingDir =
+    process.env['INKLING_MODEL_DIR'] ??
+    join(globalModelsDir, 'oracomputing/Inkling-2-Mini-Ora-GGUF');
   const bin = 'data/tools/atomic-engine/build-metal-release/bin/llama-server';
-  const model = 'data/models/inkling-2-mini/Inkling-2-Mini-AD-IQ2_M.gguf';
-  const draft = 'data/models/inkling-2-mini/dspark-Inkling-2-Mini-Q8_0.gguf';
+  const model =
+    process.env['INKLING_MODEL_FILE'] ?? join(inklingDir, 'Inkling-2-Mini-Ora-2.6bpw.gguf');
+  const draft =
+    process.env['INKLING_DRAFT_FILE'] ?? join(inklingDir, 'dspark-Inkling-2-Mini-Q8_0.gguf');
   const args = [
     '-m',
     model,
@@ -339,7 +346,10 @@ async function main(): Promise<void> {
             decode_tok_s: json.timings?.predicted_per_second
               ? Number(json.timings.predicted_per_second.toFixed(1))
               : null,
-            model: 'Inkling-2-Mini-AD-IQ2_M',
+            model: basename(
+              process.env['INKLING_MODEL_FILE'] ?? 'Inkling-2-Mini-Ora-2.6bpw.gguf',
+              '.gguf',
+            ),
             finish_reason: json.stop_type ?? 'unknown',
             data: parsed,
           })}\n`,
