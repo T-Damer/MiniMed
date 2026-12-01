@@ -42,6 +42,11 @@ import sqlite3InitModule, {
   type SqlValue,
 } from '@sqlite.org/sqlite-wasm';
 
+import {
+  CompactTextReader,
+  type StoredDocumentBriefing,
+  type StoredMediaAsset,
+} from './compact-text';
 import { createDefinitionReferenceDispatch } from './definition-reference-dispatch';
 import { SCHEMA_SQL } from './generated/schema';
 import { findInstalledPackFile, resolveOpfsCacheFile } from './opfs-cache-identity';
@@ -824,6 +829,7 @@ export class SqliteMedicalStore implements MedicalStore {
   private referenceDispatch: ReturnType<typeof createDefinitionReferenceDispatch> | undefined;
   private embeddingProfiles: readonly EmbeddingProfile[] | undefined;
   private readonly vectorIndexes = new Map<string, VectorIndex>();
+  private readonly compactText: CompactTextReader;
 
   public async reference(request: DefinitionReferenceRequest): Promise<DefinitionReferenceReply> {
     if (!this.initialized || !this.database.pointer)
@@ -838,7 +844,9 @@ export class SqliteMedicalStore implements MedicalStore {
     private readonly database: Database,
     private readonly sqliteVersion: string,
     private readonly healthHints: StoreHealthHints = MEMORY_HEALTH,
-  ) {}
+  ) {
+    this.compactText = new CompactTextReader(database);
+  }
 
   public static async create(): Promise<SqliteMedicalStore> {
     const sqlite = await getSqliteModule();
@@ -1428,43 +1436,63 @@ export class SqliteMedicalStore implements MedicalStore {
 
   public async getChunksByDocument(documentId: string): Promise<readonly ChunkRecord[]> {
     this.assertInitialized();
-    return queryRows(
-      this.database,
-      `${CHUNK_SELECT}
-       JOIN sections s ON s.id = c.section_id
-       JOIN document_versions dv ON dv.id = s.document_version_id
-       WHERE dv.document_id = ?
-       ORDER BY s.order_index, c.order_index`,
-      documentId,
-    ).map(toChunk);
+    return this.compactText.hydrateChunks(
+      queryRows(
+        this.database,
+        `${CHUNK_SELECT}
+         JOIN sections s ON s.id = c.section_id
+         JOIN document_versions dv ON dv.id = s.document_version_id
+         WHERE dv.document_id = ?
+         ORDER BY s.order_index, c.order_index`,
+        documentId,
+      ).map(toChunk),
+    );
   }
 
   public async getChunksBySection(sectionId: string): Promise<readonly ChunkRecord[]> {
     this.assertInitialized();
-    return queryRows(
-      this.database,
-      `${CHUNK_SELECT} WHERE c.section_id = ? ORDER BY c.order_index`,
-      sectionId,
-    ).map(toChunk);
+    return this.compactText.hydrateChunks(
+      queryRows(
+        this.database,
+        `${CHUNK_SELECT} WHERE c.section_id = ? ORDER BY c.order_index`,
+        sectionId,
+      ).map(toChunk),
+    );
   }
 
   public async getChunk(id: string): Promise<ChunkRecord | null> {
     this.assertInitialized();
     const row = queryRows(this.database, `${CHUNK_SELECT} WHERE c.id = ? LIMIT 1`, id)[0];
-    return row ? toChunk(row) : null;
+    return row ? this.compactText.hydrateChunk(toChunk(row)) : null;
   }
 
   public async getChunkWindow(chunkId: string, radius: number): Promise<readonly ChunkRecord[]> {
     this.assertInitialized();
     const focus = await this.getChunk(chunkId);
     if (!focus) return [];
-    return queryRows(
-      this.database,
-      `${CHUNK_SELECT}
-       WHERE c.document_version_id = ? AND c.order_index BETWEEN ? AND ?
-       ORDER BY c.order_index`,
-      [focus.documentVersionId, Math.max(0, focus.orderIndex - radius), focus.orderIndex + radius],
-    ).map(toChunk);
+    return this.compactText.hydrateChunks(
+      queryRows(
+        this.database,
+        `${CHUNK_SELECT}
+         WHERE c.document_version_id = ? AND c.order_index BETWEEN ? AND ?
+         ORDER BY c.order_index`,
+        [
+          focus.documentVersionId,
+          Math.max(0, focus.orderIndex - radius),
+          focus.orderIndex + radius,
+        ],
+      ).map(toChunk),
+    );
+  }
+
+  public async getMediaAsset(sha256: string): Promise<StoredMediaAsset | null> {
+    this.assertInitialized();
+    return this.compactText.getMediaAsset(sha256);
+  }
+
+  public async getDocumentBriefing(documentId: string): Promise<StoredDocumentBriefing | null> {
+    this.assertInitialized();
+    return this.compactText.getDocumentBriefing(documentId);
   }
 
   /** The cold lookup reads a few exact keys from the alias index. */
@@ -1593,9 +1621,11 @@ export class SqliteMedicalStore implements MedicalStore {
       [JSON.stringify([...scoreByChunk.keys()])],
     );
 
+    const hydratedChunks = this.compactText.hydrateChunks(rows.map(toChunk));
     return rows
-      .map((row): VectorHit | null => {
-        const chunk = toChunk(row);
+      .map((row, index): VectorHit | null => {
+        const chunk = hydratedChunks[index];
+        if (!chunk) return null;
         const score = scoreByChunk.get(chunk.id);
         if (score === undefined) return null;
         return {
@@ -1848,7 +1878,7 @@ export class SqliteMedicalStore implements MedicalStore {
     );
     const rowByChunk = new Map(rows.map((row) => [readString(row, 'chunk_id'), row]));
     const documents = new Map<string, DocumentRecord>();
-    return matches.flatMap(({ chunkId, rank }) => {
+    const rawHits = matches.flatMap(({ chunkId, rank }) => {
       const row = rowByChunk.get(chunkId);
       if (!row) return [];
       const documentId = readString(row, 'id');
@@ -1859,6 +1889,11 @@ export class SqliteMedicalStore implements MedicalStore {
       }
       return [{ chunk: toChunk(row), section: toSection(row), document, rank }];
     });
+    const hydratedChunks = this.compactText.hydrateChunks(rawHits.map((hit) => hit.chunk));
+    return rawHits.map((hit, index) => ({
+      ...hit,
+      chunk: hydratedChunks[index] ?? hit.chunk,
+    }));
   }
 
   /**
@@ -1975,6 +2010,7 @@ export class SqliteMedicalStore implements MedicalStore {
   }
 
   public async close(): Promise<void> {
+    this.compactText.reset();
     if (this.database.isOpen()) this.database.close();
     this.initialized = false;
   }

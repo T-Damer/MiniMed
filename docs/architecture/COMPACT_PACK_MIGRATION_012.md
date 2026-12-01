@@ -38,9 +38,32 @@ Scanned **1,259** official clinical recommendation JSONs in `data/raw/official-c
 | `document_media_refs` | Maps `(document_version_id, asset_key) -> media_sha256`. |
 | `document_briefings` | Compact JSON first-screen briefing per document keyed by `source_sha256` + `schema_version`. |
 
+## Measured 50-КР Pilot Benchmark (2026-12-01)
+
+Consolidated a stratified sample of **50 real Clinical Recommendation packs** from `data/build/release-clinical/clinical-*.db` (covering min 436 KiB → median 2.08 MiB → max 7.57 MiB across all 723 packs) via `localmed_ingest.compact_pack.compact_packs` (CLI: `medbase compact-pack`):
+
+| Metric | 50 Separate Legacy Packs | 1 Consolidated Migration `012` Pack | Delta |
+| --- | ---: | ---: | ---: |
+| File count | 50 `.db` files | **1 `.db` file** | −98% open handles |
+| Total SQLite size on disk | **116.78 MiB** | **28.02 MiB** (`fts_prefix=""`, `page_size=4096`) | **4.17× smaller** |
+| Verbatim medical text (10,818 chunks, 7.11M chars) | 11.46 MiB raw UTF-8 (+ 11.46 MiB `normalized_text`) | **2.31 MiB** (`zstd -12` blocks, lossless SHA-256 verified) | **4.97× smaller** (text) |
+| Legacy `feature-hash` embeddings | 5.95 MiB | **0 MiB** (dropped; real neural/E5 embeddings preserved) | −5.95 MiB |
+| First-screen briefings (`document_briefings`) | separate JSON | **47/50 embedded** (`0.55 MiB`, keyed by `source_sha256`) | instant 0.05 ms/doc |
+| Non-clinical sections excluded from FTS5 | 0 | **149 chunks** (verbatim text preserved, search spam removed) | cleaner ranking |
+| Build time (all 50 packs) | — | **2.23 s** | — |
+
+### Runtime Latency in JS `SqliteMedicalStore` (SQLite WASM + pure-JS `fzstd`)
+
+Measured directly on the real 28.02 MiB consolidated 50-КР pack in Bun (`SqliteMedicalStore.createFromBytes` + `initialize`):
+- **Open & initialize 50-doc pack:** `47.2 ms`
+- **Cold full-document open (`getChunksByDocument` + `fzstd` decompress):** `p50 = 4.62 ms`, `p95 = 10.86 ms` (`0 / 10,818` empty chunks)
+- **Briefing lookup (`getDocumentBriefing`):** `0.05 ms / doc`
+- **Full-text search (`store.search`, 10 real Russian clinical queries including `антикоагулянт*` and `глюкокортикоид*`, 15 hits hydrated across documents):** `p50 = 15.56 ms`, `p95 = 20.05 ms` (`0 / 150` empty hits)
+- **Prefix index trade-off:** dropping FTS5 `prefix='3'` saved **3.40 MiB** (`31.42 MiB → 28.02 MiB`) and was *faster* even on `*` prefix queries because the smaller FTS5 b-tree stays hot in SQLite page cache.
+
 ## Rollout Order
 
 1. **Migration `012` (done, additive):** Schema generated via `bun run schema:generate`; zero breakage to existing packs and readers.
-2. **Pack builder (`tools/ingest`):** Add `--compress-text-zstd` (trains 110 KB dictionary per pack, writes `chunk_text_blocks` + `chunk_text_spans`, builds contentless `chunks_fts`, strips runtime `normalized_text` and repeated `sourceSpans`, extracts deduplicated WebP/AVIF into `media_assets`, populates `document_briefings`).
-3. **Reader (`SqliteMedicalStore` + `LocalMedDatabasePlugin`):** Read from `chunk_text_blocks` + `chunk_text_spans` (falling back to `chunks.original_text` on legacy packs) and resolve `minimed-media://<sha256>` references lazily from `media_assets`.
-4. **Republish consolidated packs:** Merge the 790 clinical recommendation packs and 15 ЕСКЛП packs into compact domain packs with verified SHA-256 document version hashes.
+2. **Pack compactor (`tools/ingest/src/localmed_ingest/compact_pack.py` + `medbase compact-pack` CLI, done):** Consolidates 1..N SQLite packs into a Migration `012` pack (`chunk_text_blocks` + `chunk_text_spans` with RFC 8878 `zstd`, deduplicated WebP/AVIF `media_assets`, external-content FTS5 excluding bibliography/working-group/UUR-UDD boilerplate, slimmed `sourceSpans`, dropped legacy `feature-hash` embeddings, embedded `document_briefings` with `source_sha256`, `PRAGMA quick_check` + SHA-256 round-trip verification).
+3. **Reader (`packages/storage-sqlite/src/compact-text.ts` + `SqliteMedicalStore`, done):** Transparently decompresses `chunk_text_blocks` via pure-JS `fzstd` with bounded 4-block LRU cache + batch-safe multi-document hydration, plus `getMediaAsset(sha256)` and `getDocumentBriefing(documentId)`. Native `LocalMedDatabasePlugin` fallback and UI lazy `minimed-media://` renderer come next.
+4. **Republish consolidated packs (next):** Merge the 723 clinical recommendation packs (~3.6 GB → ~860 MB across 5–8 specialty packs) and 15 ЕСКЛП packs into compact domain packs with verified SHA-256 document version hashes.

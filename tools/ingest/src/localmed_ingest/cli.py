@@ -26,6 +26,7 @@ from .clinical_queries import import_real_pocqi_benchmark
 from .code_reference import prepare_medical_services
 from .code_reference import report_json as code_reference_report_json
 from .code_reference_distribution import package_medical_services_module
+from .compact_pack import MediaTranscodeMode, compact_packs, report_to_json
 from .diets_distribution import package_diets_module
 from .diets_official import prepare_diets_official
 from .diets_official import report_json as diets_report_json
@@ -1319,3 +1320,50 @@ def report(
     """Pretty-print a saved build report."""
     payload: object = json.loads(path.read_text(encoding="utf-8"))
     typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+@app.command("compact-pack")
+def compact_pack_command(
+    inputs: Annotated[
+        list[Path],
+        typer.Option("--input", "-i", exists=True, dir_okay=False, help="Input SQLite pack(s)."),
+    ],
+    output: Annotated[
+        Path, typer.Option("--output", "-o", help="Output Migration 012 SQLite pack.")
+    ],
+    pack_id: Annotated[str | None, typer.Option("--pack-id")] = None,
+    media_mode: Annotated[
+        str,
+        typer.Option("--media-mode", help="Inline image handling: none | webp | avif."),
+    ] = "webp",
+    exclude_nonclinical_fts: Annotated[
+        bool,
+        typer.Option("--exclude-nonclinical-fts/--include-nonclinical-fts"),
+    ] = True,
+    fts_prefix: Annotated[str, typer.Option("--fts-prefix")] = "",
+    zstd_level: Annotated[int, typer.Option("--zstd-level")] = 12,
+    drop_feature_hash_embeddings: Annotated[
+        bool,
+        typer.Option("--drop-feature-hash-embeddings/--keep-feature-hash-embeddings"),
+    ] = True,
+    briefings_json: Annotated[
+        Path | None,
+        typer.Option("--briefings-json", exists=True, dir_okay=False),
+    ] = None,
+) -> None:
+    """Consolidate and compact SQLite pack(s) into a Migration 012 zstd + media_assets pack."""
+    if media_mode not in ("none", "webp", "avif"):
+        raise typer.BadParameter("--media-mode must be one of: none, webp, avif")
+    mode: MediaTranscodeMode = media_mode  # type: ignore[assignment]
+    result = compact_packs(
+        inputs,
+        output,
+        pack_id=pack_id,
+        media_mode=mode,
+        exclude_nonclinical_fts=exclude_nonclinical_fts,
+        fts_prefix=fts_prefix,
+        zstd_level=zstd_level,
+        drop_feature_hash_embeddings=drop_feature_hash_embeddings,
+        briefings_json=briefings_json,
+    )
+    typer.echo(report_to_json(result))
