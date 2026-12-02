@@ -69,17 +69,18 @@ case "$CMD" in
     if [ -n "$REASONING_BUDGET" ]; then
       EXTRA_ARGS+=(--reasoning-budget "$REASONING_BUDGET")
     fi
+    if [ "${INKLING_USE_DRAFT:-0}" = "1" ]; then
+      EXTRA_ARGS+=(-md "$DRAFT_FILE" --spec-type draft-dspark --spec-draft-n-max 3 --spec-draft-n-ubatch 32 -ctkd q4_0 -ctvd q4_0 -ngld 99)
+    fi
     if [ "${INKLING_STREAM_BUDGET:-0}" = "1" ]; then
       EXTRA_ARGS+=(--engine-budget-mib "$BUDGET_MIB" -fit off)
     fi
     exec "$SERVER_BIN" \
       -m "$MODEL_FILE" \
-      -md "$DRAFT_FILE" \
-      --spec-type draft-dspark --spec-draft-n-max 3 --spec-draft-n-ubatch 32 \
       -c "$CTX_SIZE" -b 1024 -ub 1024 -np 1 \
-      -fa on -ctk q4_0 -ctv q4_0 -ctkd q4_0 -ctvd q4_0 -ngl all -ngld 99 \
+      -fa on -ctk q4_0 -ctv q4_0 -ngl all \
       -t "$THREADS" -tb "$THREADS" \
-      --temp 0 --cache-ram 0 --ctx-checkpoints 0 --no-warmup --metrics \
+      --temp 0 --cache-ram 1024 --no-warmup --metrics \
       --ui --alias inkling-2-mini --host "$HOST" --port "$PORT" \
       "${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}"
     ;;

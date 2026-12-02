@@ -216,17 +216,28 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
     process.env['INKLING_MODEL_FILE'] ?? join(inklingDir, 'Inkling-2-Mini-Ora-2.6bpw.gguf');
   const draft =
     process.env['INKLING_DRAFT_FILE'] ?? join(inklingDir, 'dspark-Inkling-2-Mini-Q8_0.gguf');
+  const useDraft = process.env['INKLING_USE_DRAFT'] === '1';
   const args = [
     '-m',
     model,
-    '-md',
-    draft,
-    '--spec-type',
-    'draft-dspark',
-    '--spec-draft-n-max',
-    '6',
-    '--spec-draft-n-ubatch',
-    '32',
+    ...(useDraft
+      ? [
+          '-md',
+          draft,
+          '--spec-type',
+          'draft-dspark',
+          '--spec-draft-n-max',
+          '6',
+          '--spec-draft-n-ubatch',
+          '32',
+          '-ctkd',
+          'q4_0',
+          '-ctvd',
+          'q4_0',
+          '-ngld',
+          '99',
+        ]
+      : []),
     ...(process.env['INKLING_STREAM_BUDGET'] === '1'
       ? ['--engine-budget-mib', '16484', '-fit', 'off']
       : []),
@@ -244,20 +255,12 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
     'q4_0',
     '-ctv',
     'q4_0',
-    '-ctkd',
-    'q4_0',
-    '-ctvd',
-    'q4_0',
     '-ngl',
     'all',
-    '-ngld',
-    '99',
     '--temp',
     '0',
     '--cache-ram',
-    '0',
-    '--ctx-checkpoints',
-    '0',
+    '1024',
     '--no-warmup',
     '--host',
     '127.0.0.1',
