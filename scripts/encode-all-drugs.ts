@@ -38,6 +38,7 @@ import {
   DEFAULT_CONSENSUS_CONFIG,
   runWithConsensus,
 } from './lib/extraction-consensus';
+import { resolveInklingServerBin } from './lib/inkling-runtime';
 
 const SCHEMA_VERSION = 3;
 
@@ -1421,7 +1422,7 @@ class ManagedInklingServer {
     const inklingDir =
       process.env['INKLING_MODEL_DIR'] ??
       join(globalModelsDir, 'oracomputing/Inkling-2-Mini-Ora-GGUF');
-    const bin = 'data/tools/atomic-engine/build-metal-release/bin/llama-server';
+    const bin = resolveInklingServerBin();
     const model =
       process.env['INKLING_MODEL_FILE'] ?? join(inklingDir, 'Inkling-2-Mini-Ora-2.6bpw.gguf');
     const draft =
@@ -1442,10 +1443,6 @@ class ManagedInklingServer {
             '1024',
             '-fa',
             'on',
-            '-ctk',
-            'q4_0',
-            '-ctv',
-            'q4_0',
             '-ngl',
             'all',
             '-t',
@@ -1476,10 +1473,6 @@ class ManagedInklingServer {
                   String(this.draftMax),
                   '--spec-draft-n-ubatch',
                   '32',
-                  '-ctkd',
-                  'q4_0',
-                  '-ctvd',
-                  'q4_0',
                   '-ngld',
                   '99',
                 ]
@@ -1488,7 +1481,7 @@ class ManagedInklingServer {
               ? ['--engine-budget-mib', String(this.budgetGib * 1024 + 100), '-fit', 'off']
               : []),
             '-c',
-            '4096',
+            '8192',
             '-b',
             '1024',
             '-ub',
@@ -1497,10 +1490,6 @@ class ManagedInklingServer {
             '1',
             '-fa',
             'on',
-            '-ctk',
-            'q4_0',
-            '-ctv',
-            'q4_0',
             '-ngl',
             'all',
             '-t',
@@ -1510,7 +1499,7 @@ class ManagedInklingServer {
             '--temp',
             '0',
             '--cache-ram',
-            '1024',
+            '2048',
             '--no-warmup',
             '--metrics',
             '--host',

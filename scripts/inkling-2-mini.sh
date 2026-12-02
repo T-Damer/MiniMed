@@ -7,7 +7,13 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GLOBAL_MODELS_DIR="${GLOBAL_MODELS_DIR:-$HOME/Models}"
 ENGINE_DIR="${ATOMIC_ENGINE_DIR:-$ROOT_DIR/data/tools/atomic-engine}"
-SERVER_BIN="$ENGINE_DIR/build-metal-release/bin/llama-server"
+if [ -n "${INKLING_SERVER_BIN:-}" ]; then
+  SERVER_BIN="$INKLING_SERVER_BIN"
+elif LATEST_LLAMA="$(ls -d "$HOME/.local/share/llama.cpp"/llama-b*/llama-server 2>/dev/null | sort -V | tail -n 1)" && [ -x "$LATEST_LLAMA" ]; then
+  SERVER_BIN="$LATEST_LLAMA"
+else
+  SERVER_BIN="$ENGINE_DIR/build-metal-release/bin/llama-server"
+fi
 MODEL_DIR="${INKLING_MODEL_DIR:-$GLOBAL_MODELS_DIR/oracomputing/Inkling-2-Mini-Ora-GGUF}"
 MODEL_FILE="${INKLING_MODEL_FILE:-$MODEL_DIR/Inkling-2-Mini-Ora-2.6bpw.gguf}"
 DRAFT_FILE="${INKLING_DRAFT_FILE:-$MODEL_DIR/dspark-Inkling-2-Mini-Q8_0.gguf}"

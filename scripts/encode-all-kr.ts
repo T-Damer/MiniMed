@@ -29,6 +29,7 @@ import {
   DEFAULT_CONSENSUS_CONFIG,
   runWithConsensus,
 } from './lib/extraction-consensus';
+import { resolveInklingServerBin } from './lib/inkling-runtime';
 
 const LEDGER_PATH = 'data/build/official-clinical-coverage-ledger.json';
 const RAW_KR_DIR = 'data/raw/official-clinical-documents';
@@ -211,7 +212,7 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
   const inklingDir =
     process.env['INKLING_MODEL_DIR'] ??
     join(globalModelsDir, 'oracomputing/Inkling-2-Mini-Ora-GGUF');
-  const bin = 'data/tools/atomic-engine/build-metal-release/bin/llama-server';
+  const bin = resolveInklingServerBin();
   const model =
     process.env['INKLING_MODEL_FILE'] ?? join(inklingDir, 'Inkling-2-Mini-Ora-2.6bpw.gguf');
   const draft =
@@ -227,13 +228,9 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
           '--spec-type',
           'draft-dspark',
           '--spec-draft-n-max',
-          '6',
+          '2',
           '--spec-draft-n-ubatch',
           '32',
-          '-ctkd',
-          'q4_0',
-          '-ctvd',
-          'q4_0',
           '-ngld',
           '99',
         ]
@@ -242,7 +239,7 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
       ? ['--engine-budget-mib', '16484', '-fit', 'off']
       : []),
     '-c',
-    '4096',
+    '8192',
     '-b',
     '1024',
     '-ub',
@@ -251,16 +248,12 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
     '1',
     '-fa',
     'on',
-    '-ctk',
-    'q4_0',
-    '-ctv',
-    'q4_0',
     '-ngl',
     'all',
     '--temp',
     '0',
     '--cache-ram',
-    '1024',
+    '2048',
     '--no-warmup',
     '--host',
     '127.0.0.1',
