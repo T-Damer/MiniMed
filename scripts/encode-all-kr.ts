@@ -451,7 +451,26 @@ async function main(): Promise<void> {
   );
   if (batch.length === 0) return;
 
-  const server = manageServer ? await startInklingServer(port, serverLog) : null;
+  let server: ChildProcess | null = manageServer ? await startInklingServer(port, serverLog) : null;
+  const ensureServerHealthy = async (): Promise<void> => {
+    if (!manageServer) return;
+    if (server && server.exitCode === null) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/health`, {
+          signal: AbortSignal.timeout(2000),
+        });
+        if (res.ok) return;
+      } catch {
+        // restart below
+      }
+    }
+    try {
+      server?.kill('SIGTERM');
+    } catch {
+      // already gone
+    }
+    server = await startInklingServer(port, serverLog);
+  };
   const startedAt = new Date().toISOString();
   let completed = doneIds.size;
   let errors = 0;
@@ -472,6 +491,7 @@ async function main(): Promise<void> {
       if (!existsSync(srcPath)) continue;
 
       try {
+        await ensureServerHealthy();
         const raw = JSON.parse(readFileSync(srcPath, 'utf8')) as Record<string, unknown>;
         const excerpt = buildExcerpt(raw, 4800);
         const prompt =
@@ -603,6 +623,7 @@ async function main(): Promise<void> {
         );
       } catch (cause: unknown) {
         errors += 1;
+        console.error(`[encode-all-kr] ERROR ${krId}: ${String(cause)}`);
         appendFileSync(
           errJsonl,
           `${JSON.stringify({ kr_id: krId, at: new Date().toISOString(), error: String(cause) })}\n`,
