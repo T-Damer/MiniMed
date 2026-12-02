@@ -123,6 +123,48 @@ function stripHtml(html: string): string {
     .trim();
 }
 
+const TRUNCATION_FLAW_NOISE =
+  /обрез|обрыв|выборк|truncat|cut\s+off|mid-sentence|неполн\S*\s+(?:фрагмент|предложен|фраз)/iu;
+
+function filterKrFlaws(parsed: Record<string, unknown> | null): void {
+  if (!parsed || !Array.isArray(parsed['doc_flaws'])) return;
+  parsed['doc_flaws'] = (parsed['doc_flaws'] as { note?: string }[]).filter(
+    (f) => f && typeof f.note === 'string' && !TRUNCATION_FLAW_NOISE.test(f.note),
+  );
+}
+
+/**
+ * Minzdrav КР section 3 (`3. Лечение`) often starts with 1,000–2,000 chars of boilerplate
+ * goals/principles before the actual `Рекомендуется ... УУР/УДД` recommendations.
+ * Extract recommendation blocks first so therapy lines and key drugs are never crowded out.
+ */
+function extractTreatmentExcerpt(txt: string, cap: number): string {
+  if (txt.length <= cap) return txt;
+  const sentences = txt.split(/(?<=[.!?])\s+(?=[А-ЯЁA-Z0-9«(])/u);
+  const recBlocks: string[] = [];
+  let used = 0;
+  for (const s of sentences) {
+    if (
+      !/(?:Рекомендуется|УУР\s*[A-CА-С]|УДД\s*[1-5]|препарат|терапи|дозиров|схем|мг\/|суточн)/iu.test(
+        s,
+      )
+    ) {
+      continue;
+    }
+    const clean = s.trim();
+    if (clean.length < 25) continue;
+    if (used + clean.length + 1 > cap) {
+      if (recBlocks.length === 0) recBlocks.push(clean.slice(0, cap));
+      break;
+    }
+    recBlocks.push(clean);
+    used += clean.length + 1;
+  }
+  const joined = recBlocks.join(' ').trim();
+  if (joined.length >= Math.min(400, cap * 0.3)) return joined.slice(0, cap);
+  return txt.slice(0, cap).trim();
+}
+
 function buildExcerpt(raw: Record<string, unknown>, maxChars: number): string {
   const name = String(raw['name'] ?? '');
   const obj =
@@ -131,26 +173,35 @@ function buildExcerpt(raw: Record<string, unknown>, maxChars: number): string {
   for (const s of obj.sections ?? []) {
     if (s.id && s.content) byId.set(s.id, stripHtml(s.content));
   }
+  // Reserve guaranteed space for `doc_3` (Treatment) so earlier slots never starve it.
+  const treatmentRaw = byId.get('doc_3');
+  const treatmentCap = treatmentRaw && treatmentRaw.length >= 20 ? 2600 : 0;
   const slots: readonly [string, string, number][] = [
-    ['doc_crat_info_1_1', '1.1 Определение', 600],
-    ['doc_crat_info_1_3', '1.3 Эпидемиология', 450],
-    ['doc_crat_info_1_5', '1.5 Классификация', 600],
-    ['doc_diag_2', '2. Диагностика', 700],
-    ['doc_diag_2_3', '2.3 Лабораторная диагностика', 500],
-    ['doc_diag_2_4', '2.4 Инструментальная диагностика', 500],
-    ['doc_3', '3. Лечение', 2400],
-    ['doc_4', '4. Реабилитация', 450],
-    ['doc_6', '6. Госпитализация', 400],
+    ['doc_crat_info_1_1', '1.1 Определение', 550],
+    ['doc_crat_info_1_3', '1.3 Эпидемиология', 400],
+    ['doc_crat_info_1_5', '1.5 Классификация', 500],
+    ['doc_diag_2', '2. Диагностика', 600],
+    ['doc_diag_2_3', '2.3 Лабораторная диагностика', 400],
+    ['doc_diag_2_4', '2.4 Инструментальная диагностика', 400],
+    ['doc_3', '3. Лечение', treatmentCap],
+    ['doc_4', '4. Реабилитация', 400],
+    ['doc_6', '6. Госпитализация', 350],
   ];
   const parts: string[] = [`КР: ${name}`];
-  let budget = maxChars - (name.length + 14);
+  let nonTreatmentBudget = Math.max(800, maxChars - (name.length + 14) - treatmentCap);
   for (const [sid, label, cap] of slots) {
-    if (budget < 120) break;
+    if (cap <= 0) continue;
     const txt = byId.get(sid);
     if (!txt || txt.length < 20) continue;
-    const slice = txt.slice(0, Math.min(cap, budget)).trim();
+    if (sid === 'doc_3') {
+      const slice = extractTreatmentExcerpt(txt, cap);
+      parts.push(`## ${label}\n${slice}`);
+      continue;
+    }
+    if (nonTreatmentBudget < 120) continue;
+    const slice = txt.slice(0, Math.min(cap, nonTreatmentBudget)).trim();
     parts.push(`## ${label}\n${slice}`);
-    budget -= slice.length + label.length + 6;
+    nonTreatmentBudget -= slice.length + label.length + 6;
   }
   return parts.join('\n\n').slice(0, maxChars);
 }
@@ -357,15 +408,17 @@ async function main(): Promise<void> {
         };
         if (rec.kr_id) {
           doneIds.add(rec.kr_id);
-          const hasFlaws = Array.isArray(rec.data?.doc_flaws) && rec.data.doc_flaws.length > 0;
+          const emptyTx =
+            !Array.isArray(rec.data?.treatment_lines) || rec.data.treatment_lines.length === 0;
           const badStatus =
             rec.verification?.status !== undefined
               ? rec.verification.status !== 'verified'
               : rec.finish_reason === 'limit' ||
                 !rec.data?.definition ||
-                rec.data.definition.trim().length < 20;
+                rec.data.definition.trim().length < 20 ||
+                emptyTx;
           latestByKr.set(rec.kr_id, {
-            flagged: hasFlaws || badStatus,
+            flagged: badStatus,
             hasConsensus: (rec.consensus?.attempts ?? 0) > 1,
           });
         }
@@ -421,7 +474,7 @@ async function main(): Promise<void> {
 
       try {
         const raw = JSON.parse(readFileSync(srcPath, 'utf8')) as Record<string, unknown>;
-        const excerpt = buildExcerpt(raw, 4800);
+        const excerpt = buildExcerpt(raw, 6200);
         const prompt =
           `<|message_system|><|content_text|>${SYSTEM_PROMPT}<|end_message|>` +
           `<|message_user|><|content_text|>${excerpt}<|end_message|>` +
@@ -467,6 +520,7 @@ async function main(): Promise<void> {
               const obj = JSON.parse(content);
               if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
                 parsed = obj as Record<string, unknown>;
+                filterKrFlaws(parsed);
               } else {
                 parseError = 'Expected JSON object';
               }
@@ -496,10 +550,6 @@ async function main(): Promise<void> {
             if (first.verification.status !== 'verified') {
               reasons.push(...first.verification.issues);
             }
-            const flaws = Array.isArray(first.data?.['doc_flaws'])
-              ? (first.data['doc_flaws'] as unknown[])
-              : [];
-            if (flaws.length > 0) reasons.push(`doc_flaws:${flaws.length}`);
             return reasons;
           },
           verifyMerged: (merged) => verifyKrRecord(merged, excerpt, 'eos'),
@@ -541,6 +591,16 @@ async function main(): Promise<void> {
           })}\n`,
         );
         if (!doneIds.has(krId)) completed += 1;
+        const txCount = Array.isArray(resolution.winner['treatment_lines'])
+          ? (resolution.winner['treatment_lines'] as unknown[]).length
+          : 0;
+        const consensusTag = didConsensus
+          ? `, consensus:${resolution.audit.strategy}(${resolution.audit.cluster_votes}/${resolution.audit.valid_attempts}${resolution.audit.improved_verification ? ',improved' : ''})`
+          : '';
+        console.log(
+          `[encode-all-kr] ${krId} (${String(raw['name'] ?? officialId).slice(0, 48)}) -> ` +
+            `${resolution.verification.status} (tx=${txCount}${consensusTag}) in ${totalElapsedSec}s`,
+        );
       } catch (cause: unknown) {
         errors += 1;
         appendFileSync(

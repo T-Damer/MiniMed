@@ -59,6 +59,7 @@ interface CliOptions {
   readonly manageServer: boolean;
   readonly upgradeV1: boolean;
   readonly reprocessFlagged: boolean;
+  readonly reprocessSanity: boolean;
   readonly consensus: ConsensusConfig;
 }
 
@@ -78,6 +79,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
   let manageServer = true;
   let upgradeV1 = false;
   let reprocessFlagged = false;
+  let reprocessSanity = false;
   let consensusAttempts = Number(
     process.env['INKLING_CONSENSUS_N'] ?? String(DEFAULT_CONSENSUS_CONFIG.attempts),
   );
@@ -110,6 +112,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
     else if (arg === '--no-manage-server') manageServer = false;
     else if (arg === '--upgrade-v1' || arg === '--upgrade-old') upgradeV1 = true;
     else if (arg === '--reprocess-flagged') reprocessFlagged = true;
+    else if (arg === '--reprocess-sanity') reprocessSanity = true;
     else if (arg === '--consensus-n' && argv[i + 1]) {
       consensusAttempts = Math.max(1, Math.min(9, Number(argv[++i])));
     } else if (arg === '--consensus-temp' && argv[i + 1]) {
@@ -133,6 +136,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
     manageServer,
     upgradeV1,
     reprocessFlagged,
+    reprocessSanity,
     consensus: {
       attempts: Number.isFinite(consensusAttempts) ? consensusAttempts : 3,
       temperature: Number.isFinite(consensusTemp) ? consensusTemp : 0.7,
@@ -1244,6 +1248,19 @@ function buildSourceNumberSet(sourceText: string): Set<number> {
     nums.add(360);
   }
   if (/\bсут(?:ки|ок|очн)/iu.test(sourceText)) nums.add(24);
+  // Common Russian clinical phrasing equivalences that map deterministically to numeric fields
+  if (/\bвзросл/iu.test(sourceText)) nums.add(18);
+  if (/\bноворожд|\bс\s+рожд|\bгрудн/iu.test(sourceText)) nums.add(0);
+  if (/\bчерез\s+день\b|\b1\s*раз\s+в\s+2\s+дн/iu.test(sourceText)) nums.add(48);
+  if (/\bполтаблет|\bполовина|\b1\/2\b|\b0[.,]5\b/iu.test(sourceText)) nums.add(0.5);
+  if (/\bчетверт|\b1\/4\b|\b0[.,]25\b/iu.test(sourceText)) nums.add(0.25);
+  for (const m of sourceText.matchAll(/\b(\d{1,2})\s*(?:мес(?:яц|яца|яцев|\.)?)\b/giu)) {
+    const months = Number(m[1]);
+    if (Number.isFinite(months) && months >= 1 && months <= 36) {
+      nums.add(Number((months / 12).toFixed(3)));
+      nums.add(Number((months / 12).toFixed(2)));
+    }
+  }
   return nums;
 }
 
@@ -1779,8 +1796,6 @@ async function encodeSingleDrug(
         }
         if (reasons.length === 0) reasons.push(first.verification.status);
       }
-      const firstLlmFlaws = attemptArtifacts[0]?.llmFlaws ?? [];
-      if (firstLlmFlaws.length > 0) reasons.push(`llm_flaws:${firstLlmFlaws.length}`);
       return reasons;
     },
     verifyMerged: (merged) => {
@@ -1895,6 +1910,7 @@ function loadCompletedKeys(jsonlPath: string): {
   keys: Set<string>;
   v2Keys: Set<string>;
   flaggedWithoutConsensusKeys: Set<string>;
+  sanityWithoutConsensusKeys: Set<string>;
   v1Count: number;
   v2Count: number;
   verified: number;
@@ -1904,7 +1920,13 @@ function loadCompletedKeys(jsonlPath: string): {
 } {
   const latestByKey = new Map<
     string,
-    { schemaVersion: number; status: string; hasFlaws: boolean; hasConsensus: boolean }
+    {
+      schemaVersion: number;
+      status: string;
+      hasFlaws: boolean;
+      hasSanityWarnings: boolean;
+      hasConsensus: boolean;
+    }
   >();
   if (existsSync(jsonlPath)) {
     const text = readFileSync(jsonlPath, 'utf8');
@@ -1917,7 +1939,7 @@ function loadCompletedKeys(jsonlPath: string): {
           source_checksum?: string;
           doc_flaws?: unknown[];
           consensus?: { attempts?: number };
-          verification?: { status?: string };
+          verification?: { status?: string; sanity_warnings?: unknown[] };
         };
         if (obj.doc_id) {
           const key = `${obj.doc_id}::${obj.source_checksum ?? ''}`;
@@ -1925,6 +1947,9 @@ function loadCompletedKeys(jsonlPath: string): {
             schemaVersion: obj.schema_version ?? 1,
             status: obj.verification?.status ?? 'error',
             hasFlaws: Array.isArray(obj.doc_flaws) && obj.doc_flaws.length > 0,
+            hasSanityWarnings:
+              Array.isArray(obj.verification?.sanity_warnings) &&
+              obj.verification.sanity_warnings.length > 0,
             hasConsensus: (obj.consensus?.attempts ?? 0) > 1,
           });
         }
@@ -1936,6 +1961,7 @@ function loadCompletedKeys(jsonlPath: string): {
   const keys = new Set<string>();
   const v2Keys = new Set<string>();
   const flaggedWithoutConsensusKeys = new Set<string>();
+  const sanityWithoutConsensusKeys = new Set<string>();
   let v1Count = 0;
   let v2Count = 0;
   let verified = 0;
@@ -1950,8 +1976,11 @@ function loadCompletedKeys(jsonlPath: string): {
     } else {
       v1Count += 1;
     }
-    if ((entry.status !== 'verified' || entry.hasFlaws) && !entry.hasConsensus) {
+    if (entry.status !== 'verified' && !entry.hasConsensus) {
       flaggedWithoutConsensusKeys.add(key);
+    }
+    if (entry.hasSanityWarnings && !entry.hasConsensus) {
+      sanityWithoutConsensusKeys.add(key);
     }
     if (entry.status === 'verified') verified += 1;
     else if (entry.status === 'needs_review') needsReview += 1;
@@ -1962,6 +1991,7 @@ function loadCompletedKeys(jsonlPath: string): {
     keys,
     v2Keys,
     flaggedWithoutConsensusKeys,
+    sanityWithoutConsensusKeys,
     v1Count,
     v2Count,
     verified,
@@ -1998,18 +2028,20 @@ async function main(): Promise<void> {
   const skipSet = options.upgradeV1 ? resumed.v2Keys : resumed.keys;
   const filtered = options.onlyIds
     ? corpus.filter((d) => options.onlyIds?.includes(d.id))
-    : options.reprocessFlagged
-      ? corpus.filter((d) =>
-          resumed.flaggedWithoutConsensusKeys.has(`${d.id}::${d.sourceChecksum}`),
-        )
-      : corpus.filter((d) => !skipSet.has(`${d.id}::${d.sourceChecksum}`));
+    : options.reprocessSanity
+      ? corpus.filter((d) => resumed.sanityWithoutConsensusKeys.has(`${d.id}::${d.sourceChecksum}`))
+      : options.reprocessFlagged
+        ? corpus.filter((d) =>
+            resumed.flaggedWithoutConsensusKeys.has(`${d.id}::${d.sourceChecksum}`),
+          )
+        : corpus.filter((d) => !skipSet.has(`${d.id}::${d.sourceChecksum}`));
   const queue = options.limit !== null ? filtered.slice(0, options.limit) : filtered;
   const totalConcurrency = options.workers * options.slotsPerServer;
 
   console.log(
     `[encode-all-drugs] Schema v${SCHEMA_VERSION} | Corpus: ${corpus.length} unique docs ` +
       `(T1 canonical=${tierCounts.tier1}, T2 variants=${tierCounts.tier2}, T3 allmed=${tierCounts.tier3}) | ` +
-      `done=${resumed.keys.size} (v1=${resumed.v1Count}, v2=${resumed.v2Count}) | queued=${queue.length}${options.upgradeV1 ? ' [upgrade-v1]' : ''}${options.reprocessFlagged ? ' [reprocess-flagged]' : ''} | ` +
+      `done=${resumed.keys.size} (v1=${resumed.v1Count}, v2=${resumed.v2Count}) | queued=${queue.length}${options.upgradeV1 ? ' [upgrade-v1]' : ''}${options.reprocessSanity ? ' [reprocess-sanity]' : ''}${options.reprocessFlagged ? ' [reprocess-flagged]' : ''} | ` +
       `consensus=N${options.consensus.attempts}@t${options.consensus.temperature}${options.consensus.always ? ':all' : ':flagged'} | ` +
       `mode=${options.mode} workers=${options.workers} slots=${options.slotsPerServer} (conc=${totalConcurrency})`,
   );
