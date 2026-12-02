@@ -47,6 +47,8 @@ const ICD10_TO_11_PATH = 'apps/app/src/features/icd11/icd10-icd11-map.json';
 const ICD11_RU_ZIP_PATH = 'data/raw/icd11/2026-01/SimpleTabulation-ICD-11-MMS-ru.zip';
 const KR_RELATIONS_DIR = 'data/build/clinical-medication-relations';
 const KR_TABLES_JSONL = 'data/build/kr-schemas/tables.jsonl';
+const KR_BRIEFINGS_JSON = 'data/build/kr-briefs/kr-briefings.json';
+const KR_ENCODED_JSONL = 'data/build/kr-encoded/kr.jsonl';
 
 function normalizeText(value: string): string {
   return value
@@ -1261,9 +1263,126 @@ function loadKrMedicationRelations(): Map<string, CompiledDrugKrSchemaRef[]> {
     }
   }
 
+  // Enrich with structured therapy lines & cross-links from compiled kr-briefings.json
+  const LINE_PRIORITY: Readonly<Record<string, number>> = {
+    '1st': 6,
+    rescue: 5,
+    '2nd': 4,
+    maintenance: 3,
+    prophylaxis: 2,
+    alt: 1,
+    other: 0,
+  };
+  const upsertKrRef = (
+    rawInn: string,
+    krId: string,
+    krTitle: string,
+    sectionId?: string,
+    line?: string,
+  ): void => {
+    const key = normalizeInnKey(rawInn);
+    if (!key) return;
+    let map = byInnKey.get(key);
+    if (!map) {
+      map = new Map();
+      byInnKey.set(key, map);
+    }
+    const existing = map.get(krId);
+    const bestLine =
+      line &&
+      (!existing?.line || (LINE_PRIORITY[line] ?? -1) > (LINE_PRIORITY[existing.line] ?? -1))
+        ? line
+        : existing?.line;
+    map.set(krId, {
+      krId,
+      krTitle: existing?.krTitle || krTitle || krId,
+      sectionId: existing?.sectionId ?? sectionId,
+      line: bestLine,
+      offLabel: existing?.offLabel,
+    });
+  };
+
+  if (existsSync(KR_BRIEFINGS_JSON)) {
+    try {
+      const pack = JSON.parse(readFileSync(KR_BRIEFINGS_JSON, 'utf8')) as {
+        briefings?: readonly {
+          krId?: string;
+          title?: string;
+          treatmentLines?: readonly {
+            line?: string;
+            drugs?: readonly string[];
+            sectionId?: string;
+          }[];
+          crossLinks?: readonly { canonical?: string; sectionId?: string }[];
+        }[];
+      };
+      for (const b of pack.briefings ?? []) {
+        if (!b.krId || !b.title) continue;
+        for (const tl of b.treatmentLines ?? []) {
+          for (const drug of tl.drugs ?? []) {
+            upsertKrRef(drug, b.krId, b.title, tl.sectionId ?? 'doc_3', tl.line);
+          }
+        }
+        for (const link of b.crossLinks ?? []) {
+          if (link.canonical) {
+            upsertKrRef(link.canonical, b.krId, b.title, link.sectionId ?? 'doc_3');
+          }
+        }
+      }
+    } catch {
+      // skip unreadable kr-briefings.json
+    }
+  }
+
+  // Enrich with verified encoded КР treatment lines & key_drugs from kr.jsonl
+  if (existsSync(KR_ENCODED_JSONL)) {
+    const latestKr = new Map<
+      string,
+      {
+        kr_id?: string;
+        title?: string;
+        data?: {
+          treatment_lines?: readonly { line?: string; drugs?: readonly string[] }[];
+          key_drugs?: readonly string[];
+        };
+      }
+    >();
+    for (const line of readFileSync(KR_ENCODED_JSONL, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const rec = JSON.parse(line) as {
+          kr_id?: string;
+          title?: string;
+          data?: {
+            treatment_lines?: readonly { line?: string; drugs?: readonly string[] }[];
+            key_drugs?: readonly string[];
+          };
+        };
+        if (rec.kr_id) latestKr.set(rec.kr_id, rec);
+      } catch {
+        // skip
+      }
+    }
+    for (const [krId, rec] of latestKr) {
+      const krTitle = rec.title?.trim() ?? krId;
+      for (const tl of rec.data?.treatment_lines ?? []) {
+        for (const drug of tl.drugs ?? []) {
+          upsertKrRef(drug, krId, krTitle, 'doc_3', tl.line);
+        }
+      }
+      for (const drug of rec.data?.key_drugs ?? []) {
+        upsertKrRef(drug, krId, krTitle, 'doc_3');
+      }
+    }
+  }
+
   const out = new Map<string, CompiledDrugKrSchemaRef[]>();
   for (const [k, map] of byInnKey) {
-    out.set(k, [...map.values()].slice(0, 20));
+    // Prioritize entries that have an explicit therapy line (1st/rescue/2nd)
+    const sorted = [...map.values()].toSorted(
+      (a, b) => (LINE_PRIORITY[b.line ?? ''] ?? -1) - (LINE_PRIORITY[a.line ?? ''] ?? -1),
+    );
+    out.set(k, sorted.slice(0, 24));
   }
   return out;
 }
@@ -1643,14 +1762,17 @@ function main(): void {
   const krRelations = loadKrMedicationRelations();
   console.log(`  КР-linked INNs: ${krRelations.size}`);
 
-  // Group raw drugs.jsonl records by canonical INN
-  const grouped = new Map<string, RawInklingRecord[]>();
+  // Deduplicate raw drugs.jsonl by doc_id (latest repaired/verified record wins), then group by canonical INN
+  const latestByDocId = new Map<string, RawInklingRecord>();
   const rawLines = readFileSync(DRUGS_JSONL, 'utf8').split('\n');
-  let sourceCount = 0;
   for (const line of rawLines) {
     if (!line.trim()) continue;
     const rec = JSON.parse(line) as RawInklingRecord;
-    sourceCount += 1;
+    if (rec.doc_id) latestByDocId.set(rec.doc_id, rec);
+  }
+  const grouped = new Map<string, RawInklingRecord[]>();
+  const sourceCount = latestByDocId.size;
+  for (const rec of latestByDocId.values()) {
     const mappedKey = comp.docIdToInnKey.get(rec.doc_id);
     const dataInn = typeof rec.data?.['inn'] === 'string' ? rec.data['inn'] : '';
     const rawInn =
@@ -2212,7 +2334,7 @@ function main(): void {
   };
 
   mkdirSync(outDir, { recursive: true });
-  const jsonStr = JSON.stringify(pack);
+  const jsonStr = JSON.stringify(pack).replaceAll('\u00ad', '');
   const jsonPath = join(outDir, 'drug-codebook.json');
   const gzPath = join(outDir, 'drug-codebook.json.gz');
   writeFileSync(jsonPath, jsonStr, 'utf8');
