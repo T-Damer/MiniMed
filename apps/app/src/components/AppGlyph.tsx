@@ -55,6 +55,7 @@ import dotsThreeVerticalBold from '@phosphor-icons/core/assets/bold/dots-three-v
 import downloadSimpleBold from '@phosphor-icons/core/assets/bold/download-simple-bold.svg?raw';
 import dropBold from '@phosphor-icons/core/assets/bold/drop-bold.svg?raw';
 import dropHalfBold from '@phosphor-icons/core/assets/bold/drop-half-bold.svg?raw';
+import earBold from '@phosphor-icons/core/assets/bold/ear-bold.svg?raw';
 import envelopeSimpleBold from '@phosphor-icons/core/assets/bold/envelope-simple-bold.svg?raw';
 import eraserBold from '@phosphor-icons/core/assets/bold/eraser-bold.svg?raw';
 import eyeBold from '@phosphor-icons/core/assets/bold/eye-bold.svg?raw';
@@ -114,6 +115,7 @@ import playBold from '@phosphor-icons/core/assets/bold/play-bold.svg?raw';
 import plusBold from '@phosphor-icons/core/assets/bold/plus-bold.svg?raw';
 import prescriptionBold from '@phosphor-icons/core/assets/bold/prescription-bold.svg?raw';
 import printerBold from '@phosphor-icons/core/assets/bold/printer-bold.svg?raw';
+import pushPinBold from '@phosphor-icons/core/assets/bold/push-pin-bold.svg?raw';
 import qrCodeBold from '@phosphor-icons/core/assets/bold/qr-code-bold.svg?raw';
 import questionMarkBold from '@phosphor-icons/core/assets/bold/question-mark-bold.svg?raw';
 import queueBold from '@phosphor-icons/core/assets/bold/queue-bold.svg?raw';
@@ -183,6 +185,7 @@ export type AppGlyphName =
   | 'bookmark'
   | 'bookmark-fill'
   | 'push-pin'
+  | 'push-pin-fill'
   | 'caret-circle-down'
   | 'sliders-horizontal'
   | 'caret-down'
@@ -325,7 +328,10 @@ export type AppGlyphName =
   | 'arrow-square-out'
   | 'tab-plus'
   | 'moon'
-  | 'flower';
+  | 'flower'
+  | 'receptor'
+  | 'ear'
+  | 'baby-bottle';
 
 function svgBody(asset: string): string {
   return asset.slice(asset.indexOf('>') + 1, asset.lastIndexOf('</svg>'));
@@ -358,11 +364,34 @@ const moon = stroke('<path d="M208 150A84 84 0 0 1 106 48a84 84 0 1 0 102 102Z"/
 const flower = stroke(
   '<circle cx="128" cy="128" r="24"/><path d="M128 104c-24-40-16-72 0-72s24 32 0 72Z"/><path d="M152 128c40-24 72-16 72 0s-32 24-72 0Z"/><path d="M128 152c24 40 16 72 0 72s-24-32 0-72Z"/><path d="M104 128c-40 24-72 16-72 0s32-24 72 0Z"/>',
 );
+/** Y-shaped/U-cupped receptor on the bottom-left with an arrow toward a branched ligand molecule
+ * on the top-right (redrawn after the owner's reference, 256 grid). */
+const receptor =
+  '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M46 102v10c0 30 22 48 50 48s48-14 52-38" stroke-width="24"/>' +
+  '<path d="M96 160v64" stroke-width="26"/>' +
+  '<path d="M110 88h34M132 74l14 14-14 14" stroke-width="14"/>' +
+  '<path d="M188 84l-34-36M188 84l30-40M188 84v50" stroke-width="12"/>' +
+  '</g>' +
+  '<circle cx="188" cy="84" r="19"/>' +
+  '<circle cx="154" cy="48" r="14"/>' +
+  '<circle cx="218" cy="44" r="13"/>' +
+  '<circle cx="188" cy="134" r="14"/>';
+/** Baby bottle for breastfeeding / lactation (ГВ) tiles and headers, matching Phosphor Bold stroke. */
+const babyBottle = stroke(
+  '<path d="M112 72l5-28c1-9 21-9 22 0l5 28"/>' +
+    '<rect x="88" y="72" width="80" height="28" rx="12"/>' +
+    '<path d="M96 100h64c12 0 20 10 20 24v76c0 16-12 28-28 28h-48c-16 0-28-12-28-28v-76c0-14 8-24 20-24Z"/>' +
+    '<path d="M148 144h28M156 176h20"/>',
+);
 
 const glyphBodies: Record<AppGlyphName, string> = {
   'tab-plus': tabPlus,
   moon,
   flower,
+  receptor,
+  ear: svgBody(earBold),
+  'baby-bottle': babyBottle,
   'refresh-fill': svgBody(arrowsClockwiseFill),
   'image-fill': svgBody(imageSquareFill),
   'text-aa-fill': svgBody(textAaFill),
@@ -399,7 +428,8 @@ const glyphBodies: Record<AppGlyphName, string> = {
   'book-open': svgBody(bookOpenBold),
   bookmark: svgBody(bookmarkSimpleBold),
   'bookmark-fill': svgBody(bookmarkSimpleFill),
-  'push-pin': svgBody(pushPinFill),
+  'push-pin': svgBody(pushPinBold),
+  'push-pin-fill': svgBody(pushPinFill),
   'caret-circle-down': svgBody(caretCircleDownBold),
   'sliders-horizontal': svgBody(slidersHorizontalBold),
   'caret-down': svgBody(caretDownBold),

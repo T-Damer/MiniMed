@@ -1735,7 +1735,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         <>
           <Show when={userDocumentId()} keyed>
             {(documentId) => (
-              <Suspense fallback={<PageSkeleton />}>
+              <Suspense fallback={<PageSkeleton variant="reader" />}>
                 <UserDocumentReader
                   documentId={documentId}
                   {...(userPageIndex() !== undefined
@@ -1756,7 +1756,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
             )}
           </Show>
           <Show when={officialDocumentId()} keyed>
-            <Suspense fallback={<PageSkeleton />}>
+            <Suspense fallback={<PageSkeleton variant="reader" />}>
               <OfficialDocumentReader
                 core={props.getCore()}
                 document={readerDocument()}

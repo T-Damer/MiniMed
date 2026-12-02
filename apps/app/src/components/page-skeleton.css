@@ -1,12 +1,107 @@
 /*
- * Loading placeholder of a screen or of a document: the reader's header row and paper with quiet bars
- * where the text will be. It is drawn with the reader's own classes (chrome, back button, paper), so
- * the real page takes its place without moving; only the bars are its own.
+ * Loading placeholder of a screen or of a document:
+ * - `.page-skeleton--reader` uses the reader's full-bleed layout (desktop TOC sidebar + sticky
+ *   chrome + lined paper) so the real reader replaces it without shifting.
+ * - `.page-skeleton--page` fits seamlessly inside a regular padded route surface (clean back button
+ *   + heading bar + quiet content cards, with no floating reader chrome or notebook lines).
  */
 .page-skeleton {
   display: flex;
   min-height: 100dvh;
   flex-direction: column;
+}
+
+.page-skeleton--page {
+  min-height: 0;
+  gap: 1rem;
+  padding-top: calc(0.5rem + var(--safe-top, 0px));
+  padding-bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 1rem);
+}
+
+.page-skeleton__header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+
+.page-skeleton__surface {
+  display: grid;
+  gap: 0.875rem;
+  animation: page-skeleton-reveal var(--motion-base, 180ms) var(--motion-ease-out, ease-out) 240ms
+    both;
+  pointer-events: none;
+}
+
+.page-skeleton__card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel, 0.875rem);
+  background: var(--theme-surface-raised);
+}
+
+.page-skeleton--reader {
+  width: 100%;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.page-skeleton__outline {
+  display: none;
+}
+
+.page-skeleton__outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  animation: page-skeleton-reveal var(--motion-base, 180ms) var(--motion-ease-out, ease-out) 240ms
+    both;
+  pointer-events: none;
+}
+
+.page-skeleton__outline-heading {
+  width: 58%;
+  height: 1rem;
+  margin-bottom: 0.375rem;
+}
+
+.page-skeleton__outline-row {
+  padding: 0.625rem 0.5rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.4375rem;
+  background: var(--theme-surface);
+}
+
+.page-skeleton__outline-row--nested {
+  margin-left: 0.625rem;
+}
+
+.page-skeleton__outline-bar {
+  height: 0.75rem;
+}
+
+@media (min-width: 761px), (orientation: landscape) and (min-width: 640px) and (max-height: 550px) {
+  .page-skeleton--reader {
+    grid-template-columns: var(--outline-column-width, minmax(13.5rem, 16.5rem)) minmax(0, 1fr);
+  }
+
+  .page-skeleton__outline {
+    position: sticky;
+    top: 0;
+    display: flex;
+    min-width: 0;
+    height: 100dvh;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 1.125rem 0.875rem;
+    border-right: 1px solid var(--paper-line, var(--theme-border));
+    background: var(--theme-surface-muted);
+    pointer-events: none;
+  }
 }
 
 .page-skeleton__notice {
@@ -48,6 +143,11 @@
   height: 0.75rem;
 }
 
+.page-skeleton__bar--heading {
+  width: min(14rem, 58%);
+  height: 1.25rem;
+}
+
 .page-skeleton__bar--title {
   width: min(70%, 22rem);
   height: 1.75rem;
@@ -58,6 +158,11 @@
   width: min(38%, 11rem);
   height: 0.75rem;
   margin-bottom: 1.75rem;
+}
+
+.page-skeleton__bar--card-title {
+  width: min(38%, 11rem);
+  height: 0.75rem;
 }
 
 .page-skeleton__lines {

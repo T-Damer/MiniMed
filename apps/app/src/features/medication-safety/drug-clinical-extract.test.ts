@@ -43,7 +43,8 @@ describe('extractDrugClinicalSignals', () => {
     expect(result.ototoxicity.mentions.length).toBeGreaterThanOrEqual(2);
 
     expect(result.permittedAge.status).toBe('allowed');
-    expect(result.permittedAge.badgeLabel).toBe('С 6 лет');
+    expect(result.permittedAge.badgeLabel).toBe('С 6 л');
+    expect(result.permittedAge.summary).toContain('с 6 лет');
     expect(result.permittedAge.minAgeDays).toBeGreaterThan(2000);
 
     expect(result.regimens.length).toBeGreaterThanOrEqual(2);
@@ -86,7 +87,8 @@ describe('extractDrugClinicalSignals', () => {
     ]);
 
     expect(result.permittedAge.status).toBe('allowed');
-    expect(result.permittedAge.badgeLabel).toBe('С рождения');
+    expect(result.permittedAge.badgeLabel).toBe('С 0 л');
+    expect(result.permittedAge.summary).toContain('с рождения');
     expect(result.permittedAge.minAgeDays).toBe(0);
   });
 });

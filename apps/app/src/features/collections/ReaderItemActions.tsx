@@ -37,7 +37,7 @@ export function ReaderActionsMenu(props: {
     const pin: AppContextMenuAction = {
       id: 'pin-chrome',
       label: readerChromePinned() ? 'Не закреплять панель' : 'Закрепить панель',
-      icon: 'push-pin',
+      icon: readerChromePinned() ? 'push-pin-fill' : 'push-pin',
       onSelect: toggleReaderChromePinned,
     };
     return bookmark && props.bookmarkItem

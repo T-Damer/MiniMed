@@ -6,6 +6,7 @@ import {
   type DrugPharmacologyProfile,
   normalizeInnLookupKey,
 } from '@/features/medications/pharmacology/drug-pharmacology-schema';
+import { lookupPsychotropicPkModel } from '@/features/medications/pharmacology/psychotropic-pk-models';
 import { lookupPsychotropicRegimenSchemas } from '@/features/medications/pharmacology/psychotropic-regimen-schemas';
 
 /**
@@ -2411,12 +2412,17 @@ const RAW_PSYCHOTROPIC_PROFILES: readonly DrugPharmacologyProfile[] = [
 export const PSYCHOTROPIC_PHARMACOLOGY_PROFILES: readonly DrugPharmacologyProfile[] =
   RAW_PSYCHOTROPIC_PROFILES.map((profile) => {
     const bbb = profile.pk.bbb ?? lookupBbbProfile(profile.inns);
+    const pkModel = profile.pk.pkModel ?? lookupPsychotropicPkModel(profile.inns);
     const regimenSchemas = profile.regimenSchemas ?? lookupPsychotropicRegimenSchemas(profile.inns);
     const doseDependentEffects =
       profile.doseDependentEffects ?? lookupDoseDependentEffects(profile.inns);
     return {
       ...profile,
-      pk: bbb ? { ...profile.pk, bbb } : profile.pk,
+      pk: {
+        ...profile.pk,
+        ...(bbb ? { bbb } : {}),
+        ...(pkModel ? { pkModel } : {}),
+      },
       ...(regimenSchemas ? { regimenSchemas } : {}),
       ...(doseDependentEffects ? { doseDependentEffects } : {}),
     };

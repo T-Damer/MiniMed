@@ -68,20 +68,114 @@
   justify-content: center;
 }
 
+.drug-header__formula--download {
+  align-items: stretch;
+}
+
+.drug-header__download {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.28rem;
+  min-width: 7.25rem;
+  max-width: 10.5rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px dashed color-mix(in srgb, var(--theme-accent) 48%, var(--theme-border));
+  border-radius: var(--theme-radius-control);
+  background: color-mix(in srgb, var(--theme-accent) 7%, var(--theme-surface));
+  text-align: center;
+}
+
+.drug-header__download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  width: 100%;
+  min-height: 2.1rem;
+  padding: 0.3rem 0.62rem;
+  border: 1px solid var(--theme-accent);
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.drug-header__download-btn:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.drug-header__download-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.drug-header__download-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+}
+
+.drug-header__download-icon--spin {
+  animation: drug-header-spin 900ms linear infinite;
+}
+
+@keyframes drug-header-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.drug-header__download-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drug-header__download-caption {
+  color: var(--theme-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.drug-header__download-error {
+  color: var(--theme-danger);
+  font-size: 0.6875rem;
+  line-height: 1.25;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .drug-header__download-btn:hover:not(:disabled) {
+    background: var(--theme-primary-hover-background, var(--theme-accent));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drug-header__download-icon--spin {
+    animation: none;
+  }
+}
+
 .drug-header__classification {
   display: grid;
-  gap: 0.2rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--theme-accent) 24%, var(--theme-border));
-  border-radius: var(--theme-radius-panel);
-  background: color-mix(in srgb, var(--theme-accent) 7%, var(--theme-surface));
+  gap: 0.14rem;
+  margin-top: 0.18rem;
 }
 
 .drug-header__group-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .drug-header__group-primary {
@@ -90,8 +184,8 @@
   border: 0;
   background: transparent;
   color: var(--theme-text);
-  font-size: 1.0625rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 650;
   line-height: 1.25;
   text-align: start;
 }
@@ -104,15 +198,16 @@ button.drug-header__group-primary {
 .drug-header__atc-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.18rem 0.55rem;
+  padding: 0.1rem 0.42rem;
   border: 1px solid color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
   border-radius: 999px;
-  background: var(--theme-surface);
+  background: color-mix(in srgb, var(--theme-accent) 8%, var(--theme-surface));
   color: var(--theme-accent-text, var(--theme-accent));
   font-family: var(--font-mono);
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.03em;
+  line-height: 1.25;
   cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--motion-ease),
@@ -125,7 +220,7 @@ button.drug-header__group-primary {
 
 @media (hover: hover) and (pointer: fine) {
   .drug-header__atc-badge:hover {
-    background: color-mix(in srgb, var(--theme-accent) 12%, var(--theme-surface));
+    background: color-mix(in srgb, var(--theme-accent) 16%, var(--theme-surface));
   }
 }
 
@@ -135,8 +230,8 @@ button.drug-header__group-primary {
   border: 0;
   background: transparent;
   color: var(--theme-text-muted);
-  font-size: 0.8125rem;
-  line-height: 1.35;
+  font-size: 0.75rem;
+  line-height: 1.3;
   text-align: start;
   cursor: pointer;
 }

@@ -74,7 +74,7 @@ describe('pediatricSummaryFromSafetyIndex', () => {
   it('derives permitted pediatric age and adult-only + off-label flags from SafetyIndex', () => {
     const ibu = pediatricSummaryFromSafetyIndex(index, 'esklp.mnn.ibuprofen', 'Ибупрофен');
     expect(ibu.status).toBe('allowed');
-    expect(ibu.label).toBe('С 6 лет');
+    expect(ibu.label).toBe('С 6 л');
 
     const quet = pediatricSummaryFromSafetyIndex(index, 'esklp.mnn.quetiapine', 'Кветиапин');
     expect(quet.status).toBe('adult-only');

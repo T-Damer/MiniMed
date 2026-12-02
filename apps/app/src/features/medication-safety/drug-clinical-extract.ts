@@ -7,6 +7,7 @@ import {
   extractAmountLimits,
   extractCategoryLimits,
   formatAgeDays,
+  formatCompactMinAgeBadge,
   normalizeForLimits,
 } from '@/features/medication-safety/age-limits';
 import type {
@@ -20,7 +21,7 @@ import type {
  * (Задача 1.6):
  * - Cardiotoxicity (QTc prolongation, torsades, arrhythmia, cardiomyopathy, AV block, myocarditis)
  * - Ototoxicity (hearing loss, tinnitus, vestibulotoxicity, cochlear/CN VIII toxicity)
- * - Permitted pediatric age (min age in days, concise badge like «С 6 лет» / «18+» / «С рождения»)
+ * - Permitted pediatric age (min age in days, concise badge like «С 6 л» / «18+» / «С 0 л»)
  * - Extracted dosing regimens (cohorts, routes, dose phrases with verbatim anchor links)
  *
  * Pure and verbatim-quoted: every finding cites the exact instruction section and anchor.
@@ -41,7 +42,7 @@ export interface PermittedAgeFinding {
   readonly status: PediatricAgeStatus;
   /** Minimum permitted age in days when deterministically extracted (0 = from birth). */
   readonly minAgeDays: number | null;
-  /** Short badge for chips & table column: «С 6 лет», «С рождения», «18+», «Нет данных». */
+  /** Short badge for icon pills & table chips: «С 6 л», «С 0 л», «18+», «Нет данных». */
   readonly badgeLabel: string;
   /** Concise 1-line verdict for the drug sheet. */
   readonly summary: string;
@@ -175,9 +176,9 @@ function isCautionSection(section: ConditionSectionInput): boolean {
   return /осторожн|особ\p{L}*\s+указан/u.test(normalizeForLimits(section.title));
 }
 
-function formatMinAgeBadge(days: number): string {
-  if (days <= 0) return 'С рождения';
-  return `С ${formatAgeDays(days)}`;
+function formatMinAgeProse(days: number): string {
+  if (days <= 0) return 'с рождения';
+  return `с ${formatAgeDays(days, 'genitive')}`;
 }
 
 /**
@@ -378,29 +379,27 @@ export function extractDrugClinicalSignals(
       dosageMinFromDays !== null
         ? Math.max(contraMaxBelowDays, dosageMinFromDays)
         : contraMaxBelowDays;
-    const badge = formatMinAgeBadge(minDays);
     permittedAge = {
       status: hasPediatricCaution ? 'caution' : 'allowed',
       minAgeDays: minDays,
-      badgeLabel: badge,
-      summary: `Разрешён детям ${badge.toLocaleLowerCase('ru-RU')} (противопоказан младше ${formatAgeDays(contraMaxBelowDays)})`,
+      badgeLabel: formatCompactMinAgeBadge(minDays),
+      summary: `Разрешён детям ${formatMinAgeProse(minDays)} (противопоказан младше ${formatAgeDays(contraMaxBelowDays, 'genitive')})`,
       mentions: ageMentions,
     };
   } else if (dosageAllowsNewborn) {
     permittedAge = {
       status: hasPediatricCaution ? 'caution' : 'allowed',
       minAgeDays: 0,
-      badgeLabel: 'С рождения',
+      badgeLabel: formatCompactMinAgeBadge(0),
       summary: 'Применяется у детей с рождения по инструкции',
       mentions: ageMentions,
     };
   } else if (dosageMinFromDays !== null) {
-    const badge = formatMinAgeBadge(dosageMinFromDays);
     permittedAge = {
       status: hasPediatricCaution ? 'caution' : 'allowed',
       minAgeDays: dosageMinFromDays,
-      badgeLabel: badge,
-      summary: `Применяется у детей ${badge.toLocaleLowerCase('ru-RU')} по разделу дозирования`,
+      badgeLabel: formatCompactMinAgeBadge(dosageMinFromDays),
+      summary: `Применяется у детей ${formatMinAgeProse(dosageMinFromDays)} по разделу дозирования`,
       mentions: ageMentions,
     };
   } else if (hasPediatricDosage) {
@@ -415,7 +414,7 @@ export function extractDrugClinicalSignals(
     permittedAge = {
       status: 'caution',
       minAgeDays: null,
-      badgeLabel: 'С остор.',
+      badgeLabel: 'Остор.',
       summary: 'Упоминается осторожность у детей; возрастной порог уточняйте в тексте',
       mentions: ageMentions,
     };

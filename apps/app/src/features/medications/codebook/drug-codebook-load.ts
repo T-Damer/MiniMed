@@ -167,8 +167,13 @@ export function decodeTermRef(ref: CodedTermRef, dict: DrugCodebookDictionary): 
   const note = typeof ref === 'string' ? undefined : ref[1];
   if (code.startsWith('11:')) {
     const icd11Code = code.slice(3);
-    const title = dict.icd11[icd11Code] ?? note ?? icd11Code;
-    return { code, label: note ?? title, icd11: [icd11Code], note };
+    const title = dict.icd11[icd11Code];
+    return {
+      code,
+      label: note ?? title ?? `МКБ-11 ${icd11Code}`,
+      icd11: [icd11Code],
+      note,
+    };
   }
   if (dict.icd10[code]) {
     const icd11 = dict.icd10To11[code];

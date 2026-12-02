@@ -3,6 +3,10 @@ import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
+import {
+  ClinicalTermText,
+  KiHintBadge,
+} from '@/features/medications/pharmacology/ClinicalTermText';
 import { CLINICAL_EFFECT_MANAGEMENT } from '@/features/medications/pharmacology/clinical-effect-management';
 import { DrugReceptorFlower } from '@/features/medications/pharmacology/DrugReceptorFlower';
 import { DrugUsageSchemaView } from '@/features/medications/pharmacology/DrugUsageSchemaView';
@@ -27,7 +31,7 @@ import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor
 
 import '@/features/medications/pharmacology/drug-pinned-facts.css';
 
-type ModalTab = 'flower' | 'schema' | 'effects' | 'pk';
+type ModalTab = 'flower' | 'dose' | 'schema' | 'effects' | 'pk';
 
 function shortHalfLifeBadge(halfLife: string): string {
   const match = halfLife.match(/~?\d+(?:[.,–-]\d+)?\s*(?:ч|сут|дн)/iu);
@@ -123,9 +127,15 @@ function DoseDependentSection(props: {
                 <span class="drug-dose-effects__range">{tier.doseRange}</span>
                 <span class="drug-dose-effects__targets">{tier.targets}</span>
               </div>
-              <p class="drug-dose-effects__effect">{tier.clinicalEffect}</p>
+              <p class="drug-dose-effects__effect">
+                <ClinicalTermText text={tier.clinicalEffect} />
+              </p>
               <Show when={tier.note}>
-                {(note) => <p class="drug-dose-effects__note">{note()}</p>}
+                {(note) => (
+                  <p class="drug-dose-effects__note">
+                    <ClinicalTermText text={note()} />
+                  </p>
+                )}
               </Show>
             </li>
           )}
@@ -197,12 +207,32 @@ export function DrugPinnedFacts(props: {
                 onClick={() => openModal('flower')}
               >
                 <span class="drug-psych-row__badge drug-psych-row__badge--flower">
-                  <AppGlyph name="flower" class="drug-psych-row__glyph" />
+                  <AppGlyph name="receptor" class="drug-psych-row__glyph" />
                   <span class="drug-psych-row__value">{facts().receptors.length}</span>
                 </span>
                 <span class="drug-psych-row__label">Рецепторы</span>
               </button>
             </li>
+            <Show when={(facts().doseDependentEffects?.length ?? 0) > 0}>
+              <li class="drug-psych-row__cell">
+                <button
+                  type="button"
+                  class="drug-psych-row__item"
+                  data-testid="drug-fact-dose"
+                  aria-label={`Дозозависимые эффекты (${facts().doseDependentEffects?.length ?? 0})`}
+                  title="Дозозависимые эффекты"
+                  onClick={() => openModal('dose')}
+                >
+                  <span class="drug-psych-row__badge drug-psych-row__badge--flower">
+                    <AppGlyph name="sliders-horizontal" class="drug-psych-row__glyph" />
+                    <span class="drug-psych-row__value">
+                      {facts().doseDependentEffects?.length ?? 0}
+                    </span>
+                  </span>
+                  <span class="drug-psych-row__label">По дозам</span>
+                </button>
+              </li>
+            </Show>
             <li class="drug-psych-row__cell">
               <button
                 type="button"
@@ -272,20 +302,29 @@ export function DrugPinnedFacts(props: {
           <OverlayDialog
             open={openTab() !== null}
             title={
-              openTab() === 'schema'
-                ? `Схема применения: ${displayName()}`
-                : openTab() === 'pk'
-                  ? 'Фармакокинетика'
-                  : openTab() === 'effects'
-                    ? 'Эффекты и побочные реакции'
-                    : `Рецепторы: ${displayName()}`
+              openTab() === 'dose'
+                ? `Дозозависимые эффекты: ${displayName()}`
+                : openTab() === 'schema'
+                  ? `Схема применения: ${displayName()}`
+                  : openTab() === 'pk'
+                    ? 'Фармакокинетика'
+                    : openTab() === 'effects'
+                      ? 'Эффекты и побочные реакции'
+                      : `Рецепторы: ${displayName()}`
             }
             class="drug-facts-dialog"
             onClose={() => setOpenTab(null)}
           >
             <div class="drug-facts-modal">
               <p class="drug-facts-modal__class">{facts().classLabel}</p>
-              <div class="drug-facts-modal__tabs" role="tablist" aria-label="Раздел параметров">
+              <div
+                class="drug-facts-modal__tabs"
+                classList={{
+                  'drug-facts-modal__tabs--five': (facts().doseDependentEffects?.length ?? 0) > 0,
+                }}
+                role="tablist"
+                aria-label="Раздел параметров"
+              >
                 <button
                   type="button"
                   role="tab"
@@ -294,9 +333,22 @@ export function DrugPinnedFacts(props: {
                   classList={{ 'drug-facts-modal__tab--active': openTab() === 'flower' }}
                   onClick={() => setOpenTab('flower')}
                 >
-                  <AppGlyph name="flower" class="drug-facts-modal__tab-icon" />
+                  <AppGlyph name="receptor" class="drug-facts-modal__tab-icon" />
                   Влияние
                 </button>
+                <Show when={(facts().doseDependentEffects?.length ?? 0) > 0}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={openTab() === 'dose'}
+                    class="drug-facts-modal__tab"
+                    classList={{ 'drug-facts-modal__tab--active': openTab() === 'dose' }}
+                    onClick={() => setOpenTab('dose')}
+                  >
+                    <AppGlyph name="sliders-horizontal" class="drug-facts-modal__tab-icon" />
+                    Дозы
+                  </button>
+                </Show>
                 <button
                   type="button"
                   role="tab"
@@ -331,6 +383,14 @@ export function DrugPinnedFacts(props: {
                   Кинетика
                 </button>
               </div>
+
+              <Show when={openTab() === 'dose' && facts().doseDependentEffects}>
+                {(tiers) => (
+                  <Show when={tiers().length > 0}>
+                    <DoseDependentSection tiers={tiers()} />
+                  </Show>
+                )}
+              </Show>
 
               <Show when={openTab() === 'schema'}>
                 <DrugUsageSchemaView
@@ -379,33 +439,43 @@ export function DrugPinnedFacts(props: {
                           const isOpen = () => expandedReceptor() === binding.receptor;
                           return (
                             <li class={`drug-facts-receptor ${affinityModifier(binding.affinity)}`}>
-                              <button
-                                type="button"
-                                class="drug-facts-receptor__trigger"
-                                aria-expanded={info ? isOpen() : undefined}
-                                onClick={() => {
-                                  if (!info) return;
-                                  setExpandedReceptor((prev) =>
-                                    prev === binding.receptor ? null : binding.receptor,
-                                  );
-                                }}
-                              >
-                                <div class="drug-facts-receptor__top">
-                                  <strong class="drug-facts-receptor__name">
-                                    {binding.receptor}
-                                  </strong>
-                                  <span class="drug-facts-receptor__tier">
-                                    {AFFINITY_TIER_LABELS[binding.affinity]}
-                                    <Show when={binding.kiNm}>{(ki) => ` · Ki ${ki()}`}</Show>
-                                  </span>
-                                </div>
-                                <p class="drug-facts-receptor__action">{binding.action}</p>
-                                <p class="drug-facts-receptor__pathway">
-                                  <span class="drug-facts-receptor__label">Путь / зона: </span>
-                                  {binding.pathway}
-                                </p>
-                                <p class="drug-facts-receptor__effect">{binding.clinicalEffect}</p>
-                                <Show when={info}>
+                              <div class="drug-facts-receptor__top">
+                                <strong class="drug-facts-receptor__name">
+                                  {binding.receptor}
+                                </strong>
+                                <span class="drug-facts-receptor__tier">
+                                  {AFFINITY_TIER_LABELS[binding.affinity]}
+                                </span>
+                              </div>
+                              <div class="drug-facts-receptor__action">
+                                <span>{binding.action}</span>
+                                <Show when={binding.kiNm}>
+                                  {(ki) => (
+                                    <>
+                                      <span aria-hidden="true"> · </span>
+                                      <KiHintBadge kiNm={ki()} inline />
+                                    </>
+                                  )}
+                                </Show>
+                              </div>
+                              <p class="drug-facts-receptor__pathway">
+                                <span class="drug-facts-receptor__label">Путь / зона: </span>
+                                <ClinicalTermText text={binding.pathway} />
+                              </p>
+                              <p class="drug-facts-receptor__effect">
+                                <ClinicalTermText text={binding.clinicalEffect} />
+                              </p>
+                              <Show when={info}>
+                                <button
+                                  type="button"
+                                  class="drug-facts-receptor__trigger"
+                                  aria-expanded={isOpen()}
+                                  onClick={() =>
+                                    setExpandedReceptor((prev) =>
+                                      prev === binding.receptor ? null : binding.receptor,
+                                    )
+                                  }
+                                >
                                   <span class="drug-facts-receptor__more">
                                     {isOpen()
                                       ? 'Скрыть справку о рецепторе'
@@ -415,15 +485,17 @@ export function DrugPinnedFacts(props: {
                                       class="drug-facts-receptor__more-icon"
                                     />
                                   </span>
-                                </Show>
-                              </button>
+                                </button>
+                              </Show>
                               <Show when={info && isOpen()}>
                                 <div class="drug-receptor-ref drug-receptor-ref--in-list">
                                   <div class="drug-receptor-ref__head">
                                     <strong class="drug-receptor-ref__name">
                                       {info?.fullName}
                                     </strong>
-                                    <span class="drug-receptor-ref__mech">{info?.mechanism}</span>
+                                    <span class="drug-receptor-ref__mech">
+                                      <ClinicalTermText text={info?.mechanism ?? ''} />
+                                    </span>
                                   </div>
                                   <ul class="drug-receptor-ref__zones">
                                     <For each={info?.zones ?? []}>
@@ -433,7 +505,7 @@ export function DrugPinnedFacts(props: {
                                             {entry.zone}:{' '}
                                           </span>
                                           <span class="drug-receptor-ref__zone-role">
-                                            {entry.role}
+                                            <ClinicalTermText text={entry.role} />
                                           </span>
                                         </li>
                                       )}
@@ -441,11 +513,11 @@ export function DrugPinnedFacts(props: {
                                   </ul>
                                   <p class="drug-receptor-ref__effect">
                                     <span class="drug-receptor-ref__label">Блокада: </span>
-                                    {info?.antagonismEffects}
+                                    <ClinicalTermText text={info?.antagonismEffects ?? ''} />
                                   </p>
                                   <p class="drug-receptor-ref__effect">
                                     <span class="drug-receptor-ref__label">Активация: </span>
-                                    {info?.agonismEffects}
+                                    <ClinicalTermText text={info?.agonismEffects ?? ''} />
                                   </p>
                                 </div>
                               </Show>

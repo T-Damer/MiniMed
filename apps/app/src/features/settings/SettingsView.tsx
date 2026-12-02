@@ -1,8 +1,10 @@
 import {
+  createEffect,
   createMemo,
   createSignal,
   type JSX,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -32,8 +34,68 @@ import {
   settingsParentHash,
 } from '@/features/settings/settings-routing';
 import { useWideLayout } from '@/features/settings/use-wide-layout';
+import { motionRate } from '@/state/motion';
 import { peekReturnTo, RETURN_TO_EVENT } from '@/state/return-navigation';
 import '@/styles/settings-list.css';
+
+const DETAIL_ITEM_DURATION_MS = 170;
+const DETAIL_ITEM_STAGGER_MS = 18;
+const DETAIL_MAX_ITEMS = 6;
+const DETAIL_ENTER_KEYFRAMES: Keyframe[] = [
+  { opacity: 0, transform: 'translateY(6px)' },
+  { opacity: 1, transform: 'none' },
+];
+
+function cancelElementAnimations(element: HTMLElement | undefined): void {
+  if (!element || typeof element.getAnimations !== 'function') return;
+  for (const animation of element.getAnimations()) animation.cancel();
+}
+
+/** Collects visible top-level elements inside the active settings subpage for staggered entrance. */
+function detailEnterTargets(detailContainer: HTMLElement): HTMLElement[] {
+  const subpage =
+    detailContainer.querySelector<HTMLElement>('.settings-subpage') ?? detailContainer;
+  const direct = Array.from(subpage.children).filter(
+    (child): child is HTMLElement => child instanceof HTMLElement,
+  );
+  // If a subpage puts all cards inside a single content wrapper after the heading, unwrap that
+  // wrapper so each section enters element-by-element instead of as one block.
+  const expanded: HTMLElement[] = [];
+  for (const child of direct) {
+    if (
+      !child.matches('header.page') &&
+      child.children.length > 1 &&
+      !child.matches('section.settings-section, .paper-card, ul, ol')
+    ) {
+      for (const nested of Array.from(child.children)) {
+        if (nested instanceof HTMLElement) expanded.push(nested);
+      }
+    } else {
+      expanded.push(child);
+    }
+  }
+  const viewportHeight = window.innerHeight || Number.POSITIVE_INFINITY;
+  return expanded
+    .filter((element) => {
+      const box = element.getBoundingClientRect();
+      return box.height > 0 && box.bottom > 0 && box.top < viewportHeight;
+    })
+    .slice(0, DETAIL_MAX_ITEMS);
+}
+
+function animateSettingsDetailEnter(detailContainer: HTMLElement | undefined): void {
+  if (!detailContainer || typeof Element.prototype.animate !== 'function') return;
+  if (motionRate() === 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const items = detailEnterTargets(detailContainer);
+  items.forEach((item, index) => {
+    item.animate(DETAIL_ENTER_KEYFRAMES, {
+      duration: DETAIL_ITEM_DURATION_MS,
+      delay: index * DETAIL_ITEM_STAGGER_MS,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      fill: 'backwards',
+    });
+  });
+}
 
 interface SettingsViewProps extends SettingsGeneralPageProps {
   /** Connects freshly downloaded packages to the search core. */
@@ -59,6 +121,8 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
   const [route, setRoute] = createSignal<SettingsRoute>(resolveRoute());
   const [returnTo, setReturnTo] = createSignal(peekReturnTo());
   const wide = useWideLayout();
+  let listContainer: HTMLDivElement | undefined;
+  let detailContainer: HTMLDivElement | undefined;
 
   const refreshRoute = (): void => {
     const next = window.location.hash.replace(/^#\/?/u, '');
@@ -95,6 +159,36 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
   };
   const pageHeading = (): 'h1' | 'h2' => (wide() ? 'h2' : 'h1');
 
+  // Switching items in wide master-detail mode animates only the right pane element-by-element;
+  // the left sidebar stays completely still (owner 2026-12-02).
+  createEffect(
+    on(
+      detail,
+      (current, previous) => {
+        if (!current || !previous || current === previous || !wide()) return;
+        let cancelled = false;
+        const cancelShellAnimations = (): void => {
+          cancelElementAnimations(listContainer);
+          cancelElementAnimations(detailContainer);
+        };
+        cancelShellAnimations();
+        queueMicrotask(() => {
+          if (cancelled) return;
+          cancelShellAnimations();
+          animateSettingsDetailEnter(detailContainer);
+        });
+        const frame = requestAnimationFrame(() => {
+          if (!cancelled) cancelShellAnimations();
+        });
+        onCleanup(() => {
+          cancelled = true;
+          cancelAnimationFrame(frame);
+        });
+      },
+      { defer: true },
+    ),
+  );
+
   const frame = (
     id: SettingsPageId,
     children: () => JSX.Element,
@@ -128,7 +222,7 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
     >
       <Show when={listVisible()}>
         {/* Not sticky: list and page scroll as one surface (owner 2026-10-30). */}
-        <div class="settings-shell__list">
+        <div ref={listContainer} class="settings-shell__list">
           <SettingsList
             selected={selected()}
             returnTo={returnTo()}
@@ -144,7 +238,11 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
       </Show>
       <Show when={detail()}>
         {(current) => (
-          <div class="settings-shell__detail" data-settings-detail={current()}>
+          <div
+            ref={detailContainer}
+            class="settings-shell__detail"
+            data-settings-detail={current()}
+          >
             <Switch>
               <Match when={current() === 'general'}>
                 {frame('general', () => (

@@ -10,6 +10,8 @@ import {
   type RegimenPatientGroup,
 } from '@/features/medications/pharmacology/drug-pharmacology-schema';
 
+import '@/features/medications/pharmacology/drug-pinned-facts.css';
+
 /**
  * Interactive block-schema view mode for drug usage protocols (start → titration → maintenance →
  * taper) grouped by patient cohort & route, paired with live Russian Clinical Recommendations (КР)

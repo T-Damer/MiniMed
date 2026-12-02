@@ -41,7 +41,6 @@ import { ScrollIndicator } from '@/components/ScrollIndicator';
 import { ScrollTop } from '@/components/ScrollTop';
 import { DocumentCoreWait } from '@/features/library/DocumentCoreWait';
 import { medicalImageViewerActive } from '@/features/library/document-reading-mode';
-import '@/styles/bottom-tray.css';
 import {
   isUserLibraryCatalogRoute,
   USER_LIBRARY_CATALOG_HASH,
@@ -49,6 +48,7 @@ import {
 import { useNewsUnreadCount } from '@/features/news/news-store';
 import {
   handOffToOnboarding,
+  onboardingOnScreen,
   onboardingRestartRequests,
 } from '@/features/onboarding/onboarding-state';
 import { searchCoreStatus } from '@/features/search/search-core-status';
@@ -294,9 +294,14 @@ export function App(): JSX.Element {
   createEffect(() => {
     if (!shellReady() || bootRevealStarted) return;
     bootRevealStarted = true;
-    const firstScreen: Promise<unknown>[] = [rootViewLoaders[navigation.view()]()];
-    if (navigation.documentReadActive()) firstScreen.push(loadDocumentPageHost());
-    if (onboardingVisible()) firstScreen.push(loadOnboarding());
+    // When onboarding is required, reveal it immediately while the initial screen loads underneath
+    // instead of blocking the intro behind the underlying view chunk or flashing a skeleton.
+    const firstScreen: Promise<unknown>[] = onboardingVisible()
+      ? [loadOnboarding()]
+      : [rootViewLoaders[navigation.view()]()];
+    if (!onboardingVisible() && navigation.documentReadActive()) {
+      firstScreen.push(loadDocumentPageHost());
+    }
     if (document.fonts) firstScreen.push(document.fonts.ready);
     // With the onboarding to show, the splash hands over to its intro instead of revealing search.
     const handOff = onboardingVisible() ? { handOff: handOffToOnboarding } : {};
@@ -543,7 +548,13 @@ export function App(): JSX.Element {
             preserve composer drafts, scroll position, and per-view state. */}
         <Show when={navigation.hasMountedView(id)}>
           <LazyBoundary>
-            <Suspense fallback={<RootPageSkeleton view={id} />}>
+            <Suspense
+              fallback={
+                onboardingVisible() && (onboardingOnScreen() || !deferredHostsReady()) ? null : (
+                  <RootPageSkeleton view={id} />
+                )
+              }
+            >
               <Dynamic component={content} />
             </Suspense>
           </LazyBoundary>

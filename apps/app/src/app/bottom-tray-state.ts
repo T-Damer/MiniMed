@@ -85,12 +85,13 @@ export function resolveBottomTrayStatus(options: {
     if (dl.running > 0) {
       const total = dl.running + dl.queued;
       const suffix = total > 1 ? ` · ${total}` : '';
-      const label = pct ? `Загрузка ${pct}${suffix}` : `Загрузка${suffix}`;
+      const label = pct ?? 'Загрузка';
+      const detail = pct ? `Загрузка ${pct}${suffix}` : `Загрузка${suffix}`;
       return {
         markState: 'running',
         progress: dl.fraction,
         label,
-        ariaLabel: `${label}. Открыть экран загрузок`,
+        ariaLabel: `${detail}. Открыть очередь загрузок`,
         tone: 'neutral',
         action: 'downloads',
       };
@@ -101,7 +102,7 @@ export function resolveBottomTrayStatus(options: {
         markState: 'failed',
         progress: 1,
         label,
-        ariaLabel: `${label}. Открыть экран загрузок`,
+        ariaLabel: `${label}. Открыть очередь загрузок`,
         tone: 'attention',
         action: 'downloads',
       };
@@ -112,7 +113,7 @@ export function resolveBottomTrayStatus(options: {
         markState: 'paused',
         progress: dl.fraction,
         label,
-        ariaLabel: `${label}. Открыть экран загрузок`,
+        ariaLabel: `${label}. Открыть очередь загрузок`,
         tone: 'neutral',
         action: 'downloads',
       };
@@ -126,7 +127,7 @@ export function resolveBottomTrayStatus(options: {
       markState: 'queued',
       progress: dl.fraction,
       label,
-      ariaLabel: `${label}. Открыть экран загрузок`,
+      ariaLabel: `${label}. Открыть очередь загрузок`,
       tone: 'neutral',
       action: 'downloads',
     };
@@ -154,12 +155,12 @@ export function resolveBottomTrayStatus(options: {
     case 'downloading': {
       const progress = searchCoreProgress(core);
       const pct = formatPercent(progress);
-      const label = pct ? `База ${pct}` : 'Скачиваем базу';
+      const label = pct ?? 'База';
       return {
         markState: 'running',
         progress,
         label,
-        ariaLabel: label,
+        ariaLabel: pct ? `Скачиваем основную базу: ${pct}` : 'Скачиваем основную базу',
         tone: 'neutral',
         action: 'none',
       };
@@ -195,14 +196,9 @@ export function resolveBottomTrayStatus(options: {
         action: 'none',
       };
     case 'download-required':
-      return {
-        markState: 'download',
-        progress: null,
-        label: 'Скачать базу',
-        ariaLabel: 'Скачать основную базу',
-        tone: 'neutral',
-        action: 'download-core',
-      };
+      // Never place a static «Скачать базу» button in the right wing of the bottom dock:
+      // it duplicates the dedicated core download prompts and shifts the centered nav bar.
+      return null;
     case 'error':
       return {
         markState: 'failed',

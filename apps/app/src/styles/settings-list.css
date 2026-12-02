@@ -75,8 +75,26 @@
   padding: 0.5rem 0.875rem;
   color: var(--theme-text);
   text-decoration: none;
-  transition: background-color var(--theme-motion-control);
+  transition:
+    background-color var(--motion-fast, 140ms) var(--motion-ease, ease),
+    color var(--motion-fast, 140ms) var(--motion-ease, ease);
   -webkit-tap-highlight-color: transparent;
+}
+
+.settings-list__row::before {
+  position: absolute;
+  inset-block: 0.55rem;
+  inset-inline-start: 0;
+  width: 0.22rem;
+  border-radius: 0 999px 999px 0;
+  background: var(--theme-accent);
+  content: "";
+  opacity: 0;
+  transform: scaleY(0.45);
+  transition:
+    opacity var(--motion-fast, 140ms) var(--motion-ease, ease),
+    transform var(--motion-base, 200ms) var(--motion-ease-out, ease-out);
+  pointer-events: none;
 }
 
 /* A row that is a button: the whole row is the tap target. */
@@ -100,6 +118,18 @@
 
 .settings-list__row--selected {
   background: var(--theme-accent-soft);
+}
+
+.settings-list__row--selected::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-list__row,
+  .settings-list__row::before {
+    transition: none;
+  }
 }
 
 .settings-list__row:active {

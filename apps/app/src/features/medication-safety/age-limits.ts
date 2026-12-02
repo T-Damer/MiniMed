@@ -539,6 +539,34 @@ export function formatAgeDays(
   return `${days} ${unitWord(days, ['день', 'дня', 'дней', 'дня', 'дней'], grammaticalCase)}`;
 }
 
+/**
+ * Compact age badge for narrow icon tiles and table chips: «С 0 л», «С 1 г», «С 3 л», «С 6 м»,
+ * «С 2 н», «С 14 д», «18+». Keeps every pill ≤ 6 characters so it never clips on phone grids.
+ */
+export function formatCompactMinAgeBadge(days: number): string {
+  if (days <= 0) return 'С 0 л';
+  if (days >= CHILD_AGE_LIMIT_DAYS) return '18+';
+  const years = days / DAYS_PER_YEAR;
+  if (days >= Math.round(DAYS_PER_YEAR) - 1 && Math.abs(years - Math.round(years)) < 0.03) {
+    const count = Math.round(years);
+    if (count >= 18) return '18+';
+    return count === 1 ? 'С 1 г' : `С ${count} л`;
+  }
+  if (days % 7 === 0 && days >= 7 && days <= 56) {
+    return `С ${days / 7} н`;
+  }
+  const months = days / DAYS_PER_MONTH;
+  if (days >= 28 && Math.abs(months - Math.round(months)) < 0.1) {
+    return `С ${Math.round(months)} м`;
+  }
+  return `С ${Math.round(days)} д`;
+}
+
+/** Compact age badge from a codebook minimum age in years (handles 0, fractional years, and 18+). */
+export function formatCompactMinAgeYears(years: number): string {
+  return formatCompactMinAgeBadge(Math.round(years * DAYS_PER_YEAR));
+}
+
 export function formatWeightTenths(tenths: number): string {
   return `${numberText(tenths / WEIGHT_SCALE)} кг`;
 }

@@ -30,6 +30,7 @@ import '@/styles/search-doctor-ux.css';
 import '@/styles/bottom-nav.css';
 import '@/styles/page-chrome.css';
 import '@/styles/compact-release.css';
+import '@/styles/bottom-tray.css';
 import '@/styles/search-scope-radio.css';
 import '@/styles/unified-catalog.css';
 import '@/styles/download-status.css';

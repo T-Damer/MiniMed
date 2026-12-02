@@ -28,7 +28,7 @@ import { Disclosure } from '@/components/Disclosure';
 import { DocumentCrumbs } from '@/components/DocumentCrumbs';
 import { DocumentText } from '@/components/DocumentText';
 import { QueryHighlightedText } from '@/components/HighlightedText';
-import { PageSkeletonBody, SkeletonLines } from '@/components/PageSkeleton';
+import { PageSkeletonBody, PageSkeletonOutline, SkeletonLines } from '@/components/PageSkeleton';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import {
   loadKrBriefings,
@@ -1735,41 +1735,50 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         </Show>
       }
       outlineNav={
-        <For each={orderedSections()}>
-          {(section) => {
-            const headingTag = documentSectionHeadingTag(section.depth);
-            return (
-              <button
-                type="button"
-                data-section-anchor={section.anchor}
-                class={`document-overlay-outline-section-button document-overlay-outline-section-button--${headingTag}`}
-                classList={{
-                  'document-overlay-outline-section-button--active':
-                    chrome.activeAnchor() === section.anchor,
-                }}
-                aria-current={chrome.activeAnchor() === section.anchor ? 'location' : undefined}
-                onClick={() => chrome.scrollTo(section.anchor)}
-              >
-                <span class="document-overlay-outline-section-button__label">
-                  {presentReaderSectionTitle(section.title)}
-                </span>
-                <Show when={pageModel()}>
-                  {(model) => (
-                    <span
-                      class="document-overlay-outline-section-button__page"
-                      classList={{
-                        'document-overlay-outline-section-button__page--active':
-                          chrome.activeAnchor() === section.anchor,
-                      }}
-                    >
-                      {readerPageOfAnchor(model(), section.anchor)}
-                    </span>
-                  )}
-                </Show>
-              </button>
-            );
-          }}
-        </For>
+        <Show
+          when={props.document}
+          fallback={
+            <Show when={!props.openError && !props.modulePointer}>
+              <PageSkeletonOutline />
+            </Show>
+          }
+        >
+          <For each={orderedSections()}>
+            {(section) => {
+              const headingTag = documentSectionHeadingTag(section.depth);
+              return (
+                <button
+                  type="button"
+                  data-section-anchor={section.anchor}
+                  class={`document-overlay-outline-section-button document-overlay-outline-section-button--${headingTag}`}
+                  classList={{
+                    'document-overlay-outline-section-button--active':
+                      chrome.activeAnchor() === section.anchor,
+                  }}
+                  aria-current={chrome.activeAnchor() === section.anchor ? 'location' : undefined}
+                  onClick={() => chrome.scrollTo(section.anchor)}
+                >
+                  <span class="document-overlay-outline-section-button__label">
+                    {presentReaderSectionTitle(section.title)}
+                  </span>
+                  <Show when={pageModel()}>
+                    {(model) => (
+                      <span
+                        class="document-overlay-outline-section-button__page"
+                        classList={{
+                          'document-overlay-outline-section-button__page--active':
+                            chrome.activeAnchor() === section.anchor,
+                        }}
+                      >
+                        {readerPageOfAnchor(model(), section.anchor)}
+                      </span>
+                    )}
+                  </Show>
+                </button>
+              );
+            }}
+          </For>
+        </Show>
       }
       content={
         <article ref={chrome.setPaper} class="document-overlay-paper">
@@ -2021,6 +2030,18 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                             inn={textOf(documentValue().metadata['inn'])}
                           />
                         }
+                        downloadOffer={
+                          !props.medicationProduct && props.instructionOffer
+                            ? {
+                                label: instructionOfferLabel(props.instructionOffer),
+                                subtitle: instructionOfferSubtitle(props.instructionOffer),
+                                pending: props.instructionOfferPending,
+                                progress: props.instructionOfferProgress,
+                                error: props.instructionOfferError,
+                                onInstall: props.onInstallInstructionModule,
+                              }
+                            : undefined
+                        }
                         title={
                           <QueryHighlightedText
                             text={screen().header.title}
@@ -2106,6 +2127,10 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                       displayDocumentTitle(documentValue())
                     }
                     document={documentValue()}
+                    fullInstructionLoaded={
+                      documentValue().sourceType === 'official_drug_instruction' ||
+                      (!props.instructionOffer && !props.modulePointer)
+                    }
                     compiledDrug={compiledDrug()}
                     dict={drugCodebook()?.pack.dict ?? null}
                     fallbackForms={drugScreen()?.links.forms}
@@ -2154,6 +2179,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                           }
                         : undefined
                     }
+                    onJumpToAnchor={(anchor) => chrome.scrollTo(anchor)}
                   />
                 </Show>
 
@@ -2176,17 +2202,6 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                             )}
                           </Show>
                         </p>
-                      )}
-                    </Show>
-                    <Show when={!props.medicationProduct && props.instructionOffer}>
-                      {(offer) => (
-                        <InstructionOfferRow
-                          offer={offer()}
-                          pending={props.instructionOfferPending}
-                          progress={props.instructionOfferProgress}
-                          error={props.instructionOfferError}
-                          onInstall={props.onInstallInstructionModule}
-                        />
                       )}
                     </Show>
                   </>

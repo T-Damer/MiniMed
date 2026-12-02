@@ -21,9 +21,9 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { DownloadProgressMark } from '@/components/DownloadProgressMark';
 import { formatRecordingDuration } from '@/features/asr/visit-recording';
 import { conversationSession } from '@/features/conversations/conversation-session';
+import { DownloadsQueueModal } from '@/features/downloads/DownloadsQueueModal';
 import { getDownloadQueue } from '@/features/downloads/download-service';
 import type { SearchCoreStatus } from '@/features/search/search-core-status';
-import { isSearchHash } from '@/features/search/search-query-route';
 import { visitRoute } from '@/state/app-back';
 
 /** Portal target inside the left wing of Bottom Bar 2 for opt-in satellite controls (e.g. ClinicalTabsBar). */
@@ -54,6 +54,7 @@ export function AppBottomTray(props: {
     summarizeDownloadQueueTasks(queue.list(), queue.isOnline()),
   );
   const [slotCount, setSlotCount] = createSignal(0);
+  const [queueModalOpen, setQueueModalOpen] = createSignal(false);
   let slotsEl: HTMLDivElement | undefined;
 
   onMount(() => {
@@ -87,28 +88,13 @@ export function AppBottomTray(props: {
     }
   });
 
-  const [hash, setHash] = createSignal(typeof window !== 'undefined' ? window.location.hash : '');
-  onMount(() => {
-    const onHash = (): void => {
-      setHash(window.location.hash);
-    };
-    window.addEventListener('hashchange', onHash);
-    onCleanup(() => window.removeEventListener('hashchange', onHash));
-  });
-
-  const statusPill = createMemo<BottomTrayStatusPill | null>(() => {
-    const resolved = resolveBottomTrayStatus({
+  const statusPill = createMemo<BottomTrayStatusPill | null>(() =>
+    resolveBottomTrayStatus({
       coreStatus: props.coreStatus(),
       installedProgress: props.installedProgress(),
       downloads: downloads(),
-    });
-    // Search already presents a single primary download CTA inside the search box itself;
-    // avoid duplicating a second «Скачать базу» button in the bottom dock on the Search tab.
-    if (resolved?.action === 'download-core' && (hash() === '' || isSearchHash(hash()))) {
-      return null;
-    }
-    return resolved;
-  });
+    }),
+  );
 
   const recordingActive = (): boolean =>
     props.recorderEnabled() && Boolean(conversationSession.recorder());
@@ -121,7 +107,7 @@ export function AppBottomTray(props: {
   const handleStatusClick = (pill: BottomTrayStatusPill): void => {
     switch (pill.action) {
       case 'downloads':
-        visitRoute('#/downloads');
+        setQueueModalOpen(true);
         break;
       case 'modules':
         visitRoute('#/modules');
@@ -202,6 +188,8 @@ export function AppBottomTray(props: {
               data-testid="tray-status-button"
               disabled={pill().action === 'none'}
               aria-label={pill().ariaLabel}
+              aria-haspopup={pill().action === 'downloads' ? 'dialog' : undefined}
+              aria-expanded={pill().action === 'downloads' ? queueModalOpen() : undefined}
               title={pill().ariaLabel}
               onClick={() => handleStatusClick(pill())}
             >
@@ -251,6 +239,8 @@ export function AppBottomTray(props: {
           </button>
         </Show>
       </div>
+
+      <DownloadsQueueModal open={queueModalOpen()} onClose={() => setQueueModalOpen(false)} />
     </>
   );
 }

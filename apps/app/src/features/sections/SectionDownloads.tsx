@@ -47,6 +47,28 @@ export function SectionDownloads(props: {
   const startDisabled = () =>
     download.selectedCount() === 0 || download.plan().pending.length === 0;
 
+  const renderActionBar = (): JSX.Element => (
+    <div
+      class="section-downloads__bar"
+      classList={{ 'section-downloads__bar--sticky': variant() === 'onboarding' }}
+    >
+      <Button
+        class="section-downloads__start"
+        variant="primary"
+        disabled={startDisabled()}
+        icon={<AppGlyph name="download" />}
+        onClick={() => void download.start()}
+      >
+        {download.problem() && download.selectedCount() > 0
+          ? `Повторить · ${totalLabel()}`
+          : totalLabel()}
+      </Button>
+      <Show when={(download.plan().bytes ?? 0) >= LARGE_DOWNLOAD_BYTES}>
+        <p class="section-downloads__hint">Файл большой — лучше по Wi‑Fi. Загрузка идёт в фоне.</p>
+      </Show>
+    </div>
+  );
+
   return (
     <div class="section-downloads" data-testid="section-downloads">
       <Show
@@ -62,27 +84,7 @@ export function SectionDownloads(props: {
             when={sections().length > 0}
             fallback={<p class="section-downloads__note">Разделы пока недоступны.</p>}
           >
-            <div
-              class="section-downloads__bar"
-              classList={{ 'section-downloads__bar--sticky': variant() === 'onboarding' }}
-            >
-              <Button
-                class="section-downloads__start"
-                variant="primary"
-                disabled={startDisabled()}
-                icon={<AppGlyph name="download" />}
-                onClick={() => void download.start()}
-              >
-                {download.problem() && download.selectedCount() > 0
-                  ? `Повторить · ${totalLabel()}`
-                  : totalLabel()}
-              </Button>
-              <Show when={(download.plan().bytes ?? 0) >= LARGE_DOWNLOAD_BYTES}>
-                <p class="section-downloads__hint">
-                  Файл большой — лучше по Wi‑Fi. Загрузка идёт в фоне.
-                </p>
-              </Show>
-            </div>
+            <Show when={variant() !== 'onboarding'}>{renderActionBar()}</Show>
             <ul class="section-downloads__list" aria-label="Разделы медицины">
               <For each={sections()}>
                 {(section) => (
@@ -94,6 +96,7 @@ export function SectionDownloads(props: {
                 )}
               </For>
             </ul>
+            <Show when={variant() === 'onboarding'}>{renderActionBar()}</Show>
           </Show>
         )}
       </Show>

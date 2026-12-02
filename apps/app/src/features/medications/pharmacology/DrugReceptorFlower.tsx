@@ -1,5 +1,10 @@
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
+import { AppGlyph } from '@/components/AppGlyph';
+import {
+  ClinicalTermText,
+  KiHintBadge,
+} from '@/features/medications/pharmacology/ClinicalTermText';
 import {
   AFFINITY_TIER_LABELS,
   BBB_LEVEL_LABELS,
@@ -14,6 +19,8 @@ import {
   receptorPetalScale,
 } from '@/features/medications/pharmacology/drug-pharmacology-schema';
 import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor-encyclopedia';
+
+import '@/features/medications/pharmacology/drug-pinned-facts.css';
 
 const HUB_SELECTION_ID = '__hub__';
 
@@ -134,6 +141,12 @@ export function DrugReceptorFlower(props: {
 }): JSX.Element {
   const rays = createMemo(() => buildFlowerRays(props.profile));
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const [refExpanded, setRefExpanded] = createSignal(false);
+
+  createEffect(() => {
+    selectedId();
+    setRefExpanded(false);
+  });
 
   const hubSelected = (): boolean => selectedId() === HUB_SELECTION_ID;
 
@@ -170,7 +183,9 @@ export function DrugReceptorFlower(props: {
       >
         <g class="drug-flower__guides">
           <For each={GUIDE_RADII}>
-            {(radius) => <circle class="drug-flower__guide" cx={CX} cy={CY} r={radius} />}
+            {(radius) => (
+              <circle class="drug-flower__guide" cx={CX} cy={CY} r={radius} fill="none" />
+            )}
           </For>
         </g>
 
@@ -252,6 +267,7 @@ export function DrugReceptorFlower(props: {
               cx={CX}
               cy={CY}
               r={DIAL_RADIUS}
+              fill="none"
               transform={`rotate(${dialRotation()} ${CX} ${CY})`}
             />
           </Show>
@@ -363,43 +379,91 @@ export function DrugReceptorFlower(props: {
                   )}
                 </Show>
               </div>
-              <p class="drug-flower__inspector-action">{ray().detailAction}</p>
+              <div class="drug-flower__inspector-action">
+                <Show
+                  when={ray().binding}
+                  fallback={<ClinicalTermText text={ray().detailAction} />}
+                >
+                  {(binding) => (
+                    <span class="drug-flower__inspector-action-row">
+                      <span class="drug-flower__inspector-action-text">{binding().action}</span>
+                      <Show when={binding().kiNm}>
+                        {(ki) => (
+                          <>
+                            <span class="drug-flower__inspector-sep" aria-hidden="true">
+                              ·
+                            </span>
+                            <KiHintBadge kiNm={ki()} inline />
+                          </>
+                        )}
+                      </Show>
+                    </span>
+                  )}
+                </Show>
+              </div>
               <Show when={ray().detailPathway}>
                 {(pathway) => (
                   <p class="drug-flower__inspector-pathway">
                     <span class="drug-flower__inspector-label">Путь / зона: </span>
-                    {pathway()}
+                    <ClinicalTermText text={pathway()} />
                   </p>
                 )}
               </Show>
               <Show when={ray().detailBody}>
-                <p class="drug-flower__inspector-body">{ray().detailBody}</p>
+                <p class="drug-flower__inspector-body">
+                  <ClinicalTermText text={ray().detailBody} />
+                </p>
               </Show>
               <Show when={receptorInfo()}>
                 {(info) => (
-                  <div class="drug-receptor-ref" data-testid="receptor-reference-info">
-                    <div class="drug-receptor-ref__head">
-                      <strong class="drug-receptor-ref__name">{info().fullName}</strong>
-                      <span class="drug-receptor-ref__mech">{info().mechanism}</span>
-                    </div>
-                    <ul class="drug-receptor-ref__zones">
-                      <For each={info().zones}>
-                        {(entry) => (
-                          <li class="drug-receptor-ref__zone">
-                            <span class="drug-receptor-ref__zone-name">{entry.zone}: </span>
-                            <span class="drug-receptor-ref__zone-role">{entry.role}</span>
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                    <p class="drug-receptor-ref__effect">
-                      <span class="drug-receptor-ref__label">Блокада: </span>
-                      {info().antagonismEffects}
-                    </p>
-                    <p class="drug-receptor-ref__effect">
-                      <span class="drug-receptor-ref__label">Активация: </span>
-                      {info().agonismEffects}
-                    </p>
+                  <div class="drug-receptor-ref-wrap">
+                    <button
+                      type="button"
+                      class="drug-receptor-ref__toggle"
+                      data-testid="receptor-reference-toggle"
+                      aria-expanded={refExpanded()}
+                      onClick={() => setRefExpanded((prev) => !prev)}
+                    >
+                      <span class="drug-receptor-ref__toggle-text">
+                        {refExpanded()
+                          ? 'Скрыть справку о рецепторе'
+                          : `О рецепторе ${info().fullName} и зонах мозга`}
+                      </span>
+                      <AppGlyph
+                        name={refExpanded() ? 'caret-up' : 'caret-down'}
+                        class="drug-receptor-ref__toggle-icon"
+                      />
+                    </button>
+                    <Show when={refExpanded()}>
+                      <div class="drug-receptor-ref" data-testid="receptor-reference-info">
+                        <div class="drug-receptor-ref__head">
+                          <strong class="drug-receptor-ref__name">{info().fullName}</strong>
+                          <span class="drug-receptor-ref__mech">
+                            <ClinicalTermText text={info().mechanism} />
+                          </span>
+                        </div>
+                        <ul class="drug-receptor-ref__zones">
+                          <For each={info().zones}>
+                            {(entry) => (
+                              <li class="drug-receptor-ref__zone">
+                                <span class="drug-receptor-ref__zone-name">{entry.zone}: </span>
+                                <span class="drug-receptor-ref__zone-role">
+                                  <ClinicalTermText text={entry.role} />
+                                </span>
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                        <p class="drug-receptor-ref__effect">
+                          <span class="drug-receptor-ref__label">Блокада: </span>
+                          <ClinicalTermText text={info().antagonismEffects} />
+                        </p>
+                        <p class="drug-receptor-ref__effect">
+                          <span class="drug-receptor-ref__label">Активация: </span>
+                          <ClinicalTermText text={info().agonismEffects} />
+                        </p>
+                      </div>
+                    </Show>
                   </div>
                 )}
               </Show>

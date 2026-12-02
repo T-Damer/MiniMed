@@ -1,4 +1,5 @@
 import { createSignal, For, type JSX, Show } from 'solid-js';
+import { claimPageEnter } from '@/app/page-enter';
 import { PAGE_HEROES } from '@/app/page-heroes';
 
 import { AppGlyph } from '@/components/AppGlyph';
@@ -39,6 +40,7 @@ function SettingsRow(props: {
   readonly statuses: () => SettingsStatuses;
   readonly selected: boolean;
   readonly divided: boolean;
+  readonly compact: boolean;
 }): JSX.Element {
   const status = () => props.statuses()[props.page.id];
   return (
@@ -52,6 +54,11 @@ function SettingsRow(props: {
         href={settingsPageHash(props.page.id)}
         aria-current={props.selected ? 'page' : undefined}
         data-settings-page={props.page.id}
+        onClick={() => {
+          // In wide master-detail mode the left list stays still; SettingsView animates only the
+          // right pane's elements instead of the global full-page entry transition.
+          if (props.compact && !props.selected) claimPageEnter();
+        }}
       >
         <span class={`settings-tile settings-tile--${props.page.tone}`}>
           <AppGlyph name={props.page.icon} class="settings-tile__glyph" />
@@ -134,6 +141,7 @@ export function SettingsList(props: SettingsListProps): JSX.Element {
                     statuses={statuses}
                     selected={props.selected === page.id}
                     divided={index() > 0}
+                    compact={Boolean(props.compact)}
                   />
                 )}
               </For>
@@ -151,6 +159,7 @@ export function SettingsList(props: SettingsListProps): JSX.Element {
                     statuses={statuses}
                     selected={props.selected === id}
                     divided={index() > 0}
+                    compact={Boolean(props.compact)}
                   />
                 )}
               </For>

@@ -16,6 +16,16 @@ export function pickStuckHeadingIndex(
   return lastItemAboveLine(headings, line, hint, true);
 }
 
+/**
+ * True once a heading has scrolled completely past `line` (its bottom edge is at or above the
+ * sticky bar's top edge). Used so the sticky path bar never appears over or above the first
+ * heading before the reader has actually scrolled past it.
+ */
+export function hasHeadingPassedLine(heading: HTMLElement, line: number): boolean {
+  const rect = heading.getBoundingClientRect();
+  return typeof rect.bottom === 'number' ? rect.bottom <= line + 1 : rect.top < line;
+}
+
 function titleText(heading: Element | null): string {
   return (heading?.textContent ?? '').replace(/\s+/gu, ' ').trim();
 }

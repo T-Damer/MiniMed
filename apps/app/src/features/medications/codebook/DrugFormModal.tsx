@@ -1,12 +1,22 @@
 import type {
   CompiledDrugForm,
   CompiledDrugRegimen,
+  CompiledIvProtocol,
   DrugCodebookDictionary,
 } from '@localmed/contracts';
-import { For, type JSX, Show } from 'solid-js';
+import { createMemo, For, type JSX, Show } from 'solid-js';
 
+import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { decodeTermRef, routeLabelRu } from '@/features/medications/codebook/drug-codebook-load';
+import {
+  cleanAndDedupeCodebookTerms,
+  formatIvProtocolLine,
+  localizeRegimenIndication,
+} from '@/features/medications/codebook/drug-unified-model';
+import { pluralRu } from '@/i18n/labels';
+
+import '@/features/medications/codebook/drug-form-modal.css';
 
 const FOOD_LABELS: Readonly<Record<string, string>> = {
   with_food: 'Во время еды',
@@ -35,6 +45,24 @@ const STATE_LABELS: Readonly<Record<string, string>> = {
   perioperative: 'Периоперационно',
   rehab: 'Реабилитация',
 };
+
+function routeGlyph(route: string): AppGlyphName {
+  if (route === 'iv' || route === 'im' || route === 'subcutaneous') return 'drop-half';
+  if (route === 'ophthalmic' || route === 'otic' || route === 'nasal') return 'drop';
+  if (route === 'topical' || route === 'transdermal') return 'skin-layers';
+  return 'pill';
+}
+
+function popGlyph(pop: string | null | undefined): AppGlyphName {
+  if (pop === 'child' || pop === 'neonate') return 'baby';
+  if (pop === 'elderly') return 'elderly';
+  return 'users';
+}
+
+function stateGlyph(state: string | null | undefined): AppGlyphName {
+  if (state === 'acute' || state === 'critical' || state === 'severe') return 'lightning';
+  return 'clock';
+}
 
 function formatRegimenDose(r: CompiledDrugRegimen): string {
   const parts: string[] = [];
@@ -70,6 +98,16 @@ function formatRegimenDose(r: CompiledDrugRegimen): string {
   return parts.join(' · ');
 }
 
+function regimenDedupeKey(r: CompiledDrugRegimen): string {
+  return [
+    (r.ind ?? '').toLocaleLowerCase('ru-RU').replace(/\s+/gu, ' ').trim(),
+    r.pop ?? '',
+    r.ageMinY ?? '',
+    r.state ?? '',
+    formatRegimenDose(r),
+  ].join('|');
+}
+
 export function DrugFormModal(props: {
   readonly open: boolean;
   readonly drugName: string;
@@ -86,12 +124,39 @@ export function DrugFormModal(props: {
     return d.formDesc[f.descKey] ?? null;
   };
 
-  const decodedIndications = () => {
+  const decodedIndications = createMemo(() => {
     const f = props.form;
     const d = props.dict;
     if (!f?.indications || !d) return [];
-    return f.indications.map((ref) => decodeTermRef(ref, d));
-  };
+    return cleanAndDedupeCodebookTerms(f.indications.map((ref) => decodeTermRef(ref, d)));
+  });
+
+  const uniqueRegimens = createMemo(() => {
+    const f = props.form;
+    if (!f) return [];
+    const seen = new Set<string>();
+    const list: CompiledDrugRegimen[] = [];
+    for (const reg of f.regimens) {
+      const key = regimenDedupeKey(reg);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(reg);
+    }
+    return list;
+  });
+
+  const ivProtocolLines = createMemo(() => {
+    const protocols: readonly CompiledIvProtocol[] = props.form?.ivProtocols ?? [];
+    const seen = new Set<string>();
+    const lines: string[] = [];
+    for (const iv of protocols) {
+      const line = formatIvProtocolLine(iv);
+      if (!line || seen.has(line)) continue;
+      seen.add(line);
+      lines.push(line);
+    }
+    return lines;
+  });
 
   return (
     <OverlayDialog
@@ -116,21 +181,30 @@ export function DrugFormModal(props: {
               <div class="drug-form-modal__intro">
                 <div class="drug-form-modal__badges">
                   <span class="drug-form-modal__badge drug-form-modal__badge--route">
+                    <AppGlyph name={routeGlyph(form().route)} class="drug-form-modal__badge-icon" />
                     {routeLabelRu(form().route)}
                   </span>
                   <Show when={form().food && FOOD_LABELS[form().food ?? '']}>
-                    <span class="drug-form-modal__badge">{FOOD_LABELS[form().food ?? '']}</span>
+                    <span class="drug-form-modal__badge">
+                      <AppGlyph name="fork-knife" class="drug-form-modal__badge-icon" />
+                      {FOOD_LABELS[form().food ?? '']}
+                    </span>
                   </Show>
                   <Show when={form().rx !== undefined && form().rx !== null}>
                     <span class="drug-form-modal__badge">
+                      <AppGlyph name="prescription" class="drug-form-modal__badge-icon" />
                       {form().rx ? 'По рецепту' : 'Без рецепта'}
                     </span>
                   </Show>
                   <Show when={form().storageMaxC != null}>
-                    <span class="drug-form-modal__badge">до {form().storageMaxC} °C</span>
+                    <span class="drug-form-modal__badge">
+                      <AppGlyph name="info" class="drug-form-modal__badge-icon" />
+                      до {form().storageMaxC} °C
+                    </span>
                   </Show>
                   <Show when={form().shelfOpenD != null}>
                     <span class="drug-form-modal__badge">
+                      <AppGlyph name="clock" class="drug-form-modal__badge-icon" />
                       после вскрытия {form().shelfOpenD} дн
                     </span>
                   </Show>
@@ -143,7 +217,10 @@ export function DrugFormModal(props: {
 
             <Show when={form().strengths.length > 0}>
               <section class="drug-form-modal__section">
-                <h3 class="drug-form-modal__heading">Дозировки выпуска</h3>
+                <h3 class="drug-form-modal__heading">
+                  <AppGlyph name="scales" class="drug-form-modal__heading-icon" />
+                  Дозировки выпуска
+                </h3>
                 <ul class="drug-form-modal__chips">
                   <For each={form().strengths}>
                     {(strength) => <li class="drug-form-modal__chip">{strength}</li>}
@@ -154,31 +231,116 @@ export function DrugFormModal(props: {
 
             <Show when={decodedIndications().length > 0}>
               <section class="drug-form-modal__section">
-                <h3 class="drug-form-modal__heading">Показания для этой формы</h3>
+                <h3 class="drug-form-modal__heading">
+                  <AppGlyph name="list-checks" class="drug-form-modal__heading-icon" />
+                  Показания для этой формы
+                </h3>
                 <ul class="drug-form-modal__list">
                   <For each={decodedIndications()}>
                     {(item) => {
                       const code = () => item.icd10 ?? item.icd11?.[0] ?? null;
                       return (
                         <li class="drug-form-modal__list-item">
-                          <Show
-                            when={code()}
-                            fallback={<span class="drug-form-modal__list-label">{item.label}</span>}
-                          >
-                            {(icd) => (
-                              <button
-                                type="button"
-                                class="drug-cb-sheet__link"
-                                title={[
-                                  item.icd10 ? `МКБ-10: ${item.icd10}` : null,
-                                  item.icd11?.[0] ? `МКБ-11: ${item.icd11[0]}` : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                                onClick={() => props.onOpenIcd?.(icd())}
-                              >
-                                {item.label}
-                              </button>
+                          <AppGlyph name="check" class="drug-form-modal__item-icon" />
+                          <div class="drug-form-modal__list-body">
+                            <span class="drug-form-modal__list-label">{item.label}</span>
+                            <Show when={code()}>
+                              {(icd) => (
+                                <button
+                                  type="button"
+                                  class="drug-form-modal__icd-chip"
+                                  title={[
+                                    item.icd10 ? `МКБ-10: ${item.icd10}` : null,
+                                    item.icd11?.[0] ? `МКБ-11: ${item.icd11[0]}` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                  onClick={() => props.onOpenIcd?.(icd())}
+                                >
+                                  МКБ {icd()}
+                                </button>
+                              )}
+                            </Show>
+                          </div>
+                        </li>
+                      );
+                    }}
+                  </For>
+                </ul>
+              </section>
+            </Show>
+
+            <Show when={uniqueRegimens().length > 0}>
+              <section class="drug-form-modal__section">
+                <h3 class="drug-form-modal__heading">
+                  <AppGlyph name="calendar" class="drug-form-modal__heading-icon" />
+                  Режимы дозирования
+                </h3>
+                <ul class="drug-form-modal__regimens">
+                  <For each={uniqueRegimens()}>
+                    {(reg) => {
+                      const indLabel = () => localizeRegimenIndication(reg.ind);
+                      const popLabel = () => {
+                        if (!reg.pop || !POP_LABELS[reg.pop]) return null;
+                        const base = POP_LABELS[reg.pop];
+                        if (reg.ageMinY == null) return base;
+                        return `${base} от ${reg.ageMinY} ${pluralRu(reg.ageMinY, 'года', 'лет', 'лет')}`;
+                      };
+                      const stateLabel = () =>
+                        reg.state ? (STATE_LABELS[reg.state] ?? null) : null;
+                      return (
+                        <li class="drug-form-modal__regimen">
+                          <Show when={indLabel()}>
+                            {(ind) => (
+                              <div class="drug-form-modal__regimen-title">
+                                <AppGlyph
+                                  name="list-checks"
+                                  class="drug-form-modal__regimen-icon"
+                                />
+                                <span class="drug-form-modal__regimen-ind">{ind()}</span>
+                              </div>
+                            )}
+                          </Show>
+                          <div class="drug-form-modal__regimen-meta">
+                            <span class="drug-form-modal__regimen-tag drug-form-modal__regimen-tag--route">
+                              <AppGlyph
+                                name={routeGlyph(form().route)}
+                                class="drug-form-modal__regimen-tag-icon"
+                              />
+                              {routeLabelRu(form().route)}
+                            </span>
+                            <Show when={popLabel()}>
+                              {(label) => (
+                                <span class="drug-form-modal__regimen-tag">
+                                  <AppGlyph
+                                    name={popGlyph(reg.pop)}
+                                    class="drug-form-modal__regimen-tag-icon"
+                                  />
+                                  {label()}
+                                </span>
+                              )}
+                            </Show>
+                            <Show when={stateLabel()}>
+                              {(label) => (
+                                <span class="drug-form-modal__regimen-tag drug-form-modal__regimen-tag--phase">
+                                  <AppGlyph
+                                    name={stateGlyph(reg.state)}
+                                    class="drug-form-modal__regimen-tag-icon"
+                                  />
+                                  {label()}
+                                </span>
+                              )}
+                            </Show>
+                          </div>
+                          <Show when={formatRegimenDose(reg)}>
+                            {(dose) => (
+                              <p class="drug-form-modal__regimen-dose">
+                                <AppGlyph
+                                  name="scales"
+                                  class="drug-form-modal__regimen-dose-icon"
+                                />
+                                <span>{dose()}</span>
+                              </p>
                             )}
                           </Show>
                         </li>
@@ -189,62 +351,18 @@ export function DrugFormModal(props: {
               </section>
             </Show>
 
-            <Show when={form().regimens.length > 0}>
+            <Show when={ivProtocolLines().length > 0}>
               <section class="drug-form-modal__section">
-                <h3 class="drug-form-modal__heading">Режимы дозирования</h3>
-                <ul class="drug-form-modal__regimens">
-                  <For each={form().regimens}>
-                    {(reg) => (
-                      <li class="drug-form-modal__regimen">
-                        <div class="drug-form-modal__regimen-head">
-                          <Show when={reg.ind}>
-                            {(ind) => <span class="drug-form-modal__regimen-ind">{ind()}</span>}
-                          </Show>
-                          <Show when={reg.pop && POP_LABELS[reg.pop]}>
-                            <span class="drug-form-modal__regimen-tag">
-                              {POP_LABELS[reg.pop ?? '']}
-                              {reg.ageMinY != null ? ` от ${reg.ageMinY} л` : ''}
-                            </span>
-                          </Show>
-                          <Show when={reg.state && STATE_LABELS[reg.state]}>
-                            <span class="drug-form-modal__regimen-tag">
-                              {STATE_LABELS[reg.state ?? '']}
-                            </span>
-                          </Show>
-                        </div>
-                        <Show when={formatRegimenDose(reg)}>
-                          {(dose) => <p class="drug-form-modal__regimen-dose">{dose()}</p>}
-                        </Show>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </section>
-            </Show>
-
-            <Show when={(form().ivProtocols?.length ?? 0) > 0}>
-              <section class="drug-form-modal__section">
-                <h3 class="drug-form-modal__heading">В/в разведение и инфузия</h3>
+                <h3 class="drug-form-modal__heading">
+                  <AppGlyph name="drop-half" class="drug-form-modal__heading-icon" />
+                  В/в разведение и инфузия
+                </h3>
                 <ul class="drug-form-modal__list">
-                  <For each={form().ivProtocols}>
-                    {(iv) => (
+                  <For each={ivProtocolLines()}>
+                    {(line) => (
                       <li class="drug-form-modal__list-item">
-                        <span class="drug-form-modal__list-label">
-                          {[
-                            iv.dilSol ? `Растворитель: ${iv.dilSol}` : null,
-                            iv.volMlMin != null
-                              ? `объём ${iv.volMlMin}${iv.volMlMax && iv.volMlMax !== iv.volMlMin ? `–${iv.volMlMax}` : ''} мл`
-                              : null,
-                            iv.rateMin != null
-                              ? `скорость ${iv.rateMin}${iv.rateMax && iv.rateMax !== iv.rateMin ? `–${iv.rateMax}` : ''} ${iv.rateU ?? ''}`
-                              : null,
-                            iv.durMinM != null
-                              ? `время ${iv.durMinM}${iv.durMaxM && iv.durMaxM !== iv.durMinM ? `–${iv.durMaxM}` : ''} мин`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
+                        <AppGlyph name="drop-half" class="drug-form-modal__item-icon" />
+                        <span class="drug-form-modal__list-label">{line}</span>
                       </li>
                     )}
                   </For>

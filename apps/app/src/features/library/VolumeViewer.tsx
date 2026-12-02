@@ -138,6 +138,34 @@ function volumeErrorMessage(cause: unknown): string {
     : 'Не удалось прочитать медицинский volume-файл.';
 }
 
+/** Releases NiiVue listeners, 3D volume/drawing buffers, and the underlying WebGL2 context. */
+function disposeNiivue(instance: Niivue | undefined): void {
+  if (!instance) return;
+  const gl = instance.gl;
+  try {
+    instance.closeDrawing();
+  } catch {
+    // Ignore when no drawing layer was created.
+  }
+  try {
+    instance.drawBitmap = null;
+    instance.volumes = [];
+    instance.meshes = [];
+  } catch {
+    // Ignore partial teardown state.
+  }
+  try {
+    instance.cleanup();
+  } catch {
+    // Ignore cleanup errors if the canvas or context is already gone.
+  }
+  try {
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    // Some environments do not expose WEBGL_lose_context.
+  }
+}
+
 export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
   const [loading, setLoading] = createSignal(true);
   const [progress, setProgress] = createSignal(0);
@@ -180,6 +208,9 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
   let pendingPinchZoomCenter: { x: number; y: number } | undefined;
   let renderCursorFrame: number | undefined;
   let pendingRenderCursorPosition: { x: number; y: number } | undefined;
+  let locationChangeFrame: number | undefined;
+  let layoutSyncFrame: number | undefined;
+  let contextLost = false;
   let suppressCanvasInput = false;
   let canvasInputReleaseTimer: ReturnType<typeof setTimeout> | undefined;
   let printCaptureQueue: Promise<void> = Promise.resolve();
@@ -201,7 +232,9 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
               : null;
 
   const syncCutaway = (): void => {
-    if (!viewer || (activeView() !== 'multiplanar' && activeView() !== 'render')) return;
+    // Multiplanar mode has `multiplanarShowRender: SHOW_RENDER.NEVER`, so clip planes only affect
+    // the 3D render view; skipping them in multiplanar avoids a redundant full GPU redraw per move.
+    if (!viewer || contextLost || activeView() !== 'render') return;
     const position = viewer.scene.crosshairPos;
     const crosshair: [number, number, number] = [
       Number(position[0] ?? 0.5),
@@ -272,6 +305,7 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
   };
 
   const handleLocationChange = (event: Event): void => {
+    if (contextLost) return;
     const orientation = Number(
       (event as CustomEvent<{ readonly axCorSag?: unknown }>).detail?.axCorSag,
     );
@@ -280,9 +314,14 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
       if (orientation === 1) setMultiplanarAxis(1);
       if (orientation === 2) setMultiplanarAxis(0);
     }
-    syncSlice();
-    syncCutaway();
-    if (activeView() === 'multiplanar') syncGridCrosshairs();
+    if (locationChangeFrame !== undefined) return;
+    locationChangeFrame = requestAnimationFrame(() => {
+      locationChangeFrame = undefined;
+      if (!viewer || contextLost) return;
+      syncSlice();
+      syncCutaway();
+      if (activeView() === 'multiplanar') syncGridCrosshairs();
+    });
   };
 
   const syncSlice = (): void => {
@@ -299,9 +338,22 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
     setSliceIndex(Math.min(count, Math.max(1, Math.round(voxel) + 1)));
   };
 
+  const ensureDrawingLayer = (storedBitmap?: Uint8Array): void => {
+    if (!viewer || contextLost || annotationBitmapLength < 1) return;
+    if (viewer.drawBitmap) return;
+    viewer.createEmptyDrawing();
+    if (storedBitmap?.byteLength === annotationBitmapLength) viewer.drawBitmap = storedBitmap;
+    viewer.setDrawOpacity(0.88);
+    viewer.refreshDrawing(false);
+    if (viewer.drawBitmap) undoHistory = [encodeRLE(viewer.drawBitmap)];
+  };
+
   const syncAnnotationTool = (): void => {
-    if (!viewer) return;
+    if (!viewer || contextLost) return;
     const tool = annotationTool();
+    if (tool !== 'none' && activeView() !== 'render' && !loading()) {
+      ensureDrawingLayer();
+    }
     if (tool === 'pen') viewer.setPenValue(annotationColor() === 'red' ? 1 : 3);
     if (tool === 'eraser') viewer.setPenValue(0);
     viewer.setDrawingEnabled(tool !== 'none' && activeView() !== 'render' && !loading());
@@ -1134,12 +1186,37 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
   onMount(() => {
     const abortController = new AbortController();
     const mobileLayout = window.matchMedia('(max-width: 47.5rem)');
-    const layoutObserver = new ResizeObserver(() => {
-      requestAnimationFrame(() => {
-        syncGridCrosshairs();
+    const scheduleLayoutSync = (): void => {
+      if (layoutSyncFrame !== undefined) cancelAnimationFrame(layoutSyncFrame);
+      layoutSyncFrame = requestAnimationFrame(() => {
+        layoutSyncFrame = undefined;
+        if (!cancelled && !contextLost) syncGridCrosshairs();
       });
-    });
+    };
+    const layoutObserver = new ResizeObserver(scheduleLayoutSync);
     let cancelled = false;
+    const handleContextLost = (event: Event): void => {
+      event.preventDefault();
+      contextLost = true;
+      if (sliceMoveFrame !== undefined) cancelAnimationFrame(sliceMoveFrame);
+      if (contrastMoveFrame !== undefined) cancelAnimationFrame(contrastMoveFrame);
+      if (pinchZoomFrame !== undefined) cancelAnimationFrame(pinchZoomFrame);
+      if (renderCursorFrame !== undefined) cancelAnimationFrame(renderCursorFrame);
+      if (locationChangeFrame !== undefined) cancelAnimationFrame(locationChangeFrame);
+      if (layoutSyncFrame !== undefined) cancelAnimationFrame(layoutSyncFrame);
+      sliceMoveFrame = undefined;
+      contrastMoveFrame = undefined;
+      pinchZoomFrame = undefined;
+      renderCursorFrame = undefined;
+      locationChangeFrame = undefined;
+      layoutSyncFrame = undefined;
+      if (!cancelled) {
+        setError(
+          'Графический контекст браузера был сброшен. Закройте просмотр и откройте исследование ещё раз.',
+        );
+        setLoading(false);
+      }
+    };
     window.addEventListener('keydown', handleViewerShortcut);
     window.addEventListener('pointermove', handleSliceDragMove, { passive: false });
     window.addEventListener('pointermove', moveRenderCursor, { passive: false });
@@ -1155,12 +1232,11 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
     window.addEventListener('pointercancel', finishTouchGesture);
 
     const syncMultiplanarLayout = (): void => {
+      if (contextLost) return;
       viewer?.setMultiplanarLayout(
         mobileLayout.matches ? MULTIPLANAR_TYPE.GRID : MULTIPLANAR_TYPE.AUTO,
       );
-      requestAnimationFrame(() => {
-        syncGridCrosshairs();
-      });
+      scheduleLayoutSync();
     };
     const blockCanvasCompatibilityEvent = (event: Event): void => {
       if (annotationTool() !== 'none' && isSinglePlane()) return;
@@ -1196,6 +1272,7 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
       event.preventDefault();
       event.stopImmediatePropagation();
     };
+    canvas?.addEventListener('webglcontextlost', handleContextLost);
     canvas?.addEventListener('pointerdown', beginCanvasDrag, true);
     canvas?.addEventListener('mousedown', blockCanvasCompatibilityEvent, true);
     canvas?.addEventListener('mousemove', blockCanvasCompatibilityEvent, true);
@@ -1229,7 +1306,7 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
 
       setLoadingText('Запускаем медицинский viewer…');
       setProgress(0.62);
-      viewer = new Niivue({
+      const instance = new Niivue({
         backColor: [0.02, 0.025, 0.03, 1],
         dragAndDropEnabled: false,
         clipPlaneColor: [0, 0, 0, 0],
@@ -1241,31 +1318,43 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
         multiplanarLayout: mobileLayout.matches ? MULTIPLANAR_TYPE.GRID : MULTIPLANAR_TYPE.AUTO,
         show3Dcrosshair: true,
       });
-      await viewer.attachToCanvas(canvas, false);
-      viewer.addEventListener('locationChange', handleLocationChange);
-      viewer.addEventListener('drawingChanged', handleDrawingChanged);
-      if (cancelled) return;
+      viewer = instance;
+      await instance.attachToCanvas(canvas, false);
+      if (cancelled || contextLost) {
+        if (viewer === instance) viewer = undefined;
+        disposeNiivue(instance);
+        return;
+      }
+      instance.addEventListener('locationChange', handleLocationChange);
+      instance.addEventListener('drawingChanged', handleDrawingChanged);
 
       setLoadingText('Строим срезы…');
       setProgress(0.76);
       await withViewerTimeout(
-        viewer.loadFromArrayBuffer(buffer, current.fileName),
+        instance.loadFromArrayBuffer(buffer, current.fileName),
         'NiiVue не завершил подготовку файла за 30 секунд.',
       );
-      if (cancelled) return;
-      viewer.setRenderAzimuthElevation(DEFAULT_RENDER_AZIMUTH, DEFAULT_RENDER_ELEVATION);
-      const volume = viewer.volumes[0];
+      if (cancelled || contextLost) {
+        instance.removeEventListener('locationChange', handleLocationChange);
+        instance.removeEventListener('drawingChanged', handleDrawingChanged);
+        if (viewer === instance) viewer = undefined;
+        disposeNiivue(instance);
+        return;
+      }
+      instance.setRenderAzimuthElevation(DEFAULT_RENDER_AZIMUTH, DEFAULT_RENDER_ELEVATION);
+      const volume = instance.volumes[0];
       if (volume?.hdr && volume.dimsRAS) {
         setVolumeDimensions([...volume.dimsRAS]);
         setDetails(volumeDetails(current.fileName, volume.hdr as NiftiHeader));
         const storedBitmap = await getUserLibraryMedicalAnnotationBitmap(props.documentId);
+        if (cancelled || contextLost) return;
         const voxelCount = volume.dimsRAS.slice(1, 4).reduce((total, size) => total * size, 1);
         annotationBitmapLength = voxelCount;
-        viewer.createEmptyDrawing();
-        if (storedBitmap?.byteLength === voxelCount) viewer.drawBitmap = storedBitmap;
-        viewer.setDrawOpacity(0.88);
-        viewer.refreshDrawing(false);
-        if (viewer.drawBitmap) undoHistory = [encodeRLE(viewer.drawBitmap)];
+        // Allocate the 3D drawing texture lazily: only when saved strokes exist or the doctor
+        // activates the pen/eraser. Avoiding an unconditional 3D mask halves GPU VRAM on open.
+        if (storedBitmap?.byteLength === voxelCount) {
+          ensureDrawingLayer(storedBitmap);
+        }
       }
       setView('multiplanar');
       setProgress(1);
@@ -1294,7 +1383,14 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
       window.removeEventListener('pointercancel', finishRenderCursorDrag);
       window.removeEventListener('pointercancel', finishPinchGesture);
       window.removeEventListener('pointercancel', finishTouchGesture);
+      canvas?.removeEventListener('webglcontextlost', handleContextLost);
       canvas?.removeEventListener('pointerdown', beginCanvasDrag, true);
+      canvas?.removeEventListener('mousedown', blockCanvasCompatibilityEvent, true);
+      canvas?.removeEventListener('mousemove', blockCanvasCompatibilityEvent, true);
+      canvas?.removeEventListener('mouseup', blockCanvasCompatibilityEvent, true);
+      canvas?.removeEventListener('touchstart', blockCanvasCompatibilityEvent, true);
+      canvas?.removeEventListener('touchmove', blockCanvasCompatibilityEvent, true);
+      canvas?.removeEventListener('touchend', blockCanvasCompatibilityEvent, true);
       canvas?.removeEventListener('touchstart', blockNativeTouch, true);
       canvas?.removeEventListener('touchmove', blockNativeTouch, true);
       canvas?.removeEventListener('touchend', blockNativeTouch, true);
@@ -1305,20 +1401,30 @@ export default function VolumeViewer(props: VolumeViewerProps): JSX.Element {
       if (contrastMoveFrame !== undefined) cancelAnimationFrame(contrastMoveFrame);
       if (pinchZoomFrame !== undefined) cancelAnimationFrame(pinchZoomFrame);
       if (renderCursorFrame !== undefined) cancelAnimationFrame(renderCursorFrame);
+      if (locationChangeFrame !== undefined) cancelAnimationFrame(locationChangeFrame);
+      if (layoutSyncFrame !== undefined) cancelAnimationFrame(layoutSyncFrame);
       sliceMoveFrame = undefined;
       contrastMoveFrame = undefined;
       pinchZoomFrame = undefined;
       renderCursorFrame = undefined;
+      locationChangeFrame = undefined;
+      layoutSyncFrame = undefined;
       pendingSliceDelta = 0;
       pendingContrastPosition = undefined;
       pendingPinchZoomFactor = 1;
       pendingPinchZoomCenter = undefined;
       pendingRenderCursorPosition = undefined;
+      undoHistory = [];
+      redoHistory = [];
       if (canvasInputReleaseTimer !== undefined) clearTimeout(canvasInputReleaseTimer);
       previousSliceRepeat.dispose();
       nextSliceRepeat.dispose();
-      viewer?.cleanup();
-      viewer = undefined;
+      if (viewer) {
+        viewer.removeEventListener('locationChange', handleLocationChange);
+        viewer.removeEventListener('drawingChanged', handleDrawingChanged);
+        disposeNiivue(viewer);
+        viewer = undefined;
+      }
     });
   });
 

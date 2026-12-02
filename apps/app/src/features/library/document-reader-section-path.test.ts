@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  hasHeadingPassedLine,
   pickStuckHeadingIndex,
   sameTitlePath,
   sectionPathLabel,
   sectionTitlePath,
 } from '@/features/library/document-reader-section-path';
 
-const heading = (top: number, visible = true): HTMLElement =>
+const heading = (top: number, visible = true, bottom?: number): HTMLElement =>
   ({
-    getBoundingClientRect: () => ({ top }),
+    getBoundingClientRect: () => (bottom === undefined ? { top } : { top, bottom }),
     checkVisibility: () => visible,
   }) as unknown as HTMLElement;
 
@@ -24,6 +25,18 @@ describe('pickStuckHeadingIndex', () => {
   it('ignores headings the browser skips, whose boxes are stale', () => {
     const headings = [heading(-500), heading(900, false), heading(-20), heading(300)];
     expect(pickStuckHeadingIndex(headings, 60)).toBe(2);
+  });
+});
+
+describe('hasHeadingPassedLine', () => {
+  it('stays false while the heading is still visible at or below the sticky line', () => {
+    expect(hasHeadingPassedLine(heading(52, true, 96), 52)).toBe(false);
+    expect(hasHeadingPassedLine(heading(30, true, 74), 52)).toBe(false);
+  });
+
+  it('becomes true once the heading bottom clears the sticky line', () => {
+    expect(hasHeadingPassedLine(heading(8, true, 52), 52)).toBe(true);
+    expect(hasHeadingPassedLine(heading(-20, true, 24), 52)).toBe(true);
   });
 });
 

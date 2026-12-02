@@ -29,8 +29,12 @@ function readSafeInsetPx(name: '--safe-left' | '--safe-right'): number {
 /** Keeps `--nav-crowded` on the document root in step with the bar's size; returns the cleanup. */
 export function watchNavCrowding(nav: HTMLElement): () => void {
   const root = document.documentElement;
+  const target = nav.closest<HTMLElement>('.app-bottom-dock') ?? nav;
+  let disposed = false;
   const update = (): void => {
-    const rect = nav.getBoundingClientRect();
+    if (disposed) return;
+    const rect = target.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const crowded = !navLeavesRoomForTools(
       rect.right,
       window.innerWidth,
@@ -43,12 +47,18 @@ export function watchNavCrowding(nav: HTMLElement): () => void {
     root.dataset['navCrowded'] = crowded ? '1' : '0';
   };
   const observer = new ResizeObserver(update);
-  observer.observe(nav);
+  observer.observe(target);
   window.addEventListener('resize', update);
+  window.addEventListener('orientationchange', update);
+  window.visualViewport?.addEventListener('resize', update);
+  void document.fonts?.ready.then(update);
   update();
   return () => {
+    disposed = true;
     observer.disconnect();
     window.removeEventListener('resize', update);
+    window.removeEventListener('orientationchange', update);
+    window.visualViewport?.removeEventListener('resize', update);
     root.style.removeProperty('--nav-crowded');
     delete root.dataset['navCrowded'];
   };

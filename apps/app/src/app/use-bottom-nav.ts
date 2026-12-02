@@ -95,6 +95,8 @@ export function useBottomNav<V extends string = RootView>(options: {
   let bottomNavBubbleSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let suppressNavClickUntil = 0;
   let transitionObserver: MutationObserver | undefined;
+  let bubblePositioned = false;
+  let disposed = false;
 
   const navButtons = (): readonly HTMLButtonElement[] =>
     bottomNav ? Array.from(bottomNav.querySelectorAll<HTMLButtonElement>('.app-nav-button')) : [];
@@ -136,39 +138,46 @@ export function useBottomNav<V extends string = RootView>(options: {
     }, 380);
   };
 
+  const syncBottomNavBubble = (allowMotion = true): void => {
+    if (disposed) return;
+    const activeIndex = Math.max(
+      0,
+      items().findIndex((item) => item.id === options.view()),
+    );
+    bottomNavGeometry = readBottomNavGeometry();
+    const geometry = bottomNavGeometry;
+    const button = geometry?.buttons[activeIndex];
+    if (!geometry || !button) return;
+    const next = {
+      left: button.left,
+      top: button.top,
+      width: button.width,
+      height: button.height,
+    };
+    const previous = bottomNavBubble();
+    const dx = next.left - previous.left;
+    if (allowMotion && bubblePositioned && !bottomNavDragging() && Math.abs(dx) > 4) {
+      const speed = Math.min(1, Math.abs(dx) / 64);
+      const direction = Math.sign(dx);
+      setBottomNavBubbleMotion({
+        origin: direction > 0 ? 'left' : 'right',
+        scaleX: 1 + speed * 0.58,
+        scaleY: 1 - speed * 0.16,
+        rotate: direction * speed * 7,
+      });
+      settleBottomNavBubbleMotion();
+    }
+    bubblePositioned = true;
+    setBottomNavBubble(next);
+  };
+
   const scheduleBottomNavBubble = (): void => {
+    if (disposed) return;
     if (bottomNavBubbleFrame !== undefined) cancelAnimationFrame(bottomNavBubbleFrame);
     bottomNavBubbleFrame = requestAnimationFrame(() => {
       bottomNavBubbleFrame = requestAnimationFrame(() => {
         bottomNavBubbleFrame = undefined;
-        const activeIndex = Math.max(
-          0,
-          items().findIndex((item) => item.id === options.view()),
-        );
-        bottomNavGeometry = readBottomNavGeometry();
-        const geometry = bottomNavGeometry;
-        const button = geometry?.buttons[activeIndex];
-        if (!geometry || !button) return;
-        const next = {
-          left: button.left,
-          top: button.top,
-          width: button.width,
-          height: button.height,
-        };
-        const previous = bottomNavBubble();
-        const dx = next.left - previous.left;
-        if (!bottomNavDragging() && Math.abs(dx) > 4) {
-          const speed = Math.min(1, Math.abs(dx) / 64);
-          const direction = Math.sign(dx);
-          setBottomNavBubbleMotion({
-            origin: direction > 0 ? 'left' : 'right',
-            scaleX: 1 + speed * 0.58,
-            scaleY: 1 - speed * 0.16,
-            rotate: direction * speed * 7,
-          });
-          settleBottomNavBubbleMotion();
-        }
-        setBottomNavBubble(next);
+        syncBottomNavBubble(true);
       });
     });
   };
@@ -176,9 +185,11 @@ export function useBottomNav<V extends string = RootView>(options: {
   const bindNav = (element: HTMLElement): void => {
     bottomNav = element;
     bottomNavGeometry = undefined;
+    bubblePositioned = false;
     bottomNavResizeObserver?.disconnect();
     bottomNavResizeObserver = new ResizeObserver(() => scheduleBottomNavBubble());
     bottomNavResizeObserver.observe(element);
+    syncBottomNavBubble(false);
     scheduleBottomNavBubble();
   };
 
@@ -367,6 +378,8 @@ export function useBottomNav<V extends string = RootView>(options: {
 
   onMount(() => {
     window.addEventListener('resize', scheduleBottomNavBubble);
+    window.addEventListener('orientationchange', scheduleBottomNavBubble);
+    window.visualViewport?.addEventListener('resize', scheduleBottomNavBubble);
     window.addEventListener('pointerup', finishBottomNavGesture);
     window.addEventListener('pointercancel', handlePointerCancel);
     window.addEventListener('blur', cancelOnWindowBlur);
@@ -379,11 +392,17 @@ export function useBottomNav<V extends string = RootView>(options: {
       attributes: true,
       attributeFilter: ['class'],
     });
+    void document.fonts?.ready.then(() => {
+      if (!disposed) scheduleBottomNavBubble();
+    });
     scheduleBottomNavBubble();
   });
 
   onCleanup(() => {
+    disposed = true;
     window.removeEventListener('resize', scheduleBottomNavBubble);
+    window.removeEventListener('orientationchange', scheduleBottomNavBubble);
+    window.visualViewport?.removeEventListener('resize', scheduleBottomNavBubble);
     window.removeEventListener('pointerup', finishBottomNavGesture);
     window.removeEventListener('pointercancel', handlePointerCancel);
     window.removeEventListener('blur', cancelOnWindowBlur);

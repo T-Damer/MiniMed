@@ -10,6 +10,7 @@ import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { jumpReaderTo } from '@/features/library/document-reader-scroll';
+import { formatCompactMinAgeYears } from '@/features/medication-safety/age-limits';
 import {
   documentClinicalExtraction,
   type ExtractedInstructionRegimen,
@@ -35,12 +36,22 @@ import {
 } from '@/features/medications/codebook/drug-codebook-load';
 import {
   buildTradeNameItems,
+  type ClinicalSectionItem,
+  cleanAndDedupeCodebookTerms,
   conditionLevelToSeverity,
   type DrugTradeNameItem,
+  describeConditionContext,
+  extractInstructionListItems,
   filterCardiacTerms,
+  filterConditionTerms,
   filterOtotoxicTerms,
+  findDocumentSectionAnchor,
+  findParentSectionAnchor,
   formatCodebookSafetyDetail,
   groupDrugForms,
+  localizeRegimenIndication,
+  type MatchedKrRef,
+  matchKrLinksForIndication,
   mergeConditionLevels,
   type OrganSeverity,
   safetyLevelFromCodebook,
@@ -51,6 +62,10 @@ import {
   resolveMedicationPackagingImage,
 } from '@/features/medications/medication-packaging-images';
 import type { MedicationProduct } from '@/features/medications/medication-record';
+import {
+  ClinicalTermText,
+  KiHintBadge,
+} from '@/features/medications/pharmacology/ClinicalTermText';
 import { CLINICAL_EFFECT_MANAGEMENT } from '@/features/medications/pharmacology/clinical-effect-management';
 import { DrugReceptorFlower } from '@/features/medications/pharmacology/DrugReceptorFlower';
 import { DrugUsageSchemaView } from '@/features/medications/pharmacology/DrugUsageSchemaView';
@@ -68,12 +83,14 @@ import {
 import { lookupDrugPharmacology } from '@/features/medications/pharmacology/psychotropic-pharmacology';
 import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor-encyclopedia';
 import { buildOfficialDocumentHash } from '@/state/document-route';
+import { afterLayersClosed } from '@/state/history-layer';
 
 import '@/features/medications/codebook/drug-unified-screen.css';
 
 type UnifiedModalId =
   | 'indications'
   | 'effects'
+  | 'doseEffects'
   | 'caution'
   | 'adverse'
   | 'redFlags'
@@ -100,6 +117,7 @@ interface UnifiedTile {
   readonly label: string;
   readonly value?: string | undefined;
   readonly tone: TileTone;
+  readonly hasData: boolean;
   readonly dashed?: boolean | undefined;
   readonly ariaLabel: string;
 }
@@ -198,6 +216,135 @@ function IntensityBars(props: {
         )}
       </For>
     </span>
+  );
+}
+
+const CLINICAL_ITEM_CLAMP_CHARS = 240;
+
+function ClinicalItemsBlock(props: {
+  readonly kind: 'indications' | 'contraindications';
+  readonly items: readonly ClinicalSectionItem[];
+  readonly documentId?: string | undefined;
+  readonly clinicalLinks?: readonly ClinicalMedicationLink[] | undefined;
+  readonly compiledSchemas?: readonly CompiledDrugRecord['schemas'][number][] | undefined;
+  readonly onJumpAnchor: (anchor: string | null, event: MouseEvent) => void;
+  readonly onOpenIcd?: ((code: string) => void) | undefined;
+  readonly onOpenKr?: ((krId: string, sectionId?: string) => void) | undefined;
+  readonly onOpenRecommendation?: ((link: ClinicalMedicationLink) => void) | undefined;
+}): JSX.Element {
+  const [expandedKeys, setExpandedKeys] = createSignal<ReadonlySet<number>>(new Set());
+  const toggleExpanded = (index: number): void => {
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  };
+  const isContra = () => props.kind === 'contraindications';
+  const itemIcon = (): AppGlyphName => (isContra() ? 'stop-circle' : 'check');
+
+  return (
+    <ul class="drug-uni-clinical-list">
+      <For each={props.items}>
+        {(item, index) => {
+          const isLong = () => item.text.length > CLINICAL_ITEM_CLAMP_CHARS;
+          const expanded = () => expandedKeys().has(index());
+          const shownText = () =>
+            isLong() && !expanded()
+              ? `${item.text.slice(0, CLINICAL_ITEM_CLAMP_CHARS).replace(/\s+\S*$/u, '')}…`
+              : item.text;
+          const icdCode = () => item.icd10 ?? item.icd11?.[0] ?? null;
+          const matchedKrs = createMemo<readonly MatchedKrRef[]>(() =>
+            isContra()
+              ? []
+              : matchKrLinksForIndication(item.text, props.clinicalLinks, props.compiledSchemas),
+          );
+          const hasLinks = () =>
+            Boolean((item.anchor && props.documentId) || icdCode() || matchedKrs().length > 0);
+
+          return (
+            <li
+              class="drug-uni-clinical-item"
+              classList={{ 'drug-uni-clinical-item--danger': isContra() }}
+            >
+              <span
+                class="drug-uni-clinical-item__icon-wrap"
+                classList={{ 'drug-uni-clinical-item__icon-wrap--danger': isContra() }}
+                aria-hidden="true"
+              >
+                <AppGlyph name={itemIcon()} class="drug-uni-clinical-item__icon" />
+              </span>
+              <div class="drug-uni-clinical-item__body">
+                <p class="drug-uni-clinical-item__text">{shownText()}</p>
+                <Show when={isLong()}>
+                  <button
+                    type="button"
+                    class="drug-uni-clinical-item__more"
+                    onClick={() => toggleExpanded(index())}
+                  >
+                    {expanded() ? 'Свернуть' : 'Показать полностью'}
+                  </button>
+                </Show>
+                <Show when={hasLinks()}>
+                  <div class="drug-uni-clinical-item__links">
+                    <Show when={item.anchor && props.documentId}>
+                      <a
+                        class="drug-uni-clinical-link drug-uni-clinical-link--instruction"
+                        href={buildOfficialDocumentHash(
+                          props.documentId ?? '',
+                          item.anchor ?? undefined,
+                        )}
+                        onClick={(e) => props.onJumpAnchor(item.anchor, e)}
+                      >
+                        <AppGlyph name="book-open" class="drug-uni-clinical-link__icon" />
+                        Инструкция
+                      </a>
+                    </Show>
+                    <For each={matchedKrs()}>
+                      {(kr) => (
+                        <button
+                          type="button"
+                          class="drug-uni-clinical-link drug-uni-clinical-link--kr"
+                          title={kr.title}
+                          onClick={() => {
+                            if (kr.link && props.onOpenRecommendation) {
+                              props.onOpenRecommendation(kr.link);
+                            } else {
+                              props.onOpenKr?.(kr.id, kr.sectionId);
+                            }
+                          }}
+                        >
+                          <AppGlyph name="file-text" class="drug-uni-clinical-link__icon" />
+                          <span class="drug-uni-clinical-link__text">КР: {kr.title}</span>
+                        </button>
+                      )}
+                    </For>
+                    <Show when={icdCode()}>
+                      {(code) => (
+                        <button
+                          type="button"
+                          class="drug-uni-clinical-link drug-uni-clinical-link--icd"
+                          title={[
+                            item.icd10 ? `МКБ-10: ${item.icd10}` : null,
+                            item.icd11?.[0] ? `МКБ-11: ${item.icd11[0]}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                          onClick={() => props.onOpenIcd?.(code())}
+                        >
+                          {code()}
+                        </button>
+                      )}
+                    </Show>
+                  </div>
+                </Show>
+              </div>
+            </li>
+          );
+        }}
+      </For>
+    </ul>
   );
 }
 
@@ -387,6 +534,8 @@ export function DrugUnifiedScreen(props: {
   readonly drugName: string;
   readonly inn: string;
   readonly document?: MedicalDocument | undefined;
+  /** True when the official instruction or full instruction pack for this drug is already loaded. */
+  readonly fullInstructionLoaded?: boolean | undefined;
   readonly compiledDrug?: CompiledDrugRecord | null | undefined;
   readonly dict?: DrugCodebookDictionary | null | undefined;
   readonly fallbackForms?: readonly string[] | undefined;
@@ -401,6 +550,8 @@ export function DrugUnifiedScreen(props: {
   readonly onOpenIcd?: ((code: string) => void) | undefined;
   readonly onCompare?: (() => void) | undefined;
   readonly onInteractions?: (() => void) | undefined;
+  /** Optional reader-provided anchor jump (e.g. `chrome.scrollTo`) so lazy sections mount immediately. */
+  readonly onJumpToAnchor?: ((anchor: string) => void) | undefined;
 }): JSX.Element {
   const [formsExpanded, setFormsExpanded] = createSignal(false);
   const [selectedForm, setSelectedForm] = createSignal<CompiledDrugForm | null>(null);
@@ -477,11 +628,11 @@ export function DrugUnifiedScreen(props: {
   const visibleTradeNames = createMemo(() => tradeNames().slice(0, 3));
   const hiddenTradeNamesCount = createMemo(() => Math.max(0, tradeNames().length - 3));
 
-  // Decoded codebook lists
+  // Decoded codebook lists (deduplicated to remove prefix-truncated duplicates)
   const decodeList = (refs: readonly (string | readonly [string, string])[] | undefined) => {
     const d = props.dict;
     if (!d || !refs) return [];
-    return refs.map((ref) => decodeTermRef(ref, d));
+    return cleanAndDedupeCodebookTerms(refs.map((ref) => decodeTermRef(ref, d)));
   };
   const cbEffects = createMemo(() =>
     props.compiledDrug && props.dict ? decodeEffects(props.compiledDrug, props.dict) : [],
@@ -493,6 +644,41 @@ export function DrugUnifiedScreen(props: {
   const redFlags = createMemo(() => decodeList(props.compiledDrug?.redFlags));
   const monitoring = createMemo(() => decodeList(props.compiledDrug?.monitoring));
   const avoidWith = createMemo(() => decodeList(props.compiledDrug?.combinations.avoid));
+
+  // Complete non-truncated indications & contraindications: prefer full text from the loaded
+  // official instruction when available, falling back to cleaned deduplicated codebook entries.
+  const indicationsSectionAnchor = createMemo(() =>
+    findDocumentSectionAnchor(props.document, 'indications'),
+  );
+  const contraindicationsSectionAnchor = createMemo(() =>
+    findDocumentSectionAnchor(props.document, 'contraindications'),
+  );
+  const displayIndications = createMemo<readonly ClinicalSectionItem[]>(() => {
+    const fromDoc = extractInstructionListItems(instructionDoc(), 'indications');
+    if (fromDoc.length > 0) return fromDoc;
+    const anchor = indicationsSectionAnchor();
+    return indications().map((term) => ({
+      text: term.label,
+      anchor,
+      icd10: term.icd10,
+      icd11: term.icd11,
+      fromInstruction: false,
+    }));
+  });
+  const displayContraindications = createMemo<readonly ClinicalSectionItem[]>(() => {
+    const fromDoc = extractInstructionListItems(instructionDoc(), 'contraindications');
+    if (fromDoc.length > 0) return fromDoc;
+    const anchor = contraindicationsSectionAnchor();
+    return contraindications().map((term) => ({
+      text: term.label,
+      anchor,
+      icd10: term.icd10,
+      icd11: term.icd11,
+      fromInstruction: false,
+    }));
+  });
+  const isInstructionLoaded = () =>
+    props.fullInstructionLoaded === true || Boolean(instructionDoc());
   const antidotes = createMemo(() => {
     const d = props.dict;
     if (!d || !props.compiledDrug) return [];
@@ -540,12 +726,12 @@ export function DrugUnifiedScreen(props: {
     return 'unknown';
   });
 
-  // Child age pill (`0+`, `6+`, `18+`, etc.)
+  // Child age pill («С 0 л», «С 3 л», «18+», etc.)
   const childAgePill = createMemo<string | undefined>(() => {
     const perm = clinical()?.permittedAge;
     if (perm && perm.status !== 'unknown') return perm.badgeLabel;
     const minAge = props.compiledDrug?.children?.minAgeY ?? props.compiledDrug?.safety.minAgeY;
-    if (minAge != null) return minAge >= 18 ? '18+' : `${minAge}+`;
+    if (minAge != null) return formatCompactMinAgeYears(minAge);
     return undefined;
   });
 
@@ -591,11 +777,33 @@ export function DrugUnifiedScreen(props: {
     ),
   );
 
-  // Build the unified 7-column circular icon grid in the user's exact priority order!
+  const hasConditionData = (id: ConditionId): boolean =>
+    Boolean(
+      formatCodebookSafetyDetail(props.compiledDrug?.safety, id) ||
+        (instructionById().get(id)?.mentions.length ?? 0) > 0 ||
+        (id === 'children' &&
+          (offLabel() || (props.compiledDrug?.children?.regimens.length ?? 0) > 0)),
+    );
+
+  const hasCardiacData = (): boolean =>
+    Boolean(
+      qtcMetric() ||
+        cardiacTerms().length > 0 ||
+        (clinical()?.cardiotoxicity.mentions.length ?? 0) > 0,
+    );
+
+  const hasOtotoxicData = (): boolean =>
+    Boolean(otoTerms().length > 0 || (clinical()?.ototoxicity.mentions.length ?? 0) > 0);
+
+  // Build the unified circular icon grid (5 cols on phones, 7 cols on wider screens)
   const tiles = createMemo<readonly UnifiedTile[]>(() => {
     const hasPsych = Boolean(psychProfile());
     const hasUnconfEffects = !hasPsych && cbEffects().some((e) => !e.confirmed);
     const hasTaper = (props.compiledDrug?.forms ?? []).some((f) => f.taper);
+    const indCount = displayIndications().length;
+    const contraCount = displayContraindications().length;
+    const conditionTone = (id: ConditionId): TileTone =>
+      hasConditionData(id) ? toneForConditionLevel(conditionLevel(id)) : 'neutral';
 
     // Row 1 (slots 1–7): most urgent clinical facts
     const row1: UnifiedTile[] = [
@@ -603,19 +811,10 @@ export function DrugUnifiedScreen(props: {
         id: 'indications',
         icon: 'list-checks',
         label: 'Показания',
-        value:
-          indications().length > 0
-            ? String(indications().length)
-            : contraindications().length > 0
-              ? `!${contraindications().length}`
-              : undefined,
-        tone:
-          indications().length > 0
-            ? 'accent'
-            : contraindications().length > 0
-              ? 'danger'
-              : 'neutral',
-        ariaLabel: `Показания (${indications().length}) и противопоказания (${contraindications().length})`,
+        value: indCount > 0 ? String(indCount) : contraCount > 0 ? `!${contraCount}` : undefined,
+        tone: indCount > 0 ? 'accent' : contraCount > 0 ? 'danger' : 'neutral',
+        hasData: indCount > 0 || contraCount > 0,
+        ariaLabel: `Показания (${indCount}) и противопоказания (${contraCount})`,
       },
       {
         id: 'effects',
@@ -623,6 +822,7 @@ export function DrugUnifiedScreen(props: {
         label: 'Эффекты',
         value: effectsCount() > 0 ? String(effectsCount()) : undefined,
         tone: effectsCount() > 0 ? 'accent' : 'neutral',
+        hasData: effectsCount() > 0,
         dashed: hasUnconfEffects,
         ariaLabel: `Клинические эффекты (${effectsCount()})`,
       },
@@ -632,6 +832,7 @@ export function DrugUnifiedScreen(props: {
         label: 'Осторожно',
         value: caution().length > 0 ? String(caution().length) : undefined,
         tone: caution().length > 0 ? 'warn' : 'neutral',
+        hasData: caution().length > 0,
         ariaLabel: `С осторожностью (${caution().length})`,
       },
       {
@@ -640,6 +841,7 @@ export function DrugUnifiedScreen(props: {
         label: 'Побочные',
         value: adverseCount() > 0 ? String(adverseCount()) : undefined,
         tone: adverseCount() > 0 ? 'warn' : 'neutral',
+        hasData: adverseCount() > 0,
         ariaLabel: `Побочные эффекты (${adverseCount()})`,
       },
       {
@@ -648,6 +850,7 @@ export function DrugUnifiedScreen(props: {
         label: 'Отмена',
         value: redFlags().length > 0 ? String(redFlags().length) : hasTaper ? '!' : undefined,
         tone: redFlags().length > 0 ? 'danger' : hasTaper ? 'warn' : 'neutral',
+        hasData: redFlags().length > 0 || hasTaper,
         ariaLabel: `Поводы для отмены (${redFlags().length})`,
       },
       {
@@ -659,6 +862,7 @@ export function DrugUnifiedScreen(props: {
             ? String(monitoring().length + avoidWith().length)
             : undefined,
         tone: monitoring().length + avoidWith().length > 0 ? 'accent' : 'neutral',
+        hasData: monitoring().length + avoidWith().length > 0,
         ariaLabel: `Контроль и несовместимости (${monitoring().length + avoidWith().length})`,
       },
       {
@@ -666,22 +870,38 @@ export function DrugUnifiedScreen(props: {
         icon: 'baby',
         label: 'Дети',
         value: childAgePill() ?? (offLabel() ? 'off' : undefined),
-        tone: toneForConditionLevel(conditionLevel('children')),
+        tone: conditionTone('children'),
+        hasData: hasConditionData('children'),
         ariaLabel: `Применение у детей: ${LEVEL_LABELS[conditionLevel('children')]}`,
       },
     ];
 
-    // Row 2 (slots 8–14): receptors, schemas (+КР!), pregnancy, lactation, liver, kidney, heart
+    // Row 2 (slots 8–14): receptors, (optional dose-dependent effects), schemas (+КР!), pregnancy, lactation, liver, kidney, heart
+    const doseTiersCount = psychProfile()?.doseDependentEffects?.length ?? 0;
     const row2: UnifiedTile[] = [
       {
         id: 'receptors',
-        icon: 'flower',
+        icon: 'receptor',
         label: 'Рецепторы',
         value: receptorTargetsCount() > 0 ? String(receptorTargetsCount()) : undefined,
         tone: receptorTargetsCount() > 0 ? 'accent' : 'neutral',
+        hasData: receptorTargetsCount() > 0,
         dashed: !hasPsych && (props.compiledDrug?.targets ?? []).some((t) => !t.confirmed),
         ariaLabel: `Влияние на рецепторы (${receptorTargetsCount()})`,
       },
+      ...(doseTiersCount > 0
+        ? [
+            {
+              id: 'doseEffects' as const,
+              icon: 'sliders-horizontal' as const,
+              label: 'По дозам',
+              value: String(doseTiersCount),
+              tone: 'accent' as const,
+              hasData: true,
+              ariaLabel: `Дозозависимые эффекты (${doseTiersCount})`,
+            },
+          ]
+        : []),
       {
         id: 'schemas',
         icon: 'graph',
@@ -689,66 +909,76 @@ export function DrugUnifiedScreen(props: {
         value:
           krCount() > 0 ? 'КР' : totalSchemasCount() > 0 ? String(totalSchemasCount()) : undefined,
         tone: totalSchemasCount() > 0 ? 'accent' : 'neutral',
+        hasData: totalSchemasCount() > 0,
         ariaLabel: `Схемы дозирования и клинические рекомендации (${totalSchemasCount()})`,
       },
       {
         id: 'pregnancy',
         icon: 'pregnant',
-        label: 'Беременн.',
-        tone: toneForConditionLevel(conditionLevel('pregnancy')),
+        label: 'Берем.',
+        tone: conditionTone('pregnancy'),
+        hasData: hasConditionData('pregnancy'),
         ariaLabel: `Беременность: ${LEVEL_LABELS[conditionLevel('pregnancy')]}`,
       },
       {
         id: 'lactation',
-        icon: 'drop',
+        icon: 'baby-bottle',
         label: 'ГВ',
-        tone: toneForConditionLevel(conditionLevel('lactation')),
+        tone: conditionTone('lactation'),
+        hasData: hasConditionData('lactation'),
         ariaLabel: `Грудное вскармливание: ${LEVEL_LABELS[conditionLevel('lactation')]}`,
       },
       {
         id: 'liver',
         icon: 'liver',
         label: 'Печень',
-        tone: toneForConditionLevel(conditionLevel('liver')),
+        tone: conditionTone('liver'),
+        hasData: hasConditionData('liver'),
         ariaLabel: `Печень: ${LEVEL_LABELS[conditionLevel('liver')]}`,
       },
       {
         id: 'kidney',
         icon: 'kidney',
         label: 'Почки',
-        tone: toneForConditionLevel(conditionLevel('kidney')),
+        tone: conditionTone('kidney'),
+        hasData: hasConditionData('kidney'),
         ariaLabel: `Почки: ${LEVEL_LABELS[conditionLevel('kidney')]}`,
       },
       {
         id: 'heart',
         icon: 'heartbeat',
         label: 'Сердце',
-        tone: toneForConditionLevel(cardiacLevel()),
+        tone: hasCardiacData() ? toneForConditionLevel(cardiacLevel()) : 'neutral',
+        hasData: hasCardiacData(),
         ariaLabel: `Кардиотоксичность и QTc: ${LEVEL_LABELS[cardiacLevel()]}`,
       },
     ];
 
-    // Row 3 (same 7-col grid): ototoxicity, elderly, driving, PK, antidote
+    // Row 3: ototoxicity, elderly, driving, PK, antidote
+    const hasPkData = Boolean(halfLifeBadge() || psychProfile()?.pk || props.compiledDrug?.pk);
     const row3: UnifiedTile[] = [
       {
         id: 'ototoxicity',
-        icon: 'speaker-high',
-        label: 'Ототокс.',
-        tone: toneForConditionLevel(ototoxicLevel()),
+        icon: 'ear',
+        label: 'Слух',
+        tone: hasOtotoxicData() ? toneForConditionLevel(ototoxicLevel()) : 'neutral',
+        hasData: hasOtotoxicData(),
         ariaLabel: `Ототоксичность: ${LEVEL_LABELS[ototoxicLevel()]}`,
       },
       {
         id: 'elderly',
         icon: 'elderly',
         label: 'Пожилые',
-        tone: toneForConditionLevel(conditionLevel('elderly')),
+        tone: conditionTone('elderly'),
+        hasData: hasConditionData('elderly'),
         ariaLabel: `Пожилые пациенты: ${LEVEL_LABELS[conditionLevel('elderly')]}`,
       },
       {
         id: 'driving',
         icon: 'steering-wheel',
         label: 'За рулём',
-        tone: toneForConditionLevel(conditionLevel('driving')),
+        tone: conditionTone('driving'),
+        hasData: hasConditionData('driving'),
         ariaLabel: `Управление транспортом: ${LEVEL_LABELS[conditionLevel('driving')]}`,
       },
       {
@@ -756,8 +986,8 @@ export function DrugUnifiedScreen(props: {
         icon: 'clock',
         label: 't½ / ФК',
         value: halfLifeBadge(),
-        tone:
-          halfLifeBadge() || psychProfile()?.pk || props.compiledDrug?.pk ? 'accent' : 'neutral',
+        tone: hasPkData ? 'accent' : 'neutral',
+        hasData: hasPkData,
         ariaLabel: `Фармакокинетика${halfLifeBadge() ? `: t½ ${halfLifeBadge()}` : ''}`,
       },
     ];
@@ -769,6 +999,7 @@ export function DrugUnifiedScreen(props: {
         label: 'Антидот',
         value: '!',
         tone: 'danger',
+        hasData: true,
         ariaLabel: `Специфический антидот: ${antidotes()
           .map((a) => a.ru)
           .join(', ')}`,
@@ -794,48 +1025,66 @@ export function DrugUnifiedScreen(props: {
       readonly icon: AppGlyphName;
       readonly label: string;
       readonly severity: OrganSeverity;
+      readonly hasData: boolean;
     }[] = [
       {
         id: 'pregnancy',
         icon: 'pregnant',
         label: 'Берем.',
-        severity: conditionLevelToSeverity(conditionLevel('pregnancy')),
+        severity: hasConditionData('pregnancy')
+          ? conditionLevelToSeverity(conditionLevel('pregnancy'))
+          : 'neutral',
+        hasData: hasConditionData('pregnancy'),
       },
       {
         id: 'lactation',
-        icon: 'drop',
+        icon: 'baby-bottle',
         label: 'ГВ',
-        severity: conditionLevelToSeverity(conditionLevel('lactation')),
+        severity: hasConditionData('lactation')
+          ? conditionLevelToSeverity(conditionLevel('lactation'))
+          : 'neutral',
+        hasData: hasConditionData('lactation'),
       },
       {
         id: 'children',
         icon: 'baby',
         label: childAgePill() ? `Дети ${childAgePill()}` : 'Дети',
-        severity: conditionLevelToSeverity(conditionLevel('children')),
+        severity: hasConditionData('children')
+          ? conditionLevelToSeverity(conditionLevel('children'))
+          : 'neutral',
+        hasData: hasConditionData('children'),
       },
       {
         id: 'liver',
         icon: 'liver',
         label: 'Печень',
-        severity: conditionLevelToSeverity(conditionLevel('liver')),
+        severity: hasConditionData('liver')
+          ? conditionLevelToSeverity(conditionLevel('liver'))
+          : 'neutral',
+        hasData: hasConditionData('liver'),
       },
       {
         id: 'kidney',
         icon: 'kidney',
         label: 'Почки',
-        severity: conditionLevelToSeverity(conditionLevel('kidney')),
+        severity: hasConditionData('kidney')
+          ? conditionLevelToSeverity(conditionLevel('kidney'))
+          : 'neutral',
+        hasData: hasConditionData('kidney'),
       },
       {
         id: 'heart',
         icon: 'heartbeat',
         label: 'Сердце',
-        severity: conditionLevelToSeverity(cardiacLevel()),
+        severity: hasCardiacData() ? conditionLevelToSeverity(cardiacLevel()) : 'neutral',
+        hasData: hasCardiacData(),
       },
       {
         id: 'ototoxicity',
-        icon: 'speaker-high',
+        icon: 'ear',
         label: 'Слух',
-        severity: conditionLevelToSeverity(ototoxicLevel()),
+        severity: hasOtotoxicData() ? conditionLevelToSeverity(ototoxicLevel()) : 'neutral',
+        hasData: hasOtotoxicData(),
       },
     ];
     return items;
@@ -845,7 +1094,29 @@ export function DrugUnifiedScreen(props: {
     if (!anchor || event.button !== 0 || event.metaKey || event.ctrlKey) return;
     event.preventDefault();
     setOpenModal(null);
-    jumpReaderTo(() => document.getElementById(anchor), { align: 'start' });
+    const parentSectionAnchor = findParentSectionAnchor(props.document, anchor);
+    // Wait until OverlayDialog releases body scroll lock and pops its history layer; otherwise
+    // history.back() + reader-jump-history restore immediately cancels the jump and snaps back.
+    afterLayersClosed(() => {
+      if (props.onJumpToAnchor) {
+        props.onJumpToAnchor(anchor);
+        return;
+      }
+      const startedAt = performance.now();
+      requestAnimationFrame(() => {
+        jumpReaderTo(
+          () => {
+            const direct = document.getElementById(anchor);
+            if (direct) return direct;
+            if (parentSectionAnchor && performance.now() - startedAt > 600) {
+              return document.getElementById(parentSectionAnchor);
+            }
+            return null;
+          },
+          { align: 'start' },
+        );
+      });
+    });
   };
 
   const modalTitle = (): string => {
@@ -854,6 +1125,7 @@ export function DrugUnifiedScreen(props: {
     const map: Readonly<Record<UnifiedModalId, string>> = {
       indications: 'Показания и противопоказания',
       effects: 'Клинические эффекты',
+      doseEffects: 'Дозозависимые эффекты',
       caution: 'Применять с осторожностью',
       adverse: 'Побочные эффекты',
       redFlags: 'Поводы для отмены и риски',
@@ -880,6 +1152,13 @@ export function DrugUnifiedScreen(props: {
     const severity = () => conditionLevelToSeverity(level());
     const cbDetail = () => formatCodebookSafetyDetail(props.compiledDrug?.safety, id);
     const finding = () => instructionById().get(id) ?? null;
+    const context = () => describeConditionContext(id, level(), props.compiledDrug?.safety);
+    const matchedTerms = () =>
+      cleanAndDedupeCodebookTerms([
+        ...filterConditionTerms(contraindications(), id),
+        ...filterConditionTerms(caution(), id),
+        ...filterConditionTerms(redFlags(), id),
+      ]);
     const isChild = id === 'children';
 
     return (
@@ -893,7 +1172,7 @@ export function DrugUnifiedScreen(props: {
                 id === 'pregnancy'
                   ? 'pregnant'
                   : id === 'lactation'
-                    ? 'drop'
+                    ? 'baby-bottle'
                     : id === 'children'
                       ? 'baby'
                       : id === 'liver'
@@ -909,7 +1188,19 @@ export function DrugUnifiedScreen(props: {
           </span>
           <div class="drug-uni-severity-banner__copy">
             <strong class="drug-uni-severity-banner__title">{LEVEL_LABELS[level()]}</strong>
-            <Show when={cbDetail() ?? finding()?.summary}>
+            <Show
+              when={(() => {
+                const text = (cbDetail() ?? finding()?.summary)?.trim();
+                if (!text) return undefined;
+                if (
+                  text.toLocaleLowerCase('ru-RU') ===
+                  LEVEL_LABELS[level()].toLocaleLowerCase('ru-RU')
+                ) {
+                  return undefined;
+                }
+                return text;
+              })()}
+            >
               {(summary) => <p class="drug-uni-severity-banner__desc">{summary()}</p>}
             </Show>
           </div>
@@ -922,7 +1213,10 @@ export function DrugUnifiedScreen(props: {
                 type="button"
                 role="tab"
                 class={`drug-uni-organ-pill drug-uni-organ-pill--${organ.severity}`}
-                classList={{ 'drug-uni-organ-pill--active': openModal() === organ.id }}
+                classList={{
+                  'drug-uni-organ-pill--active': openModal() === organ.id,
+                  'drug-uni-organ-pill--empty': !organ.hasData,
+                }}
                 aria-selected={openModal() === organ.id}
                 onClick={() => setOpenModal(organ.id)}
               >
@@ -932,6 +1226,46 @@ export function DrugUnifiedScreen(props: {
             )}
           </For>
         </div>
+
+        <Show when={context().trimesters.length > 0}>
+          <div class="drug-uni-trimesters" data-testid="drug-uni-trimesters">
+            <For each={context().trimesters}>
+              {(tri) => (
+                <span
+                  class="drug-uni-trimester-pill"
+                  classList={{
+                    'drug-uni-trimester-pill--avoid': tri.avoid,
+                    'drug-uni-trimester-pill--caution': !tri.avoid,
+                  }}
+                >
+                  <span class="drug-uni-trimester-pill__label">{tri.label}</span>
+                  <span class="drug-uni-trimester-pill__status">
+                    {tri.avoid ? 'избегать' : 'с осторожностью'}
+                  </span>
+                </span>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <Show when={(finding()?.mentions.length ?? 0) === 0 && context().explanation}>
+          {(explanation) => (
+            <section
+              class="drug-uni-modal__section"
+              data-testid={`drug-uni-condition-summary-${id}`}
+            >
+              <h3 class="drug-uni-modal__heading">Клиническая суть</h3>
+              <p class="drug-uni-modal__text">{explanation()}</p>
+            </section>
+          )}
+        </Show>
+
+        <Show when={(finding()?.mentions.length ?? 0) === 0 && matchedTerms().length > 0}>
+          <section class="drug-uni-modal__section">
+            <h3 class="drug-uni-modal__heading">Упоминания в кратком справочнике</h3>
+            <DecodedTermsBlock items={matchedTerms()} onOpenIcd={props.onOpenIcd} />
+          </section>
+        </Show>
 
         <Show when={isChild && offLabel()}>
           {(entry) => (
@@ -954,8 +1288,8 @@ export function DrugUnifiedScreen(props: {
               <For each={props.compiledDrug?.children?.regimens ?? []}>
                 {(reg) => (
                   <li class="drug-uni-regimen-item">
-                    <Show when={reg.ind}>
-                      <span class="drug-uni-regimen-item__ind">{reg.ind}</span>
+                    <Show when={localizeRegimenIndication(reg.ind)}>
+                      {(ind) => <span class="drug-uni-regimen-item__ind">{ind()}</span>}
                     </Show>
                     <span class="drug-uni-regimen-item__dose">{formatRegimenSummary(reg)}</span>
                   </li>
@@ -999,9 +1333,23 @@ export function DrugUnifiedScreen(props: {
           </section>
         </Show>
 
-        <Show when={!cbDetail() && (finding()?.mentions.length ?? 0) === 0}>
+        <Show when={(finding()?.mentions.length ?? 0) === 0 && !isInstructionLoaded()}>
+          <p class="drug-uni-modal__pack-note" data-testid="drug-uni-pack-note">
+            <AppGlyph name="info" class="drug-uni-modal__pack-note-icon" />
+            <span>{context().packHint}</span>
+          </p>
+        </Show>
+
+        <Show
+          when={
+            !cbDetail() &&
+            !context().explanation &&
+            (finding()?.mentions.length ?? 0) === 0 &&
+            isInstructionLoaded()
+          }
+        >
           <p class="drug-uni-modal__empty">
-            Подробные ограничения для этой группы появятся после загрузки полного набора инструкций.
+            Нет данных для этого препарата в загруженной инструкции.
           </p>
         </Show>
       </div>
@@ -1022,7 +1370,7 @@ export function DrugUnifiedScreen(props: {
             class={`drug-uni-severity-banner__badge drug-uni-severity-banner__badge--${severity()}`}
           >
             <AppGlyph
-              name={kind === 'heart' ? 'heartbeat' : 'speaker-high'}
+              name={kind === 'heart' ? 'heartbeat' : 'ear'}
               class="drug-uni-severity-banner__icon"
             />
           </span>
@@ -1041,7 +1389,10 @@ export function DrugUnifiedScreen(props: {
                 type="button"
                 role="tab"
                 class={`drug-uni-organ-pill drug-uni-organ-pill--${organ.severity}`}
-                classList={{ 'drug-uni-organ-pill--active': openModal() === organ.id }}
+                classList={{
+                  'drug-uni-organ-pill--active': openModal() === organ.id,
+                  'drug-uni-organ-pill--empty': !organ.hasData,
+                }}
                 aria-selected={openModal() === organ.id}
                 onClick={() => setOpenModal(organ.id)}
               >
@@ -1112,7 +1463,9 @@ export function DrugUnifiedScreen(props: {
 
         <Show when={terms().length === 0 && (tox()?.mentions.length ?? 0) === 0 && !qtcMetric()}>
           <p class="drug-uni-modal__empty">
-            Специфических указаний по этому органу в кратком справочнике не зафиксировано.
+            {isInstructionLoaded()
+              ? 'Нет данных для этого препарата в загруженной инструкции.'
+              : 'Специфических указаний по этому органу в кратком справочнике не зафиксировано.'}
           </p>
         </Show>
       </div>
@@ -1238,13 +1591,14 @@ export function DrugUnifiedScreen(props: {
                 <button
                   type="button"
                   class="drug-uni-grid__item"
+                  classList={{ 'drug-uni-grid__item--empty': !tile.hasData }}
                   data-testid={`drug-tile-${tile.id}`}
                   aria-label={tile.ariaLabel}
                   title={tile.ariaLabel}
                   onClick={() => {
                     if (tile.id === 'indications') {
                       setIndicationsTab(
-                        indications().length > 0 ? 'indications' : 'contraindications',
+                        displayIndications().length > 0 ? 'indications' : 'contraindications',
                       );
                     }
                     setOpenModal(tile.id);
@@ -1252,7 +1606,10 @@ export function DrugUnifiedScreen(props: {
                 >
                   <span
                     class={`drug-uni-grid__badge drug-uni-grid__badge--${tile.tone}`}
-                    classList={{ 'drug-uni-grid__badge--dashed': tile.dashed === true }}
+                    classList={{
+                      'drug-uni-grid__badge--dashed': tile.dashed === true,
+                      'drug-uni-grid__badge--empty': !tile.hasData,
+                    }}
                   >
                     <AppGlyph name={tile.icon} class="drug-uni-grid__glyph" />
                     <Show when={tile.value}>
@@ -1344,7 +1701,7 @@ export function DrugUnifiedScreen(props: {
                   onClick={() => setIndicationsTab('indications')}
                 >
                   <AppGlyph name="list-checks" class="drug-uni-tabs__icon" />
-                  Показания ({indications().length})
+                  Показания ({displayIndications().length})
                 </button>
                 <button
                   type="button"
@@ -1357,7 +1714,7 @@ export function DrugUnifiedScreen(props: {
                   onClick={() => setIndicationsTab('contraindications')}
                 >
                   <AppGlyph name="stop-circle" class="drug-uni-tabs__icon" />
-                  Противопоказания ({contraindications().length})
+                  Противопоказания ({displayContraindications().length})
                 </button>
               </div>
 
@@ -1367,6 +1724,7 @@ export function DrugUnifiedScreen(props: {
                     <button
                       type="button"
                       class={`drug-uni-organ-pill drug-uni-organ-pill--${organ.severity}`}
+                      classList={{ 'drug-uni-organ-pill--empty': !organ.hasData }}
                       onClick={() => setOpenModal(organ.id)}
                     >
                       <AppGlyph name={organ.icon} class="drug-uni-organ-pill__icon" />
@@ -1378,27 +1736,106 @@ export function DrugUnifiedScreen(props: {
 
               <Show when={indicationsTab() === 'indications'}>
                 <Show
-                  when={indications().length > 0}
+                  when={displayIndications().length > 0}
                   fallback={
                     <p class="drug-uni-modal__empty">
-                      Краткий список показаний не закодирован — см. полный текст инструкции ниже.
+                      {isInstructionLoaded()
+                        ? 'Нет данных о показаниях в загруженной инструкции.'
+                        : 'Краткий список показаний не закодирован — см. полный текст инструкции ниже.'}
                     </p>
                   }
                 >
-                  <DecodedTermsBlock items={indications()} onOpenIcd={props.onOpenIcd} />
+                  <ClinicalItemsBlock
+                    kind="indications"
+                    items={displayIndications()}
+                    documentId={props.document?.id}
+                    clinicalLinks={props.clinicalMedicationLinks}
+                    compiledSchemas={props.compiledDrug?.schemas}
+                    onJumpAnchor={jumpToAnchor}
+                    onOpenIcd={props.onOpenIcd}
+                    onOpenKr={props.onOpenKr}
+                    onOpenRecommendation={props.onOpenRecommendation}
+                  />
+                </Show>
+
+                <Show
+                  when={
+                    (props.clinicalMedicationLinks?.length ?? 0) > 0 ||
+                    (props.compiledDrug?.schemas.length ?? 0) > 0
+                  }
+                >
+                  <section class="drug-uni-modal__section">
+                    <h3 class="drug-uni-modal__heading">
+                      <AppGlyph name="file-text" class="drug-uni-modal__heading-icon" />
+                      Связанные клинические рекомендации (КР)
+                    </h3>
+                    <ul class="drug-uni-kr-list">
+                      <For each={props.clinicalMedicationLinks ?? []}>
+                        {(link) => (
+                          <li class="drug-uni-kr-list__item">
+                            <button
+                              type="button"
+                              class="drug-uni-kr-btn"
+                              onClick={() => {
+                                setOpenModal(null);
+                                props.onOpenRecommendation?.(link);
+                              }}
+                            >
+                              <span class="drug-uni-kr-btn__copy">
+                                <span class="drug-uni-kr-btn__title">
+                                  {link.recommendationTitle}
+                                </span>
+                                <Show when={link.evidenceQuote}>
+                                  {(quote) => <span class="drug-uni-kr-btn__meta">{quote()}</span>}
+                                </Show>
+                              </span>
+                              <AppGlyph name="arrow-up-right" class="drug-uni-kr-btn__icon" />
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                      <For each={props.compiledDrug?.schemas ?? []}>
+                        {(schema) => (
+                          <li class="drug-uni-kr-list__item">
+                            <button
+                              type="button"
+                              class="drug-uni-kr-btn"
+                              onClick={() => {
+                                setOpenModal(null);
+                                props.onOpenKr?.(schema.krId, schema.sectionId);
+                              }}
+                            >
+                              <span class="drug-uni-kr-btn__copy">
+                                <span class="drug-uni-kr-btn__title">{schema.krTitle}</span>
+                              </span>
+                              <AppGlyph name="arrow-up-right" class="drug-uni-kr-btn__icon" />
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </section>
                 </Show>
               </Show>
 
               <Show when={indicationsTab() === 'contraindications'}>
                 <Show
-                  when={contraindications().length > 0}
+                  when={displayContraindications().length > 0}
                   fallback={
                     <p class="drug-uni-modal__empty">
-                      Противопоказания уточните по органам выше или в полной инструкции.
+                      {isInstructionLoaded()
+                        ? 'Нет данных о противопоказаниях в загруженной инструкции.'
+                        : 'Противопоказания уточните по органам выше или в полной инструкции.'}
                     </p>
                   }
                 >
-                  <DecodedTermsBlock items={contraindications()} onOpenIcd={props.onOpenIcd} />
+                  <ClinicalItemsBlock
+                    kind="contraindications"
+                    items={displayContraindications()}
+                    documentId={props.document?.id}
+                    onJumpAnchor={jumpToAnchor}
+                    onOpenIcd={props.onOpenIcd}
+                  />
                 </Show>
               </Show>
             </div>
@@ -1669,6 +2106,68 @@ export function DrugUnifiedScreen(props: {
             </div>
           </Show>
 
+          {/* Dose-Dependent Effects (dedicated modal from first-screen button) */}
+          <Show when={openModal() === 'doseEffects'}>
+            <div class="drug-uni-modal" data-testid="drug-uni-modal-doseEffects">
+              <Show
+                when={(psychProfile()?.doseDependentEffects?.length ?? 0) > 0}
+                fallback={
+                  <p class="drug-uni-modal__empty">
+                    Для этого препарата выраженной смены клинического эффекта по диапазонам доз не
+                    выделено.
+                  </p>
+                }
+              >
+                <div class="drug-uni-severity-banner drug-uni-severity-banner--ok">
+                  <span class="drug-uni-severity-banner__badge drug-uni-severity-banner__badge--ok">
+                    <AppGlyph name="sliders-horizontal" class="drug-uni-severity-banner__icon" />
+                  </span>
+                  <div class="drug-uni-severity-banner__copy">
+                    <strong class="drug-uni-severity-banner__title">
+                      Как меняется действие с ростом дозы
+                    </strong>
+                    <p class="drug-uni-severity-banner__desc">
+                      Разные диапазоны доз подключают разные рецепторные мишени и дают разный
+                      клинический эффект.
+                    </p>
+                  </div>
+                </div>
+                <ol class="drug-uni-dose-list" data-testid="drug-uni-dose-list">
+                  <For each={psychProfile()?.doseDependentEffects ?? []}>
+                    {(tier) => (
+                      <li class="drug-uni-dose-list__item">
+                        <div class="drug-uni-dose-list__top">
+                          <span class="drug-uni-dose-list__range">{tier.doseRange}</span>
+                          <span class="drug-uni-dose-list__targets">{tier.targets}</span>
+                        </div>
+                        <p class="drug-uni-modal__text">
+                          <ClinicalTermText text={tier.clinicalEffect} />
+                        </p>
+                        <Show when={tier.note}>
+                          {(note) => (
+                            <p class="drug-uni-modal__note">
+                              <ClinicalTermText text={note()} />
+                            </p>
+                          )}
+                        </Show>
+                      </li>
+                    )}
+                  </For>
+                </ol>
+                <div class="drug-uni-modal__actions">
+                  <button
+                    type="button"
+                    class="ui-button ui-button--secondary"
+                    onClick={() => setOpenModal('receptors')}
+                  >
+                    <AppGlyph name="receptor" class="drug-uni-modal__action-icon" />
+                    Открыть рецепторный профиль
+                  </button>
+                </div>
+              </Show>
+            </div>
+          </Show>
+
           {/* Receptors (crossed: interactive DrugReceptorFlower + DoseDependent + Codebook targets!) */}
           <Show when={openModal() === 'receptors'}>
             <div class="drug-uni-modal" data-testid="drug-uni-modal-receptors">
@@ -1693,7 +2192,16 @@ export function DrugUnifiedScreen(props: {
                                   <span class="drug-uni-dose-list__range">{tier.doseRange}</span>
                                   <span class="drug-uni-dose-list__targets">{tier.targets}</span>
                                 </div>
-                                <p class="drug-uni-modal__text">{tier.clinicalEffect}</p>
+                                <p class="drug-uni-modal__text">
+                                  <ClinicalTermText text={tier.clinicalEffect} />
+                                </p>
+                                <Show when={tier.note}>
+                                  {(note) => (
+                                    <p class="drug-uni-modal__note">
+                                      <ClinicalTermText text={note()} />
+                                    </p>
+                                  )}
+                                </Show>
                               </li>
                             )}
                           </For>
@@ -1701,35 +2209,119 @@ export function DrugUnifiedScreen(props: {
                       </section>
                     </Show>
                     <section class="drug-uni-modal__section">
-                      <h3 class="drug-uni-modal__heading">Сродство к рецепторам</h3>
+                      <h3 class="drug-uni-modal__heading">
+                        <AppGlyph name="receptor" class="drug-uni-modal__heading-icon" />
+                        Сродство к рецепторам ({profile().receptors.length})
+                      </h3>
                       <ul class="drug-uni-rec-table">
                         <For each={profile().receptors}>
                           {(rec) => {
                             const info = lookupReceptorInfo(rec.receptor);
                             const isOpen = () => expandedReceptor() === rec.receptor;
                             return (
-                              <li class="drug-uni-rec-table__item">
+                              <li
+                                class={`drug-uni-rec-table__item drug-uni-rec-table__item--${rec.affinity}`}
+                                classList={{ 'drug-uni-rec-table__item--open': isOpen() }}
+                              >
                                 <button
                                   type="button"
                                   class="drug-uni-rec-table__row"
+                                  aria-expanded={isOpen()}
+                                  data-testid={`drug-rec-row-${rec.receptor}`}
                                   onClick={() =>
                                     setExpandedReceptor((cur) =>
                                       cur === rec.receptor ? null : rec.receptor,
                                     )
                                   }
                                 >
-                                  <span class="drug-uni-rec-table__name">{rec.receptor}</span>
-                                  <span class="drug-uni-rec-table__tier">
-                                    {AFFINITY_TIER_LABELS[rec.affinity]}
-                                  </span>
-                                  <span class="drug-uni-rec-table__action">{rec.action}</span>
+                                  <div class="drug-uni-rec-table__main">
+                                    <div class="drug-uni-rec-table__head">
+                                      <span class="drug-uni-rec-table__name">{rec.receptor}</span>
+                                      <span
+                                        class={`drug-uni-rec-table__tier drug-uni-rec-table__tier--${rec.affinity}`}
+                                      >
+                                        {AFFINITY_TIER_LABELS[rec.affinity]}
+                                      </span>
+                                    </div>
+                                    <span class="drug-uni-rec-table__summary">
+                                      {rec.action}
+                                      {rec.kiNm ? ` · Ki ${rec.kiNm}` : ''}
+                                    </span>
+                                    <Show when={!isOpen()}>
+                                      <span class="drug-uni-rec-table__preview">
+                                        {rec.clinicalEffect}
+                                      </span>
+                                    </Show>
+                                  </div>
+                                  <AppGlyph
+                                    name={isOpen() ? 'caret-up' : 'caret-down'}
+                                    class="drug-uni-rec-table__chevron"
+                                  />
                                 </button>
-                                <Show when={isOpen() && info}>
-                                  {(meta) => (
-                                    <p class="drug-uni-modal__note">
-                                      {meta().fullName} — {meta().mechanism}
-                                    </p>
-                                  )}
+                                <Show when={isOpen()}>
+                                  <div
+                                    class="drug-uni-rec-detail"
+                                    data-testid={`drug-rec-detail-${rec.receptor}`}
+                                  >
+                                    <div class="drug-uni-rec-detail__drug">
+                                      <div class="drug-uni-rec-detail__action-row">
+                                        <span class="drug-uni-rec-detail__action-label">
+                                          {rec.action}
+                                        </span>
+                                        <Show when={rec.kiNm}>
+                                          {(ki) => <KiHintBadge kiNm={ki()} inline />}
+                                        </Show>
+                                      </div>
+                                      <p class="drug-uni-rec-detail__line">
+                                        <span class="drug-uni-rec-detail__key">Путь / зона: </span>
+                                        <ClinicalTermText text={rec.pathway} />
+                                      </p>
+                                      <p class="drug-uni-rec-detail__line">
+                                        <span class="drug-uni-rec-detail__key">
+                                          Эффект для {props.drugName}:{' '}
+                                        </span>
+                                        <ClinicalTermText text={rec.clinicalEffect} />
+                                      </p>
+                                    </div>
+                                    <Show when={info}>
+                                      {(meta) => (
+                                        <div class="drug-receptor-ref drug-receptor-ref--in-list">
+                                          <div class="drug-receptor-ref__head">
+                                            <strong class="drug-receptor-ref__name">
+                                              {meta().fullName}
+                                            </strong>
+                                            <span class="drug-receptor-ref__mech">
+                                              <ClinicalTermText text={meta().mechanism} />
+                                            </span>
+                                          </div>
+                                          <ul class="drug-receptor-ref__zones">
+                                            <For each={meta().zones}>
+                                              {(entry) => (
+                                                <li class="drug-receptor-ref__zone">
+                                                  <span class="drug-receptor-ref__zone-name">
+                                                    {entry.zone}:{' '}
+                                                  </span>
+                                                  <span class="drug-receptor-ref__zone-role">
+                                                    <ClinicalTermText text={entry.role} />
+                                                  </span>
+                                                </li>
+                                              )}
+                                            </For>
+                                          </ul>
+                                          <p class="drug-receptor-ref__effect">
+                                            <span class="drug-receptor-ref__label">Блокада: </span>
+                                            <ClinicalTermText text={meta().antagonismEffects} />
+                                          </p>
+                                          <p class="drug-receptor-ref__effect">
+                                            <span class="drug-receptor-ref__label">
+                                              Активация:{' '}
+                                            </span>
+                                            <ClinicalTermText text={meta().agonismEffects} />
+                                          </p>
+                                        </div>
+                                      )}
+                                    </Show>
+                                  </div>
                                 </Show>
                               </li>
                             );
@@ -1901,8 +2493,8 @@ export function DrugUnifiedScreen(props: {
                           <For each={form.regimens}>
                             {(reg) => (
                               <li class="drug-uni-regimen-item">
-                                <Show when={reg.ind}>
-                                  <span class="drug-uni-regimen-item__ind">{reg.ind}</span>
+                                <Show when={localizeRegimenIndication(reg.ind)}>
+                                  {(ind) => <span class="drug-uni-regimen-item__ind">{ind()}</span>}
                                 </Show>
                                 <span class="drug-uni-regimen-item__dose">
                                   {formatRegimenSummary(reg)}
@@ -1990,9 +2582,27 @@ export function DrugUnifiedScreen(props: {
                     </Show>
                     <Show when={pk().bbb}>
                       {(bbb) => (
-                        <div class="drug-uni-pk-card">
+                        <div class="drug-uni-pk-card drug-uni-pk-card--wide">
                           <dt class="drug-uni-pk-card__label">Проникновение через ГЭБ</dt>
-                          <dd class="drug-uni-pk-card__val">{BBB_LEVEL_LABELS[bbb().level]}</dd>
+                          <dd class="drug-uni-pk-card__val">
+                            <div class="drug-uni-pk-bbb">
+                              <span
+                                class={`drug-facts-pk__bbb-badge drug-facts-pk__bbb-badge--${bbb().level}`}
+                              >
+                                {BBB_LEVEL_LABELS[bbb().level]}
+                              </span>
+                              <Show when={bbb().pGpSubstrate}>
+                                <span class="drug-facts-pk__pgp-badge">Субстрат P-gp</span>
+                              </Show>
+                            </div>
+                            <Show when={bbb().summary}>
+                              {(summary) => (
+                                <p class="drug-uni-pk-bbb__summary">
+                                  <ClinicalTermText text={summary()} />
+                                </p>
+                              )}
+                            </Show>
+                          </dd>
                         </div>
                       )}
                     </Show>

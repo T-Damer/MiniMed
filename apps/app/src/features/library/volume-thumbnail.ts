@@ -31,7 +31,14 @@ async function renderVolumeThumbnail(blob: Blob, name: string): Promise<string |
   } catch {
     return undefined;
   } finally {
-    viewer.cleanup();
+    const gl = viewer.gl;
+    try {
+      viewer.volumes = [];
+      viewer.cleanup();
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // Ignore cleanup errors if WebGL context was already reclaimed.
+    }
     canvas.remove();
   }
 }

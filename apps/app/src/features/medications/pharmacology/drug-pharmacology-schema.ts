@@ -81,6 +81,59 @@ export const BBB_SHORT_LABELS: Readonly<Record<BbbPenetrationLevel, string>> = {
   minimal: 'Миним.',
 };
 
+export type DrugRouteOfAdministration = 'oral' | 'sublingual' | 'im' | 'depot' | 'iv';
+
+export interface DrugFoodEffectModel {
+  /** Shift in Tmax (hours) when taken with/after a meal (positive = delayed). */
+  readonly withFoodTmaxShiftHours?: number;
+  /** Relative bioavailability multiplier with food vs fasting (e.g. 2.0 for lurasidone). */
+  readonly withFoodBioavailabilityFactor?: number;
+  /** Concise factual note from official label/reference. */
+  readonly note: string;
+}
+
+export interface DrugPkFormOverride {
+  /** Case-insensitive pattern matching dosage form or name tokens (e.g. `'xr|пролонг|ретард'`). */
+  readonly pattern: string;
+  readonly label: string;
+  readonly roa: DrugRouteOfAdministration;
+  readonly tmaxHours?: readonly [min: number, max: number];
+  readonly halfLifeHours?: readonly [min: number, max: number];
+  readonly bioavailabilityPct?: number;
+  /** True for long-acting injectable (LAI) flip-flop depot formulations. */
+  readonly isDepot?: boolean;
+  /** Terminal depot release half-life (hours) governing flip-flop decay. */
+  readonly depotReleaseHalfLifeHours?: readonly [min: number, max: number];
+}
+
+/**
+ * Structured numeric pharmacokinetic parameters for relative timeline modeling.
+ * Clean-room schema sourced from official GRLS instructions, FDA DailyMed SPL, Stahl 5e,
+ * and Maudsley 14e. Absent when no reliable human PK parameters exist.
+ */
+export interface DrugPkModel {
+  /** Parent compound elimination half-life range in hours `[min, max]`. */
+  readonly halfLifeHours: readonly [min: number, max: number];
+  /** Time to peak plasma concentration range in hours `[min, max]`. */
+  readonly tmaxHours: readonly [min: number, max: number];
+  /** Oral reference bioavailability (0–100%), when established in human studies. */
+  readonly bioavailabilityPct?: number;
+  /** Effective half-life range of active moiety (parent + active metabolite) in hours. */
+  readonly activeFractionHalfLifeHours?: readonly [min: number, max: number];
+  /** Human-readable name of the active moiety, e.g. «активная фракция (9-ОН-рисперидон)». */
+  readonly activeFractionLabel?: string;
+  /** Default administration route for this profile (`'oral'` when omitted). */
+  readonly roa?: DrugRouteOfAdministration;
+  /** Fed vs fasting modification (applied when intake records `meal`). */
+  readonly foodEffect?: DrugFoodEffectModel;
+  /** Release-form / route overrides (XR/SR/OROS, IM, LAI depot). */
+  readonly formOverrides?: readonly DrugPkFormOverride[];
+  /** Non-linear / saturable or auto-induction note surfaced beside the curve. */
+  readonly kineticNote?: string;
+  /** Provenance reference for these numeric parameters. */
+  readonly sourceRef: string;
+}
+
 export interface DrugPharmacokineticsFact {
   readonly halfLife: string;
   readonly bbb?: DrugBbbPenetration;
@@ -89,6 +142,7 @@ export interface DrugPharmacokineticsFact {
   readonly steadyState?: string;
   readonly activeMetabolites?: string;
   readonly typicalDose?: string;
+  readonly pkModel?: DrugPkModel;
 }
 
 export interface DrugFactSourceRef {

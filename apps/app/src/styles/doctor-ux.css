@@ -176,7 +176,7 @@
   min-height: 100%;
   flex-direction: column;
   overflow: hidden;
-  padding: 1.125rem 0.875rem;
+  padding: 1.125rem 0.875rem 0;
   border-right: 1px solid var(--paper-line);
   background: var(--theme-surface-muted);
   opacity: 1;
@@ -221,7 +221,8 @@
 
 .document-overlay-outline-nav-scroll {
   min-height: 0;
-  flex: 1;
+  height: 100%;
+  flex: 1 1 auto;
   overflow: auto;
 }
 
@@ -230,9 +231,9 @@
   flex-direction: column;
   gap: 0.375rem;
   margin-top: 0;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0;
   min-height: 0;
-  padding-bottom: 0.5rem;
+  padding-bottom: calc(1.25rem + var(--safe-bottom, 0px));
 }
 
 /* The overlay scrollbar runs in its own lane beside the cards, never over them. */
@@ -1309,6 +1310,11 @@ html.app-chrome-hidden .document-overlay-paper::before {
   border-block-start: 1px solid var(--paper-line);
 }
 
+.document-inline-preview__meaning--first {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
 .search-meanings {
   display: grid;
   gap: 0.75rem;
@@ -2174,13 +2180,6 @@ html.app-chrome-hidden .document-overlay-paper::before {
   .document-overlay-layout:not(.document-overlay-layout--outline-hidden) .document-overlay-outline {
     width: auto;
   }
-
-  /* The floating bottom navigation is centred over the page, so between a tablet's and a small
-     laptop's width it reaches over the contents column. The column ends above the bar: its list
-     and its «Сведения об источнике» footer scroll clear of it. */
-  .document-overlay-outline--open {
-    padding-bottom: calc(1.125rem + var(--bottom-nav-clearance));
-  }
 }
 
 .document-overlay-outline-resize:not(:disabled) {
@@ -2282,13 +2281,6 @@ html.app-chrome-hidden .document-overlay-paper::before {
   margin-block-start: 0.25rem;
   color: var(--theme-text-muted);
   font-size: 0.8125rem;
-}
-
-.document-inline-preview__definition--choice {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
 }
 
 .reference-images-settings__details {

@@ -376,9 +376,13 @@ const INSTANT_TITLE_LIMIT = 8;
 const EMPTY_LINK_MATCHER = createDocumentLinkMatcher([]);
 
 export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
-  // Resolved once: reading the slot twice (class and content) would build two pickers and
-  // rebuild the visible one, closing its open menu, whenever the class is re-evaluated.
+  // Resolved once: reading a JSX slot prop in both a condition (`<Show when=…>` / `classList`)
+  // and its output builds duplicate component trees — for `toolStrip` that mounted two stacked
+  // `<OverlayDialog>` portals into `document.body`, making closing the tools modal flicker.
   const modePicker = children(() => props.modePicker);
+  const toolStrip = children(() => props.toolStrip);
+  const intro = children(() => props.intro);
+  const controlsReplacement = children(() => props.controlsReplacement);
   // The address may carry the query (`#/search?q=…`): a reload or a shared link restores it. It
   // waits here until the doctor types or the page has searched it, because opening a section
   // from the address changes the scope once after this component is built.
@@ -1960,7 +1964,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         class="search-column case-folder"
         classList={{
           'has-search-content': query().length > 0,
-          'case-folder--with-welcome': Boolean(props.intro ?? props.toolStrip),
+          'case-folder--with-welcome': Boolean(intro() ?? toolStrip()),
         }}
       >
         <div class="search-workspace__controls">
@@ -2041,10 +2045,8 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             <Show when={expanded()}>
               <div class="query-actions">
                 <Show
-                  when={!props.controlsReplacement}
-                  fallback={
-                    <div class="query-actions__replacement">{props.controlsReplacement}</div>
-                  }
+                  when={!controlsReplacement()}
+                  fallback={<div class="query-actions__replacement">{controlsReplacement()}</div>}
                 >
                   <Show when={query().length > 16_000}>
                     <strong class="query-character-count">
@@ -2144,18 +2146,18 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             </Show>
             {props.fieldStatus}
           </form>
-          <Show when={props.toolStrip}>
-            <div class="search-tool-strip">{props.toolStrip}</div>
+          <Show when={toolStrip()}>
+            <div class="search-tool-strip">{toolStrip()}</div>
           </Show>
           {/* The field leads the page; capabilities follow it and fold away once a search starts,
             leaving results right under the field. The tool strip above stays. */}
-          <Show when={props.intro}>
+          <Show when={intro()}>
             <div
               class="search-heading"
               classList={{ 'search-heading--hidden': query().length > 0 || Boolean(response()) }}
               inert={query().length > 0 || Boolean(response())}
             >
-              {props.intro}
+              {intro()}
             </div>
           </Show>
 

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { resolveBottomTrayStatus, summarizeDownloadQueueTasks } from '@/app/bottom-tray-state';
@@ -29,9 +31,14 @@ describe('bottom-tray-state', () => {
         coreStatus: { kind: 'opening', slow: false },
       }),
     ).toBeNull();
+    expect(
+      resolveBottomTrayStatus({
+        coreStatus: { kind: 'download-required' },
+      }),
+    ).toBeNull();
   });
 
-  it('prioritizes active downloads with percentage and task count', () => {
+  it('prioritizes active downloads with compact percentage label and full ariaLabel', () => {
     const downloads = summarizeDownloadQueueTasks(
       [
         makeTask({ id: 'a', state: 'downloading', downloadedBytes: 40, totalBytes: 100 }),
@@ -46,8 +53,8 @@ describe('bottom-tray-state', () => {
     expect(pill).toEqual({
       markState: 'running',
       progress: 0.2,
-      label: 'Загрузка 20% · 2',
-      ariaLabel: 'Загрузка 20% · 2. Открыть экран загрузок',
+      label: '20%',
+      ariaLabel: 'Загрузка 20% · 2. Открыть очередь загрузок',
       tone: 'neutral',
       action: 'downloads',
     });
@@ -82,7 +89,8 @@ describe('bottom-tray-state', () => {
     const downloading = resolveBottomTrayStatus({
       coreStatus: { kind: 'downloading', loaded: 60, total: 100 },
     });
-    expect(downloading?.label).toBe('База 60%');
+    expect(downloading?.label).toBe('60%');
+    expect(downloading?.ariaLabel).toBe('Скачиваем основную базу: 60%');
     expect(downloading?.markState).toBe('running');
 
     const failed = resolveBottomTrayStatus({
@@ -90,5 +98,20 @@ describe('bottom-tray-state', () => {
     });
     expect(failed?.action).toBe('retry-core');
     expect(failed?.tone).toBe('attention');
+  });
+
+  it('loads bottom-tray.css after bottom-nav.css and compact-release.css with higher specificity', () => {
+    const mainTsx = readFileSync(resolve(__dirname, '../main.tsx'), 'utf8');
+    const bottomNavIdx = mainTsx.indexOf("import '@/styles/bottom-nav.css';");
+    const compactIdx = mainTsx.indexOf("import '@/styles/compact-release.css';");
+    const bottomTrayIdx = mainTsx.indexOf("import '@/styles/bottom-tray.css';");
+    expect(bottomNavIdx).toBeGreaterThan(-1);
+    expect(compactIdx).toBeGreaterThan(bottomNavIdx);
+    expect(bottomTrayIdx).toBeGreaterThan(compactIdx);
+
+    const trayCss = readFileSync(resolve(__dirname, '../styles/bottom-tray.css'), 'utf8');
+    expect(trayCss).toContain('.app-bottom-nav.app-bottom-dock__nav');
+    expect(trayCss).toContain('html.app-chrome-hidden .app-bottom-nav.app-bottom-dock__nav');
+    expect(trayCss).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);');
   });
 });

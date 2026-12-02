@@ -62,6 +62,7 @@ import {
 import { QuickNoteSplitTile } from '@/features/notes/QuickNoteSplitTile';
 import { PRESCRIPTION_TOOL } from '@/features/prescription/prescription-tool';
 import { LazyDefinitionReferencePanel } from '@/features/reference/LazyDefinitionReferencePanel';
+import { ClinicalAnalysisEmptyCard } from '@/features/search/ClinicalAnalysisNote';
 import { sameDocumentList } from '@/features/search/document-list';
 import { HomeFeatureCard } from '@/features/search/HomeFeatureCard';
 import { homeDocumentOrder } from '@/features/search/homeDocumentOrder';
@@ -408,6 +409,9 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       when={showSectionsOverview()}
       fallback={
         <div class="search-section-page">
+          <Show when={scope() === 'diagnosis' && catalogQuery().trim().length === 0}>
+            <ClinicalAnalysisEmptyCard />
+          </Show>
           <Show when={browsingIcd11()}>
             <Show
               when={icd11Installed()}
@@ -461,13 +465,13 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       <QuickNoteSplitTile variant="wide" class="quick-note-split--home" />
       <SearchHomeHub
         totalDocuments={totalKnowledgeDocuments()}
-        totalTools={quickTools().length}
         sectionRows={sectionsOverviewRows(sourceSections())}
         sectionShortcuts={sectionShortcutRows(downloads.catalog().modules)}
         sectionLocked={sectionLocked}
         sectionWaitMark={sectionWaitMark(waitingCoreStatus())}
         onSelectSection={(next) => openSection(next)}
-        onOpenTools={() => setToolsSheetOpen(true)}
+        onOpenImaging={() => setImagingOpen(true)}
+        onStartConversation={() => conversationSession.prepare()}
       />
     </Show>
   );
@@ -1490,39 +1494,37 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         />
       </div>
 
-      <Show when={referenceOpen() && experimentalModulesEnabled() && props.baseCore}>
-        {(core) => (
-          <OverlayDialog
-            open
-            title="Словарь терминов"
-            class="reference-dialog"
-            onClose={() => setReferenceOpen(false)}
-          >
+      <OverlayDialog
+        open={referenceOpen() && experimentalModulesEnabled() && Boolean(props.baseCore)}
+        title="Словарь терминов"
+        class="reference-dialog"
+        onClose={() => setReferenceOpen(false)}
+      >
+        <Show when={props.baseCore}>
+          {(core) => (
             <LazyDefinitionReferencePanel core={core()} onContentChanged={props.onContentChanged} />
-          </OverlayDialog>
-        )}
-      </Show>
-      <Show when={graphOpen()}>
-        <OverlayDialog
-          open
-          title="Карта связей"
-          class="knowledge-graph-dialog"
-          presentation="screen"
-          onClose={() => setGraphOpen(false)}
-        >
-          <KnowledgeGraph
-            variant="dialog"
-            documents={graphSelection().documents}
-            total={graphSelection().total}
-            onShowAll={() => setGraphShowAll(true)}
-            selectedId={undefined}
-            onSelect={(id) => {
-              setGraphOpen(false);
-              openDocumentOverlay(id);
-            }}
-          />
-        </OverlayDialog>
-      </Show>
+          )}
+        </Show>
+      </OverlayDialog>
+      <OverlayDialog
+        open={graphOpen()}
+        title="Карта связей"
+        class="knowledge-graph-dialog"
+        presentation="screen"
+        onClose={() => setGraphOpen(false)}
+      >
+        <KnowledgeGraph
+          variant="dialog"
+          documents={graphSelection().documents}
+          total={graphSelection().total}
+          onShowAll={() => setGraphShowAll(true)}
+          selectedId={undefined}
+          onSelect={(id) => {
+            setGraphOpen(false);
+            openDocumentOverlay(id);
+          }}
+        />
+      </OverlayDialog>
       <OverlayDialog
         open={imagingOpen()}
         title="Просмотр снимков"

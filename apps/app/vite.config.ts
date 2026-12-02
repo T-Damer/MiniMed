@@ -666,7 +666,8 @@ export default defineConfig({
       // Workers import these lazily; discovering them mid-session made Vite reload the page.
       '@huggingface/transformers',
       'onnxruntime-web',
-      // Keep lazy viewers and thumbnails on one Cornerstone runtime/cache.
+      // Keep lazy viewers and thumbnails on one Cornerstone/NiiVue runtime/cache so opening
+      // the first CT or MRI in dev never triggers a mid-session dep re-optimization reload.
       '@cornerstonejs/core',
       '@cornerstonejs/tools',
       '@cornerstonejs/metadata',
@@ -675,6 +676,9 @@ export default defineConfig({
       '@cornerstonejs/codec-libjpeg-turbo-8bit/decodewasmjs',
       '@cornerstonejs/codec-openjpeg/decodewasmjs',
       '@cornerstonejs/codec-openjph/wasmjs',
+      'dcmjs',
+      '@niivue/niivue',
+      '@niivue/niivue/drawing',
     ],
   },
   build: {

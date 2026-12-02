@@ -335,9 +335,22 @@
   outline-color: var(--theme-accent);
 }
 
+.notes-route-heading.page {
+  display: block;
+}
+
+.notes-route-heading--fullscreen {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--paper-line);
+}
+
 .patient-note-form__categories {
   display: grid;
   gap: 0.25rem;
+  min-width: 0;
 }
 
 .patient-note-form__categories-label {
@@ -352,19 +365,28 @@
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
-  min-height: 2.4rem;
+  min-height: 2.5rem;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.3rem 0.5rem;
+  padding: 0.3rem 0.55rem;
   border: 1px solid var(--theme-border);
   border-radius: var(--theme-radius-control);
-  background: var(--theme-surface-muted);
+  background: var(--theme-surface-raised);
+  transition:
+    border-color var(--motion-fast, 140ms) var(--motion-ease, ease),
+    box-shadow var(--motion-fast, 140ms) var(--motion-ease, ease),
+    background-color var(--motion-fast, 140ms) var(--motion-ease, ease);
 }
 
 .patient-note-form__categories-control:focus-within {
   border-color: var(--theme-accent);
-  outline: 0.125rem solid var(--theme-accent-soft);
-  outline-offset: 1px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 22%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .patient-note-form__categories-control:hover:not(:focus-within) {
+    border-color: color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border));
+  }
 }
 
 .patient-note-form__category {
@@ -451,23 +473,31 @@
   height: 0.7rem;
 }
 
-.patient-note-form__categories-field {
-  flex: 1 1 8rem;
-  min-width: 8rem;
-}
-
 .patient-note-form__categories-input {
-  min-width: 0;
-  width: 100%;
-  padding: 0.25rem 0.15rem;
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  width: auto;
+  min-height: 1.75rem;
+  padding: 0.2rem 0.15rem;
   border: 0;
+  border-radius: 0;
   color: var(--theme-text);
   background: transparent;
+  box-shadow: none;
+  outline: none;
   font: inherit;
 }
 
+.patient-note-form__categories-input:focus,
 .patient-note-form__categories-input:focus-visible {
-  outline: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .patient-note-form__categories-control {
+    transition: none;
+  }
 }
 
 .patient-note-form__categories-input::placeholder {

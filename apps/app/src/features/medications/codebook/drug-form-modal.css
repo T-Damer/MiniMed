@@ -1,0 +1,279 @@
+/*
+ * Form Detail Modal (`DrugFormModal.tsx`):
+ * - Strict BEM selectors (no descendant element selectors)
+ * - Clean separation between route/indication, population/age/phase tags, and dose regimen
+ * - Mini-icons on every badge, indication item, regimen row, and IV infusion protocol
+ */
+
+.drug-form-modal {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.drug-form-modal__hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.drug-form-modal__photo {
+  width: 5.25rem;
+  height: 5.25rem;
+  flex: none;
+  object-fit: contain;
+  padding: 0.25rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-control, 0.75rem);
+  background: #ffffff;
+}
+
+.drug-form-modal__intro {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.drug-form-modal__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.drug-form-modal__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.18rem 0.52rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: var(--theme-surface-muted, var(--theme-surface));
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.drug-form-modal__badge--route {
+  border-color: color-mix(in srgb, var(--theme-accent) 44%, var(--theme-border));
+  color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 12%, var(--theme-surface-raised));
+  font-weight: 700;
+}
+
+.drug-form-modal__badge-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: none;
+}
+
+.drug-form-modal__desc {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.drug-form-modal__section {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.drug-form-modal__heading {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  margin: 0;
+  color: var(--theme-text);
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+.drug-form-modal__heading-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  color: var(--theme-accent);
+}
+
+.drug-form-modal__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drug-form-modal__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.22rem 0.55rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text);
+  background: var(--theme-surface-muted, var(--theme-surface));
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.drug-form-modal__list,
+.drug-form-modal__regimens {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drug-form-modal__list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.7rem;
+  background: var(--theme-surface-muted, var(--theme-surface));
+  font-size: 0.85rem;
+  line-height: 1.42;
+}
+
+.drug-form-modal__item-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  margin-top: 0.16rem;
+  color: var(--theme-accent);
+}
+
+.drug-form-modal__list-body {
+  display: grid;
+  gap: 0.22rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.drug-form-modal__list-label {
+  color: var(--theme-text);
+  overflow-wrap: break-word;
+}
+
+.drug-form-modal__icd-chip {
+  justify-self: start;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text-muted);
+  background: var(--theme-surface-raised, var(--theme-surface));
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.drug-form-modal__regimen-tag--route {
+  border-color: color-mix(in srgb, var(--theme-accent) 44%, var(--theme-border));
+  color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 12%, var(--theme-surface-raised));
+  font-weight: 700;
+}
+
+.drug-form-modal__regimen {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.62rem 0.75rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.75rem;
+  background: var(--theme-surface-muted, var(--theme-surface));
+}
+
+.drug-form-modal__regimen-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.42rem;
+}
+
+.drug-form-modal__regimen-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  margin-top: 0.14rem;
+  color: var(--theme-accent);
+}
+
+.drug-form-modal__regimen-ind {
+  min-width: 0;
+  color: var(--theme-text);
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.drug-form-modal__regimen-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.drug-form-modal__regimen-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.14rem 0.48rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--theme-text-muted);
+  background: var(--theme-surface-raised, var(--theme-surface));
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.drug-form-modal__regimen-tag--phase {
+  border-color: color-mix(in srgb, var(--theme-accent) 36%, var(--theme-border));
+  color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 9%, var(--theme-surface-raised));
+}
+
+.drug-form-modal__regimen-tag-icon {
+  width: 0.78rem;
+  height: 0.78rem;
+  flex: none;
+}
+
+.drug-form-modal__regimen-dose {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  padding-top: 0.3rem;
+  border-top: 1px solid color-mix(in srgb, var(--theme-border) 70%, transparent);
+  color: var(--theme-text);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.drug-form-modal__regimen-dose-icon {
+  width: 0.92rem;
+  height: 0.92rem;
+  flex: none;
+  margin-top: 0.14rem;
+  color: var(--theme-text-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .drug-form-modal__icd-chip:hover {
+    border-color: var(--theme-accent);
+    color: var(--theme-accent);
+    background: var(--theme-hover-surface);
+  }
+}

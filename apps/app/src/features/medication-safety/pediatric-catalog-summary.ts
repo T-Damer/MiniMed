@@ -1,4 +1,7 @@
-import { CHILD_AGE_LIMIT_DAYS, formatAgeDays } from '@/features/medication-safety/age-limits';
+import {
+  CHILD_AGE_LIMIT_DAYS,
+  formatCompactMinAgeBadge,
+} from '@/features/medication-safety/age-limits';
 import type { PediatricAgeStatus } from '@/features/medication-safety/drug-clinical-extract';
 import { lookupPediatricOffLabel } from '@/features/medication-safety/pediatric-off-label';
 import {
@@ -119,7 +122,7 @@ export function pediatricSummaryFromSafetyIndex(
         : contraMaxBelowDays;
     return {
       status: hasCaution ? 'caution' : 'allowed',
-      label: `С ${formatAgeDays(minDays)}`,
+      label: formatCompactMinAgeBadge(minDays),
       minAgeDays: minDays,
       hasOffLabelPediatric,
     };
@@ -127,7 +130,7 @@ export function pediatricSummaryFromSafetyIndex(
   if (dosageMinFromDays !== null) {
     return {
       status: hasCaution ? 'caution' : 'allowed',
-      label: dosageMinFromDays <= 0 ? 'С рождения' : `С ${formatAgeDays(dosageMinFromDays)}`,
+      label: formatCompactMinAgeBadge(dosageMinFromDays),
       minAgeDays: dosageMinFromDays,
       hasOffLabelPediatric,
     };
@@ -143,7 +146,7 @@ export function pediatricSummaryFromSafetyIndex(
   if (hasCaution) {
     return {
       status: 'caution',
-      label: 'С остор.',
+      label: 'Остор.',
       minAgeDays: null,
       hasOffLabelPediatric,
     };

@@ -32,6 +32,8 @@ import {
   isDesktopReaderLayout,
   lastItemAboveLine,
   outlineItemSelector,
+  readStoredOutlineWidthPx,
+  startOutlineResize,
 } from '@/features/library/document-reader-outline';
 import {
   type ReaderPageModel,
@@ -268,16 +270,11 @@ export function useDocumentReaderChrome(
   onMount(() => {
     if (isDesktopReaderLayout()) {
       setOutlineOpen(true);
-      try {
-        const storedWidth = localStorage.getItem('minimed.outline.width');
-        const width = storedWidth ? Number.parseInt(storedWidth, 10) : NaN;
-        if (Number.isFinite(width) && width >= 200 && width <= 480) {
-          chromeElement()
-            ?.closest<HTMLElement>('.document-overlay-layout')
-            ?.style.setProperty('--outline-column-width', `${width}px`);
-        }
-      } catch {
-        // ignore storage errors
+      const width = readStoredOutlineWidthPx();
+      if (width !== undefined) {
+        chromeElement()
+          ?.closest<HTMLElement>('.document-overlay-layout')
+          ?.style.setProperty('--outline-column-width', `${width}px`);
       }
     }
     outline?.addEventListener('scroll', scheduleOutlineSearchSticky, { passive: true });
@@ -610,6 +607,11 @@ export interface DocumentReaderChromeShellProps {
 
 export function DocumentReaderChromeShell(props: DocumentReaderChromeShellProps): JSX.Element {
   const chrome = props.chrome;
+  let stopActiveResize: (() => void) | undefined;
+  onCleanup(() => {
+    stopActiveResize?.();
+    stopActiveResize = undefined;
+  });
   const searchOpen = (): boolean => props.searchOpen?.() ?? false;
   // Each read of a JSX prop builds it anew: resolved once, a slot read for a class and for the
   // header is one element (the «⋯» menu's collections panel was mounted three times and opened
@@ -705,44 +707,10 @@ export function DocumentReaderChromeShell(props: DocumentReaderChromeShellProps)
                 class="document-overlay-outline-resize"
                 aria-label="Изменить ширину оглавления"
                 onPointerDown={(pointerDown) => {
-                  const handle = pointerDown.currentTarget;
-                  const layout = handle.closest<HTMLElement>('.document-overlay-layout');
-                  if (!layout) return;
-                  pointerDown.preventDefault();
-                  handle.setPointerCapture(pointerDown.pointerId);
-                  const startX = pointerDown.clientX;
-                  const outlineElement = layout.querySelector<HTMLElement>(
-                    '.document-overlay-outline',
-                  );
-                  const startWidth = Math.round(
-                    outlineElement?.getBoundingClientRect().width ?? 220,
-                  );
-                  let frame: number | undefined;
-                  let width = startWidth;
-                  const applyWidth = (): void => {
-                    frame = undefined;
-                    layout.style.setProperty('--outline-column-width', `${width}px`);
-                  };
-                  const onMove = (move: PointerEvent): void => {
-                    width = Math.min(480, Math.max(200, startWidth + move.clientX - startX));
-                    if (frame === undefined) frame = requestAnimationFrame(applyWidth);
-                  };
-                  const stop = (): void => {
-                    handle.removeEventListener('pointermove', onMove);
-                    handle.removeEventListener('pointerup', stop);
-                    handle.removeEventListener('pointercancel', stop);
-                    if (frame !== undefined) cancelAnimationFrame(frame);
-                    layout.classList.remove('document-overlay-layout--resizing');
-                    try {
-                      localStorage.setItem('minimed.outline.width', String(width));
-                    } catch {
-                      // storage unavailable — width applies until reload
-                    }
-                  };
-                  handle.addEventListener('pointermove', onMove);
-                  handle.addEventListener('pointerup', stop);
-                  handle.addEventListener('pointercancel', stop);
-                  layout.classList.add('document-overlay-layout--resizing');
+                  stopActiveResize?.();
+                  stopActiveResize = startOutlineResize(pointerDown, () => {
+                    stopActiveResize = undefined;
+                  });
                 }}
               />
               <header class="document-overlay-outline-header">

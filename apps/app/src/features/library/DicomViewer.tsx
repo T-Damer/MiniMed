@@ -131,15 +131,42 @@ interface DicomSliceDragState {
 
 let cornerstoneInitialization: Promise<void> | undefined;
 
-function initializeCornerstone(): Promise<void> {
-  cornerstoneInitialization ??= initializeDicomRuntime().then(() => {
-    dcmjs.log.getLogger('validation.dcmjs').setLevel('silent');
-    initCornerstoneTools();
-    addTool(WindowLevelTool);
-    addTool(PanTool);
-    addTool(ZoomTool);
-    addTool(StackScrollTool);
+const SERIES_DISCOVERY_MAX_SIBLINGS = 240;
+const SERIES_DISCOVERY_MAX_BYTES_DESKTOP = 256 * 1024 * 1024;
+const SERIES_DISCOVERY_MAX_BYTES_TOUCH = 128 * 1024 * 1024;
+
+function seriesDiscoveryByteBudget(): number {
+  const touch =
+    navigator.maxTouchPoints > 0 ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+  return touch ? SERIES_DISCOVERY_MAX_BYTES_TOUCH : SERIES_DISCOVERY_MAX_BYTES_DESKTOP;
+}
+
+function yieldToMainThread(): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 0);
   });
+}
+
+function clearRegisteredDicomMetadata(baseImageId: string): void {
+  dicomMetaData.clearQuery(MetadataEnums.MetadataModules.NATURALIZED, baseImageId);
+  dicomMetaData.clearQuery(MetadataEnums.MetadataModules.FRAME_IMAGE_IDS, baseImageId);
+}
+
+function initializeCornerstone(): Promise<void> {
+  cornerstoneInitialization ??= initializeDicomRuntime()
+    .then(() => {
+      dcmjs.log.getLogger('validation.dcmjs').setLevel('silent');
+      initCornerstoneTools();
+      addTool(WindowLevelTool);
+      addTool(PanTool);
+      addTool(ZoomTool);
+      addTool(StackScrollTool);
+    })
+    .catch((cause: unknown) => {
+      cornerstoneInitialization = undefined;
+      throw cause;
+    });
   return cornerstoneInitialization;
 }
 
@@ -284,6 +311,7 @@ export default function DicomViewer(props: DicomViewerProps): JSX.Element {
   let seriesDiscoveryFrame: number | undefined;
   let seriesDiscoveryTimer: number | undefined;
   let printCaptureQueue: Promise<void> = Promise.resolve();
+  let viewportCanvas: HTMLCanvasElement | null = null;
   let viewerDisposed = false;
   const uid = crypto.randomUUID();
   const renderingEngineId = `minimed-dicom-engine-${uid}`;
@@ -704,6 +732,14 @@ export default function DicomViewer(props: DicomViewerProps): JSX.Element {
       event.preventDefault();
       event.stopImmediatePropagation();
     };
+    const handleContextLost = (event: Event): void => {
+      event.preventDefault();
+      if (cancelled || viewerDisposed) return;
+      setError(
+        'Графический контекст браузера был сброшен. Закройте просмотр и откройте снимок ещё раз.',
+      );
+      setLoading(false);
+    };
     window.addEventListener('pointermove', handleTouchMove, { passive: false });
     window.addEventListener('pointermove', handlePinchMove, { passive: false });
     window.addEventListener('keydown', handleViewerShortcut);
@@ -739,6 +775,8 @@ export default function DicomViewer(props: DicomViewerProps): JSX.Element {
         element: viewportElement,
         defaultOptions: { background: [0.02, 0.025, 0.03] },
       });
+      viewportCanvas = viewportElement.querySelector('canvas');
+      viewportCanvas?.addEventListener('webglcontextlost', handleContextLost);
       viewport = renderingEngine.getViewport<CornerstoneTypes.IStackViewport>(viewportId);
       toolGroup = ToolGroupManager.createToolGroup(toolGroupId);
       if (!toolGroup) throw new Error('Не удалось создать инструменты DICOM-ридера.');
@@ -796,28 +834,40 @@ export default function DicomViewer(props: DicomViewerProps): JSX.Element {
               (document.folderId ?? null) === (current.folderId ?? null) &&
               isUserLibraryDicomFile(document.mimeType, document.fileName),
           );
+          const maxBytes = seriesDiscoveryByteBudget();
+          let loadedBytes = current.byteLength;
+          let scanned = 0;
           for (const sibling of siblings) {
-            if (cancelled) return;
+            if (cancelled || viewerDisposed) return;
+            if (scanned >= SERIES_DISCOVERY_MAX_SIBLINGS) break;
+            if (loadedBytes + sibling.byteLength > maxBytes) continue;
+            scanned += 1;
+            // Yield between sibling parses so large CT folders never freeze the main thread.
+            await yieldToMainThread();
+            if (cancelled || viewerDisposed) return;
             try {
               const candidate = await registerDicom(
                 sibling,
                 () => undefined,
                 abortController.signal,
               );
-              if (cancelled) {
-                dicomMetaData.clearQuery(
-                  MetadataEnums.MetadataModules.NATURALIZED,
-                  candidate.baseImageId,
-                );
+              if (cancelled || viewerDisposed) {
+                clearRegisteredDicomMetadata(candidate.baseImageId);
                 return;
               }
-              registeredBaseImageIds.push(candidate.baseImageId);
-              if (candidate.seriesUid === registeredCurrent.seriesUid) registered.push(candidate);
+              if (candidate.seriesUid === registeredCurrent.seriesUid) {
+                loadedBytes += sibling.byteLength;
+                registeredBaseImageIds.push(candidate.baseImageId);
+                registered.push(candidate);
+              } else {
+                // Immediately release buffers and metadata of DICOM files from other series.
+                clearRegisteredDicomMetadata(candidate.baseImageId);
+              }
             } catch {
               // A damaged sibling must not prevent the selected, valid image from opening.
             }
           }
-          if (cancelled || registered.length === 1) return;
+          if (cancelled || viewerDisposed || registered.length === 1) return;
           registered.sort(
             (left, right) =>
               left.instanceNumber - right.instanceNumber ||
@@ -834,9 +884,9 @@ export default function DicomViewer(props: DicomViewerProps): JSX.Element {
               .reduce((count, entry) => count + entry.imageIds.length, 0),
           );
           const currentViewport = viewport;
-          if (!currentViewport) return;
+          if (!currentViewport || cancelled || viewerDisposed) return;
           await currentViewport.setStack([...imageIds], initialIndex);
-          if (!cancelled) {
+          if (!cancelled && !viewerDisposed) {
             currentViewport.render();
             syncSlice();
           }
@@ -885,21 +935,36 @@ export default function DicomViewer(props: DicomViewerProps): JSX.Element {
       resizeObserver?.disconnect();
       previousSliceRepeat.dispose();
       nextSliceRepeat.dispose();
+      viewportCanvas?.removeEventListener('webglcontextlost', handleContextLost);
+      viewportCanvas = null;
       viewportElement?.removeEventListener(CornerstoneEnums.Events.STACK_NEW_IMAGE, syncSlice);
       viewportElement?.removeEventListener('pointerdown', beginTouchGesture, true);
       viewportElement?.removeEventListener('touchstart', blockNativeTouch, true);
       viewportElement?.removeEventListener('touchmove', blockNativeTouch, true);
       viewportElement?.removeEventListener('touchend', blockNativeTouch, true);
       viewportElement?.removeEventListener('touchcancel', blockNativeTouch, true);
-      ToolGroupManager.destroyToolGroup(toolGroupId);
-      renderingEngine?.destroy();
+      try {
+        ToolGroupManager.destroyToolGroup(toolGroupId);
+      } catch {
+        // Ignore teardown failures if initialization aborted partway.
+      }
+      try {
+        renderingEngine?.destroy();
+      } catch {
+        // Ignore teardown failures if WebGL context was already lost.
+      }
+      renderingEngine = undefined;
+      viewport = undefined;
+      toolGroup = undefined;
       for (const imageId of imageIds) {
         if (cache.getImageLoadObject(imageId))
           cache.removeImageLoadObject(imageId, { force: true });
       }
       for (const baseImageId of registeredBaseImageIds) {
-        dicomMetaData.clearQuery(MetadataEnums.MetadataModules.NATURALIZED, baseImageId);
+        clearRegisteredDicomMetadata(baseImageId);
       }
+      imageIds = [];
+      registeredBaseImageIds = [];
     });
   });
 

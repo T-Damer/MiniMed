@@ -160,6 +160,8 @@
     min-height: 0;
   }
 
+  :root:has(.app-view.active .news-viewer--frame) .app-bottom-dock,
+  :root:has(.app-view--document-read.active [data-reader-page-root]) .app-bottom-dock,
   :root:has(.app-view.active .news-viewer--frame) .app-bottom-nav,
   :root:has(.app-view--document-read.active [data-reader-page-root]) .app-bottom-nav {
     display: none;
@@ -202,8 +204,7 @@
     height: 100dvh;
     min-height: 0;
     max-height: 100dvh;
-    padding: calc(var(--safe-top) + 0.625rem) 0.625rem max(0.625rem, var(--safe-bottom))
-      max(0.625rem, var(--safe-left));
+    padding: calc(var(--safe-top) + 0.625rem) 0.625rem 0 max(0.625rem, var(--safe-left));
     border-right: 1px solid var(--paper-line);
   }
 

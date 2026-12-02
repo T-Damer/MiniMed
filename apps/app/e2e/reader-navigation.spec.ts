@@ -189,12 +189,13 @@ test('the outline drawer covers the bottom bar, in z-order and while it closes',
   const covering = await page.evaluate(() => {
     const bar = document.querySelector<HTMLElement>('.app-bottom-nav');
     if (!bar) throw new Error('No bottom navigation.');
-    bar.style.transition = 'none';
-    bar.style.transform = 'none';
+    const slider = bar.closest<HTMLElement>('.app-bottom-dock') ?? bar;
+    slider.style.transition = 'none';
+    slider.style.transform = 'none';
     const box = bar.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + 40, box.top + box.height / 2);
-    bar.style.transition = '';
-    bar.style.transform = '';
+    slider.style.transition = '';
+    slider.style.transform = '';
     return Boolean(hit?.closest('.document-overlay-outline'));
   });
   expect(covering).toBe(true);
@@ -259,4 +260,65 @@ test("the reader's «Меню действий» button toggles its menu", async
   // And the button still opens it afterwards.
   await button.click();
   await expect(menu).toBeVisible();
+});
+
+test('the reader bottom bar stays horizontally centered on every frame while hiding and showing', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(PHONE);
+  await mountBuiltApp(page, { splitNavigation: false, skipLargeCompanionPacks: true });
+  await expect(page.locator('.app-bottom-nav')).toBeVisible();
+
+  const initial = await page.evaluate(() => {
+    const dock = document.querySelector<HTMLElement>('.app-bottom-dock');
+    const nav = document.querySelector<HTMLElement>('.app-bottom-nav');
+    if (!dock || !nav) return null;
+    const dockRect = dock.getBoundingClientRect();
+    const navRect = nav.getBoundingClientRect();
+    return {
+      navPosition: getComputedStyle(nav).position,
+      dockWidth: dockRect.width,
+      navLeft: navRect.left,
+      navRight: navRect.right,
+      viewportWidth: window.innerWidth,
+    };
+  });
+  expect(initial).not.toBeNull();
+  expect(initial?.navPosition).toBe('relative');
+  expect(initial?.dockWidth ?? 0).toBeGreaterThan(100);
+  expect(
+    Math.abs(((initial?.navLeft ?? 0) + (initial?.navRight ?? 0)) / 2 - PHONE.width / 2),
+  ).toBeLessThanOrEqual(2);
+
+  // Hide chrome, wait for the slide-out, then show chrome while sampling every animation frame.
+  const sampled = await page.evaluate(
+    () =>
+      new Promise<Array<{ left: number; right: number; top: number }>>((resolve) => {
+        const frames: Array<{ left: number; right: number; top: number }> = [];
+        const html = document.documentElement;
+        html.classList.add('app-chrome-hidden');
+        setTimeout(() => {
+          html.classList.remove('app-chrome-hidden');
+          const start = performance.now();
+          const tick = (): void => {
+            const rect = document.querySelector('.app-bottom-nav')?.getBoundingClientRect();
+            if (rect) frames.push({ left: rect.left, right: rect.right, top: rect.top });
+            if (performance.now() - start < 320) {
+              requestAnimationFrame(tick);
+            } else {
+              resolve(frames);
+            }
+          };
+          requestAnimationFrame(tick);
+        }, 260);
+      }),
+  );
+
+  expect(sampled.length).toBeGreaterThan(5);
+  for (const frame of sampled) {
+    expect(frame.left).toBeGreaterThanOrEqual(0);
+    expect(frame.right).toBeLessThanOrEqual(PHONE.width);
+    expect(Math.abs((frame.left + frame.right) / 2 - PHONE.width / 2)).toBeLessThanOrEqual(2);
+  }
 });

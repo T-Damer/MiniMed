@@ -142,8 +142,8 @@ button:disabled {
     color 140ms ease,
     background-color 140ms ease,
     border-color 140ms ease,
-    box-shadow 140ms ease,
-    transform 140ms ease;
+    outline-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .horizontal-scroll-frame {
@@ -231,9 +231,9 @@ button:disabled {
   /* No blanket hover shadow on buttons (owner 2026-10-25: shadows look dirty on this palette);
      each control tints its own fill or text. */
   .horizontal-scroll-control:not(:disabled):hover {
+    border-color: var(--theme-accent);
     color: var(--theme-text);
     background: var(--theme-hover-surface);
-    transform: translateY(-50%) scale(1.04);
   }
 
   :where(input, textarea, select):not(:disabled):hover {
@@ -852,7 +852,7 @@ main {
 
 .search-button:active:not(:disabled) {
   box-shadow: inset 0 0.05rem 0.15rem 0 rgb(0 0 0 / 25%);
-  transform: scale(0.94);
+  transform: translateY(0.1rem) scale(0.97);
 }
 
 .search-button__icon {

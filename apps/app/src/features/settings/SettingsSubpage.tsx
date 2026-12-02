@@ -1,5 +1,6 @@
 import { type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { claimPageEnter } from '@/app/page-enter';
 import { PAGE_HEROES } from '@/app/page-heroes';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
@@ -42,7 +43,10 @@ export function SettingsSubpage(props: SettingsSubpageProps): JSX.Element {
             <NavBack
               class="knowledge-back-button"
               aria-label={props.backLabel}
-              onClick={() => visitRoute(props.backHash, '', 'replace')}
+              onClick={() => {
+                if (props.compact) claimPageEnter();
+                visitRoute(props.backHash, '', 'replace');
+              }}
               icon={<AppGlyph name="arrow-left" class="settings-page__back-icon" />}
             />
           </Show>

@@ -1988,8 +1988,12 @@ export function NotesView(props: {
             const note = activeNote;
             const recordHeading = (): JSX.Element => (
               <Page
-                hero={PAGE_HEROES.notes}
-                class="notes-route-heading"
+                hero={editorFullscreen() ? undefined : PAGE_HEROES.notes}
+                class={
+                  editorFullscreen()
+                    ? 'notes-route-heading notes-route-heading--fullscreen'
+                    : 'notes-route-heading'
+                }
                 navigation={
                   // The full-screen editor draws its own «Назад к записям» on top.
                   <Show when={!editorFullscreen()}>
@@ -2133,7 +2137,11 @@ export function NotesView(props: {
             const recordTags = (): JSX.Element => (
               <>
                 <div class="patient-note-form__categories">
-                  <label class="patient-note-form__categories-label" for="patient-note-categories">
+                  <label
+                    class="patient-note-form__categories-label"
+                    for="patient-note-categories"
+                    data-no-press=""
+                  >
                     Теги
                   </label>
                   <div class="patient-note-form__categories-control">
@@ -2144,6 +2152,7 @@ export function NotesView(props: {
                           <button
                             type="button"
                             class="patient-note-form__category-remove"
+                            data-no-press=""
                             aria-label={`Удалить тег «${category}»`}
                             title={`Удалить тег «${category}»`}
                             disabled={viewingPreviousRevision()}
@@ -2161,13 +2170,11 @@ export function NotesView(props: {
                         </span>
                       )}
                     </For>
-                    <UiTextField
+                    <input
                       id="patient-note-categories"
-                      class="patient-note-form__categories-field"
-                      inputClass="patient-note-form__categories-input"
+                      class="patient-note-form__categories-input"
                       type="text"
-                      label="Теги записи"
-                      hideLabel
+                      aria-label="Теги записи"
                       value={noteCategoryInput()}
                       placeholder={
                         noteCategories().length > 0 ? 'Добавить тег' : 'Например: контроль'

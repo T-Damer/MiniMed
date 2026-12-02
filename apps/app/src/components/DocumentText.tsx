@@ -281,6 +281,10 @@ function InlineDocumentLink(props: {
   const [previewLoading, setPreviewLoading] = createSignal(false);
   const [previewError, setPreviewError] = createSignal<string>();
   const ambiguous = () => (props.segment.alternatives?.length ?? 0) > 1;
+  const visibleAlternatives = () =>
+    manyChoices()
+      ? (props.segment.alternatives?.filter((_item, index) => String(index) === choice()) ?? [])
+      : (props.segment.alternatives ?? []);
   /** Opens where the definition came from (a section of its source), else the linked document. */
   const openSource = (
     source: { readonly documentId: string; readonly anchor?: string } | undefined,
@@ -407,83 +411,85 @@ function InlineDocumentLink(props: {
             if (!ambiguous()) event.preventDefault();
           }}
         >
-          <div class="document-inline-preview__header">
-            <div class="document-inline-preview__heading">
-              <strong class="document-inline-preview__title">
-                {ambiguous()
-                  ? `${props.segment.value}: выберите значение`
-                  : (props.segment.preview?.title ?? summary()?.title ?? props.segment.value)}
-              </strong>
+          <Show when={!ambiguous() || manyChoices()}>
+            <div class="document-inline-preview__header">
               <Show when={!ambiguous()}>
-                <span class="document-inline-preview__actions">
-                  <button
-                    type="button"
-                    class="document-inline-preview__open"
-                    aria-label={`Маленькое окно: ${props.segment.preview?.title ?? props.segment.value}`}
-                    title="Маленькое окно"
-                    onClick={() =>
-                      openSourceFloating(props.segment.preview?.source, props.segment.documentId)
-                    }
-                  >
-                    <AppGlyph name="frame-corners" class="document-inline-preview__open-icon" />
-                  </button>
-                  <Show when={getClinicalTabsEnabled()}>
+                <div class="document-inline-preview__heading">
+                  <strong class="document-inline-preview__title">
+                    {props.segment.preview?.title ?? summary()?.title ?? props.segment.value}
+                  </strong>
+                  <span class="document-inline-preview__actions">
                     <button
                       type="button"
                       class="document-inline-preview__open"
-                      aria-label={`Фоновая вкладка: ${props.segment.preview?.title ?? props.segment.value}`}
-                      title="Фоновая вкладка"
+                      aria-label={`Маленькое окно: ${props.segment.preview?.title ?? props.segment.value}`}
+                      title="Маленькое окно"
                       onClick={() =>
-                        openSourceInBackground(
-                          props.segment.preview?.source,
-                          props.segment.documentId,
-                          props.segment.preview?.title ?? props.segment.value,
-                        )
+                        openSourceFloating(props.segment.preview?.source, props.segment.documentId)
                       }
                     >
-                      <AppGlyph name="tab-plus" class="document-inline-preview__open-icon" />
+                      <AppGlyph name="frame-corners" class="document-inline-preview__open-icon" />
                     </button>
-                  </Show>
-                  <PreviewOpenButton
-                    label={props.segment.preview?.title ?? props.segment.value}
-                    title={props.segment.preview?.source?.label}
-                    onOpen={() =>
-                      openSource(props.segment.preview?.source, props.segment.documentId)
-                    }
-                  />
-                </span>
+                    <Show when={getClinicalTabsEnabled()}>
+                      <button
+                        type="button"
+                        class="document-inline-preview__open"
+                        aria-label={`Фоновая вкладка: ${props.segment.preview?.title ?? props.segment.value}`}
+                        title="Фоновая вкладка"
+                        onClick={() =>
+                          openSourceInBackground(
+                            props.segment.preview?.source,
+                            props.segment.documentId,
+                            props.segment.preview?.title ?? props.segment.value,
+                          )
+                        }
+                      >
+                        <AppGlyph name="tab-plus" class="document-inline-preview__open-icon" />
+                      </button>
+                    </Show>
+                    <PreviewOpenButton
+                      label={props.segment.preview?.title ?? props.segment.value}
+                      title={props.segment.preview?.source?.label}
+                      onOpen={() =>
+                        openSource(props.segment.preview?.source, props.segment.documentId)
+                      }
+                    />
+                  </span>
+                </div>
+              </Show>
+              <Show when={manyChoices()}>
+                <select
+                  class="document-inline-preview__choice"
+                  aria-label="Выберите документ"
+                  value={choice()}
+                  onChange={(event) => setChoice(event.currentTarget.value)}
+                >
+                  <option class="document-inline-preview__choice-option" value="">
+                    Выберите документ…
+                  </option>
+                  <For each={props.segment.alternatives}>
+                    {(alternative, index) => (
+                      <option
+                        class="document-inline-preview__choice-option"
+                        value={String(index())}
+                      >
+                        {alternative.title}
+                      </option>
+                    )}
+                  </For>
+                </select>
               </Show>
             </div>
-            <Show when={manyChoices()}>
-              <select
-                class="document-inline-preview__choice"
-                aria-label="Выберите документ"
-                value={choice()}
-                onChange={(event) => setChoice(event.currentTarget.value)}
-              >
-                <option class="document-inline-preview__choice-option" value="">
-                  Выберите документ…
-                </option>
-                <For each={props.segment.alternatives}>
-                  {(alternative, index) => (
-                    <option class="document-inline-preview__choice-option" value={String(index())}>
-                      {alternative.title}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </Show>
-          </div>
+          </Show>
           <Show when={ambiguous()}>
-            <For
-              each={
-                manyChoices()
-                  ? props.segment.alternatives?.filter((_item, index) => String(index) === choice())
-                  : props.segment.alternatives
-              }
-            >
-              {(alternative) => (
-                <div class="document-inline-preview__meaning">
+            <For each={visibleAlternatives()}>
+              {(alternative, index) => (
+                <div
+                  class="document-inline-preview__meaning"
+                  classList={{
+                    'document-inline-preview__meaning--first': !manyChoices() && index() === 0,
+                  }}
+                >
                   <div class="document-inline-preview__heading">
                     <span class="document-inline-preview__meaning-title">{alternative.title}</span>
                     <PreviewOpenButton
@@ -494,12 +500,14 @@ function InlineDocumentLink(props: {
                   </div>
                   <Show when={alternative.preview}>
                     {(preview) => (
-                      <>
-                        <ClampedDefinition
-                          class="document-inline-preview__definition--choice"
-                          text={preview().definition}
-                        />
-                      </>
+                      <Show
+                        when={visibleAlternatives().length > 1}
+                        fallback={
+                          <p class="document-inline-preview__definition">{preview().definition}</p>
+                        }
+                      >
+                        <ClampedDefinition text={preview().definition} />
+                      </Show>
                     )}
                   </Show>
                 </div>
@@ -507,7 +515,7 @@ function InlineDocumentLink(props: {
             </For>
           </Show>
           <Show when={!ambiguous() && props.segment.preview}>
-            {(preview) => <ClampedDefinition text={preview().definition} />}
+            {(preview) => <p class="document-inline-preview__definition">{preview().definition}</p>}
           </Show>
           <Show when={!ambiguous() && !props.segment.preview && needsDocumentPreview()}>
             <Show when={previewError()}>
@@ -523,7 +531,7 @@ function InlineDocumentLink(props: {
               </p>
             </Show>
             <Show when={loadedPreview()}>
-              {(loaded) => <ClampedDefinition text={loaded().definition} />}
+              {(loaded) => <p class="document-inline-preview__definition">{loaded().definition}</p>}
             </Show>
             <Show when={!previewLoading() && !previewError() && loadedPreview() === null}>
               <p class="document-inline-preview__definition">

@@ -6,6 +6,7 @@
   flex: none;
   place-items: center;
   aspect-ratio: 1;
+  overflow: hidden;
   border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
   border-radius: 50%;
   /* Keep the fill inside the ring; under the translucent border it tinted the edge yellow. */
@@ -21,7 +22,7 @@
 }
 
 .download-progress-mark--queued {
-  border-style: dashed;
+  border: 0;
   background: none;
 }
 
@@ -36,7 +37,13 @@
   background: var(--download-progress-mark-done);
 }
 
-.download-progress-mark__glyph {
+.download-progress-mark__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.download-progress-mark__glyph.app-glyph {
   width: 72%;
   height: 72%;
 }

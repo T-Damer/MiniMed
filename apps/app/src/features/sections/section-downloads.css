@@ -11,7 +11,9 @@
   line-height: 1.4;
 }
 
-/* The tour card scrolls its body: keep the action in view while the list moves under it. */
+/* The tour card scrolls its body: keep the download action pinned at the bottom of the scrollport
+   while browsing specialties. Negative margins match `.onboarding-hint__body`'s inner padding so
+   scrolling rows never peek beside or underneath the sticky footer. */
 .section-downloads__bar {
   display: grid;
   gap: 0.375rem;
@@ -19,10 +21,14 @@
 
 .section-downloads__bar--sticky {
   position: sticky;
-  z-index: 1;
-  top: 0;
-  padding-block: 0.25rem;
-  background: var(--theme-surface-raised);
+  z-index: 2;
+  bottom: 0;
+  margin: 0 -0.75rem -1rem;
+  padding: 0.625rem 0.75rem 1rem;
+  border-top: 1px solid var(--theme-border);
+  background: color-mix(in srgb, var(--theme-surface-raised) 96%, transparent);
+  -webkit-backdrop-filter: blur(0.5rem);
+  backdrop-filter: blur(0.5rem);
 }
 
 .section-downloads__start {

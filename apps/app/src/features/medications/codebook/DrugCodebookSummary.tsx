@@ -8,6 +8,7 @@ import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { formatCompactMinAgeYears } from '@/features/medication-safety/age-limits';
 import { DrugFormModal } from '@/features/medications/codebook/DrugFormModal';
 import {
   type DecodedTerm,
@@ -189,7 +190,7 @@ export function DrugCodebookSummary(props: {
       const hasUnconf = effects().some((e) => !e.confirmed);
       out.push({
         id: 'effects',
-        icon: 'flower',
+        icon: 'receptor',
         label: 'Эффекты',
         value: String(effects().length),
         tone: 'accent',
@@ -254,7 +255,7 @@ export function DrugCodebookSummary(props: {
         id: 'children',
         icon: 'baby',
         label: 'Дети',
-        value: minAge != null ? `${minAge}+` : undefined,
+        value: minAge != null ? formatCompactMinAgeYears(minAge) : undefined,
         tone: minAge != null && minAge >= 18 ? 'danger' : 'default',
         ariaLabel: 'Особенности применения у детей',
       });

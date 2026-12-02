@@ -6,6 +6,8 @@ import {
   extractAmountLimits,
   extractCategoryLimits,
   formatAgeDays,
+  formatCompactMinAgeBadge,
+  formatCompactMinAgeYears,
   isListItem,
   normalizeForLimits,
   parseTypedAge,
@@ -244,5 +246,25 @@ describe('formatAgeDays and parseTypedAge', () => {
 
   it('keeps the child range at 18 years', () => {
     expect(CHILD_AGE_LIMIT_DAYS).toBe(years(18));
+  });
+
+  it('formats compact minimum age badges for narrow icon pills without overflow', () => {
+    expect(formatCompactMinAgeBadge(0)).toBe('С 0 л');
+    expect(formatCompactMinAgeBadge(10)).toBe('С 10 д');
+    expect(formatCompactMinAgeBadge(14)).toBe('С 2 н');
+    expect(formatCompactMinAgeBadge(28)).toBe('С 4 н');
+    expect(formatCompactMinAgeBadge(months(3))).toBe('С 3 м');
+    expect(formatCompactMinAgeBadge(months(6))).toBe('С 6 м');
+    expect(formatCompactMinAgeBadge(years(1))).toBe('С 1 г');
+    expect(formatCompactMinAgeBadge(years(3))).toBe('С 3 л');
+    expect(formatCompactMinAgeBadge(years(6))).toBe('С 6 л');
+    expect(formatCompactMinAgeBadge(years(12))).toBe('С 12 л');
+    expect(formatCompactMinAgeBadge(years(18))).toBe('18+');
+
+    expect(formatCompactMinAgeYears(0)).toBe('С 0 л');
+    expect(formatCompactMinAgeYears(0.5)).toBe('С 6 м');
+    expect(formatCompactMinAgeYears(1)).toBe('С 1 г');
+    expect(formatCompactMinAgeYears(3)).toBe('С 3 л');
+    expect(formatCompactMinAgeYears(18)).toBe('18+');
   });
 });

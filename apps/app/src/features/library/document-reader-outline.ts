@@ -94,3 +94,143 @@ export function readerScrollBehavior(): ScrollBehavior {
 export function outlineItemSelector(attrName: string, anchor: string): string {
   return `[${attrName}="${anchor}"]`;
 }
+
+export const OUTLINE_WIDTH_STORAGE_KEY = 'minimed.outline.width';
+export const OUTLINE_MIN_WIDTH_PX = 200;
+export const OUTLINE_MAX_WIDTH_PX = 480;
+export const OUTLINE_RESIZING_CLASS = 'document-overlay-layout--resizing';
+
+export function readStoredOutlineWidthPx(): number | undefined {
+  try {
+    const storedWidth = localStorage.getItem(OUTLINE_WIDTH_STORAGE_KEY);
+    const width = storedWidth ? Number.parseInt(storedWidth, 10) : Number.NaN;
+    if (Number.isFinite(width) && width >= OUTLINE_MIN_WIDTH_PX && width <= OUTLINE_MAX_WIDTH_PX) {
+      return width;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return undefined;
+}
+
+/**
+ * Starts a desktop outline drag-resize session and guarantees the resizing/blur state always clears
+ * on pointer release, pointer cancel, lost capture, mouseup, window blur, tab hide, Escape, or
+ * unmount cleanup.
+ */
+export function startOutlineResize(
+  pointerDown: PointerEvent & { readonly currentTarget: HTMLElement },
+  onFinish?: () => void,
+): (() => void) | undefined {
+  if (pointerDown.pointerType === 'mouse' && pointerDown.button !== 0) return undefined;
+  const handle = pointerDown.currentTarget;
+  const layout = handle.closest<HTMLElement>('.document-overlay-layout');
+  if (!layout) return undefined;
+
+  pointerDown.preventDefault();
+  const pointerId = pointerDown.pointerId;
+  try {
+    handle.setPointerCapture?.(pointerId);
+  } catch {
+    // Capture can fail for synthetic events or detached targets; window listeners still finish drag.
+  }
+
+  const startX = pointerDown.clientX;
+  const outlineElement = layout.querySelector<HTMLElement>('.document-overlay-outline');
+  const startWidth = Math.round(outlineElement?.getBoundingClientRect().width ?? 220);
+  let frame: number | undefined;
+  let width = startWidth;
+  let stopped = false;
+
+  const applyWidth = (): void => {
+    frame = undefined;
+    layout.style.setProperty('--outline-column-width', `${width}px`);
+  };
+
+  const onMove = (move: PointerEvent): void => {
+    if (move.pointerId !== pointerId) return;
+    if (move.pointerType === 'mouse' && move.buttons === 0) {
+      stop(false);
+      return;
+    }
+    width = Math.min(
+      OUTLINE_MAX_WIDTH_PX,
+      Math.max(OUTLINE_MIN_WIDTH_PX, startWidth + move.clientX - startX),
+    );
+    if (frame === undefined) frame = requestAnimationFrame(applyWidth);
+  };
+
+  const onStopPointer = (event: PointerEvent): void => {
+    if (event.pointerId !== pointerId) return;
+    stop(false);
+  };
+
+  const onStopEvent = (): void => {
+    stop(false);
+  };
+
+  const onVisibilityChange = (): void => {
+    if (document.hidden) stop(false);
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    stop(true);
+  };
+
+  const stop = (cancel = false): void => {
+    if (stopped) return;
+    stopped = true;
+    handle.removeEventListener('pointermove', onMove);
+    handle.removeEventListener('pointerup', onStopPointer);
+    handle.removeEventListener('pointercancel', onStopPointer);
+    handle.removeEventListener('lostpointercapture', onStopEvent);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onStopPointer);
+    window.removeEventListener('pointercancel', onStopPointer);
+    window.removeEventListener('mouseup', onStopEvent);
+    window.removeEventListener('blur', onStopEvent);
+    window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    try {
+      if (handle.hasPointerCapture?.(pointerId)) {
+        handle.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // ignore if capture was already released
+    }
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      frame = undefined;
+    }
+    if (cancel) {
+      width = startWidth;
+      applyWidth();
+    } else {
+      applyWidth();
+      try {
+        localStorage.setItem(OUTLINE_WIDTH_STORAGE_KEY, String(width));
+      } catch {
+        // storage unavailable — width applies until reload
+      }
+    }
+    layout.classList.remove(OUTLINE_RESIZING_CLASS);
+    onFinish?.();
+  };
+
+  handle.addEventListener('pointermove', onMove);
+  handle.addEventListener('pointerup', onStopPointer);
+  handle.addEventListener('pointercancel', onStopPointer);
+  handle.addEventListener('lostpointercapture', onStopEvent);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onStopPointer);
+  window.addEventListener('pointercancel', onStopPointer);
+  window.addEventListener('mouseup', onStopEvent);
+  window.addEventListener('blur', onStopEvent);
+  window.addEventListener('keydown', onKeyDown);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  layout.classList.add(OUTLINE_RESIZING_CLASS);
+
+  return () => stop(false);
+}

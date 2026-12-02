@@ -1429,6 +1429,7 @@ html:has(.assessment-next-button) .patient-notes-fab {
 }
 
 @media print {
+  .app-bottom-dock,
   .app-bottom-nav,
   .assessment-toolbar,
   .assessment-result-actions,

@@ -140,3 +140,120 @@
     animation: none;
   }
 }
+
+/* Tactile paper sheet shown while Clinical Breakdown waits for a case description. */
+.clinical-analysis-paper {
+  display: grid;
+  gap: 0.85rem;
+  margin-block: 0.35rem 1rem;
+  padding: 1rem 1.05rem;
+  border: 1px solid var(--paper-line, var(--theme-border));
+  border-radius: 0.95rem;
+  color: var(--theme-text);
+  background:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0,
+      transparent 1.9375rem,
+      color-mix(in srgb, var(--paper-line, var(--theme-border)) 32%, transparent) 2rem
+    ),
+    var(--paper-light, var(--theme-surface-raised));
+  box-shadow: 0 0.125rem 0.5rem rgb(29 27 22 / 6%);
+}
+
+.clinical-analysis-paper__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.clinical-analysis-paper__emblem {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.65rem;
+  color: var(--theme-accent);
+  background: var(--theme-accent-soft);
+}
+
+.clinical-analysis-paper__emblem-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.clinical-analysis-paper__heading {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.clinical-analysis-paper__title {
+  margin: 0;
+  color: var(--theme-text);
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.clinical-analysis-paper__lead {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.clinical-analysis-paper__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 0.55rem 0.85rem;
+  margin: 0;
+  padding: 0.65rem 0 0;
+  border-top: 1px dashed var(--paper-line, var(--theme-border));
+  list-style: none;
+}
+
+.clinical-analysis-paper__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.clinical-analysis-paper__item-mark {
+  display: grid;
+  width: 1.6rem;
+  height: 1.6rem;
+  flex: none;
+  margin-top: 0.08rem;
+  place-items: center;
+  border-radius: 0.45rem;
+  color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent-soft) 80%, transparent);
+}
+
+.clinical-analysis-paper__item-icon {
+  width: 0.92rem;
+  height: 0.92rem;
+}
+
+.clinical-analysis-paper__item-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.08rem;
+}
+
+.clinical-analysis-paper__item-title {
+  color: var(--theme-text);
+  font-size: 0.84rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.clinical-analysis-paper__item-detail {
+  color: var(--theme-text-muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}

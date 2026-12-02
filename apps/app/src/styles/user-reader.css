@@ -82,6 +82,7 @@ body:has(.user-document-reader--fullscreen) {
   background: #f8f9fa;
 }
 
+html:has(.user-document-reader--sheet-fullscreen) .app-bottom-dock,
 html:has(.user-document-reader--sheet-fullscreen) .app-bottom-nav {
   display: none;
 }

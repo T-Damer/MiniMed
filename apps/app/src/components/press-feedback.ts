@@ -1,21 +1,13 @@
 /**
- * Pressed controls shrink a little while the finger is down (AGENTS.md «Motion»: ≈0.96) and spring
- * back when it lifts — every tappable thing in the app, without each component asking for it.
- * Under a fingertip that scale is a pixel or two, so a held press also shades the control
- * (press-feedback.css), as iOS highlights a touched control. Controls drawn as physical keys (a
- * face on a ledge: `.ui-button` and the primary-depth ones) neither shrink nor shade: they sink
- * onto their ledge, drawn in CSS from `data-pressed` (owner 2026-11-04).
- *
- * Letting go springs back past full size and settles (owner 2026-11-08: presses should feel fun,
- * spring animations are ideal), but never so far that the control pokes out of a box that clips it
- * or the screen: the overshoot is capped by the room around it (`maxUnclippedScale`), and with no
- * room it simply returns.
- *
- * The scale is the independent `scale` property played with `Element.animate`, so it composes with
- * a control's own `transform` and `transition`, the AnimationManager retimes it (state/motion.ts)
- * and «Анимации: выкл.» skips it. A tap is shorter than the animation: the pressed state is held
- * for a minimum time, so a quick tap still shows it (and a navigation that starts a frame later
- * does not hide it).
+ * Press feedback across the app:
+ * - Raised / 3D keys on a ledge (`LEDGED`: `.ui-button` and primary-depth buttons) sink physically
+ *   onto their ledge via CSS `data-pressed="ledge"` (Button.css, primary-depth.css).
+ * - Explicitly raised scale-tactile buttons (`TACTILE_SCALE`: `.button--raised`, `[data-press-scale]`)
+ *   shrink slightly while held and settle back cleanly without clipping outside their container.
+ * - Ordinary flat controls, links, chips, tabs, and rows stay still (no scale bounce) and receive a
+ *   calm color shade (`data-pressed="shade"`, press-feedback.css) for at least {@link PRESS_HOLD_MS}.
+ * - Inputs, textareas, selects, editable fields, and text-field labels (`TEXT_INPUT_TARGET`) are
+ *   excluded completely so focusing or tapping inputs never jumps or scales them.
  */
 import { motionRate } from '@/state/motion';
 
@@ -34,8 +26,16 @@ const PRESSABLE = [
   '[role="switch"]',
   '[role="checkbox"]',
   '[role="radio"]',
-  'label[for]',
   '[data-pressable]',
+].join(', ');
+
+const TEXT_INPUT_TARGET = [
+  'input',
+  'textarea',
+  'select',
+  '[contenteditable="true"]',
+  '[contenteditable=""]',
+  '.ui-text-field',
 ].join(', ');
 
 const NOT_PRESSABLE = '[disabled], [aria-disabled="true"], [data-no-press]';
@@ -51,6 +51,17 @@ const LEDGED = [
   '.package-row__button--primary',
   '.search-quick-access__all',
 ].join(', ');
+
+/** Raised 3D tactile controls that opt into physical scale-sink when they do not use a CSS ledge. */
+const TACTILE_SCALE = ['.button--raised', '[data-press-scale]'].join(', ');
+
+export function isIgnoredPressTarget(target: Element): boolean {
+  return Boolean(target.closest(TEXT_INPUT_TARGET));
+}
+
+export function shouldScalePress(element: Element): boolean {
+  return element.matches(TACTILE_SCALE) && !element.matches(LEDGED);
+}
 
 /**
  * Set on the pressed control for as long as the press shows, at least {@link PRESS_HOLD_MS}. Its
@@ -206,6 +217,7 @@ function release(press: Press): void {
 function onPointerDown(event: PointerEvent): void {
   if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
   if (!(event.target instanceof Element)) return;
+  if (isIgnoredPressTarget(event.target)) return;
   const element = event.target.closest<HTMLElement>(PRESSABLE);
   if (!element || element.matches(NOT_PRESSABLE) || element.closest(NOT_PRESSABLE)) return;
   if (current) release(current);
@@ -219,7 +231,7 @@ function onPointerDown(event: PointerEvent): void {
     : getComputedStyle(element).backgroundImage === 'none'
       ? 'shade'
       : '';
-  const shouldAnimate = !ledged && scale !== null && moving();
+  const shouldAnimate = shouldScalePress(element) && scale !== null && moving();
   const desiredOvershoot = scale === ROW_SCALE ? ROW_OVERSHOOT : CONTROL_OVERSHOOT;
   element.setAttribute(PRESSED_ATTRIBUTE, look);
   const animation = shouldAnimate

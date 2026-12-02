@@ -30,6 +30,7 @@ export function DocumentCoreWait(props: {
   return (
     <div class="document-core-wait" aria-busy="true">
       <PageSkeleton
+        variant="reader"
         fallbackHash="#/search"
         notice={
           <Show when={visibleStatus()}>

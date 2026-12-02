@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { CLINICAL_EFFECT_MANAGEMENT } from '@/features/medications/pharmacology/clinical-effect-management';
 import {
+  KI_EXPLANATION,
+  tokenizeClinicalTerms,
+} from '@/features/medications/pharmacology/clinical-terms';
+import {
   CLINICAL_EFFECT_META,
   type ClinicalEffectKind,
   effectiveRegimenBranches,
@@ -171,5 +175,14 @@ describe('psychotropic-pharmacology reference profiles', () => {
     }
     expect(CLINICAL_EFFECT_MANAGEMENT.prolactin.actions.join(' ')).toMatch(/арипипразол/iu);
     expect(CLINICAL_EFFECT_MANAGEMENT.weight.actions.join(' ')).toMatch(/метформин/iu);
+  });
+
+  it('tokenizes clinical abbreviations (ЭПС, ГЭБ, P-gp, QTc) for inline interactive explanations', () => {
+    const segments = tokenizeClinicalTerms(
+      'Снижение риска ЭПС при низких дозах; субстрат P-gp на уровне ГЭБ.',
+    );
+    const terms = segments.filter((s) => s.kind === 'term').map((s) => s.entry.key);
+    expect(terms).toEqual(['ЭПС', 'P-gp', 'ГЭБ']);
+    expect(KI_EXPLANATION).toContain('константа ингибирования');
   });
 });

@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 
 import {
+  hasHeadingPassedLine,
   pickStuckHeadingIndex,
   sameTitlePath,
   sectionPathLabel,
@@ -42,12 +43,11 @@ export function ReaderSectionPath(): JSX.Element {
       onCleanup(release);
     }
     const stickyAnchor = anchor;
-    const stickyLine = line;
+    const documentPage = paper.closest<HTMLElement>('.document-page');
     let headings: readonly HTMLElement[] = [];
-    // The list and the sticky offset are read again only when the page or the chrome changed, in
-    // the next frame, not on every mutation or scroll (owner 2026-11-06: the reader lagged).
+    // The list is read again only when the page changed, in the next frame, not on every mutation
+    // or scroll (owner 2026-11-06: the reader lagged).
     let headingsStale = true;
-    let stickyTop: number | undefined;
     let lastIndex = -1;
     const update = (): void => {
       if (headingsStale) {
@@ -55,21 +55,28 @@ export function ReaderSectionPath(): JSX.Element {
         headingsStale = false;
         lastIndex = -1;
       }
-      stickyTop ??= Number.parseFloat(getComputedStyle(stickyAnchor).top);
+      const parsedTop = Number.parseFloat(getComputedStyle(stickyAnchor).top);
+      const stickyTop = Number.isFinite(parsedTop) ? parsedTop : 0;
       const anchorTop = stickyAnchor.getBoundingClientRect().top;
-      // Before the line has reached its place it is still in the flow, above the first heading.
-      const stuck = anchorTop <= stickyTop + 1;
-      const index = stuck
-        ? pickStuckHeadingIndex(headings, anchorTop + stickyLine.offsetHeight - 1, lastIndex)
-        : -1;
+      // Before the user scrolls and the anchor pins below the chrome, stay hidden in flow above
+      // the first heading.
+      const stuck = window.scrollY > 0 && anchorTop <= stickyTop + 1;
+      let index = stuck ? pickStuckHeadingIndex(headings, anchorTop, lastIndex) : -1;
+      if (index === 0 && headings[0] && !hasHeadingPassedLine(headings[0], anchorTop)) {
+        index = -1;
+      }
       lastIndex = index;
       const heading = index < 0 ? undefined : headings[index];
-      setShown(
-        heading !== undefined ||
-          (pageHost !== undefined && pageHost.total() > 0 && window.scrollY > PAGE_LINE_SCROLL_PX),
-      );
-      // The last path stays while the line fades out.
+      const showPageOnly =
+        stuck &&
+        headings.length === 0 &&
+        pageHost !== undefined &&
+        pageHost.total() > 0 &&
+        window.scrollY > PAGE_LINE_SCROLL_PX;
+      setShown(heading !== undefined || showPageOnly);
+      // The last path stays while the line fades out; clear it for heading-less page-only docs.
       if (heading) setPath(sectionTitlePath(heading));
+      else if (showPageOnly) setPath([]);
     };
     const SECTION_PATH_INTERVAL_MS = 180;
     let frame: number | undefined;
@@ -98,7 +105,6 @@ export function ReaderSectionPath(): JSX.Element {
       }, wait);
     };
     const remeasure = (): void => {
-      stickyTop = undefined;
       schedule();
     };
     const mutations = new MutationObserver(() => {
@@ -106,6 +112,10 @@ export function ReaderSectionPath(): JSX.Element {
       schedule();
     });
     mutations.observe(paper, { childList: true, subtree: true });
+    const pageStyle = documentPage ? new MutationObserver(remeasure) : undefined;
+    if (documentPage) {
+      pageStyle?.observe(documentPage, { attributes: true, attributeFilter: ['style'] });
+    }
     // A section the browser starts or stops rendering changes which headings can be measured.
     paper.addEventListener('contentvisibilityautostatechange', schedule, true);
     window.addEventListener('scroll', schedule, { passive: true });
@@ -125,6 +135,7 @@ export function ReaderSectionPath(): JSX.Element {
       if (frame !== undefined) cancelAnimationFrame(frame);
       if (timer !== undefined) window.clearTimeout(timer);
       mutations.disconnect();
+      pageStyle?.disconnect();
       paper.removeEventListener('contentvisibilityautostatechange', schedule, true);
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', remeasure);
