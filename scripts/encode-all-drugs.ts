@@ -1588,6 +1588,7 @@ async function runSchemaPass(
     body: JSON.stringify({
       prompt,
       temperature,
+      ...(temperature > 0 ? { top_p: 0.95, top_k: 20 } : {}),
       ...(seed !== undefined ? { seed } : {}),
       n_predict: maxTokens,
       cache_prompt: cachePrompt,

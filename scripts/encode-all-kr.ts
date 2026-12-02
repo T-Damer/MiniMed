@@ -51,11 +51,11 @@ const KR_JSON_SCHEMA = {
     'doc_flaws',
   ],
   properties: {
-    definition: { type: 'string', maxLength: 320 },
-    epidemiology: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 160 } },
-    course_variants: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 160 } },
-    red_flags: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 160 } },
-    diagnostics: { type: 'array', maxItems: 5, items: { type: 'string', maxLength: 160 } },
+    definition: { type: 'string' },
+    epidemiology: { type: 'array', maxItems: 3, items: { type: 'string' } },
+    course_variants: { type: 'array', maxItems: 4, items: { type: 'string' } },
+    red_flags: { type: 'array', maxItems: 4, items: { type: 'string' } },
+    diagnostics: { type: 'array', maxItems: 5, items: { type: 'string' } },
     treatment_lines: {
       type: 'array',
       maxItems: 6,
@@ -68,17 +68,17 @@ const KR_JSON_SCHEMA = {
             type: 'string',
             enum: ['1st', '2nd', 'alt', 'rescue', 'prophylaxis', 'maintenance', 'other'],
           },
-          state: { type: ['string', 'null'], maxLength: 80 },
-          drugs: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 60 } },
-          summary: { type: 'string', maxLength: 220 },
+          state: { type: ['string', 'null'] },
+          drugs: { type: 'array', maxItems: 6, items: { type: 'string' } },
+          summary: { type: 'string' },
           uur: { type: ['string', 'null'], enum: ['A', 'B', 'C', null] },
           udd: { type: ['integer', 'null'], enum: [1, 2, 3, 4, 5, null] },
         },
       },
     },
-    non_drug: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 160 } },
-    rehabilitation: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 160 } },
-    key_drugs: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 60 } },
+    non_drug: { type: 'array', maxItems: 3, items: { type: 'string' } },
+    rehabilitation: { type: 'array', maxItems: 3, items: { type: 'string' } },
+    key_drugs: { type: 'array', maxItems: 12, items: { type: 'string' } },
     doc_flaws: {
       type: 'array',
       maxItems: 2,
@@ -91,8 +91,8 @@ const KR_JSON_SCHEMA = {
             type: 'string',
             enum: ['ocr_garbled', 'broken_table', 'missing_section', 'contradictory', 'other'],
           },
-          where: { type: 'string', maxLength: 32 },
-          note: { type: 'string', maxLength: 80 },
+          where: { type: 'string' },
+          note: { type: 'string' },
         },
       },
     },
@@ -100,14 +100,14 @@ const KR_JSON_SCHEMA = {
 } as const;
 
 const SYSTEM_PROMPT =
-  'Ты клинический экстрактор-классификатор Клинических рекомендаций Минздрава РФ. Выводи КОМПАКТНЫЙ JSON в одну строку. ' +
-  'Извлекай ТОЛЬКО факты из переданного текста КР, кратко и целыми фразами без обрыва слов. ' +
-  'definition = суть состояния в 1–2 предложениях; epidemiology = у кого чаще встречается и факторы риска; ' +
-  'course_variants = формы, стадии, варианты течения; red_flags = показания к экстренной помощи/госпитализации; ' +
-  'diagnostics = ключевые критерии, анализы, инструменталка, шкалы; ' +
-  'treatment_lines = конкретные линии/схемы терапии с МНН препаратов, УУР (A/B/C) и УДД (1–5); ' +
-  'non_drug = хирургия/диета/немедикаментозное; rehabilitation = реабилитация и наблюдение; ' +
-  'key_drugs = все ключевые МНН препаратов, упомянутых в лечении; doc_flaws = только реальный брак OCR/таблиц, иначе [].';
+  'Ты клинический экстрактор-классификатор Клинических рекомендаций Минздрава РФ. Выводи КОМПАКТНЫЙ JSON в одну строку без лишних слов. ' +
+  'Извлекай ТОЛЬКО факты из переданного текста КР, кратко (каждый пункт 5–18 слов, целыми фразами). ' +
+  'definition = суть состояния в 1 коротком предложении (до 220 символов); epidemiology = до 3 коротких пунктов; ' +
+  'course_variants = до 4 форм/стадий; red_flags = до 4 показаний к экстренной помощи/госпитализации; ' +
+  'diagnostics = до 5 ключевых критериев/анализов/шкал; ' +
+  'treatment_lines = конкретные линии/схемы терапии с МНН препаратов, УУР (A/B/C) и УДД (1–5), summary до 150 символов; ' +
+  'non_drug = до 3 пунктов (хирургия/диета/немедикаментозное); rehabilitation = до 3 пунктов; ' +
+  'key_drugs = список МНН препаратов из лечения; doc_flaws = только реальный брак OCR/таблиц, иначе [].';
 
 function stripHtml(html: string): string {
   return html
@@ -176,17 +176,17 @@ function buildExcerpt(raw: Record<string, unknown>, maxChars: number): string {
   }
   // Reserve guaranteed space for `doc_3` (Treatment) so earlier slots never starve it.
   const treatmentRaw = byId.get('doc_3');
-  const treatmentCap = treatmentRaw && treatmentRaw.length >= 20 ? 2600 : 0;
+  const treatmentCap = treatmentRaw && treatmentRaw.length >= 20 ? 2000 : 0;
   const slots: readonly [string, string, number][] = [
-    ['doc_crat_info_1_1', '1.1 Определение', 550],
-    ['doc_crat_info_1_3', '1.3 Эпидемиология', 400],
-    ['doc_crat_info_1_5', '1.5 Классификация', 500],
-    ['doc_diag_2', '2. Диагностика', 600],
-    ['doc_diag_2_3', '2.3 Лабораторная диагностика', 400],
-    ['doc_diag_2_4', '2.4 Инструментальная диагностика', 400],
+    ['doc_crat_info_1_1', '1.1 Определение', 420],
+    ['doc_crat_info_1_3', '1.3 Эпидемиология', 320],
+    ['doc_crat_info_1_5', '1.5 Классификация', 420],
+    ['doc_diag_2', '2. Диагностика', 480],
+    ['doc_diag_2_3', '2.3 Лабораторная диагностика', 320],
+    ['doc_diag_2_4', '2.4 Инструментальная диагностика', 320],
     ['doc_3', '3. Лечение', treatmentCap],
-    ['doc_4', '4. Реабилитация', 400],
-    ['doc_6', '6. Госпитализация', 350],
+    ['doc_4', '4. Реабилитация', 300],
+    ['doc_6', '6. Госпитализация', 280],
   ];
   const parts: string[] = [`КР: ${name}`];
   let nonTreatmentBudget = Math.max(800, maxChars - (name.length + 14) - treatmentCap);
@@ -250,6 +250,10 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
     'on',
     '-ngl',
     'all',
+    '-t',
+    '8',
+    '-tb',
+    '8',
     '--temp',
     '0',
     '--cache-ram',
@@ -469,7 +473,7 @@ async function main(): Promise<void> {
 
       try {
         const raw = JSON.parse(readFileSync(srcPath, 'utf8')) as Record<string, unknown>;
-        const excerpt = buildExcerpt(raw, 6200);
+        const excerpt = buildExcerpt(raw, 4800);
         const prompt =
           `<|message_system|><|content_text|>${SYSTEM_PROMPT}<|end_message|>` +
           `<|message_user|><|content_text|>${excerpt}<|end_message|>` +
@@ -490,12 +494,13 @@ async function main(): Promise<void> {
             const resp = await fetch(`http://127.0.0.1:${port}/completion`, {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              signal: AbortSignal.timeout(180_000),
+              signal: AbortSignal.timeout(300_000),
               body: JSON.stringify({
                 prompt,
                 temperature,
+                ...(temperature > 0 ? { top_p: 0.95, top_k: 20 } : {}),
                 ...(seed !== undefined ? { seed } : {}),
-                n_predict: 1200,
+                n_predict: 1800,
                 cache_prompt: attempt > 1,
                 json_schema: KR_JSON_SCHEMA,
                 stop: ['<|end_message|>'],
