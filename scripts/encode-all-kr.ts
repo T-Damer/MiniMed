@@ -16,11 +16,19 @@
  *
  * Usage:
  *   bun scripts/encode-all-kr.ts [--limit N] [--port 18084] [--out data/build/kr-encoded]
+ *     [--consensus-n 3] [--consensus-temp 0.7] [--consensus-all] [--reprocess-flagged]
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+
+import {
+  type ConsensusCandidateScore,
+  type ConsensusConfig,
+  DEFAULT_CONSENSUS_CONFIG,
+  runWithConsensus,
+} from './lib/extraction-consensus';
 
 const LEDGER_PATH = 'data/build/official-clinical-coverage-ledger.json';
 const RAW_KR_DIR = 'data/raw/official-clinical-documents';
@@ -234,18 +242,98 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
   throw new Error(`llama-server healthcheck timed out on port ${port}`);
 }
 
+interface KrVerification {
+  readonly json_valid: boolean;
+  readonly issues: readonly string[];
+  readonly status: 'verified' | 'needs_review' | 'error';
+}
+
+function verifyKrRecord(
+  parsed: Record<string, unknown> | null,
+  excerpt: string,
+  finishReason: string,
+): { readonly verification: KrVerification; readonly score: ConsensusCandidateScore } {
+  if (!parsed) {
+    return {
+      verification: { json_valid: false, issues: ['invalid_json'], status: 'error' },
+      score: { verified: false, issueCount: 100, matchPct: 0 },
+    };
+  }
+  const issues: string[] = [];
+  if (finishReason === 'limit') issues.push('truncated');
+
+  const definition = typeof parsed['definition'] === 'string' ? parsed['definition'].trim() : '';
+  if (definition.length < 20) issues.push('definition_too_short');
+
+  const hasTreatmentSection = /## 3\. Лечение\n.{180,}/su.test(excerpt);
+  const treatmentLines = Array.isArray(parsed['treatment_lines']) ? parsed['treatment_lines'] : [];
+  if (hasTreatmentSection && treatmentLines.length === 0) {
+    issues.push('missing_treatment_lines');
+  }
+  for (let i = 0; i < treatmentLines.length; i += 1) {
+    const row = treatmentLines[i] as Record<string, unknown>;
+    if (!row || typeof row !== 'object') {
+      issues.push(`treatment_lines[${i}]:invalid`);
+      continue;
+    }
+    const uur = row['uur'];
+    if (uur !== null && uur !== undefined && uur !== 'A' && uur !== 'B' && uur !== 'C') {
+      issues.push(`treatment_lines[${i}]:invalid_uur`);
+    }
+    const udd = row['udd'];
+    if (
+      udd !== null &&
+      udd !== undefined &&
+      (typeof udd !== 'number' || !Number.isInteger(udd) || udd < 1 || udd > 5)
+    ) {
+      issues.push(`treatment_lines[${i}]:invalid_udd`);
+    }
+    const summary = typeof row['summary'] === 'string' ? row['summary'].trim() : '';
+    if (summary.length < 8) issues.push(`treatment_lines[${i}]:empty_summary`);
+  }
+
+  const status: KrVerification['status'] = issues.length === 0 ? 'verified' : 'needs_review';
+  return {
+    verification: { json_valid: true, issues, status },
+    score: {
+      verified: status === 'verified',
+      issueCount: issues.length,
+      matchPct: issues.length === 0 ? 100 : Math.max(0, 100 - issues.length * 20),
+    },
+  };
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   let outDir = 'data/build/kr-encoded';
   let port = 18084;
   let limit: number | null = null;
   let manageServer = true;
+  let reprocessFlagged = false;
+  let consensusAttempts = Number(
+    process.env['INKLING_CONSENSUS_N'] ?? String(DEFAULT_CONSENSUS_CONFIG.attempts),
+  );
+  let consensusTemp = Number(
+    process.env['INKLING_CONSENSUS_TEMP'] ?? String(DEFAULT_CONSENSUS_CONFIG.temperature),
+  );
+  let consensusAlways = false;
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === '--out' && args[i + 1]) outDir = args[++i] ?? outDir;
     else if (args[i] === '--port' && args[i + 1]) port = Number(args[++i]);
     else if (args[i] === '--limit' && args[i + 1]) limit = Number(args[++i]);
     else if (args[i] === '--no-manage-server') manageServer = false;
+    else if (args[i] === '--reprocess-flagged') reprocessFlagged = true;
+    else if (args[i] === '--consensus-n' && args[i + 1]) {
+      consensusAttempts = Math.max(1, Math.min(9, Number(args[++i])));
+    } else if (args[i] === '--consensus-temp' && args[i + 1]) {
+      consensusTemp = Math.max(0.1, Math.min(1.5, Number(args[++i])));
+    } else if (args[i] === '--consensus-all') consensusAlways = true;
   }
+  const consensusConfig: ConsensusConfig = {
+    attempts: Number.isFinite(consensusAttempts) ? consensusAttempts : 3,
+    temperature: Number.isFinite(consensusTemp) ? consensusTemp : 0.7,
+    always: consensusAlways,
+  };
 
   mkdirSync(outDir, { recursive: true });
   const outJsonl = join(outDir, 'kr.jsonl');
@@ -255,12 +343,32 @@ async function main(): Promise<void> {
   const serverLog = join(outDir, 'server.log');
 
   const doneIds = new Set<string>();
+  const latestByKr = new Map<string, { flagged: boolean; hasConsensus: boolean }>();
   if (existsSync(outJsonl)) {
     for (const line of readFileSync(outJsonl, 'utf8').split('\n')) {
       if (!line.trim()) continue;
       try {
-        const rec = JSON.parse(line) as { kr_id?: string };
-        if (rec.kr_id) doneIds.add(rec.kr_id);
+        const rec = JSON.parse(line) as {
+          kr_id?: string;
+          finish_reason?: string;
+          verification?: { status?: string };
+          consensus?: { attempts?: number };
+          data?: { doc_flaws?: unknown[]; definition?: string; treatment_lines?: unknown[] };
+        };
+        if (rec.kr_id) {
+          doneIds.add(rec.kr_id);
+          const hasFlaws = Array.isArray(rec.data?.doc_flaws) && rec.data.doc_flaws.length > 0;
+          const badStatus =
+            rec.verification?.status !== undefined
+              ? rec.verification.status !== 'verified'
+              : rec.finish_reason === 'limit' ||
+                !rec.data?.definition ||
+                rec.data.definition.trim().length < 20;
+          latestByKr.set(rec.kr_id, {
+            flagged: hasFlaws || badStatus,
+            hasConsensus: (rec.consensus?.attempts ?? 0) > 1,
+          });
+        }
       } catch {
         // skip
       }
@@ -277,11 +385,17 @@ async function main(): Promise<void> {
         .map((r) => r.officialId as string),
     ),
   ].toSorted();
-  const pending = activeIds.filter((id) => !doneIds.has(`kr.rf.${id}`));
+  const pending = reprocessFlagged
+    ? activeIds.filter((id) => {
+        const entry = latestByKr.get(`kr.rf.${id}`);
+        return entry?.flagged && !entry.hasConsensus;
+      })
+    : activeIds.filter((id) => !doneIds.has(`kr.rf.${id}`));
   const batch = limit ? pending.slice(0, limit) : pending;
 
   console.log(
-    `[encode-all-kr] Active КР: ${activeIds.length}, already done: ${doneIds.size}, queued: ${batch.length}`,
+    `[encode-all-kr] Active КР: ${activeIds.length}, already done: ${doneIds.size}, queued: ${batch.length}` +
+      `${reprocessFlagged ? ' [reprocess-flagged]' : ''} | consensus=N${consensusConfig.attempts}@t${consensusConfig.temperature}${consensusConfig.always ? ':all' : ':flagged'}`,
   );
   if (batch.length === 0) return;
 
@@ -289,6 +403,8 @@ async function main(): Promise<void> {
   const startedAt = new Date().toISOString();
   let completed = doneIds.size;
   let errors = 0;
+  let consensusTriggered = 0;
+  let consensusImproved = 0;
 
   try {
     for (const officialId of batch) {
@@ -311,29 +427,99 @@ async function main(): Promise<void> {
           `<|message_user|><|content_text|>${excerpt}<|end_message|>` +
           `<|message_model|><|content_thinking|><|end_message|>` +
           `<|message_model|><|content_text|>`;
-        const t0 = performance.now();
-        const resp = await fetch(`http://127.0.0.1:${port}/completion`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          signal: AbortSignal.timeout(180_000),
-          body: JSON.stringify({
-            prompt,
-            temperature: 0,
-            n_predict: 1200,
-            cache_prompt: false,
-            json_schema: KR_JSON_SCHEMA,
-            stop: ['<|end_message|>'],
-          }),
+
+        const attemptStats: {
+          readonly elapsedSec: number;
+          readonly decodeTokS: number | null;
+          readonly finishReason: string;
+        }[] = [];
+
+        const { resolution } = await runWithConsensus<Record<string, unknown>, KrVerification>({
+          config: consensusConfig,
+          runAttempt: async (attempt, temperature) => {
+            const seed = attempt === 1 ? undefined : 2000 + attempt * 7919;
+            const t0 = performance.now();
+            const resp = await fetch(`http://127.0.0.1:${port}/completion`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              signal: AbortSignal.timeout(180_000),
+              body: JSON.stringify({
+                prompt,
+                temperature,
+                ...(seed !== undefined ? { seed } : {}),
+                n_predict: 1200,
+                cache_prompt: attempt > 1,
+                json_schema: KR_JSON_SCHEMA,
+                stop: ['<|end_message|>'],
+              }),
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const json = (await resp.json()) as {
+              content?: string;
+              stop_type?: string;
+              timings?: { predicted_per_second?: number };
+            };
+            const finishReason = json.stop_type ?? 'unknown';
+            const content = (json.content ?? '').trim();
+            let parsed: Record<string, unknown> | null = null;
+            let parseError: string | null = null;
+            try {
+              const obj = JSON.parse(content);
+              if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                parsed = obj as Record<string, unknown>;
+              } else {
+                parseError = 'Expected JSON object';
+              }
+            } catch (err) {
+              parseError = err instanceof Error ? err.message : String(err);
+            }
+            const elapsedSec = Number(((performance.now() - t0) / 1000).toFixed(2));
+            const decodeTokS = json.timings?.predicted_per_second
+              ? Number(json.timings.predicted_per_second.toFixed(1))
+              : null;
+            attemptStats.push({ elapsedSec, decodeTokS, finishReason });
+
+            const { verification, score } = verifyKrRecord(parsed, excerpt, finishReason);
+            return {
+              data: parsed,
+              verification,
+              score,
+              temperature,
+              attempt,
+              parseError,
+              finishReason,
+            };
+          },
+          getTriggerReasons: (first) => {
+            const reasons: string[] = [];
+            if (first.parseError) reasons.push('parse_error');
+            if (first.verification.status !== 'verified') {
+              reasons.push(...first.verification.issues);
+            }
+            const flaws = Array.isArray(first.data?.['doc_flaws'])
+              ? (first.data['doc_flaws'] as unknown[])
+              : [];
+            if (flaws.length > 0) reasons.push(`doc_flaws:${flaws.length}`);
+            return reasons;
+          },
+          verifyMerged: (merged) => verifyKrRecord(merged, excerpt, 'eos'),
         });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const json = (await resp.json()) as {
-          content?: string;
-          stop_type?: string;
-          timings?: { predicted_per_second?: number };
-        };
-        const content = (json.content ?? '').trim();
-        const parsed = JSON.parse(content) as Record<string, unknown>;
-        const elapsedSec = Number(((performance.now() - t0) / 1000).toFixed(2));
+
+        if (!resolution.winner) {
+          throw new Error(`All ${resolution.audit.attempts} consensus attempts failed JSON parse`);
+        }
+
+        const totalElapsedSec = Number(
+          attemptStats.reduce((acc, s) => acc + s.elapsedSec, 0).toFixed(2),
+        );
+        const chosenStat =
+          resolution.winnerIndex !== null
+            ? (attemptStats[resolution.winnerIndex] ?? attemptStats[0])
+            : attemptStats[0];
+        const didConsensus = resolution.audit.attempts > 1;
+        if (didConsensus) consensusTriggered += 1;
+        if (resolution.audit.improved_verification) consensusImproved += 1;
+
         appendFileSync(
           outJsonl,
           `${JSON.stringify({
@@ -342,19 +528,19 @@ async function main(): Promise<void> {
             official_id: officialId,
             title: String(raw['name'] ?? officialId),
             encoded_at: new Date().toISOString(),
-            elapsed_sec: elapsedSec,
-            decode_tok_s: json.timings?.predicted_per_second
-              ? Number(json.timings.predicted_per_second.toFixed(1))
-              : null,
+            elapsed_sec: totalElapsedSec,
+            decode_tok_s: chosenStat?.decodeTokS ?? null,
             model: basename(
               process.env['INKLING_MODEL_FILE'] ?? 'Inkling-2-Mini-Ora-2.6bpw.gguf',
               '.gguf',
             ),
-            finish_reason: json.stop_type ?? 'unknown',
-            data: parsed,
+            finish_reason: chosenStat?.finishReason ?? 'unknown',
+            verification: resolution.verification,
+            ...(didConsensus ? { consensus: resolution.audit } : {}),
+            data: resolution.winner,
           })}\n`,
         );
-        completed += 1;
+        if (!doneIds.has(krId)) completed += 1;
       } catch (cause: unknown) {
         errors += 1;
         appendFileSync(
@@ -373,6 +559,8 @@ async function main(): Promise<void> {
             total: activeIds.length,
             completed,
             errors,
+            consensus_triggered: consensusTriggered,
+            consensus_improved: consensusImproved,
             last_kr: krId,
           },
           null,

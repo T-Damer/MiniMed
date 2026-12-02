@@ -31,6 +31,14 @@ import {
 import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 
+import {
+  type ConsensusCandidate,
+  type ConsensusCandidateScore,
+  type ConsensusConfig,
+  DEFAULT_CONSENSUS_CONFIG,
+  runWithConsensus,
+} from './lib/extraction-consensus';
+
 const SCHEMA_VERSION = 3;
 
 type ServerMode = 'atomic' | 'batched';
@@ -50,6 +58,8 @@ interface CliOptions {
   readonly includeAllmed: boolean;
   readonly manageServer: boolean;
   readonly upgradeV1: boolean;
+  readonly reprocessFlagged: boolean;
+  readonly consensus: ConsensusConfig;
 }
 
 function parseArgs(argv: readonly string[]): CliOptions {
@@ -67,6 +77,14 @@ function parseArgs(argv: readonly string[]): CliOptions {
   let includeAllmed = true;
   let manageServer = true;
   let upgradeV1 = false;
+  let reprocessFlagged = false;
+  let consensusAttempts = Number(
+    process.env['INKLING_CONSENSUS_N'] ?? String(DEFAULT_CONSENSUS_CONFIG.attempts),
+  );
+  let consensusTemp = Number(
+    process.env['INKLING_CONSENSUS_TEMP'] ?? String(DEFAULT_CONSENSUS_CONFIG.temperature),
+  );
+  let consensusAlways = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -91,6 +109,12 @@ function parseArgs(argv: readonly string[]): CliOptions {
     else if (arg === '--skip-allmed') includeAllmed = false;
     else if (arg === '--no-manage-server') manageServer = false;
     else if (arg === '--upgrade-v1' || arg === '--upgrade-old') upgradeV1 = true;
+    else if (arg === '--reprocess-flagged') reprocessFlagged = true;
+    else if (arg === '--consensus-n' && argv[i + 1]) {
+      consensusAttempts = Math.max(1, Math.min(9, Number(argv[++i])));
+    } else if (arg === '--consensus-temp' && argv[i + 1]) {
+      consensusTemp = Math.max(0.1, Math.min(1.5, Number(argv[++i])));
+    } else if (arg === '--consensus-all') consensusAlways = true;
   }
 
   return {
@@ -108,6 +132,12 @@ function parseArgs(argv: readonly string[]): CliOptions {
     includeAllmed,
     manageServer,
     upgradeV1,
+    reprocessFlagged,
+    consensus: {
+      attempts: Number.isFinite(consensusAttempts) ? consensusAttempts : 3,
+      temperature: Number.isFinite(consensusTemp) ? consensusTemp : 0.7,
+      always: consensusAlways,
+    },
   };
 }
 
@@ -1534,6 +1564,8 @@ async function runSchemaPass(
   jsonSchema: unknown,
   maxTokens: number,
   cachePrompt: boolean,
+  temperature = 0,
+  seed?: number,
 ): Promise<CompletionCallResult> {
   const prompt =
     `<|message_system|><|content_text|>${systemPrompt}<|end_message|>` +
@@ -1548,7 +1580,8 @@ async function runSchemaPass(
     signal: AbortSignal.timeout(240_000),
     body: JSON.stringify({
       prompt,
-      temperature: 0,
+      temperature,
+      ...(seed !== undefined ? { seed } : {}),
       n_predict: maxTokens,
       cache_prompt: cachePrompt,
       json_schema: jsonSchema,
@@ -1630,44 +1663,141 @@ function extractLlmFlaws(parsed: Record<string, unknown> | null): DetectedDocFla
     }));
 }
 
+function verificationToScore(v: VerificationResult): ConsensusCandidateScore {
+  return {
+    verified: v.status === 'verified',
+    issueCount: (v.json_valid ? 0 : 100) + v.unverified_numbers.length + v.sanity_warnings.length,
+    matchPct: v.number_match_pct,
+  };
+}
+
+interface DrugAttemptArtifacts {
+  readonly pass1: CompletionCallResult;
+  readonly pass2: CompletionCallResult;
+  readonly llmFlaws: readonly DetectedDocFlaw[];
+  readonly parseError: string | null;
+}
+
 async function encodeSingleDrug(
   baseUrl: string,
   doc: DrugDocEntry,
   maxChars: number,
   maxTokens: number,
   cachePrompt: boolean,
+  consensusConfig: ConsensusConfig,
 ): Promise<{
   readonly record: Record<string, unknown>;
   readonly verification: VerificationResult;
   readonly flaws: readonly DetectedDocFlaw[];
   readonly elapsedSec: number;
+  readonly consensusTriggered: boolean;
+  readonly consensusImproved: boolean;
+  readonly consensusLabel: string;
 }> {
   const raw = readFileSync(doc.path, 'utf8');
   const pass1Excerpt = prepareDosingExcerpt(raw, maxChars);
   const pass2Excerpt = prepareSafetyExcerpt(raw, maxChars);
-
-  const pass1 = await runSchemaPass(
-    baseUrl,
-    PASS1_SYSTEM_PROMPT,
-    `Извлеки дозировки, показания, в/в протоколы и ступенчатые схемы из текста:\n\n${pass1Excerpt.excerpt}`,
-    PASS1_DOSING_SCHEMA,
-    maxTokens,
-    cachePrompt,
-  );
-  const pass2 = await runSchemaPass(
-    baseUrl,
-    PASS2_SYSTEM_PROMPT,
-    `Извлеки особые группы (дети, беременность/триместры, лактация, пожилые, почки/СКФ, печень/Чайлд-Пью), «С осторожностью», противопоказания, побочные/красные флаги, антидот и ФК/ФД из текста:\n\n${pass2Excerpt.excerpt}`,
-    PASS2_SAFETY_SCHEMA,
-    maxTokens,
-    cachePrompt,
-  );
+  const pass1UserPrompt = `Извлеки дозировки, показания, в/в протоколы и ступенчатые схемы из текста:\n\n${pass1Excerpt.excerpt}`;
+  const pass2UserPrompt = `Извлеки особые группы (дети, беременность/триместры, лактация, пожилые, почки/СКФ, печень/Чайлд-Пью), «С осторожностью», противопоказания, побочные/красные флаги, антидот и ФК/ФД из текста:\n\n${pass2Excerpt.excerpt}`;
 
   const combinedSections = [
     ...new Set([...pass1Excerpt.sectionsUsed, ...pass2Excerpt.sectionsUsed]),
   ];
   const detFlaws = detectDeterministicDocFlaws(raw, pass1Excerpt.excerpt, combinedSections);
-  const rawLlmFlaws = [...extractLlmFlaws(pass1.parsed), ...extractLlmFlaws(pass2.parsed)];
+
+  const attemptArtifacts: DrugAttemptArtifacts[] = [];
+  const { resolution } = await runWithConsensus<Record<string, unknown>, VerificationResult>({
+    config: consensusConfig,
+    runAttempt: async (attempt, temperature) => {
+      // Distinct deterministic seed per consensus retry guarantees independent samples
+      // while allowing llama-server to reuse prompt KV cache on retries when enabled.
+      const seed = attempt === 1 ? undefined : 1000 + attempt * 7919;
+      const reuseCache = cachePrompt || attempt > 1;
+      const pass1 = await runSchemaPass(
+        baseUrl,
+        PASS1_SYSTEM_PROMPT,
+        pass1UserPrompt,
+        PASS1_DOSING_SCHEMA,
+        maxTokens,
+        reuseCache,
+        temperature,
+        seed,
+      );
+      const pass2 = await runSchemaPass(
+        baseUrl,
+        PASS2_SYSTEM_PROMPT,
+        pass2UserPrompt,
+        PASS2_SAFETY_SCHEMA,
+        maxTokens,
+        reuseCache,
+        temperature,
+        seed !== undefined ? seed + 37 : undefined,
+      );
+
+      let merged: Record<string, unknown> | null = null;
+      if (pass1.parsed && pass2.parsed) {
+        const { doc_flaws: _f1, ...dosingData } = pass1.parsed;
+        const { doc_flaws: _f2, ...safetyData } = pass2.parsed;
+        merged = normalizeExtractedFields({ ...dosingData, ...safetyData }, doc.dosageForm);
+      }
+      const parseError =
+        [
+          pass1.parseError ? `p1:${pass1.parseError}` : null,
+          pass2.parseError ? `p2:${pass2.parseError}` : null,
+        ]
+          .filter(Boolean)
+          .join('; ') || null;
+      const finishReason =
+        pass1.finishReason === 'limit' || pass2.finishReason === 'limit'
+          ? `p1:${pass1.finishReason},p2:${pass2.finishReason}`
+          : 'eos';
+      const llmFlaws = [...extractLlmFlaws(pass1.parsed), ...extractLlmFlaws(pass2.parsed)];
+      const verification = verifyExtractedRecord(merged, raw);
+
+      attemptArtifacts.push({ pass1, pass2, llmFlaws, parseError });
+      const candidate: ConsensusCandidate<Record<string, unknown>, VerificationResult> = {
+        data: merged,
+        verification,
+        score: verificationToScore(verification),
+        temperature,
+        attempt,
+        parseError,
+        finishReason,
+      };
+      return candidate;
+    },
+    getTriggerReasons: (first) => {
+      const reasons: string[] = [];
+      if (first.parseError) reasons.push('parse_error');
+      if (first.finishReason && first.finishReason !== 'eos') reasons.push('truncated');
+      if (first.verification.status !== 'verified') {
+        if (first.verification.unverified_numbers.length > 0) {
+          reasons.push(`unverified_numbers:${first.verification.unverified_numbers.length}`);
+        }
+        if (first.verification.sanity_warnings.length > 0) {
+          reasons.push(`sanity_warnings:${first.verification.sanity_warnings.length}`);
+        }
+        if (reasons.length === 0) reasons.push(first.verification.status);
+      }
+      const firstLlmFlaws = attemptArtifacts[0]?.llmFlaws ?? [];
+      if (firstLlmFlaws.length > 0) reasons.push(`llm_flaws:${firstLlmFlaws.length}`);
+      return reasons;
+    },
+    verifyMerged: (merged) => {
+      const normalized = normalizeExtractedFields(merged, doc.dosageForm);
+      const verification = verifyExtractedRecord(normalized, raw);
+      return { verification, score: verificationToScore(verification) };
+    },
+  });
+
+  const winnerArtifact =
+    resolution.winnerIndex !== null
+      ? attemptArtifacts[resolution.winnerIndex]
+      : attemptArtifacts[0];
+  const fallbackArtifact = attemptArtifacts[0] as DrugAttemptArtifacts;
+  const chosenArtifact = winnerArtifact ?? fallbackArtifact;
+
+  const rawLlmFlaws = chosenArtifact.llmFlaws;
   const seenFlawKey = new Set<string>();
   const allFlaws: DetectedDocFlaw[] = [];
   for (const flaw of [...detFlaws, ...rawLlmFlaws]) {
@@ -1677,23 +1807,34 @@ async function encodeSingleDrug(
     allFlaws.push(flaw);
   }
 
-  let merged: Record<string, unknown> | null = null;
-  if (pass1.parsed && pass2.parsed) {
-    const { doc_flaws: _f1, ...dosingData } = pass1.parsed;
-    const { doc_flaws: _f2, ...safetyData } = pass2.parsed;
-    merged = normalizeExtractedFields({ ...dosingData, ...safetyData }, doc.dosageForm);
-  }
+  const merged = resolution.winner
+    ? normalizeExtractedFields(resolution.winner, doc.dosageForm)
+    : null;
+  const verification = resolution.verification;
+  const parseError = merged ? null : chosenArtifact.parseError;
+  const finishReason =
+    chosenArtifact.pass1.finishReason === 'limit' || chosenArtifact.pass2.finishReason === 'limit'
+      ? `p1:${chosenArtifact.pass1.finishReason},p2:${chosenArtifact.pass2.finishReason}`
+      : 'eos';
 
-  const parseError =
-    [
-      pass1.parseError ? `p1:${pass1.parseError}` : null,
-      pass2.parseError ? `p2:${pass2.parseError}` : null,
-    ]
-      .filter(Boolean)
-      .join('; ') || null;
+  const elapsedSec = Number(
+    attemptArtifacts
+      .reduce((acc, a) => acc + a.pass1.elapsedSec + a.pass2.elapsedSec, 0)
+      .toFixed(2),
+  );
+  const totalPromptTokens = attemptArtifacts.reduce(
+    (acc, a) => acc + (a.pass1.promptTokens ?? 0) + (a.pass2.promptTokens ?? 0),
+    0,
+  );
+  const totalCompletionTokens = attemptArtifacts.reduce(
+    (acc, a) => acc + (a.pass1.completionTokens ?? 0) + (a.pass2.completionTokens ?? 0),
+    0,
+  );
 
-  const verification = verifyExtractedRecord(merged, raw);
-  const elapsedSec = Number((pass1.elapsedSec + pass2.elapsedSec).toFixed(2));
+  const consensusTriggered = resolution.audit.attempts > 1;
+  const consensusLabel = consensusTriggered
+    ? `, consensus:${resolution.audit.strategy}(${resolution.audit.cluster_votes}/${resolution.audit.valid_attempts}${resolution.audit.improved_verification ? ',improved' : ''})`
+    : '';
 
   const record: Record<string, unknown> = {
     schema_version: SCHEMA_VERSION,
@@ -1710,39 +1851,50 @@ async function encodeSingleDrug(
     excerpt_chars: pass1Excerpt.excerpt.length + pass2Excerpt.excerpt.length,
     encoded_at: new Date().toISOString(),
     model: basename(process.env['INKLING_MODEL_FILE'] ?? 'Inkling-2-Mini-Ora-2.6bpw.gguf', '.gguf'),
-    finish_reason:
-      pass1.finishReason === 'limit' || pass2.finishReason === 'limit'
-        ? `p1:${pass1.finishReason},p2:${pass2.finishReason}`
-        : 'eos',
+    finish_reason: finishReason,
     parse_error: parseError,
     ...(parseError
       ? {
           raw_preview: {
-            p1: pass1.parseError ? pass1.rawContent.slice(-300) : null,
-            p2: pass2.parseError ? pass2.rawContent.slice(-300) : null,
+            p1: chosenArtifact.pass1.parseError
+              ? chosenArtifact.pass1.rawContent.slice(-300)
+              : null,
+            p2: chosenArtifact.pass2.parseError
+              ? chosenArtifact.pass2.rawContent.slice(-300)
+              : null,
           },
         }
       : {}),
     data: merged,
     doc_flaws: allFlaws,
     verification,
+    ...(consensusTriggered ? { consensus: resolution.audit } : {}),
     stats: {
       elapsed_sec: elapsedSec,
-      p1_sec: pass1.elapsedSec,
-      p2_sec: pass2.elapsedSec,
-      prompt_tokens: (pass1.promptTokens ?? 0) + (pass2.promptTokens ?? 0),
-      completion_tokens: (pass1.completionTokens ?? 0) + (pass2.completionTokens ?? 0),
-      decode_tok_s: pass1.decodeTokS ?? pass2.decodeTokS,
-      draft_accept_pct: pass1.draftAcceptPct ?? pass2.draftAcceptPct,
+      p1_sec: chosenArtifact.pass1.elapsedSec,
+      p2_sec: chosenArtifact.pass2.elapsedSec,
+      prompt_tokens: totalPromptTokens,
+      completion_tokens: totalCompletionTokens,
+      decode_tok_s: chosenArtifact.pass1.decodeTokS ?? chosenArtifact.pass2.decodeTokS,
+      draft_accept_pct: chosenArtifact.pass1.draftAcceptPct ?? chosenArtifact.pass2.draftAcceptPct,
     },
   };
 
-  return { record, verification, flaws: allFlaws, elapsedSec };
+  return {
+    record,
+    verification,
+    flaws: allFlaws,
+    elapsedSec,
+    consensusTriggered,
+    consensusImproved: resolution.audit.improved_verification,
+    consensusLabel,
+  };
 }
 
 function loadCompletedKeys(jsonlPath: string): {
   keys: Set<string>;
   v2Keys: Set<string>;
+  flaggedWithoutConsensusKeys: Set<string>;
   v1Count: number;
   v2Count: number;
   verified: number;
@@ -1752,7 +1904,7 @@ function loadCompletedKeys(jsonlPath: string): {
 } {
   const latestByKey = new Map<
     string,
-    { schemaVersion: number; status: string; hasFlaws: boolean }
+    { schemaVersion: number; status: string; hasFlaws: boolean; hasConsensus: boolean }
   >();
   if (existsSync(jsonlPath)) {
     const text = readFileSync(jsonlPath, 'utf8');
@@ -1764,6 +1916,7 @@ function loadCompletedKeys(jsonlPath: string): {
           doc_id?: string;
           source_checksum?: string;
           doc_flaws?: unknown[];
+          consensus?: { attempts?: number };
           verification?: { status?: string };
         };
         if (obj.doc_id) {
@@ -1772,6 +1925,7 @@ function loadCompletedKeys(jsonlPath: string): {
             schemaVersion: obj.schema_version ?? 1,
             status: obj.verification?.status ?? 'error',
             hasFlaws: Array.isArray(obj.doc_flaws) && obj.doc_flaws.length > 0,
+            hasConsensus: (obj.consensus?.attempts ?? 0) > 1,
           });
         }
       } catch {
@@ -1781,6 +1935,7 @@ function loadCompletedKeys(jsonlPath: string): {
   }
   const keys = new Set<string>();
   const v2Keys = new Set<string>();
+  const flaggedWithoutConsensusKeys = new Set<string>();
   let v1Count = 0;
   let v2Count = 0;
   let verified = 0;
@@ -1795,12 +1950,25 @@ function loadCompletedKeys(jsonlPath: string): {
     } else {
       v1Count += 1;
     }
+    if ((entry.status !== 'verified' || entry.hasFlaws) && !entry.hasConsensus) {
+      flaggedWithoutConsensusKeys.add(key);
+    }
     if (entry.status === 'verified') verified += 1;
     else if (entry.status === 'needs_review') needsReview += 1;
     else jsonErrors += 1;
     if (entry.hasFlaws) docsWithFlaws += 1;
   }
-  return { keys, v2Keys, v1Count, v2Count, verified, needsReview, jsonErrors, docsWithFlaws };
+  return {
+    keys,
+    v2Keys,
+    flaggedWithoutConsensusKeys,
+    v1Count,
+    v2Count,
+    verified,
+    needsReview,
+    jsonErrors,
+    docsWithFlaws,
+  };
 }
 
 function writeAtomicJson(path: string, data: unknown): void {
@@ -1830,14 +1998,19 @@ async function main(): Promise<void> {
   const skipSet = options.upgradeV1 ? resumed.v2Keys : resumed.keys;
   const filtered = options.onlyIds
     ? corpus.filter((d) => options.onlyIds?.includes(d.id))
-    : corpus.filter((d) => !skipSet.has(`${d.id}::${d.sourceChecksum}`));
+    : options.reprocessFlagged
+      ? corpus.filter((d) =>
+          resumed.flaggedWithoutConsensusKeys.has(`${d.id}::${d.sourceChecksum}`),
+        )
+      : corpus.filter((d) => !skipSet.has(`${d.id}::${d.sourceChecksum}`));
   const queue = options.limit !== null ? filtered.slice(0, options.limit) : filtered;
   const totalConcurrency = options.workers * options.slotsPerServer;
 
   console.log(
     `[encode-all-drugs] Schema v${SCHEMA_VERSION} | Corpus: ${corpus.length} unique docs ` +
       `(T1 canonical=${tierCounts.tier1}, T2 variants=${tierCounts.tier2}, T3 allmed=${tierCounts.tier3}) | ` +
-      `done=${resumed.keys.size} (v1=${resumed.v1Count}, v2=${resumed.v2Count}) | queued=${queue.length}${options.upgradeV1 ? ' [upgrade-v1]' : ''} | ` +
+      `done=${resumed.keys.size} (v1=${resumed.v1Count}, v2=${resumed.v2Count}) | queued=${queue.length}${options.upgradeV1 ? ' [upgrade-v1]' : ''}${options.reprocessFlagged ? ' [reprocess-flagged]' : ''} | ` +
+      `consensus=N${options.consensus.attempts}@t${options.consensus.temperature}${options.consensus.always ? ':all' : ':flagged'} | ` +
       `mode=${options.mode} workers=${options.workers} slots=${options.slotsPerServer} (conc=${totalConcurrency})`,
   );
 
@@ -1878,6 +2051,8 @@ async function main(): Promise<void> {
   let needsReviewCount = resumed.needsReview;
   let errorCount = resumed.jsonErrors;
   let docsWithFlawsCount = resumed.docsWithFlaws;
+  let consensusTriggeredCount = 0;
+  let consensusImprovedCount = 0;
   const startedAt = new Date().toISOString();
   let sessionStartMs = performance.now();
   const activeDocs = new Map<number, DrugDocEntry>();
@@ -1917,6 +2092,8 @@ async function main(): Promise<void> {
       needs_review: needsReviewCount,
       errors: errorCount,
       docs_with_flaws: docsWithFlawsCount,
+      consensus_triggered: consensusTriggeredCount,
+      consensus_improved: consensusImprovedCount,
       session_done: sessionDone,
       wall_sec_per_doc: wallPerDoc !== null ? Number(wallPerDoc.toFixed(2)) : null,
       eta_hours: etaHours,
@@ -1961,13 +2138,24 @@ async function main(): Promise<void> {
               );
               await server.ensureRunning();
             }
-            const { record, verification, flaws, elapsedSec } = await encodeSingleDrug(
+            const {
+              record,
+              verification,
+              flaws,
+              elapsedSec,
+              consensusTriggered,
+              consensusImproved,
+              consensusLabel,
+            } = await encodeSingleDrug(
               baseUrl,
               doc,
               options.maxChars,
               options.maxTokens,
               options.mode === 'batched',
+              options.consensus,
             );
+            if (consensusTriggered) consensusTriggeredCount += 1;
+            if (consensusImproved) consensusImprovedCount += 1;
             appendFileSync(drugsJsonl, `${JSON.stringify(record)}\n`, 'utf8');
             if (flaws.length > 0) {
               docsWithFlawsCount += 1;
@@ -2003,7 +2191,7 @@ async function main(): Promise<void> {
             const flawTag = flaws.length > 0 ? `, ${flaws.length} flaw(s)` : '';
             console.log(
               `[${totalDone}/${corpus.length}] [S${serverIdx}] T${doc.tier} v${SCHEMA_VERSION} ${doc.id} (${doc.inn || doc.tradeName}) ` +
-                `-> ${verification.status} (${verification.verified_numbers}/${verification.total_numbers} nums${unv ? `, ${unv} unv` : ''}${flawTag}) ` +
+                `-> ${verification.status} (${verification.verified_numbers}/${verification.total_numbers} nums${unv ? `, ${unv} unv` : ''}${flawTag}${consensusLabel}) ` +
                 `in ${elapsedSec}s (wall ${wallPerDoc}s/doc)`,
             );
             succeeded = true;
