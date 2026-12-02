@@ -207,7 +207,7 @@ function buildExcerpt(raw: Record<string, unknown>, maxChars: number): string {
   return parts.join('\n\n').slice(0, maxChars);
 }
 
-async function startInklingServer(port: number, logPath: string): Promise<ChildProcess> {
+async function startInklingServer(port: number, logPath: string, slots = 1): Promise<ChildProcess> {
   const globalModelsDir = process.env['GLOBAL_MODELS_DIR'] ?? join(homedir(), 'Models');
   const inklingDir =
     process.env['INKLING_MODEL_DIR'] ??
@@ -217,7 +217,8 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
     process.env['INKLING_MODEL_FILE'] ?? join(inklingDir, 'Inkling-2-Mini-Ora-2.6bpw.gguf');
   const draft =
     process.env['INKLING_DRAFT_FILE'] ?? join(inklingDir, 'dspark-Inkling-2-Mini-Q8_0.gguf');
-  const useDraft = process.env['INKLING_USE_DRAFT'] === '1';
+  const useDraft = slots === 1 && process.env['INKLING_USE_DRAFT'] === '1';
+  const ctxSize = slots > 1 ? slots * 4096 : 8192;
   const args = [
     '-m',
     model,
@@ -239,13 +240,13 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
       ? ['--engine-budget-mib', '16484', '-fit', 'off']
       : []),
     '-c',
-    '8192',
+    String(ctxSize),
     '-b',
-    '1024',
+    slots > 1 ? '2048' : '1024',
     '-ub',
     '1024',
     '-np',
-    '1',
+    String(slots),
     '-fa',
     'on',
     '-ngl',
@@ -358,6 +359,7 @@ async function main(): Promise<void> {
   let outDir = 'data/build/kr-encoded';
   let port = 18084;
   let workers = 1;
+  let slots = 1;
   let limit: number | null = null;
   let manageServer = true;
   let reprocessFlagged = false;
@@ -372,6 +374,7 @@ async function main(): Promise<void> {
     if (args[i] === '--out' && args[i + 1]) outDir = args[++i] ?? outDir;
     else if (args[i] === '--port' && args[i + 1]) port = Number(args[++i]);
     else if (args[i] === '--workers' && args[i + 1]) workers = Math.max(1, Number(args[++i]));
+    else if (args[i] === '--slots' && args[i + 1]) slots = Math.max(1, Number(args[++i]));
     else if (args[i] === '--limit' && args[i + 1]) limit = Number(args[++i]);
     else if (args[i] === '--no-manage-server') manageServer = false;
     else if (args[i] === '--reprocess-flagged') reprocessFlagged = true;
@@ -448,15 +451,24 @@ async function main(): Promise<void> {
   const batch = limit ? pending.slice(0, limit) : pending;
 
   const effectiveWorkers = Math.min(workers, batch.length);
+  const effectiveSlots = Math.min(slots, Math.max(1, Math.ceil(batch.length / effectiveWorkers)));
   console.log(
     `[encode-all-kr] Active КР: ${activeIds.length}, already done: ${doneIds.size}, queued: ${batch.length}` +
-      `${reprocessFlagged ? ' [reprocess-flagged]' : ''} | workers=${effectiveWorkers} | consensus=N${consensusConfig.attempts}@t${consensusConfig.temperature}${consensusConfig.always ? ':all' : ':flagged'}`,
+      `${reprocessFlagged ? ' [reprocess-flagged]' : ''} | workers=${effectiveWorkers} slots=${effectiveSlots} (conc=${effectiveWorkers * effectiveSlots}) | consensus=N${consensusConfig.attempts}@t${consensusConfig.temperature}${consensusConfig.always ? ':all' : ':flagged'}`,
   );
   if (batch.length === 0) return;
 
   const servers: (ChildProcess | null)[] = Array.from({ length: effectiveWorkers }, () => null);
+  const startPromises: (Promise<void> | null)[] = Array.from(
+    { length: effectiveWorkers },
+    () => null,
+  );
   const ensureServerHealthy = async (workerIdx: number): Promise<void> => {
     if (!manageServer) return;
+    if (startPromises[workerIdx]) {
+      await startPromises[workerIdx];
+      return;
+    }
     const workerPort = port + workerIdx;
     const workerLog = effectiveWorkers === 1 ? serverLog : join(outDir, `server-${workerIdx}.log`);
     const existing = servers[workerIdx];
@@ -470,12 +482,20 @@ async function main(): Promise<void> {
         // restart below
       }
     }
+    const p = (async () => {
+      try {
+        existing?.kill('SIGTERM');
+      } catch {
+        // already gone
+      }
+      servers[workerIdx] = await startInklingServer(workerPort, workerLog, effectiveSlots);
+    })();
+    startPromises[workerIdx] = p;
     try {
-      existing?.kill('SIGTERM');
-    } catch {
-      // already gone
+      await p;
+    } finally {
+      startPromises[workerIdx] = null;
     }
-    servers[workerIdx] = await startInklingServer(workerPort, workerLog);
   };
   const startedAt = new Date().toISOString();
   let completed = doneIds.size;
@@ -529,7 +549,7 @@ async function main(): Promise<void> {
             const resp = await fetch(`http://127.0.0.1:${workerPort}/completion`, {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              signal: AbortSignal.timeout(300_000),
+              signal: AbortSignal.timeout(420_000),
               body: JSON.stringify({
                 prompt,
                 temperature,
@@ -668,7 +688,14 @@ async function main(): Promise<void> {
   };
 
   try {
-    await Promise.all(Array.from({ length: effectiveWorkers }, (_, i) => runWorker(i)));
+    const runners: Promise<void>[] = [];
+    for (let w = 0; w < effectiveWorkers; w += 1) {
+      await ensureServerHealthy(w);
+      for (let s = 0; s < effectiveSlots; s += 1) {
+        runners.push(runWorker(w));
+      }
+    }
+    await Promise.all(runners);
   } finally {
     for (const s of servers) {
       try {

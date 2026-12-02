@@ -1584,7 +1584,7 @@ async function runSchemaPass(
   const res = await fetch(`${baseUrl}/completion`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(240_000),
+    signal: AbortSignal.timeout(420_000),
     body: JSON.stringify({
       prompt,
       temperature,
