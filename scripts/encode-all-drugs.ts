@@ -1474,10 +1474,9 @@ class ManagedInklingServer {
             String(this.draftMax),
             '--spec-draft-n-ubatch',
             '32',
-            '--engine-budget-mib',
-            String(this.budgetGib * 1024 + 100),
-            '-fit',
-            'off',
+            ...(process.env['INKLING_STREAM_BUDGET'] === '1'
+              ? ['--engine-budget-mib', String(this.budgetGib * 1024 + 100), '-fit', 'off']
+              : []),
             '-c',
             '4096',
             '-b',

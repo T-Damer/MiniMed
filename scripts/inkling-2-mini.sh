@@ -69,12 +69,14 @@ case "$CMD" in
     if [ -n "$REASONING_BUDGET" ]; then
       EXTRA_ARGS+=(--reasoning-budget "$REASONING_BUDGET")
     fi
+    if [ "${INKLING_STREAM_BUDGET:-0}" = "1" ]; then
+      EXTRA_ARGS+=(--engine-budget-mib "$BUDGET_MIB" -fit off)
+    fi
     exec "$SERVER_BIN" \
       -m "$MODEL_FILE" \
       -md "$DRAFT_FILE" \
       --spec-type draft-dspark --spec-draft-n-max 3 --spec-draft-n-ubatch 32 \
-      --engine-budget-mib "$BUDGET_MIB" \
-      -fit off -c "$CTX_SIZE" -b 1024 -ub 1024 -np 1 \
+      -c "$CTX_SIZE" -b 1024 -ub 1024 -np 1 \
       -fa on -ctk q4_0 -ctv q4_0 -ctkd q4_0 -ctvd q4_0 -ngl all -ngld 99 \
       -t "$THREADS" -tb "$THREADS" \
       --temp 0 --cache-ram 0 --ctx-checkpoints 0 --no-warmup --metrics \

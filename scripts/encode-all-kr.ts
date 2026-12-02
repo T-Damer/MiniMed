@@ -227,10 +227,9 @@ async function startInklingServer(port: number, logPath: string): Promise<ChildP
     '6',
     '--spec-draft-n-ubatch',
     '32',
-    '--engine-budget-mib',
-    '16484',
-    '-fit',
-    'off',
+    ...(process.env['INKLING_STREAM_BUDGET'] === '1'
+      ? ['--engine-budget-mib', '16484', '-fit', 'off']
+      : []),
     '-c',
     '4096',
     '-b',
