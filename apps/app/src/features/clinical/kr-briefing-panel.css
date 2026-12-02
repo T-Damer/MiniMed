@@ -56,21 +56,87 @@
   line-height: 1.5;
 }
 
-.kr-brief__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-  gap: 0.5rem;
+.kr-brief__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
-.kr-brief__card,
+.kr-brief__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.125rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+.kr-brief__tab--active {
+  border-color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 14%, var(--theme-surface));
+  color: var(--theme-accent-text, var(--theme-accent));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kr-brief__tab:hover {
+    border-color: color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border));
+    background: color-mix(in srgb, var(--theme-accent) 8%, var(--theme-surface));
+  }
+}
+
+.kr-brief__tab-count {
+  padding: 0.04rem 0.38rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-text) 8%, transparent);
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.kr-brief__tab-count--active {
+  background: color-mix(in srgb, var(--theme-accent) 18%, transparent);
+  color: var(--theme-accent-text, var(--theme-accent));
+}
+
+.kr-brief__drawer {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 28%, var(--theme-border));
+  border-radius: var(--theme-radius-panel);
+  background: var(--theme-surface);
+  animation: kr-brief-drawer-in var(--motion-fast) var(--motion-ease-out);
+}
+
+@keyframes kr-brief-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kr-brief__drawer {
+    animation: none;
+  }
+}
+
 .kr-brief__therapy {
   display: grid;
   align-content: start;
   gap: 0.4rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--theme-radius-panel);
-  background: var(--theme-surface);
 }
 
 .kr-brief__card-title {
