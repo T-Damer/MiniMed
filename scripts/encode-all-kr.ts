@@ -357,6 +357,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   let outDir = 'data/build/kr-encoded';
   let port = 18084;
+  let workers = 1;
   let limit: number | null = null;
   let manageServer = true;
   let reprocessFlagged = false;
@@ -370,6 +371,7 @@ async function main(): Promise<void> {
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === '--out' && args[i + 1]) outDir = args[++i] ?? outDir;
     else if (args[i] === '--port' && args[i + 1]) port = Number(args[++i]);
+    else if (args[i] === '--workers' && args[i + 1]) workers = Math.max(1, Number(args[++i]));
     else if (args[i] === '--limit' && args[i + 1]) limit = Number(args[++i]);
     else if (args[i] === '--no-manage-server') manageServer = false;
     else if (args[i] === '--reprocess-flagged') reprocessFlagged = true;
@@ -445,18 +447,22 @@ async function main(): Promise<void> {
     : activeIds.filter((id) => !doneIds.has(`kr.rf.${id}`));
   const batch = limit ? pending.slice(0, limit) : pending;
 
+  const effectiveWorkers = Math.min(workers, batch.length);
   console.log(
     `[encode-all-kr] Active КР: ${activeIds.length}, already done: ${doneIds.size}, queued: ${batch.length}` +
-      `${reprocessFlagged ? ' [reprocess-flagged]' : ''} | consensus=N${consensusConfig.attempts}@t${consensusConfig.temperature}${consensusConfig.always ? ':all' : ':flagged'}`,
+      `${reprocessFlagged ? ' [reprocess-flagged]' : ''} | workers=${effectiveWorkers} | consensus=N${consensusConfig.attempts}@t${consensusConfig.temperature}${consensusConfig.always ? ':all' : ':flagged'}`,
   );
   if (batch.length === 0) return;
 
-  let server: ChildProcess | null = manageServer ? await startInklingServer(port, serverLog) : null;
-  const ensureServerHealthy = async (): Promise<void> => {
+  const servers: (ChildProcess | null)[] = Array.from({ length: effectiveWorkers }, () => null);
+  const ensureServerHealthy = async (workerIdx: number): Promise<void> => {
     if (!manageServer) return;
-    if (server && server.exitCode === null) {
+    const workerPort = port + workerIdx;
+    const workerLog = effectiveWorkers === 1 ? serverLog : join(outDir, `server-${workerIdx}.log`);
+    const existing = servers[workerIdx];
+    if (existing && existing.exitCode === null) {
       try {
-        const res = await fetch(`http://127.0.0.1:${port}/health`, {
+        const res = await fetch(`http://127.0.0.1:${workerPort}/health`, {
           signal: AbortSignal.timeout(2000),
         });
         if (res.ok) return;
@@ -465,24 +471,33 @@ async function main(): Promise<void> {
       }
     }
     try {
-      server?.kill('SIGTERM');
+      existing?.kill('SIGTERM');
     } catch {
       // already gone
     }
-    server = await startInklingServer(port, serverLog);
+    servers[workerIdx] = await startInklingServer(workerPort, workerLog);
   };
   const startedAt = new Date().toISOString();
   let completed = doneIds.size;
   let errors = 0;
   let consensusTriggered = 0;
   let consensusImproved = 0;
+  let nextIdx = 0;
 
-  try {
-    for (const officialId of batch) {
+  const runWorker = async (workerIdx: number): Promise<void> => {
+    const workerPort = port + workerIdx;
+    await ensureServerHealthy(workerIdx);
+    while (true) {
       if (existsSync(stopPath)) {
-        console.log('[encode-all-kr] STOP file detected, exiting cleanly.');
-        break;
+        console.log(`[encode-all-kr] [W${workerIdx}] STOP file detected, exiting cleanly.`);
+        return;
       }
+      const idx = nextIdx;
+      nextIdx += 1;
+      if (idx >= batch.length) return;
+      const officialId = batch[idx];
+      if (!officialId) return;
+
       const krId = `kr.rf.${officialId}`;
       const repairedPath = join(REPAIRED_KR_DIR, `${officialId}.json`);
       const srcPath = existsSync(repairedPath)
@@ -491,7 +506,7 @@ async function main(): Promise<void> {
       if (!existsSync(srcPath)) continue;
 
       try {
-        await ensureServerHealthy();
+        await ensureServerHealthy(workerIdx);
         const raw = JSON.parse(readFileSync(srcPath, 'utf8')) as Record<string, unknown>;
         const excerpt = buildExcerpt(raw, 4800);
         const prompt =
@@ -511,7 +526,7 @@ async function main(): Promise<void> {
           runAttempt: async (attempt, temperature) => {
             const seed = attempt === 1 ? undefined : 2000 + attempt * 7919;
             const t0 = performance.now();
-            const resp = await fetch(`http://127.0.0.1:${port}/completion`, {
+            const resp = await fetch(`http://127.0.0.1:${workerPort}/completion`, {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
               signal: AbortSignal.timeout(300_000),
@@ -618,12 +633,12 @@ async function main(): Promise<void> {
           ? `, consensus:${resolution.audit.strategy}(${resolution.audit.cluster_votes}/${resolution.audit.valid_attempts}${resolution.audit.improved_verification ? ',improved' : ''})`
           : '';
         console.log(
-          `[encode-all-kr] ${krId} (${String(raw['name'] ?? officialId).slice(0, 48)}) -> ` +
+          `[encode-all-kr] [W${workerIdx}] ${krId} (${String(raw['name'] ?? officialId).slice(0, 48)}) -> ` +
             `${resolution.verification.status} (tx=${txCount}${consensusTag}) in ${totalElapsedSec}s`,
         );
       } catch (cause: unknown) {
         errors += 1;
-        console.error(`[encode-all-kr] ERROR ${krId}: ${String(cause)}`);
+        console.error(`[encode-all-kr] [W${workerIdx}] ERROR ${krId}: ${String(cause)}`);
         appendFileSync(
           errJsonl,
           `${JSON.stringify({ kr_id: krId, at: new Date().toISOString(), error: String(cause) })}\n`,
@@ -640,6 +655,7 @@ async function main(): Promise<void> {
             total: activeIds.length,
             completed,
             errors,
+            workers: effectiveWorkers,
             consensus_triggered: consensusTriggered,
             consensus_improved: consensusImproved,
             last_kr: krId,
@@ -649,8 +665,18 @@ async function main(): Promise<void> {
         ),
       );
     }
+  };
+
+  try {
+    await Promise.all(Array.from({ length: effectiveWorkers }, (_, i) => runWorker(i)));
   } finally {
-    server?.kill('SIGTERM');
+    for (const s of servers) {
+      try {
+        s?.kill('SIGTERM');
+      } catch {
+        // already exited
+      }
+    }
   }
 }
 
