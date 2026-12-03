@@ -431,6 +431,8 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
 
   createEffect(() => {
     if (!fullscreen()) return;
+    document.documentElement.classList.add('note-editor-fullscreen');
+    onCleanup(() => document.documentElement.classList.remove('note-editor-fullscreen'));
     scheduleTocRefresh();
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;

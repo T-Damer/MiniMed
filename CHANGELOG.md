@@ -4,6 +4,11 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.149] - 2026-12-03
+
+- **Direct auto-saving note editor, inline title rename & MiniMed A4 note print:** Open editable Markdown and plain-text notes in `UserDocumentReader` directly in the editor (skipping the separate read-only text screen), replace manual «Сохранить черновик» / discard dialogs with silent 450 ms debounced auto-save (flushed on exit, print, and share), support inline title editing persisted across note-mirror refreshes, and restyle `buildNotePrintHtml` in MiniMed's editorial A4 typography with restrained heading sizes (`21px` document title, `17px / 15px / 13.5px / 13px` content headings), clean tables/blockquotes/code blocks, and page-break rules (keeping `templatePrint` chrome-free with 10 mm margins).
+- **Note editor status bar contrast & clean bottom-tray download circle:** Give the fullscreen note editor surface (`html.note-editor-fullscreen` / `.note-editor--fullscreen`) precedence over `.page--hero` in `web-theme-color.ts` so light paper renders dark status bar icons in light theme (restoring hero contrast on close); restore the centered `2.2rem` circular bottom-tray download progress button and `1.25rem` ring without text labels, lifting the right wing cleanly above the nav bar when a crowded six-tab bar leaves too little side room.
+
 ## [0.6.148] - 2026-12-03
 
 - **Non-debuggable Android Release APK & `ru.minimed.app` package ID:** Switch Android prereleases from `assembleDebug` (`android:debuggable="true"`) to signed R8-optimized `assembleRelease` (`MiniMed-0.6.148-android.apk`, hard-asserting `application-debuggable` is absent via `aapt`), and change the default Android `applicationId` from `org.med.web` to `ru.minimed.app` to avoid Xiaomi HyperOS 60 Hz throttling on debuggable / `org`/`web` packages.

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserBarColor, watchTopEdgeContrast } from '@/state/web-theme-color';
+import { browserBarColor, topEdgeColor, watchTopEdgeContrast } from '@/state/web-theme-color';
 
 describe('web theme color', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -32,6 +32,96 @@ describe('status bar surface watcher', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+
+  it.each([
+    ['light', 'rgb(250, 247, 238)', true],
+    ['dark', 'rgb(35, 31, 27)', false],
+  ] as const)(
+    'uses the fullscreen note paper over a hero in %s theme',
+    (theme, paper, darkIcons) => {
+      vi.useFakeTimers();
+      const band = 'rgb(58, 57, 51)';
+      const root = { className: '', getAttribute: () => theme };
+      const hero = {
+        className: 'page--hero',
+        closest: () => null,
+        getClientRects: () => [1],
+        getAttribute: () => null,
+      };
+      const cap = { className: '', getClientRects: () => [1], getAttribute: () => null };
+      const editor = { className: 'note-markdown-editor--fullscreen', getAttribute: () => null };
+      const active = { querySelector: () => hero };
+      let noteOpen = false;
+      let notifyRootChanged: () => void = () => undefined;
+      vi.stubGlobal('window', {
+        location: { hash: '#/notes' },
+        innerWidth: 390,
+        innerHeight: 800,
+        matchMedia: () => ({
+          matches: theme === 'dark',
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }),
+        setTimeout,
+        clearTimeout,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      });
+      vi.stubGlobal('document', {
+        documentElement: root,
+        querySelector: (selector: string) => {
+          if (selector.includes('.app-view.active')) return active;
+          if (selector === '.note-markdown-editor--fullscreen') return noteOpen ? editor : null;
+          if (selector === '.app-shell__status-cap') return cap;
+          return null;
+        },
+        querySelectorAll: () => [hero],
+      });
+      vi.stubGlobal(
+        'MutationObserver',
+        class {
+          constructor(callback: () => void) {
+            notifyRootChanged = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+        setTimeout(() => callback(0), 1),
+      );
+      vi.stubGlobal('cancelAnimationFrame', clearTimeout);
+      vi.stubGlobal('getComputedStyle', (element: unknown) => ({
+        backgroundColor: element === editor ? paper : band,
+        getPropertyValue: () => band,
+      }));
+      const apply = vi.fn();
+      const stop = watchTopEdgeContrast(apply);
+      try {
+        vi.advanceTimersByTime(230);
+        expect(topEdgeColor()).toBe(band);
+        expect(apply).toHaveBeenLastCalledWith(false, false);
+
+        noteOpen = true;
+        root.className = 'note-editor-fullscreen';
+        notifyRootChanged();
+        vi.advanceTimersByTime(230);
+        expect(browserBarColor(true)).toBe(paper);
+        // On iOS the fullscreen surface must override the underlying hero's light icon hold.
+        expect(apply).toHaveBeenLastCalledWith(darkIcons, true);
+
+        noteOpen = false;
+        root.className = '';
+        notifyRootChanged();
+        vi.advanceTimersByTime(230);
+        expect(topEdgeColor()).toBe(band);
+        expect(apply).toHaveBeenLastCalledWith(false, false);
+        expect(apply).toHaveBeenCalledTimes(3);
+      } finally {
+        stop();
+      }
+    },
+  );
 
   it('does not probe layout again for an unchanged hero, but remeasures on route change', () => {
     vi.useFakeTimers();

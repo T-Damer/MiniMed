@@ -35,6 +35,7 @@ import {
   putUserLibraryPage,
   removeUserLibraryFolder,
   renameUserLibraryDocument,
+  replaceUserLibraryFile,
   searchUserLibrary,
   setUserLibraryDocumentColor,
   setUserLibraryFolderColor,
@@ -280,6 +281,24 @@ describe('user-library storage', () => {
     expect((await listUserLibraryFolders()).find((item) => item.id === folder.id)?.color).toBe(
       undefined,
     );
+  });
+
+  it('keeps a renamed note title when its source mirror refreshes the file', async () => {
+    installUserLibraryIndexedDb();
+    const source = { kind: 'note', noteId: 'note-1' } as const;
+    const created = await addUserLibraryFile(
+      new File(['# Начало'], 'note.md', { type: 'text/markdown' }),
+      USER_LIBRARY_NOTES_FOLDER_ID,
+      source,
+    );
+    await renameUserLibraryDocument(created.id, 'Моё название');
+    const updated = await replaceUserLibraryFile(
+      created.id,
+      new File(['# Новое содержимое'], 'note.md', { type: 'text/markdown' }),
+      { source },
+    );
+    expect(updated?.title).toBe('Моё название');
+    expect(await (await getUserLibraryFile(created.id))?.text()).toBe('# Новое содержимое');
   });
 
   it('adds a text file, renames it, and searches indexed text', async () => {

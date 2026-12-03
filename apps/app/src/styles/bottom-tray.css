@@ -76,9 +76,17 @@
 .app-bottom-wing--right {
   grid-column: 3;
   justify-self: start;
-  max-width: 100%;
+  justify-content: center;
+  width: max-content;
+  min-width: 2.85rem;
   padding: 0.25rem;
   border-radius: 999px;
+}
+
+.app-bottom-wing--above-nav {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  justify-self: end;
 }
 
 .app-bottom-wing--empty {
@@ -122,7 +130,10 @@
 
 .app-bottom-tray__btn--icon {
   position: relative;
+  flex: none;
   width: 2.2rem;
+  height: 2.2rem;
+  min-width: 2.2rem;
   padding: 0;
 }
 
@@ -167,19 +178,9 @@
   letter-spacing: 0.01em;
 }
 
-.app-bottom-tray__label {
-  overflow: hidden;
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-}
-
 .app-bottom-tray__progress {
-  --download-progress-mark-size: 0.95rem;
-  flex: none;
-}
-
-.app-bottom-tray__progress--icon {
   --download-progress-mark-size: 1.25rem;
+  flex: none;
 }
 
 .app-bottom-tray__badge {
@@ -312,13 +313,8 @@ html.app-keyboard-open .app-bottom-nav.app-bottom-dock__nav {
     padding: 0;
   }
 
-  .app-bottom-tray__label,
   .app-bottom-tray__time {
     display: none;
-  }
-
-  .app-bottom-tray__progress {
-    --download-progress-mark-size: 1.25rem;
   }
 
   .clinical-tabs-drop__badge--tray {

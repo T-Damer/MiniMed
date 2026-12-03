@@ -3,7 +3,8 @@ import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacito
 /*
  * The status bar's text colour in the native apps. By default it follows the theme (dark text on
  * the light pages); a dark surface under it — a root page's hero band or its pinned bar
- * (components/PageHero.tsx) — holds light text until it lets go. The installed web app has
+ * (components/PageHero.tsx) — holds light text until it lets go. A fullscreen floating window or
+ * note editor takes precedence over that hold. The installed web app has
  * `black-translucent` (always light) and is left alone.
  */
 

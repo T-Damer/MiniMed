@@ -53,10 +53,17 @@ function opaqueBackground(element: Element | null): string | undefined {
   return undefined;
 }
 
+function fullscreenSurface(): Element | null {
+  return (
+    document.querySelector('.floating-window__toolbar--fullscreen') ??
+    document.querySelector('.note-markdown-editor--fullscreen')
+  );
+}
+
 /** The colour the top edge of the screen shows now. */
 export function topEdgeColor(): string | undefined {
-  const fullscreenToolbar = document.querySelector('.floating-window__toolbar--fullscreen');
-  if (fullscreenToolbar) return opaqueBackground(fullscreenToolbar);
+  const fullscreen = fullscreenSurface();
+  if (fullscreen) return opaqueBackground(fullscreen);
   const cap = document.querySelector('.app-shell__status-cap');
   if (cap?.getClientRects().length) {
     const color = opaqueBackground(cap);
@@ -79,7 +86,7 @@ function barSurface(installed: boolean, scrollRevision: number) {
     active?.querySelector(':is(.page--hero, .search-home):not([hidden] *)') ??
     document.querySelector('.page--hero:not(.app-view *, [hidden] *)');
   const cap = document.querySelector('.app-shell__status-cap');
-  const toolbar = document.querySelector('.floating-window__toolbar--fullscreen');
+  const fullscreen = fullscreenSurface();
   const key = [
     themeKey(),
     installed,
@@ -87,14 +94,14 @@ function barSurface(installed: boolean, scrollRevision: number) {
     hero,
     cap,
     cap?.className,
-    toolbar,
-    toolbar?.className,
+    fullscreen,
+    fullscreen?.className,
     Boolean(document.querySelector('.floating-window--fullscreen')),
     hero?.className,
     window.innerWidth,
-    hero || toolbar ? 0 : window.innerHeight,
+    hero || fullscreen ? 0 : window.innerHeight,
     // Other top edges may expose a different background as the reader scrolls.
-    installed && !hero && !toolbar ? scrollRevision : 0,
+    installed && !hero && !fullscreen ? scrollRevision : 0,
   ];
   return key;
 }
@@ -213,21 +220,23 @@ function computedColorOf(color: string): string {
  * icon shade the top edge needs; returns a stop function.
  */
 export function watchTopEdgeContrast(
-  apply: (darkIcons: boolean, floatingFullscreen: boolean) => void,
+  apply: (darkIcons: boolean, fullscreenOverride: boolean) => void,
 ): () => void {
   let last: boolean | undefined;
-  let wasFloatingFullscreen = false;
+  let wasFullscreenOverride = false;
   return watchBarSurface(
     () => true,
     () => {
       const color = topEdgeColor();
       const dark = color ? wantsDarkIcons(color) : undefined;
-      const floatingFullscreen = Boolean(document.querySelector('.floating-window--fullscreen'));
-      if (dark === undefined || (dark === last && floatingFullscreen === wasFloatingFullscreen))
+      const fullscreenOverride = Boolean(
+        document.querySelector('.floating-window--fullscreen') ?? fullscreenSurface(),
+      );
+      if (dark === undefined || (dark === last && fullscreenOverride === wasFullscreenOverride))
         return;
       last = dark;
-      wasFloatingFullscreen = floatingFullscreen;
-      apply(dark, floatingFullscreen);
+      wasFullscreenOverride = fullscreenOverride;
+      apply(dark, fullscreenOverride);
     },
   );
 }

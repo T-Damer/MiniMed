@@ -1817,7 +1817,11 @@ export async function replaceUserLibraryFile(
   await validateUserLibraryFile(file.name, mimeType, await file.arrayBuffer());
   const pages = await listUserLibraryPages(id);
   const now = new Date().toISOString();
-  const title = defaultUserLibraryTitle(file.name);
+  // A note mirror refresh changes its contents, not an explicitly renamed library title.
+  const title =
+    options.source?.kind === 'note' && existing.fileName === file.name
+      ? existing.title
+      : defaultUserLibraryTitle(file.name);
   const { author: _previousAuthor, ...existingWithoutAuthor } = existing;
   const updated: UserLibraryDocument = {
     ...existingWithoutAuthor,

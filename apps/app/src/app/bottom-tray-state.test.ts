@@ -145,7 +145,23 @@ describe('bottom-tray-state', () => {
     expect(trayCss).toContain('flex-direction: column-reverse;');
     expect(trayCss).not.toContain('margin-right: -1.15rem');
     expect(trayCss).not.toContain('margin-left: -1.15rem');
+  });
+
+  it('keeps the status indicator icon-only and preserves the circular mark dimensions', () => {
     const tray = readFileSync(resolve(__dirname, 'AppBottomTray.tsx'), 'utf8');
-    expect(tray).toContain("pill().markState !== 'failed' && pill().label");
+    expect(tray).toContain(
+      'class="app-bottom-tray__btn app-bottom-tray__btn--status app-bottom-tray__btn--icon"',
+    );
+    expect(tray).toContain('class="app-bottom-tray__progress"');
+    expect(tray).not.toContain('app-bottom-tray__label');
+    expect(tray).toContain('aria-label={pill().ariaLabel}');
+    const css = readFileSync(resolve(__dirname, '../styles/bottom-tray.css'), 'utf8');
+    expect(css).toMatch(
+      /\.app-bottom-tray__btn--icon\s*\{[^}]*width: 2\.2rem;[^}]*height: 2\.2rem;/u,
+    );
+    expect(css).toMatch(
+      /\.app-bottom-tray__progress\s*\{[^}]*--download-progress-mark-size: 1\.25rem;/u,
+    );
+    expect(css).toMatch(/\.app-bottom-wing--right\s*\{[^}]*width: max-content;/u);
   });
 });

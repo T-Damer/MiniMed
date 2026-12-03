@@ -1782,3 +1782,8 @@
   color: var(--theme-text-muted);
   font-size: 0.875rem;
 }
+
+/* The Markdown editor renders its own chrome in a portal; keep the underlying reader out of focus. */
+.user-document-reader--note-editor {
+  visibility: hidden;
+}

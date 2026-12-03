@@ -1,5 +1,6 @@
 import type { TextRange } from '@localmed/contracts';
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -71,6 +72,8 @@ import {
   USER_LIBRARY_CATALOG_HASH,
 } from '@/features/library/user-library-routing';
 import { NoteMarkdownEditor } from '@/features/notes/NoteMarkdownEditor';
+import { flushNoteEditors } from '@/features/notes/note-editor-flush';
+import { buildNotePrintHtml } from '@/features/notes/note-print';
 import { markdownOpensWithTitle } from '@/features/notes/note-title-heading';
 import { PdfThumbnails } from '@/features/pdf-viewer/PdfThumbnails';
 import { PdfViewer } from '@/features/pdf-viewer/PdfViewer';
@@ -79,9 +82,11 @@ import { pdfPageIndexFromUnitId } from '@/features/pdf-viewer/pdf-find-state';
 import { createPdfViewerModel } from '@/features/pdf-viewer/pdf-viewer-model';
 import { PrintManager } from '@/features/printing/print-manager';
 import { navigateBack, visitRoute } from '@/state/app-back';
+import { createDebouncedSaver } from '@/state/debounced-saver';
 import type { DocumentTrail } from '@/state/document-trail';
-import { saveBlobAsFile } from '@/state/native-share';
+import { saveBlobAsFile, shareSystemFile } from '@/state/native-share';
 import { setMedicalImageStatusBar } from '@/state/native-system-ui';
+import { onPageLeave } from '@/state/page-leave-flush';
 import {
   addUserLibraryFile,
   getUserLibraryDocument,
@@ -92,6 +97,7 @@ import {
   isUserLibraryTextLikeMime,
   isUserLibraryVolumeFile,
   listUserLibraryPages,
+  renameUserLibraryDocument,
   saveUserLibraryDraft,
   USER_LIBRARY_EVENT,
   USER_LIBRARY_TEMPLATES_FOLDER_ID,
@@ -103,8 +109,9 @@ import {
   userLibraryProgressFraction,
 } from '@/state/user-library';
 import type { UserLibraryReaderAction } from '@/state/user-library-capabilities';
-import { isEditableUserLibraryFile } from '@/state/user-library-formats';
+import { extractUserLibraryText, isEditableUserLibraryFile } from '@/state/user-library-formats';
 import type { UserDocumentHighlight } from '@/state/user-library-highlights';
+import { normalizeUserLibraryName } from '@/state/user-library-name';
 import { joinUserLibraryTextPages } from '@/state/user-library-text-pages';
 
 const DicomViewer = lazy(() => import('@/features/library/DicomViewer'));
@@ -222,6 +229,10 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
   const [fullscreen, setFullscreen] = createSignal(false);
   const [draftOpen, setDraftOpen] = createSignal(false);
   const [draftText, setDraftText] = createSignal('');
+  const [draftTitle, setDraftTitle] = createSignal('');
+  let savedText = '';
+  let savedTitle = '';
+  let disposed = false;
   const [draftDirty, setDraftDirty] = createSignal(false);
   const [draftSaving, setDraftSaving] = createSignal(false);
   const [draftError, setDraftError] = createSignal<string | null>(null);
@@ -309,6 +320,9 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
     const current = meta();
     return current ? isEditableUserLibraryFile(current.fileName, current.mimeType) : false;
   });
+  // RTF also uses the text renderer, but editing it loses formatting: keep explicit saving there.
+  const autosaveNote = (): boolean =>
+    editableSource() && isPaperPage() && readerCapability().textExtraction === 'plain';
   const draftFormatHint = (): string => {
     const current = meta();
     if (!current) return '';
@@ -523,11 +537,38 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
 
   const refresh = async (reloadFile = false): Promise<void> => {
     const loadedMeta = await getUserLibraryDocument(props.documentId);
-    setLibraryDocument(loadedMeta);
+    if (disposed || (draftOpen() && autosaveNote())) return;
     if (!loadedMeta) {
+      setLibraryDocument(null);
       setLoadError('Личный документ больше недоступен.');
       return;
     }
+    const capability = userLibraryFileCapability(loadedMeta.mimeType, loadedMeta.fileName);
+    if (
+      isEditableUserLibraryFile(loadedMeta.fileName, loadedMeta.mimeType) &&
+      capability.textExtraction === 'plain'
+    ) {
+      // The original file is authoritative, even while its searchable pages are being indexed.
+      const blob = await getUserLibraryFile(loadedMeta.id);
+      if (!blob) throw new Error('Файл личного документа недоступен.');
+      const text = await extractUserLibraryText(
+        loadedMeta.fileName,
+        loadedMeta.mimeType,
+        await blob.arrayBuffer(),
+      );
+      if (disposed || (draftOpen() && autosaveNote())) return;
+      savedText = text;
+      savedTitle = loadedMeta.title;
+      batch(() => {
+        setDraftText(text);
+        setDraftTitle(loadedMeta.title);
+        setLibraryDocument(loadedMeta);
+        setDraftOpen(true);
+      });
+      props.onTitle?.(loadedMeta.title);
+      return;
+    }
+    setLibraryDocument(loadedMeta);
     props.onTitle?.(loadedMeta.title);
     setPages(await listUserLibraryPages(props.documentId));
 
@@ -560,6 +601,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
       setLoadError(cause instanceof Error ? cause.message : 'Не удалось открыть документ.');
     });
     const handleChange = (): void => {
+      if (autosaveNote() && draftOpen()) return;
       void refresh().catch((cause) => {
         setLoadError(cause instanceof Error ? cause.message : 'Не удалось обновить документ.');
       });
@@ -578,7 +620,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
   });
 
   createEffect(() => {
-    if (!draftOpen() || !draftDirty()) return;
+    if (autosaveNote() || !draftOpen() || !draftDirty()) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
       event.preventDefault();
       event.returnValue = '';
@@ -586,6 +628,111 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
     window.addEventListener('beforeunload', handleBeforeUnload);
     onCleanup(() => window.removeEventListener('beforeunload', handleBeforeUnload));
   });
+
+  const autosave = createDebouncedSaver<{ text: string; title: string }>({
+    delayMs: 450,
+    save: async ({ text, title }) => {
+      const current = meta();
+      if (!current) throw new Error('Документ больше недоступен.');
+      let titleError: unknown;
+      if (title !== savedTitle) {
+        try {
+          await renameUserLibraryDocument(current.id, normalizeUserLibraryName(title, 'file'));
+          const renamed = await getUserLibraryDocument(current.id);
+          if (!renamed) throw new Error('Документ больше недоступен.');
+          savedTitle = renamed.title;
+          if (!disposed) {
+            setLibraryDocument(renamed);
+            props.onTitle?.(renamed.title);
+          }
+        } catch (cause) {
+          // A temporarily invalid title must not stop the body from being saved.
+          titleError = cause;
+        }
+      }
+      if (text !== savedText) {
+        const saved = await saveUserLibraryDraft(current.id, text);
+        if (!saved) throw new Error('Документ больше недоступен.');
+        savedText = text;
+        if (!disposed) setLibraryDocument(saved);
+      }
+      if (titleError) throw titleError;
+      if (!disposed) setDraftError(null);
+    },
+    onError: (cause) => {
+      const message = cause instanceof Error ? cause.message : 'Не удалось сохранить заметку.';
+      if (!disposed) setDraftError(message);
+      toast.error(message);
+    },
+  });
+
+  const flushAutosave = (): Promise<boolean> => {
+    if (!autosaveNote() || !draftOpen()) return Promise.resolve(true);
+    flushNoteEditors();
+    return autosave.flush();
+  };
+
+  const scheduleAutosave = (): void => {
+    autosave.schedule({ text: draftText(), title: draftTitle().trim() || savedTitle });
+  };
+
+  const changeDraftText = (value: string): void => {
+    setDraftText(value);
+    setDraftError(null);
+    if (autosaveNote()) scheduleAutosave();
+    else setDraftDirty(true);
+  };
+
+  const changeDraftTitle = (value: string): void => {
+    setDraftTitle(value);
+    setDraftError(null);
+    scheduleAutosave();
+  };
+
+  const commitDraftTitle = (): void => {
+    if (!draftTitle().trim()) setDraftTitle(savedTitle);
+    void flushAutosave();
+  };
+
+  // The Markdown editor owns its print button and prints the live surface. Flush its pending
+  // text and start persistence before its click handler opens the print window.
+  const flushBeforeEditorPrint = (event: MouseEvent): void => {
+    if (
+      autosaveNote() &&
+      event.target instanceof Element &&
+      event.target.closest('.note-markdown-editor__print-button')
+    ) {
+      void flushAutosave();
+    }
+  };
+  onMount(() => {
+    onCleanup(onPageLeave(() => void flushAutosave()));
+    document.addEventListener('click', flushBeforeEditorPrint, true);
+  });
+  onCleanup(() => {
+    void flushAutosave();
+    disposed = true;
+    autosave.dispose();
+    document.removeEventListener('click', flushBeforeEditorPrint, true);
+  });
+
+  const shareNote = async (): Promise<void> => {
+    if (!(await flushAutosave())) return;
+    const current = meta();
+    if (!current) return;
+    try {
+      const blob = await getUserLibraryFile(current.id);
+      if (!blob) throw new Error('Файл недоступен.');
+      await shareSystemFile({
+        title: current.title,
+        fileName: current.fileName || current.title,
+        mimeType: current.mimeType,
+        blob,
+      });
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Не удалось отправить файл.');
+    }
+  };
 
   const openDraftEditor = (): void => {
     setDraftError(null);
@@ -667,7 +814,8 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
   };
 
   const requestNavigate = (href: string): void => {
-    if (draftOpen() && draftDirty()) {
+    if (autosaveNote()) void flushAutosave();
+    else if (draftOpen() && draftDirty()) {
       askDiscard('navigate', href);
       return;
     }
@@ -721,7 +869,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
 
   const banner = (): string => {
     const current = meta();
-    return current ? statusBanner(current) : '';
+    return current && !autosaveNote() ? statusBanner(current) : '';
   };
 
   const printDocument = (): void => {
@@ -729,6 +877,18 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
     if (!current) return;
     const capability = readerCapability();
     if (!hasReaderAction('print')) return;
+    if (autosaveNote() && !isMarkdown()) {
+      void flushAutosave();
+      const title = draftTitle().trim() || current.title;
+      const html = buildNotePrintHtml(
+        title,
+        undefined,
+        `<div class="note-print__plain">${escapePrintHtml(draftText())}</div>`,
+        isTemplateDocument(),
+      );
+      if (!PrintManager.html(html, title)) toast.error('Не удалось открыть окно печати.');
+      return;
+    }
     switch (capability.reader.renderer) {
       case 'markdown':
         void printRenderedMarkdown(markdownText(), current.title, isTemplateDocument()).then(
@@ -889,6 +1049,11 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
     }
     navigateDocumentReaderBack(props.trail, props.onNavigate);
   };
+  const leaveNote = (): void => {
+    void flushAutosave().then((saved) => {
+      if (saved && !disposed) leaveMedicalViewer();
+    });
+  };
   const showBannerProgress = (): boolean => {
     const current = meta();
     return current?.status === 'inspecting' || current?.status === 'ocr';
@@ -920,8 +1085,16 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
         id: 'print',
         label: 'Печать',
         icon: 'printer',
-        disabled: draftOpen(),
+        disabled: draftOpen() && !autosaveNote(),
         onSelect: printDocument,
+      });
+    }
+    if (autosaveNote()) {
+      actions.push({
+        id: 'share',
+        label: 'Поделиться',
+        icon: 'share',
+        onSelect: () => void shareNote(),
       });
     }
     if (isPdf() && pdfReady()) {
@@ -948,7 +1121,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
         onSelect: toggleFullscreen,
       });
     }
-    if (hasReaderAction('reading-mode')) {
+    if (!autosaveNote() && hasReaderAction('reading-mode')) {
       actions.push({
         id: 'reading-mode',
         label: 'Режим чтения',
@@ -995,7 +1168,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
         onSelect: () => setHighlightsOpen(true),
       });
     }
-    if (hasReaderAction('two-page')) {
+    if (!autosaveNote() && hasReaderAction('two-page')) {
       actions.push({
         id: 'two-page',
         label: readingMode.twoPageMode()
@@ -1034,26 +1207,20 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
     />
   );
 
-  /**
-   * The draft's state and its «Отмена» / «Сохранить черновик», above the text. The full-page
-   * editor's bar is one phone-width row: no «Отмена» (its ‹ closes the editor the same way) and
-   * a plain «Сохранить» next to the «Черновик» state.
-   */
-  const draftActions = (fullPage: boolean): JSX.Element => (
+  /** Explicit saving for formats whose rich content is replaced by a text draft. */
+  const draftActions = (): JSX.Element => (
     <>
       <span class="user-document-reader__draft-status" role="status">
         Черновик{draftDirty() ? ' · не сохранён' : ''}
       </span>
-      <Show when={!fullPage}>
-        <Button
-          type="button"
-          class="document-overlay-action-button"
-          onClick={closeDraftEditor}
-          disabled={draftSaving()}
-        >
-          Отмена
-        </Button>
-      </Show>
+      <Button
+        type="button"
+        class="document-overlay-action-button"
+        onClick={closeDraftEditor}
+        disabled={draftSaving()}
+      >
+        Отмена
+      </Button>
       <Button
         type="button"
         variant="primary"
@@ -1071,7 +1238,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
           />
         }
       >
-        {draftSaving() ? 'Сохраняем…' : fullPage ? 'Сохранить' : 'Сохранить черновик'}
+        {draftSaving() ? 'Сохраняем…' : 'Сохранить черновик'}
       </Button>
     </>
   );
@@ -1087,6 +1254,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
         classList={{
           'document-page--book': bookReadingMode(),
           'user-document-reader--fullscreen': fullscreen(),
+          'user-document-reader--note-editor': autosaveNote() && isMarkdown(),
           'user-document-reader--medical': isMedicalImage(),
           'user-document-reader--sheet': isSheet(),
           'user-document-reader--sheet-fullscreen': isSheet() && fullscreen(),
@@ -1116,26 +1284,45 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
         {...(origin ? { onBack: () => navigateBack(origin.catalogHref) } : {})}
         breadcrumbs={
           <Show
-            when={props.trail}
+            when={!autosaveNote()}
             fallback={
-              <AppBreadcrumbs
-                items={compactBreadcrumbs().items}
-                allLinks={compactBreadcrumbs().allLinks}
-                onNavigate={requestNavigate}
+              <input
+                type="text"
+                class="note-markdown-editor__title-input"
+                aria-label="Название записи"
+                placeholder="Название записи"
+                value={draftTitle()}
+                onInput={(event) => changeDraftTitle(event.currentTarget.value)}
+                onBlur={commitDraftTitle}
               />
             }
           >
-            {(currentTrail) => (
-              <DocumentCrumbs
-                trail={currentTrail()}
-                onNavigate={requestNavigate}
-                pageTitle={titleShownByHeading()}
-              />
-            )}
+            <Show
+              when={props.trail}
+              fallback={
+                <AppBreadcrumbs
+                  items={compactBreadcrumbs().items}
+                  allLinks={compactBreadcrumbs().allLinks}
+                  onNavigate={requestNavigate}
+                />
+              }
+            >
+              {(currentTrail) => (
+                <DocumentCrumbs
+                  trail={currentTrail()}
+                  onNavigate={requestNavigate}
+                  pageTitle={titleShownByHeading()}
+                />
+              )}
+            </Show>
           </Show>
         }
         headerSearchSlot={
-          <Show when={!isMedicalImage() && readerCapability().reader.search !== 'none'}>
+          <Show
+            when={
+              !autosaveNote() && !isMedicalImage() && readerCapability().reader.search !== 'none'
+            }
+          >
             <DocumentFindBar
               class="document-page__header-search"
               units={findUnits}
@@ -1173,6 +1360,10 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
           </Show>
         }
         onBackIntercept={() => {
+          if (autosaveNote()) {
+            leaveNote();
+            return true;
+          }
           if (!fullscreen()) return false;
           setFullscreen(false);
           return true;
@@ -1183,7 +1374,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
           </Show>
         }
         showLayout
-        outlineEnabled={!isMedicalImage()}
+        outlineEnabled={!isMedicalImage() && !autosaveNote()}
         pages={pageModel}
         bodyPrefix={
           <Show when={banner()}>
@@ -1278,7 +1469,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
           >
             <Show when={meta()}>
               {(current) => (
-                <Show when={!isMedicalImage()}>
+                <Show when={!isMedicalImage() && !autosaveNote()}>
                   <Show when={!titleInText()}>
                     <ReaderTitleRow aside={<Show when={pencilBesideTitle()}>{editButton()}</Show>}>
                       <h1
@@ -1333,8 +1524,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
                           when={draftOpen()}
                           fallback={<Show when={editableSource()}>{editButton()}</Show>}
                         >
-                          {/* A Markdown draft has its bar in the full-page editor above this page. */}
-                          <Show when={!isMarkdown()}>{draftActions(false)}</Show>
+                          {draftActions()}
                         </Show>
                       </div>
                     </header>
@@ -1630,11 +1820,7 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
                             value={draftText()}
                             autofocus
                             aria-label="Текст черновика"
-                            onInput={(event) => {
-                              setDraftText(event.currentTarget.value);
-                              setDraftDirty(true);
-                              setDraftError(null);
-                            }}
+                            onInput={(event) => changeDraftText(event.currentTarget.value)}
                           />
                         </label>
                       }
@@ -1642,36 +1828,40 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
                       <PaginatedTextEditor
                         label="Текст черновика"
                         value={draftText()}
-                        onChange={(value) => {
-                          setDraftText(value);
-                          setDraftDirty(true);
-                          setDraftError(null);
-                        }}
+                        onChange={changeDraftText}
                       />
                     </Show>
                   }
                 >
-                  {/* A Markdown document is edited as a page: the full-page editor opens at once,
-                      with the draft's actions above the text; ‹ closes it like «Отмена». */}
                   <NoteMarkdownEditor
                     label="Текст черновика"
-                    printTitle={meta()?.title ?? ''}
+                    titleValue={draftTitle()}
+                    titlePlaceholder="Название записи"
+                    onTitleChange={changeDraftTitle}
+                    onTitleCommit={commitDraftTitle}
+                    printTitle={draftTitle()}
                     templatePrint={isTemplateDocument()}
                     startFullscreen
-                    exitFullscreenLabel="Закрыть редактор"
+                    exitFullscreenLabel="Назад"
                     confirmExitFullscreen={() => {
-                      closeDraftEditor();
+                      leaveNote();
                       return false;
                     }}
-                    fullscreenHeader={() => (
-                      <div class="user-document-reader__draft-bar">{draftActions(true)}</div>
+                    fullscreenChromeActions={() => (
+                      <Button
+                        type="button"
+                        variant="icon"
+                        class="document-overlay-action-button"
+                        aria-label="Поделиться"
+                        title="Поделиться"
+                        onClick={() => void shareNote()}
+                        icon={
+                          <AppGlyph name="share" class="document-overlay-action-button__icon" />
+                        }
+                      />
                     )}
                     value={draftText()}
-                    onChange={(value) => {
-                      setDraftText(value);
-                      setDraftDirty(true);
-                      setDraftError(null);
-                    }}
+                    onChange={changeDraftText}
                     documents={[]}
                     onOpenFiles={openDraftFiles}
                     onRecordAudio={(file) =>
@@ -1679,7 +1869,9 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
                     }
                   />
                 </Show>
-                <p class="user-document-reader__draft-hint">{draftFormatHint()}</p>
+                <Show when={!autosaveNote()}>
+                  <p class="user-document-reader__draft-hint">{draftFormatHint()}</p>
+                </Show>
                 <Show when={draftError()}>
                   {(message) => (
                     <p class="user-document-reader__draft-error" role="alert">

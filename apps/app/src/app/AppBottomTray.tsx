@@ -55,7 +55,9 @@ export function AppBottomTray(props: {
   );
   const [slotCount, setSlotCount] = createSignal(0);
   const [queueModalOpen, setQueueModalOpen] = createSignal(false);
+  const [rightWingAboveNav, setRightWingAboveNav] = createSignal(false);
   let slotsEl: HTMLDivElement | undefined;
+  let rightWingEl: HTMLDivElement | undefined;
 
   onMount(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -84,6 +86,24 @@ export function AppBottomTray(props: {
       updateSlots();
       const observer = new MutationObserver(updateSlots);
       observer.observe(slotsEl, { childList: true });
+      onCleanup(() => observer.disconnect());
+    }
+
+    const wing = rightWingEl;
+    const dock = wing?.parentElement;
+    const nav = dock?.querySelector<HTMLElement>('.app-bottom-dock__nav');
+    if (wing && dock && nav) {
+      // Keep the circular wing intact even when a six-tab bar leaves too little room beside it.
+      const update = (): void => {
+        const gap = Number.parseFloat(getComputedStyle(dock).columnGap) || 0;
+        const available = (dock.clientWidth - nav.offsetWidth) / 2 - gap;
+        setRightWingAboveNav(wing.offsetWidth > 0 && wing.offsetWidth > available);
+      };
+      const observer = new ResizeObserver(update);
+      observer.observe(dock);
+      observer.observe(nav);
+      observer.observe(wing);
+      update();
       onCleanup(() => observer.disconnect());
     }
   });
@@ -169,8 +189,14 @@ export function AppBottomTray(props: {
       {props.children}
 
       <div
+        ref={(element) => {
+          rightWingEl = element;
+        }}
         class="app-bottom-wing app-bottom-wing--right"
-        classList={{ 'app-bottom-wing--empty': !hasRightWing() }}
+        classList={{
+          'app-bottom-wing--empty': !hasRightWing(),
+          'app-bottom-wing--above-nav': rightWingAboveNav(),
+        }}
         role="toolbar"
         aria-label="Статус загрузки и дополнительные действия"
         aria-hidden={!hasRightWing()}
@@ -180,9 +206,8 @@ export function AppBottomTray(props: {
           {(pill) => (
             <button
               type="button"
-              class="app-bottom-tray__btn app-bottom-tray__btn--status"
+              class="app-bottom-tray__btn app-bottom-tray__btn--status app-bottom-tray__btn--icon"
               classList={{
-                'app-bottom-tray__btn--icon': pill().markState === 'failed' || !pill().label,
                 'app-bottom-tray__btn--attention': pill().tone === 'attention',
                 'app-bottom-tray__btn--passive': pill().action === 'none',
               }}
@@ -209,19 +234,12 @@ export function AppBottomTray(props: {
                   }
                 >
                   <DownloadProgressMark
-                    class={
-                      pill().label && pill().markState !== 'failed'
-                        ? 'app-bottom-tray__progress'
-                        : 'app-bottom-tray__progress app-bottom-tray__progress--icon'
-                    }
+                    class="app-bottom-tray__progress"
                     state={pill().markState as 'running' | 'queued' | 'failed'}
                     progress={pill().progress}
                   />
                 </Match>
               </Switch>
-              <Show when={pill().markState !== 'failed' && pill().label}>
-                <span class="app-bottom-tray__label">{pill().label}</span>
-              </Show>
               <Show when={(pill().badgeCount ?? 0) > 1}>
                 <span class="app-bottom-tray__badge" aria-hidden="true">
                   {pill().badgeCount}
