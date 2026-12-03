@@ -379,6 +379,7 @@ describe('module-pointer-install', () => {
     ).resolves.toEqual(completed);
     expect(runtime.install).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'primary', version: '1.0.0' }),
+      { priority: 'high' },
     );
     expect(progress).toEqual([0, 1]);
   });

@@ -3,7 +3,7 @@ import type { MedicalCore } from '@localmed/contracts';
 import { createEffect, createSignal, onCleanup, onMount, untrack } from 'solid-js';
 import { toast } from 'solid-sonner';
 import { afterBootReveal } from '@/app/boot-surface';
-import { BULK_INSTALL_RECONNECT_GAP_MS, createReconnectPacer } from '@/app/reconnect-pacer';
+import { BULK_INSTALL_RECONNECT_GAP_MS } from '@/app/reconnect-pacer';
 import { countPublishedCatalogModules } from '@/app/root-view';
 import { createBrowserCore, readInstalledModuleDocument } from '@/composition/create-browser-core';
 import { warmDeferredModuleStores } from '@/composition/deferred-module-store';
@@ -48,7 +48,11 @@ import {
   watchAndroidApkTasks,
 } from '@/state/native-update';
 import { dueReminderNotes, loadPatientNotes, PATIENT_NOTES_EVENT } from '@/state/patient-notes';
-import { publishCoreDataVersion, readInstalledDataVersion } from '@/state/search-data-version';
+import {
+  coreServesInstalledSet,
+  publishCoreDataVersion,
+  readInstalledDataVersion,
+} from '@/state/search-data-version';
 import { installTakeoverListener } from '@/state/tab-takeover';
 import { installUiFeedback } from '@/state/ui-feedback';
 
@@ -631,6 +635,8 @@ function createAppSession() {
     if (reconnecting && servesBaseOnly && baseAttachmentVersion === readInstalledDataVersion()) {
       return reconnecting;
     }
+    if (!reconnecting && ready() && !servesBaseOnly && coreServesInstalledSet())
+      return Promise.resolve();
     reconnectRequested = true;
     contentChangedWhileConnecting ||= contentChanged;
     if (!ready() || disposed) return Promise.resolve();
@@ -640,7 +646,7 @@ function createAppSession() {
         reconnectRequested = false;
         const changed = contentChangedWhileConnecting;
         contentChangedWhileConnecting = false;
-        await reconnectInstalledModules(changed);
+        if (servesBaseOnly || !coreServesInstalledSet()) await reconnectInstalledModules(changed);
       }
     })().finally(() => {
       reconnecting = undefined;
@@ -700,25 +706,32 @@ function createAppSession() {
         setDownloadedModuleCount(runtime.listInstalled().length);
       };
       syncInstalledCount();
-      unsubscribeInstalledModules = runtime.subscribe(syncInstalledCount);
+      unsubscribeInstalledModules = runtime.subscribeInstalled(syncInstalledCount);
       setAvailableModuleCount(countPublishedCatalogModules(runtime.getCatalog().modules));
       unsubscribeRecoveredInstalls?.();
       // A download resumed after a reload has no screen waiting on it: connect it here.
       // One rebuild per finished module of a long queue kept the phone stuttering.
-      const pacer = createReconnectPacer({
-        reconnect: () => {
-          void connectInstalledModules().catch((cause: unknown) => {
-            console.warn('Продолженная загрузка не подключилась к поиску.', cause);
-          });
-        },
-        hasPendingInstalls: () =>
-          runtime.listTasks().some((task) => !FINISHED_INSTALL_STATES.has(task.state)),
-        minGapMs: BULK_INSTALL_RECONNECT_GAP_MS,
-      });
-      const unsubscribe = runtime.subscribeRecoveredInstalls(pacer.request);
+      let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+      const reconnect = (): void => {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = undefined;
+        void connectInstalledModules().catch((cause: unknown) => {
+          console.warn('Продолженная загрузка не подключилась к поиску.', cause);
+        });
+      };
+      const requestReconnect = (): void => {
+        if (!runtime.listTasks().some((task) => !FINISHED_INSTALL_STATES.has(task.state))) {
+          reconnect();
+          return;
+        }
+        // Recovered batches have no reader waiting: attach once when they settle, or at the
+        // bounded quiet window if downloads are long-running or paused.
+        reconnectTimer ??= setTimeout(reconnect, BULK_INSTALL_RECONNECT_GAP_MS);
+      };
+      const unsubscribe = runtime.subscribeRecoveredInstalls(requestReconnect);
       unsubscribeRecoveredInstalls = () => {
         unsubscribe();
-        pacer.dispose();
+        clearTimeout(reconnectTimer);
       };
     };
     // A profile that never searches (the doctors' diaries) opens no core and reads no module

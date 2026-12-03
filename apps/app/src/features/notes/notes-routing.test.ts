@@ -4,8 +4,11 @@ import {
   diaryNewPatientPath,
   diaryServicePath,
   isNotesFullscreenRoute,
+  notesCardEntryPath,
+  notesConversationsPath,
   notesDrugComparisonPath,
   notesFormsPath,
+  notesMyNotesPath,
   notesNewPatientPath,
   notesPath,
   notesPatientsPath,
@@ -21,6 +24,25 @@ import {
 } from '@/features/notes/notes-routing';
 
 describe('notes routing', () => {
+  it('opens personal notes and conversations as their own hub sections', () => {
+    expect(notesMyNotesPath()).toBe('#/notes/my');
+    expect(readNotesRoute(notesMyNotesPath())).toEqual({ kind: 'my' });
+    expect(notesConversationsPath()).toBe('#/notes/conversations');
+    expect(readNotesRoute(notesConversationsPath())).toEqual({ kind: 'conversations' });
+  });
+
+  it('opens existing and new note links directly in the fullscreen editor', () => {
+    const path = notesPath('card/1', 'note/1');
+    expect(readNotesRoute(path)).toEqual({ kind: 'record', cardId: 'card/1', noteId: 'note/1' });
+    expect(isNotesFullscreenRoute(path)).toBe(true);
+    expect(isNotesFullscreenRoute(notesPath('card/1', 'new'))).toBe(true);
+    expect(isNotesFullscreenRoute(notesMyNotesPath())).toBe(false);
+    expect(isNotesFullscreenRoute(notesPath('card/1'))).toBe(false);
+    expect(notesCardEntryPath('card/1', ['note/1'])).toBe(path);
+    expect(notesCardEntryPath('card/1', ['note/1', 'note/2'])).toBe(notesPath('card/1'));
+    expect(notesCardEntryPath('card/1', [])).toBe(notesPath('card/1'));
+  });
+
   it('opens «Новый пациент» empty or at a draft to continue', () => {
     expect(diaryNewPatientPath()).toBe('#/notes/diaries/new');
     expect(readNotesRoute(diaryNewPatientPath())).toEqual({ kind: 'diaries', patientId: 'new' });

@@ -164,41 +164,48 @@ export function recoverPendingModuleInstalls(
   installedModuleIds: ReadonlySet<string>,
   /** Called with each install this recovery starts, so its result is not left unobserved. */
   onStarted?: (task: ContentModuleDownloadTask) => void,
+  queue?: Pick<DownloadQueue, 'batch'>,
 ): void {
-  for (const pending of listPendingModuleInstalls()) {
-    if (
-      installedModuleIds.has(pending.moduleId) &&
-      isInstalledVersionActive(pending.moduleId, pending.version)
-    ) {
-      dequeuePendingModuleInstall(pending.moduleId, pending.version);
-      continue;
-    }
-    const module = findCatalogModule(catalog, pending);
-    if (!module) continue; // A later remote catalog can still supply this exact version.
-    if (
-      !hasDownloadableModuleIndex(module) ||
-      (module.releaseState !== 'published' && module.releaseState !== 'preview')
-    ) {
-      discardPendingModuleInstall(pending.moduleId, pending.version);
-      continue;
-    }
-    if (!isModuleReleased(module)) continue; // Keep an explicitly paused experimental download.
-    const activeTask = runtime
+  const active = new Set(
+    runtime
       .listTasks()
-      .find(
-        (task) =>
-          task.moduleId === pending.moduleId &&
-          task.version === pending.version &&
-          !['completed', 'failed', 'cancelled'].includes(task.state),
-      );
-    if (activeTask) continue;
-    try {
-      const task = runtime.install(module);
-      onStarted?.(task);
-    } catch (cause) {
-      // One stale/unsupported job must not abort runtime construction or block the next job.
-      discardPendingModuleInstall(pending.moduleId, pending.version);
-      console.warn('Pending module install was rejected by the current catalog/runtime.', cause);
-    }
-  }
+      .filter((task) => !['completed', 'failed', 'cancelled'].includes(task.state))
+      .map((task) => installKey(task.moduleId, task.version)),
+  );
+  const recover = () =>
+    batchPendingModuleInstalls(() => {
+      for (const pending of listPendingModuleInstalls()) {
+        if (
+          installedModuleIds.has(pending.moduleId) &&
+          isInstalledVersionActive(pending.moduleId, pending.version)
+        ) {
+          dequeuePendingModuleInstall(pending.moduleId, pending.version);
+          continue;
+        }
+        const module = findCatalogModule(catalog, pending);
+        if (!module) continue; // A later remote catalog can still supply this exact version.
+        if (
+          !hasDownloadableModuleIndex(module) ||
+          (module.releaseState !== 'published' && module.releaseState !== 'preview')
+        ) {
+          discardPendingModuleInstall(pending.moduleId, pending.version);
+          continue;
+        }
+        if (!isModuleReleased(module)) continue; // Keep an explicitly paused experimental download.
+        if (active.has(installKey(pending.moduleId, pending.version))) continue;
+        try {
+          const task = runtime.install(module);
+          onStarted?.(task);
+        } catch (cause) {
+          // One stale/unsupported job must not abort runtime construction or block the next job.
+          discardPendingModuleInstall(pending.moduleId, pending.version);
+          console.warn(
+            'Pending module install was rejected by the current catalog/runtime.',
+            cause,
+          );
+        }
+      }
+    });
+  if (queue) queue.batch(recover);
+  else recover();
 }

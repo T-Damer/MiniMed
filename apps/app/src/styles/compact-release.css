@@ -1152,6 +1152,8 @@ html.reader-outline-open .app-shell {
 
 .platform-android .search-history-fab {
   top: calc(var(--safe-top) + 0.45rem);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .search-history-fab:hover {
@@ -1185,6 +1187,12 @@ html.reader-outline-open .app-shell {
   inset: 0;
   background: rgb(35 33 29 / 38%);
   backdrop-filter: blur(0.1875rem);
+}
+
+.platform-android .search-history-drawer-backdrop {
+  background: rgb(35 33 29 / 48%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .search-history-drawer-backdrop.closing {

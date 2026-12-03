@@ -28,6 +28,7 @@ export interface SickLeaveData {
     readonly title: string;
     readonly reference: string;
     readonly date: string;
+    readonly mirror?: string;
   };
   readonly notes: { readonly advisory: string; readonly deviation: string };
   readonly footnotes: readonly string[];
@@ -71,6 +72,9 @@ export function parseSickLeaveData(value: unknown): SickLeaveData {
     typeof value['source']['reference'] !== 'string' ||
     typeof value['source']['title'] !== 'string' ||
     typeof value['source']['date'] !== 'string' ||
+    (value['source']['mirror'] !== undefined &&
+      (typeof value['source']['mirror'] !== 'string' ||
+        !value['source']['mirror'].startsWith('https://'))) ||
     !isRecord(value['notes']) ||
     typeof value['notes']['advisory'] !== 'string' ||
     typeof value['notes']['deviation'] !== 'string' ||
@@ -191,12 +195,18 @@ export function sickLeaveForCode(data: SickLeaveData, value: string): SickLeaveR
 }
 
 let dataPromise: Promise<SickLeaveData> | null = null;
+let cachedData: SickLeaveData | null = null;
+
+export function peekSickLeaveData(): SickLeaveData | null {
+  return cachedData;
+}
 
 /** The asset is a separate chunk read on first use. */
 export function loadSickLeaveData(): Promise<SickLeaveData> {
-  dataPromise ??= import('@/features/sick-leave/sick-leave-periods.json?raw').then((module) =>
-    parseSickLeaveData(JSON.parse(module.default)),
-  );
+  dataPromise ??= import('@/features/sick-leave/sick-leave-periods.json?raw').then((module) => {
+    cachedData = parseSickLeaveData(JSON.parse(module.default));
+    return cachedData;
+  });
   return dataPromise;
 }
 

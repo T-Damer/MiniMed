@@ -1413,8 +1413,8 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
             when={searchOpen()}
             fallback={
               <>
-                {props.fullscreenChromeActions?.()}
                 <NoteSearchToggle onToggle={() => setSearchOpen(true)} />
+                {props.fullscreenChromeActions?.()}
               </>
             }
           >

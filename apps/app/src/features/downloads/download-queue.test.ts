@@ -816,3 +816,37 @@ describe('dismissing errors and pruning stale restored failures', () => {
     expect(queue.list().map((task) => task.id)).toEqual(['app:0.6.85']);
   });
 });
+
+describe('batch view publication and document promotion', () => {
+  it('publishes ten queued modules as one atomic state update', () => {
+    const queue = new DownloadQueue();
+    const seen: number[] = [];
+    queue.subscribe(() => seen.push(queue.list().length));
+    queue.batch(() => {
+      for (let index = 1; index <= 10; index++) {
+        queue.observe(descriptor(String(index)), { state: 'queued' }, {});
+      }
+    });
+    expect(seen).toEqual([10]);
+  });
+
+  it('promotes document module 10 ahead of modules 2–9', async () => {
+    const queue = new DownloadQueue(1);
+    const first = gate();
+    const order: string[] = [];
+    const jobs = Array.from({ length: 10 }, (_, index) => {
+      const id = String(index + 1);
+      return queue.run(descriptor(id), (ctx) =>
+        queue.transfer(id, id, ctx.signal, async () => {
+          order.push(id);
+          if (id === '1') await first.promise;
+        }),
+      );
+    });
+    await flush();
+    queue.prioritize(['10']);
+    first.resolve();
+    await Promise.all(jobs);
+    expect(order).toEqual(['1', '10', '2', '3', '4', '5', '6', '7', '8', '9']);
+  });
+});

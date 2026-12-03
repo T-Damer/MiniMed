@@ -32,7 +32,12 @@ export function formatSectionCount(
 export function sectionsOverviewRows(
   sections: readonly SearchCatalogSection[],
 ): readonly SectionOverviewRow[] {
-  return sections.flatMap((section) => {
+  return sections.flatMap<SectionOverviewRow>((section) => {
+    if (section.id === 'personal') {
+      return [
+        { id: section.id, label: section.label, icon: section.icon, countLabel: '', empty: false },
+      ];
+    }
     if (!section.countNoun) return [];
     const count = section.count ?? 0;
     return [

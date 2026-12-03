@@ -23,6 +23,7 @@ import { Card } from '@/components/Card';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { DateField } from '@/components/DateField';
 import { DownloadProgressMark } from '@/components/DownloadProgressMark';
+import { createDebouncedValue } from '@/components/debounced-value';
 import { HelpSources } from '@/components/HelpSources';
 import { ListGroup, ListRow } from '@/components/ListRow';
 import { NavBack } from '@/components/NavBack';
@@ -31,7 +32,6 @@ import { OverlayDialog } from '@/components/OverlayDialog';
 import { Page } from '@/components/Page';
 import { PatientPickerRow } from '@/components/PatientPickerRow';
 import { QueryEmptyState } from '@/components/QueryEmptyState';
-import { SearchField } from '@/components/SearchField';
 import { SkeletonLines } from '@/components/SkeletonLines';
 import { Heading } from '@/components/Text';
 import { CalculatorChart } from '@/features/calculators/CalculatorChart';
@@ -596,6 +596,23 @@ function CalculatorSectionPage(props: {
             />
           </Show>
         }
+        headerFilter={
+          availableCount() > 0
+            ? {
+                title: 'Фильтр калькуляторов',
+                active: props.ageFilter !== 'all',
+                content: (
+                  <ToolAgeFilterBar
+                    what={['калькулятор', 'калькулятора', 'калькуляторов']}
+                    class="calculator-section-page__age-filter"
+                    value={props.ageFilter}
+                    onChange={props.onAgeFilter}
+                    hidden={definitions().length - visibleDefinitions().length}
+                  />
+                ),
+              }
+            : undefined
+        }
       />
       <Show when={busy() || hasDownloads()}>
         <div class="calculator-section-page__status" role="status">
@@ -636,15 +653,6 @@ function CalculatorSectionPage(props: {
             )}
           </For>
         </div>
-      </Show>
-      <Show when={availableCount() > 0}>
-        <ToolAgeFilterBar
-          what={['калькулятор', 'калькулятора', 'калькуляторов']}
-          class="calculator-section-page__age-filter"
-          value={props.ageFilter}
-          onChange={props.onAgeFilter}
-          hidden={definitions().length - visibleDefinitions().length}
-        />
       </Show>
       <Show when={availableCount() > 0 && visibleDefinitions().length === 0}>
         <p class="calculator-section-page__status" role="status">
@@ -1659,6 +1667,7 @@ export function CalculatorsView(): JSX.Element {
   // The values a calculator link carries (`#/calculators/<id>?<input>=<value>`).
   const [linkQuery, setLinkQuery] = createSignal(calculatorRouteQuery(window.location.hash));
   const [query, setQuery] = createSignal('');
+  const settledQuery = createDebouncedValue(query, 150);
   const [installation, setInstallation] = createSignal<CalculatorInstallationState>(
     loadCalculatorInstallationState(getCalculatorRegistry()),
   );
@@ -1828,7 +1837,7 @@ export function CalculatorsView(): JSX.Element {
     visitRoute(`#/calculators/${encodeURIComponent(model.id)}`);
   };
   const showMyCalculatorsCard = (): boolean => {
-    const needle = query().trim().toLocaleLowerCase('ru-RU');
+    const needle = settledQuery().trim().toLocaleLowerCase('ru-RU');
     return (
       needle === '' ||
       'мои калькуляторы'.includes(needle) ||
@@ -1928,13 +1937,14 @@ export function CalculatorsView(): JSX.Element {
   });
   const searched = createMemo(() => {
     calculatorRegistry();
-    return searchCalculators(query()).filter(isCalculatorCatalogItem);
+    return searchCalculators(settledQuery()).filter(isCalculatorCatalogItem);
   });
   const filtered = createMemo(() => filterByAge(searched(), ageFilter()));
   /** The tools of a section that the search matches, closest first. */
   const sectionMatches = (sectionId: CalculatorSectionId): readonly CalculatorDefinition[] =>
     calculatorsInSection(sectionId, filtered()).toSorted(
-      (left, right) => calculatorQueryRank(left, query()) - calculatorQueryRank(right, query()),
+      (left, right) =>
+        calculatorQueryRank(left, settledQuery()) - calculatorQueryRank(right, settledQuery()),
     );
   // With a search on, the section holding the closest hit comes first; otherwise the usual order.
   const visibleSections = createMemo(() => {
@@ -1942,9 +1952,11 @@ export function CalculatorsView(): JSX.Element {
       (section) =>
         section.id !== 'custom' && calculatorsInSection(section.id, filtered()).length > 0,
     );
-    if (query().trim() === '') return sections;
+    if (settledQuery().trim() === '') return sections;
     const best = (sectionId: CalculatorSectionId): number =>
-      Math.min(...sectionMatches(sectionId).map((tool) => calculatorQueryRank(tool, query())));
+      Math.min(
+        ...sectionMatches(sectionId).map((tool) => calculatorQueryRank(tool, settledQuery())),
+      );
     return sections.toSorted((left, right) => best(left.id) - best(right.id));
   });
   const installedModules = createMemo(() => {
@@ -2198,6 +2210,25 @@ export function CalculatorsView(): JSX.Element {
                               })}
                           icon={<AppGlyph name="calculator" class="page__icon-glyph" />}
                           title={<Heading depth={1}>Калькуляторы</Heading>}
+                          headerSearch={{
+                            value: query(),
+                            onInput: setQuery,
+                            placeholder: 'Калькуляторы',
+                            ariaLabel: 'Поиск калькуляторов',
+                          }}
+                          headerFilter={{
+                            title: 'Фильтр калькуляторов',
+                            active: ageFilter() !== 'all',
+                            content: (
+                              <ToolAgeFilterBar
+                                what={['калькулятор', 'калькулятора', 'калькуляторов']}
+                                class="calculators-heading__age-filter"
+                                value={ageFilter()}
+                                onChange={setAgeFilter}
+                                hidden={searched().length - filtered().length}
+                              />
+                            ),
+                          }}
                         />
                         <Show when={unknownSlug()}>
                           <p class="calculators-heading__missing" role="status">
@@ -2205,24 +2236,7 @@ export function CalculatorsView(): JSX.Element {
                           </p>
                         </Show>
 
-                        <SearchField
-                          class="calculator-search"
-                          value={query()}
-                          onInput={setQuery}
-                          label="Поиск калькуляторов"
-                          hideLabel
-                          placeholder="Например: СКФ, 4-2-1, ППТ"
-                        />
-
-                        <ToolAgeFilterBar
-                          what={['калькулятор', 'калькулятора', 'калькуляторов']}
-                          class="calculators-heading__age-filter"
-                          value={ageFilter()}
-                          onChange={setAgeFilter}
-                          hidden={searched().length - filtered().length}
-                        />
-
-                        <Show when={query().trim() === ''}>
+                        <Show when={settledQuery().trim() === ''}>
                           <RecentCalculatorsRow
                             calculators={recentCalculators()}
                             onOpen={openCalculator}
@@ -2248,7 +2262,7 @@ export function CalculatorsView(): JSX.Element {
                                 <CalculatorSectionCard
                                   section={section}
                                   matchedTitles={
-                                    query().trim() === ''
+                                    settledQuery().trim() === ''
                                       ? undefined
                                       : sectionMatches(section.id).map((tool) => tool.title)
                                   }

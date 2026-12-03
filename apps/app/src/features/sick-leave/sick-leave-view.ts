@@ -120,11 +120,10 @@ export function spanText(span: NonNullable<ReturnType<typeof periodSpan>>): stri
   return `${range} ${span.unit === 'months' ? 'мес.' : dayWord(span.to)}`;
 }
 
-/** Distinct entries of all codes of a card, in the letter's order, with how many were cut. */
-export function shownEntries(results: readonly SickLeaveResult[]): {
-  readonly entries: readonly SickLeaveEntry[];
-  readonly rest: number;
-} {
+/** Every distinct entry across the diagnoses of a card. */
+export function uniqueSickLeaveEntries(
+  results: readonly SickLeaveResult[],
+): readonly SickLeaveEntry[] {
   const seen = new Set<string>();
   const unique: SickLeaveEntry[] = [];
   for (const result of results) {
@@ -135,6 +134,15 @@ export function shownEntries(results: readonly SickLeaveResult[]): {
       unique.push(entry);
     }
   }
+  return unique;
+}
+
+/** Distinct entries of all codes of a card, with how many were cut. */
+export function shownEntries(results: readonly SickLeaveResult[]): {
+  readonly entries: readonly SickLeaveEntry[];
+  readonly rest: number;
+} {
+  const unique = uniqueSickLeaveEntries(results);
   return { entries: unique.slice(0, MAX_ENTRIES), rest: Math.max(0, unique.length - MAX_ENTRIES) };
 }
 

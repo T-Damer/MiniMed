@@ -13,7 +13,6 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
-import { Portal } from 'solid-js/web';
 import { toast } from 'solid-sonner';
 import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppBreadcrumbs } from '@/components/AppBreadcrumbs';
@@ -31,13 +30,13 @@ import { NavBack } from '@/components/NavBack';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { Page } from '@/components/Page';
 import { PageSkeleton } from '@/components/PageSkeleton';
-import { SearchField } from '@/components/SearchField';
 import { Heading } from '@/components/Text';
 import { TextField as UiTextField } from '@/components/TextField';
 import { TimeField } from '@/components/TimeField';
 import { ItemBookmarkMenu } from '@/features/collections/ItemBookmarkMenu';
 import { SavedItemsPage } from '@/features/collections/SavedItemsPage';
 import { ConversationInbox } from '@/features/conversations/ConversationInbox';
+import { useConversationRecordings } from '@/features/conversations/ConversationRecordingList';
 import { type FormsRoute, FormsWorkspace } from '@/features/forms/FormsWorkspace';
 import { SafeMarkdown } from '@/features/library/SafeMarkdown';
 import { UserDocumentReader } from '@/features/library/UserDocumentReader';
@@ -55,6 +54,7 @@ import {
   type EditorFileAttachment,
   NoteMarkdownEditor,
 } from '@/features/notes/NoteMarkdownEditor';
+import { NoteRevisionDialog } from '@/features/notes/NoteRevisionDialog';
 import { NoteTemplatesCatalog } from '@/features/notes/NoteTemplatesCatalog';
 import { isNoteDrawingFile, isNoteDrawingMime } from '@/features/notes/note-drawing';
 import { flushNoteEditors } from '@/features/notes/note-editor-flush';
@@ -63,13 +63,13 @@ import {
   formatDraftReminderLabel,
   reminderPreset,
 } from '@/features/notes/note-reminder-markdown';
+import { notesHubSections } from '@/features/notes/notes-hub';
 import {
   diariesPath,
   diaryNewPatientPath,
-  notesFormsPath,
-  notesNewPatientPath,
+  notesCardEntryPath,
+  notesMyNotesPath,
   notesPath,
-  notesPatientsPath,
   notesTemplatesPath,
   notesWorksheetPath,
   notesWorksheetsPath,
@@ -108,23 +108,24 @@ import {
   injectColleagueNote,
   isReminderDue,
   loadPatientNoteDraft,
+  loadPatientNoteRevisions,
   loadPatientNotes,
-  loadPreviousPatientNoteRevision,
   type NoteReminder,
   PATIENT_NOTES_EVENT,
   type PatientCard,
   type PatientNote,
+  type PatientNoteRevision,
   type PatientNotesSnapshot,
   removePatientCard,
   removePatientNote,
   removePatientNoteDraft,
+  restorePatientNoteRevision,
+  savePatientNoteContent,
   savePatientNoteDraft,
   searchPatientNotes,
   setNoteReminder,
   updatePatientCard,
-  updatePatientNote,
   updatePatientNoteCategories,
-  updatePatientNoteTitle,
 } from '@/state/patient-notes';
 import {
   deleteAllPersonalNotes,
@@ -489,21 +490,36 @@ export function NotesView(props: {
   /** Reconnects the core after instruction modules are installed from a tool. */
   readonly onContentChanged?: () => Promise<void>;
 }): JSX.Element {
+  const recordings = useConversationRecordings();
   const [snapshot, setSnapshot] = createSignal<PatientNotesSnapshot>({ cards: [], notes: [] });
   const [documents, setDocuments] = createSignal<readonly MedicalDocumentSummary[]>([]);
   let cardTitleValue = '';
+  let promotingRecord = false;
+  let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+  const enrichmentTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const scheduleEnrichment = (id: string): void => {
+    clearTimeout(enrichmentTimers.get(id));
+    enrichmentTimers.set(
+      id,
+      setTimeout(() => {
+        enrichmentTimers.delete(id);
+        deferEnrichment(id, props.core, () => setRelatedDocumentsLoading(false));
+      }, 1500),
+    );
+  };
   const notesRoute = useNotesRoute({
     onHashChange: () => {
-      // The editor reports typed text after a short pause: ask for it before the note is saved.
+      if (promotingRecord) return;
+      // Flush the editor's own debounce before departing.
       flushNoteEditors();
-      commitEditor();
+      clearTimeout(autosaveTimer);
+      commitEditor(false);
       setEditingCardTitle(false);
       setReminderOpen(false);
       setReminderNoteId(null);
       setPendingImages([]);
       setImageError('');
-      setDraftRecovered(false);
-      setShowPreviousRevision(false);
+      setHistoryOpen(false);
       setRelatedDocumentsLoading(false);
     },
   });
@@ -512,36 +528,12 @@ export function NotesView(props: {
   const [backupBusy, setBackupBusy] = createSignal(false);
   let notesBackupInput: HTMLInputElement | undefined;
   const [reminderOpen, setReminderOpen] = createSignal(false);
-  const [floatingControlsHost, setFloatingControlsHost] = createSignal<HTMLElement | undefined>(
-    undefined,
-  );
-  const createMenuActions = (): readonly AppContextMenuAction[] => [
-    {
-      id: 'note-card',
-      label: 'Обычная заметка',
-      icon: 'notes',
-      onSelect: () => setCreating(true),
-    },
-    {
-      id: 'patient-profile',
-      label: 'Карточка пациента',
-      icon: 'lock',
-      onSelect: () => navigate(notesNewPatientPath()),
-    },
-    {
-      id: 'note-template',
-      label: 'Шаблон',
-      icon: 'file-plus',
-      onSelect: () => navigate(notesTemplatesPath(true)),
-    },
-  ];
-
   const exportNotesBackup = async (): Promise<void> => {
     if (
       !window.confirm(
         'Backup личных заметок — незашифрованный JSON. Он содержит карточки заметок, вложения, ' +
-          'изображения и готовые/отредактированные расшифровки. Черновики редактора и предыдущая ' +
-          'ревизия заметки в формат v1 не входят. Продолжить?',
+          'изображения и готовые/отредактированные расшифровки. История редакций ' +
+          'в формат v1 не входит. Продолжить?',
       )
     ) {
       return;
@@ -632,7 +624,7 @@ export function NotesView(props: {
     if (
       !window.confirm(
         'Удалить все личные карточки заметок, записи, вложения, изображения, расшифровки, ' +
-          'черновики и предыдущие ревизии на этом устройстве? Защищённые карточки пациентов и ' +
+          'историю редакций на этом устройстве? Защищённые карточки пациентов и ' +
           'осмотры из patient-vault не изменятся. Отменить действие нельзя.',
       )
     ) {
@@ -678,7 +670,6 @@ export function NotesView(props: {
     },
   ];
   onMount(() => {
-    setFloatingControlsHost(document.getElementById('app-floating-controls') ?? undefined);
     // No automatic lock or privacy curtain (user decision 2026-09-26): the vault stays open
     // until the doctor presses «Заблокировать».
   });
@@ -712,8 +703,10 @@ export function NotesView(props: {
   const [imagesTick, setImagesTick] = createSignal(0);
   const [pendingImages, setPendingImages] = createSignal<readonly File[]>([]);
   const [imageError, setImageError] = createSignal('');
-  const [draftRecovered, setDraftRecovered] = createSignal(false);
-  const [showPreviousRevision, setShowPreviousRevision] = createSignal(false);
+  const [historyOpen, setHistoryOpen] = createSignal(false);
+  const [noteBookmarkOpen, setNoteBookmarkOpen] = createSignal(false);
+  const [revisions, setRevisions] = createSignal<readonly PatientNoteRevision[]>([]);
+  const [saveStatus, setSaveStatus] = createSignal('Сохранено');
   const [relatedDocumentsLoading, setRelatedDocumentsLoading] = createSignal(false);
   const [completionDraft, setCompletionDraft] = createSignal('');
   const [clock, setClock] = createSignal(Date.now());
@@ -802,18 +795,6 @@ export function NotesView(props: {
       ) ?? null
     );
   };
-  const previousRevision = createMemo(() => {
-    const note = activeNote();
-    return note ? loadPreviousPatientNoteRevision(note.id) : null;
-  });
-  const previousRevisionDiffers = createMemo(() => {
-    const revision = previousRevision();
-    const note = activeNote();
-    return Boolean(revision && note && revision.text !== noteDraft().trim());
-  });
-  const viewingPreviousRevision = createMemo(
-    () => showPreviousRevision() && previousRevisionDiffers(),
-  );
   const editorCard = (): PatientCard | null => {
     const card = activeCard();
     if (!card) return null;
@@ -1094,13 +1075,7 @@ export function NotesView(props: {
     }
   };
   const commitRecordTitle = (): void => {
-    const title = recordTitleDraft().trim();
-    const current = route();
-    if (current.kind === 'record') {
-      const note = activeNote();
-      if (note && note.title !== title) updatePatientNoteTitle(note.id, title);
-    }
-    setRecordTitleDraft(title);
+    setRecordTitleDraft(recordTitleDraft().trim());
   };
   const openReminder = (note: PatientNote): void => {
     setReminderNoteId(note.id);
@@ -1223,72 +1198,136 @@ export function NotesView(props: {
     }
   };
 
-  function commitEditor(): void {
+  function commitEditor(promote = true, forceCreate = false): void {
     const current = route();
     if (current.kind !== 'new-record' && current.kind !== 'record') return;
+    const key = current.kind === 'record' ? current.noteId : `new:${current.cardId}`;
+    if (editorReadyKey !== key) return;
     const card = activeCard();
     const title = recordTitleDraft().trim();
-    const text = noteDraft().trim();
+    const text = noteDraft();
     const reminder = reminderValue();
     const files = pendingImages();
-    if (!card) return;
-
-    if (current.kind === 'record') {
-      const note = activeNote();
-      if (!note) return;
-      if (text && note.text !== text) {
-        updatePatientNote(note.id, text);
-        deferEnrichment(note.id, props.core, () => setRelatedDocumentsLoading(false));
+    if (!card || (current.kind === 'record' && !activeNote())) return;
+    try {
+      // The recovery record remains if durable storage cannot be written.
+      savePatientNoteDraft({
+        noteId: key,
+        title,
+        text,
+        categories: noteCategoriesDraftValue(),
+        reminderDate: reminderDate(),
+        reminderTime: reminderTime(),
+        savedAt: new Date().toISOString(),
+      });
+      if (current.kind === 'record') {
+        const note = activeNote();
+        if (!note) return;
+        if (note.text !== text || note.title !== title) {
+          savePatientNoteContent(note.id, { title, text });
+          scheduleEnrichment(note.id);
+        }
+        const categories = noteCategoriesValue();
+        if (note.categories.join('\u0000') !== categories.join('\u0000'))
+          updatePatientNoteCategories(note.id, categories);
+        if (
+          reminder &&
+          (!note.reminder ||
+            note.reminder.dueAt !== reminder.dueAt ||
+            note.reminder.allDay !== reminder.allDay)
+        ) {
+          setNoteReminder(
+            note.id,
+            reminder.dueAt,
+            reminder.allDay,
+            note.reminder?.notificationEnabled,
+          );
+        }
+        removePatientNoteDraft(note.id);
+        if (files.length) {
+          setPendingImages([]);
+          persistEditorImages(note.id, files);
+        }
+      } else {
+        const categories = noteCategoriesValue();
+        if (
+          !forceCreate &&
+          !title &&
+          !text.trim() &&
+          !reminder &&
+          !files.length &&
+          !categories.length
+        ) {
+          removePatientNoteDraft(key);
+          setSaveStatus('Сохранено');
+          return;
+        }
+        const next = addPatientNote(card.id, text, null, {
+          title,
+          categories,
+          allowEmpty: true,
+        });
+        const created = next.notes.at(-1);
+        if (!created) return;
+        if (reminder)
+          setNoteReminder(
+            created.id,
+            reminder.dueAt,
+            reminder.allDay,
+            reminderNotificationGranted(),
+          );
+        removePatientNoteDraft(key);
+        setPendingImages([]);
+        persistEditorImages(created.id, files);
+        scheduleEnrichment(created.id);
+        if (promote) {
+          editorKey = created.id;
+          editorReadyKey = created.id;
+          promotingRecord = true;
+          try {
+            replaceRoute(withNotesFullscreen(notesPath(card.id, created.id), true));
+          } finally {
+            promotingRecord = false;
+          }
+          refreshImages();
+        }
       }
-      if (note.title !== title) updatePatientNoteTitle(note.id, title);
-      const categories = noteCategoriesValue();
-      if (note.categories.join('\u0000') !== categories.join('\u0000')) {
-        updatePatientNoteCategories(note.id, categories);
-      }
-      if (
-        reminder &&
-        (!note.reminder ||
-          note.reminder.dueAt !== reminder.dueAt ||
-          note.reminder.allDay !== reminder.allDay)
-      ) {
-        setNoteReminder(
-          note.id,
-          reminder.dueAt,
-          reminder.allDay,
-          note.reminder?.notificationEnabled,
-        );
-      }
-      removePatientNoteDraft(note.id);
-      setPendingImages([]);
-      persistEditorImages(note.id, files);
-      return;
+      setSaveStatus('Сохранено');
+    } catch {
+      setSaveStatus('Не удалось сохранить');
     }
-
-    const bodyText = text || reminderNoteText().trim() || title;
-    if (!bodyText && !reminder) return;
-    const categories = noteCategoriesValue();
-    const next = addPatientNote(card.id, bodyText || 'Напоминание', null, {
-      title,
-      ...(categories.length > 0 ? { categories } : {}),
-    });
-    const created = next.notes.at(-1);
-    if (!created) return;
-    if (reminder) {
-      setNoteReminder(created.id, reminder.dueAt, reminder.allDay, reminderNotificationGranted());
-    }
-    removePatientNoteDraft(`new:${card.id}`);
-    setPendingImages([]);
-    persistEditorImages(created.id, files);
-    deferEnrichment(created.id, props.core);
   }
 
-  const restorePreviousRevision = (): void => {
-    const revision = previousRevision();
-    if (!revision) return;
-    setNoteDraft(revision.text);
-    setDraftRecovered(false);
-    setShowPreviousRevision(false);
-    setRelatedDocumentsLoading(true);
+  const openRevisionHistory = (): void => {
+    flushNoteEditors();
+    clearTimeout(autosaveTimer);
+    commitEditor();
+    const note = activeNote();
+    if (!note) return;
+    setRevisions(loadPatientNoteRevisions(note.id));
+    setHistoryOpen(true);
+  };
+  const restoreRevision = (revision: PatientNoteRevision): void => {
+    const note = activeNote();
+    if (!note) return;
+    flushNoteEditors();
+    clearTimeout(autosaveTimer);
+    commitEditor();
+    if (saveStatus() !== 'Сохранено') return;
+    try {
+      const restored = restorePatientNoteRevision(note.id, revision).notes.find(
+        (entry) => entry.id === note.id,
+      );
+      if (!restored) return;
+      setRecordTitleDraft(restored.title);
+      setNoteDraft(restored.text);
+      setRevisions(loadPatientNoteRevisions(note.id));
+      setHistoryOpen(false);
+      scheduleEnrichment(note.id);
+      setSaveStatus('Сохранено');
+    } catch {
+      toast.error('Не удалось восстановить редакцию.');
+    }
   };
 
   createEffect(() => {
@@ -1317,8 +1356,8 @@ export function NotesView(props: {
       setNotificationMessage('');
       setNoteImages([]);
       setPendingImages([]);
-      setDraftRecovered(useDraft);
-      setShowPreviousRevision(false);
+      setHistoryOpen(false);
+      setSaveStatus('Сохранено');
       setRelatedDocumentsLoading(false);
       editorReadyKey = key;
       return;
@@ -1350,8 +1389,8 @@ export function NotesView(props: {
       setReminderNotificationGranted(Boolean(note.reminder?.notificationEnabled));
       setNotificationMessage('');
       setPendingImages([]);
-      setDraftRecovered(useDraft);
-      setShowPreviousRevision(false);
+      setHistoryOpen(false);
+      setSaveStatus('Сохранено');
       setRelatedDocumentsLoading(false);
       refreshImages();
       editorReadyKey = note.id;
@@ -1362,26 +1401,55 @@ export function NotesView(props: {
     setNoteImages([]);
   });
 
-  // The draft follows every change. All the fields are read before the readiness check: effects
-  // run in no fixed order after a route change, and an effect that returned early would never
-  // subscribe to them, so nothing typed afterwards would reach the draft.
+  // Debounce writes, not the editor. Leaving the route flushes immediately.
   createEffect(() => {
     const current = route();
-    const noteId =
+    const key =
       current.kind === 'record'
         ? current.noteId
         : current.kind === 'new-record'
           ? `new:${current.cardId}`
           : null;
-    const draft = {
-      title: recordTitleDraft(),
-      text: noteDraft(),
-      categories: noteCategoriesDraftValue(),
-      reminderDate: reminderDate(),
-      reminderTime: reminderTime(),
-    };
-    if (!noteId || editorReadyKey !== noteId) return;
-    savePatientNoteDraft({ noteId, ...draft, savedAt: new Date().toISOString() });
+    recordTitleDraft();
+    noteDraft();
+    noteCategoriesDraftValue();
+    reminderDate();
+    reminderTime();
+    pendingImages();
+    if (!key || editorReadyKey !== key) return;
+    clearTimeout(autosaveTimer);
+    setSaveStatus('Сохранение…');
+    autosaveTimer = setTimeout(() => {
+      commitEditor();
+    }, 450);
+  });
+  const flushOnPageHide = (): void => {
+    flushNoteEditors();
+    clearTimeout(autosaveTimer);
+    commitEditor();
+  };
+  onMount(() => {
+    window.addEventListener('pagehide', flushOnPageHide);
+    window.addEventListener('beforeunload', flushOnPageHide);
+    document.addEventListener('visibilitychange', onVisibility);
+  });
+  function onVisibility(): void {
+    if (document.visibilityState === 'hidden') {
+      flushNoteEditors();
+      clearTimeout(autosaveTimer);
+      commitEditor();
+    }
+  }
+  onCleanup(() => {
+    clearTimeout(autosaveTimer);
+    for (const [id, timer] of enrichmentTimers) {
+      clearTimeout(timer);
+      deferEnrichment(id, props.core);
+    }
+    enrichmentTimers.clear();
+    window.removeEventListener('pagehide', flushOnPageHide);
+    window.removeEventListener('beforeunload', flushOnPageHide);
+    document.removeEventListener('visibilitychange', onVisibility);
   });
 
   return (
@@ -1544,97 +1612,71 @@ export function NotesView(props: {
               />
             </Show>
           }
+        />
+        <div class="patient-card-list">
+          <For each={notesHubSections(recordings().length)}>
+            {(section) => (
+              <article class={`${section.class} paper-card`}>
+                <button
+                  type="button"
+                  class="patient-card-open notes-section-card"
+                  onClick={() => navigate(section.path)}
+                >
+                  <AppGlyph name={section.icon} class="notes-section-card__icon" />
+                  <span class="notes-section-card__text">
+                    <span class="patient-card-title">{section.title}</span>
+                    <span class="notes-section-card__description">{section.description}</span>
+                  </span>
+                  <AppGlyph name="caret-right" class="notes-section-card__chevron" />
+                </button>
+              </article>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={props.active && route().kind === 'conversations'}>
+        <ConversationInbox />
+      </Show>
+      <Show when={props.active && route().kind === 'my'}>
+        <Page
+          hero={PAGE_HEROES.notes}
+          title={<Heading depth={1}>Ваши заметки</Heading>}
+          headerSearch={{
+            value: notesSearchQuery(),
+            onInput: setNotesSearchQuery,
+            onClear: () => setNotesSearchQuery(''),
+            placeholder: 'Ваши заметки',
+            ariaLabel: 'Поиск по заметкам',
+            testId: 'notes-search',
+          }}
+          navigation={
+            <NavBack aria-label="Назад к заметкам" onClick={() => navigateBack(notesPath())} />
+          }
           actions={
-            <AppContextMenu class="patient-notes-data-menu" actions={notesDataActions()} hideButton>
+            <>
+              <AppContextMenu
+                class="patient-notes-data-menu"
+                actions={notesDataActions()}
+                hideButton
+              >
+                <Button
+                  variant="icon"
+                  aria-label="Данные личных заметок"
+                  onClick={requestContextMenu}
+                  icon={<AppGlyph name="menu" />}
+                />
+              </AppContextMenu>
               <Button
-                type="button"
                 variant="icon"
-                disabled={backupBusy()}
-                aria-label="Данные личных заметок"
-                title="Данные личных заметок"
-                onClick={requestContextMenu}
-                icon={<AppGlyph name="menu" />}
+                aria-label="Новая заметка"
+                onClick={() => setCreating(true)}
+                icon={<AppGlyph name="plus" />}
               />
-            </AppContextMenu>
+            </>
           }
         />
-        <SearchField
-          class="notes-search"
-          id="notes-search"
-          value={notesSearchQuery()}
-          onInput={setNotesSearchQuery}
-          onClear={() => setNotesSearchQuery('')}
-          label="Поиск по заметкам"
-          hideLabel
-          placeholder="Поиск по заметкам"
-        />
 
-        <ConversationInbox />
         <div class="patient-card-list">
-          <article class="patient-notes-protected-card paper-card">
-            <button
-              type="button"
-              class="patient-card-open notes-section-card"
-              onClick={() => navigate(notesPatientsPath())}
-            >
-              <AppGlyph name="users" class="notes-section-card__icon" />
-              <span class="notes-section-card__text">
-                <span class="patient-card-title">Пациенты</span>
-                <span class="notes-section-card__description">
-                  Карточки пациентов, визиты и показатели в динамике
-                </span>
-              </span>
-              <AppGlyph name="caret-right" class="notes-section-card__chevron" />
-            </button>
-          </article>
-          <article class="patient-notes-diaries-card paper-card">
-            <button
-              type="button"
-              class="patient-card-open notes-section-card"
-              onClick={() => navigate(diariesPath())}
-            >
-              <AppGlyph name="heartbeat" class="notes-section-card__icon" />
-              <span class="notes-section-card__text">
-                <span class="patient-card-title">Дневники пациентов</span>
-                <span class="notes-section-card__description">
-                  Лечение и самочувствие пациентов между визитами, в реальном времени
-                </span>
-              </span>
-              <AppGlyph name="caret-right" class="notes-section-card__chevron" />
-            </button>
-          </article>
-          <article class="patient-notes-forms-card paper-card">
-            <button
-              type="button"
-              class="patient-card-open notes-section-card"
-              onClick={() => navigate(notesFormsPath())}
-            >
-              <AppGlyph name="file-text" class="notes-section-card__icon" />
-              <span class="notes-section-card__text">
-                <span class="patient-card-title">Формы</span>
-                <span class="notes-section-card__description">
-                  Официальные бланки Минздрава с подстановкой данных пациента
-                </span>
-              </span>
-              <AppGlyph name="caret-right" class="notes-section-card__chevron" />
-            </button>
-          </article>
-          <article class="patient-notes-template-card paper-card">
-            <button
-              type="button"
-              class="patient-card-open notes-section-card"
-              onClick={() => navigate(notesTemplatesPath())}
-            >
-              <AppGlyph name="notepad" class="notes-section-card__icon" />
-              <span class="notes-section-card__text">
-                <span class="patient-card-title">Ваши шаблоны</span>
-                <span class="notes-section-card__description">
-                  Бланки осмотров, отчётов и других рабочих записей
-                </span>
-              </span>
-              <AppGlyph name="caret-right" class="notes-section-card__chevron" />
-            </button>
-          </article>
           <For each={visibleCards()}>
             {(card) => {
               const notes = () => notesForCard(card.id);
@@ -1645,7 +1687,14 @@ export function NotesView(props: {
                   <button
                     type="button"
                     class="patient-card-open"
-                    onClick={() => navigate(notesPath(card.id))}
+                    onClick={() =>
+                      navigate(
+                        notesCardEntryPath(
+                          card.id,
+                          notes().map((note) => note.id),
+                        ),
+                      )
+                    }
                   >
                     <span class="patient-card-title">{card.title}</span>
                     <Show when={card.summary}>
@@ -1658,32 +1707,45 @@ export function NotesView(props: {
                     </small>
                   </button>
                   <div class="patient-card-corner-actions">
-                    <button
-                      type="button"
-                      class="patient-card-icon-action"
-                      aria-label={`Экспортировать карточку «${card.title}»`}
-                      title="Экспортировать карточку"
-                      disabled={backupBusy()}
-                      onClick={() => void exportCardBackup(card)}
+                    <AppContextMenu
+                      actions={[
+                        {
+                          id: 'collection',
+                          label: 'Открыть коллекцию',
+                          icon: 'folder-open',
+                          onSelect: () => navigate(notesPath(card.id)),
+                        },
+                        {
+                          id: 'export',
+                          label: 'Экспортировать карточку',
+                          icon: 'share',
+                          onSelect: () => void exportCardBackup(card),
+                        },
+                        {
+                          id: 'delete',
+                          label: 'Удалить карточку',
+                          icon: 'trash',
+                          danger: true,
+                          onSelect: () =>
+                            setDeleteTarget({
+                              kind: 'card',
+                              id: card.id,
+                              title: card.title,
+                              returnPath: null,
+                            }),
+                        },
+                      ]}
+                      hideButton
                     >
-                      <AppGlyph name="download" class="patient-card-icon-action__icon" />
-                    </button>
-                    <button
-                      type="button"
-                      class="patient-card-icon-action danger"
-                      aria-label={`Удалить карточку «${card.title}»`}
-                      title="Удалить карточку"
-                      onClick={() =>
-                        setDeleteTarget({
-                          kind: 'card',
-                          id: card.id,
-                          title: card.title,
-                          returnPath: null,
-                        })
-                      }
-                    >
-                      <AppGlyph name="trash" class="patient-card-icon-action__icon" />
-                    </button>
+                      <button
+                        class="patient-card-icon-action"
+                        type="button"
+                        aria-label={`Действия карточки «${card.title}»`}
+                        onClick={requestContextMenu}
+                      >
+                        <AppGlyph name="menu" class="patient-card-icon-action__icon" />
+                      </button>
+                    </AppContextMenu>
                   </div>
                 </article>
               );
@@ -1694,32 +1756,8 @@ export function NotesView(props: {
           <p class="patient-notes-empty paper-card">
             {notesSearchQuery().trim()
               ? 'По запросу ничего не найдено.'
-              : 'Пока нет карточек. Создайте первую, чтобы вести записи по пациенту.'}
+              : 'Пока нет карточек. Создайте первую заметку.'}
           </p>
-        </Show>
-
-        <Show when={floatingControlsHost()}>
-          {(host) => (
-            <Portal mount={host()}>
-              <AppContextMenu
-                class="patient-notes-create-menu"
-                actions={createMenuActions()}
-                hideButton
-              >
-                <button
-                  class="patient-notes-fab floating-window-controls__item"
-                  type="button"
-                  aria-label="Добавить"
-                  title="Добавить"
-                  onClick={requestContextMenu}
-                >
-                  <span class="patient-notes-fab__icon" aria-hidden="true">
-                    +
-                  </span>
-                </button>
-              </AppContextMenu>
-            </Portal>
-          )}
         </Show>
       </Show>
 
@@ -1782,7 +1820,7 @@ export function NotesView(props: {
           fallback={
             <div class="notes-route-missing paper-card">
               <p>Карточка не найдена.</p>
-              <button type="button" onClick={() => navigate(notesPath())}>
+              <button type="button" onClick={() => navigateBack(notesMyNotesPath())}>
                 Вернуться к заметкам
               </button>
             </div>
@@ -1797,8 +1835,8 @@ export function NotesView(props: {
                   <button
                     class="knowledge-back-button"
                     type="button"
-                    aria-label={props.backToFiles ? 'К файлам' : 'Назад к заметкам'}
-                    onClick={() => navigate(notesPath())}
+                    aria-label="Назад к заметкам"
+                    onClick={() => navigateBack(notesMyNotesPath())}
                   >
                     <AppGlyph name="arrow-left" />
                   </button>
@@ -1807,8 +1845,8 @@ export function NotesView(props: {
                   <AppBreadcrumbs
                     items={[
                       {
-                        label: props.backToFiles ? 'Мои файлы' : 'Заметки',
-                        href: props.backToFiles ? USER_LIBRARY_CATALOG_HASH : notesPath(),
+                        label: 'Ваши заметки',
+                        href: notesMyNotesPath(),
                       },
                       {
                         label: card().title,
@@ -1870,7 +1908,7 @@ export function NotesView(props: {
                           kind: 'card',
                           id: card().id,
                           title: card().title,
-                          returnPath: notesPath(),
+                          returnPath: notesMyNotesPath(),
                         })
                       }
                     >
@@ -1987,7 +2025,7 @@ export function NotesView(props: {
           fallback={
             <div class="notes-route-missing paper-card">
               <p>Карточка или запись не найдена.</p>
-              <button type="button" onClick={() => navigate(notesPath())}>
+              <button type="button" onClick={() => navigateBack(notesMyNotesPath())}>
                 Вернуться к заметкам
               </button>
             </div>
@@ -1998,61 +2036,60 @@ export function NotesView(props: {
             const note = activeNote;
             const recordActions = (): JSX.Element => (
               <Show when={note()}>
-                {(currentNote) => (
-                  <>
-                    <button
-                      class="notes-route-heading__previous patient-card-icon-action"
-                      classList={{
-                        'notes-route-heading__previous--active': viewingPreviousRevision(),
-                      }}
-                      type="button"
-                      aria-label={
-                        viewingPreviousRevision()
-                          ? 'Скрыть предыдущую редакцию'
-                          : 'Показать предыдущую редакцию'
-                      }
-                      aria-expanded={viewingPreviousRevision()}
-                      title={
-                        viewingPreviousRevision()
-                          ? 'Скрыть предыдущую редакцию'
-                          : 'Предыдущая редакция'
-                      }
-                      disabled={!previousRevisionDiffers()}
-                      onClick={() => setShowPreviousRevision((visible) => !visible)}
-                    >
-                      <AppGlyph name="share-fat" class="notes-route-heading__previous-icon" />
-                    </button>
-                    <ItemBookmarkMenu
-                      item={{
-                        kind: 'note',
-                        id: currentNote().id,
-                        parentId: card().id,
-                        title:
-                          currentNote().title || currentNote().text.slice(0, 80) || 'Без названия',
-                      }}
-                    />
-                    <button
-                      class="notes-route-heading__delete patient-record-delete patient-card-icon-action danger"
-                      type="button"
-                      aria-label="Удалить запись"
-                      title="Удалить запись"
-                      disabled={viewingPreviousRevision()}
-                      onClick={() =>
+                {(currentNote) => {
+                  const noteTitle = () =>
+                    currentNote().title || currentNote().text.slice(0, 80) || 'Без названия';
+                  const menuActions: readonly AppContextMenuAction[] = [
+                    {
+                      id: 'history',
+                      label: 'История редакций',
+                      icon: 'history',
+                      onSelect: openRevisionHistory,
+                    },
+                    {
+                      id: 'bookmark',
+                      label: 'В избранное и коллекции',
+                      icon: 'bookmark',
+                      onSelect: () => setNoteBookmarkOpen(true),
+                    },
+                    {
+                      id: 'delete',
+                      label: 'Удалить запись',
+                      icon: 'trash',
+                      danger: true,
+                      onSelect: () =>
                         setDeleteTarget({
                           kind: 'note',
                           id: currentNote().id,
-                          title:
-                            currentNote().title ||
-                            currentNote().text.slice(0, 80) ||
-                            'Без названия',
+                          title: noteTitle(),
                           returnPath: notesPath(card().id),
-                        })
-                      }
-                    >
-                      <AppGlyph name="trash" class="patient-card-icon-action__icon" />
-                    </button>
-                  </>
-                )}
+                        }),
+                    },
+                  ];
+                  return (
+                    <>
+                      <AppContextMenu
+                        actions={menuActions}
+                        buttonLabel="Действия с записью"
+                        buttonIcon="dots-three"
+                        buttonClass="reader-actions__button"
+                      >
+                        <span class="sr-only">Действия с записью</span>
+                      </AppContextMenu>
+                      <ItemBookmarkMenu
+                        hiddenTrigger
+                        open={noteBookmarkOpen()}
+                        onOpenChange={setNoteBookmarkOpen}
+                        item={{
+                          kind: 'note',
+                          id: currentNote().id,
+                          parentId: card().id,
+                          title: noteTitle(),
+                        }}
+                      />
+                    </>
+                  );
+                }}
               </Show>
             );
             const recordHeading = (): JSX.Element => (
@@ -2064,8 +2101,7 @@ export function NotesView(props: {
                     class="notes-route-heading__back knowledge-back-button"
                     type="button"
                     aria-label="Назад к записям"
-                    disabled={viewingPreviousRevision()}
-                    onClick={() => navigate(notesPath(card().id))}
+                    onClick={() => navigateBack(notesPath(card().id))}
                   >
                     <AppGlyph name="arrow-left" />
                   </button>
@@ -2078,7 +2114,6 @@ export function NotesView(props: {
                     value={recordTitleDraft()}
                     placeholder="Новая запись"
                     aria-label="Название записи"
-                    disabled={viewingPreviousRevision()}
                     onInput={(event) => setRecordTitleDraft(event.currentTarget.value)}
                     onBlur={commitRecordTitle}
                     onKeyDown={(event) => {
@@ -2096,63 +2131,52 @@ export function NotesView(props: {
             );
             // Tags, reminder chip and attachments belong to the record, not to one editor mode.
             const recordTags = (): JSX.Element => (
-              <>
-                <div class="patient-note-form__categories">
-                  <label
-                    class="patient-note-form__categories-label"
-                    for="patient-note-categories"
-                    data-no-press=""
-                  >
-                    Теги
-                  </label>
-                  <div class="patient-note-form__categories-control">
-                    <For each={noteCategories()}>
-                      {(category, index) => (
-                        <span class="patient-note-form__category">
-                          <NoteCategoryLabel category={category} />
-                          <button
-                            type="button"
-                            class="patient-note-form__category-remove"
-                            data-no-press=""
-                            aria-label={`Удалить тег «${category}»`}
-                            title={`Удалить тег «${category}»`}
-                            disabled={viewingPreviousRevision()}
-                            onClick={() =>
-                              setNoteCategories((current) =>
-                                current.filter((_, categoryIndex) => categoryIndex !== index()),
-                              )
-                            }
-                          >
-                            <AppGlyph
-                              name="close"
-                              class="patient-note-form__category-remove-icon"
-                            />
-                          </button>
-                        </span>
-                      )}
-                    </For>
-                    <input
-                      id="patient-note-categories"
-                      class="patient-note-form__categories-input"
-                      type="text"
-                      aria-label="Теги записи"
-                      value={noteCategoryInput()}
-                      placeholder={
-                        noteCategories().length > 0 ? 'Добавить тег' : 'Например: контроль'
-                      }
-                      disabled={viewingPreviousRevision()}
-                      onInput={(event) => {
+              <div class="patient-note-form__categories">
+                <div class="patient-note-form__categories-control">
+                  <For each={noteCategories()}>
+                    {(category, index) => (
+                      <span class="patient-note-form__category">
+                        <NoteCategoryLabel category={category} />
+                        <button
+                          type="button"
+                          class="patient-note-form__category-remove"
+                          data-no-press=""
+                          aria-label={`Удалить тег «${category}»`}
+                          title={`Удалить тег «${category}»`}
+                          onClick={() =>
+                            setNoteCategories((current) =>
+                              current.filter((_, categoryIndex) => categoryIndex !== index()),
+                            )
+                          }
+                        >
+                          <AppGlyph name="close" class="patient-note-form__category-remove-icon" />
+                        </button>
+                      </span>
+                    )}
+                  </For>
+                  <input
+                    id="patient-note-categories"
+                    class="patient-note-form__categories-input"
+                    type="text"
+                    aria-label="Теги записи"
+                    value={noteCategoryInput()}
+                    placeholder={noteCategories().length > 0 ? '+ тег' : '# добавить тег'}
+                    onInput={(event) => {
+                      event.currentTarget.value = handleNoteCategoriesInput(
+                        event.currentTarget.value,
+                      );
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && noteCategoryInput().trim()) {
+                        event.preventDefault();
                         event.currentTarget.value = handleNoteCategoriesInput(
-                          event.currentTarget.value,
+                          `${noteCategoryInput()} `,
                         );
-                      }}
-                    />
-                  </div>
-                  <small class="patient-note-form__categories-hint">
-                    Нажмите пробел, запятую или точку с запятой, чтобы добавить тег
-                  </small>
+                      }
+                    }}
+                  />
                 </div>
-              </>
+              </div>
             );
             const recordReminderChip = (): JSX.Element => {
               const persisted = () => activeNote()?.reminder;
@@ -2183,7 +2207,6 @@ export function NotesView(props: {
                     <button
                       type="button"
                       class="note-reminder-chip__main"
-                      disabled={viewingPreviousRevision()}
                       aria-label={`Изменить напоминание: ${chipDateLabel()}`}
                       onClick={openReminderModal}
                     >
@@ -2197,7 +2220,7 @@ export function NotesView(props: {
                         <Show when={done()}> · выполнено</Show>
                       </span>
                     </button>
-                    <Show when={!done() && !viewingPreviousRevision()}>
+                    <Show when={!done()}>
                       <button
                         type="button"
                         class="note-reminder-chip__remove"
@@ -2220,43 +2243,63 @@ export function NotesView(props: {
                 error={imageError()}
                 onFilesChange={setPendingImages}
                 onError={setImageError}
-                disabled={viewingPreviousRevision()}
               />
+            );
+            const recordResults = (): JSX.Element => (
+              <Show when={note()}>
+                {(currentNote) => (
+                  <NoteAttachedResults
+                    results={currentNote().attachedResults ?? []}
+                    variant="editor"
+                  />
+                )}
+              </Show>
+            );
+            const recordRelatedDocuments = (): JSX.Element => (
+              <Show when={note()}>
+                {(currentNote) => (
+                  <div class="patient-record-editor-aside">
+                    <Show
+                      when={relatedDocumentsLoading() || relatedDocuments(currentNote()).length > 0}
+                    >
+                      <div class="patient-note-related paper-card">
+                        <span>По теме:</span>
+                        <Show
+                          when={!relatedDocumentsLoading()}
+                          fallback={
+                            <span class="patient-note-related__loading" role="status">
+                              Подбираем документы по теме…
+                            </span>
+                          }
+                        >
+                          <For each={relatedDocuments(currentNote())}>
+                            {(document) => (
+                              <button
+                                type="button"
+                                onClick={() => openDocumentOverlay(document.id)}
+                              >
+                                {document.title}
+                              </button>
+                            )}
+                          </For>
+                        </Show>
+                      </div>
+                    </Show>
+                  </div>
+                )}
+              </Show>
             );
             return (
               <>
                 <Show when={!editorFullscreen()}>{recordHeading()}</Show>
-                <div
-                  class="patient-note-form patient-record-editor"
-                  classList={{
-                    'patient-record-editor--previous-revision': viewingPreviousRevision(),
-                  }}
-                >
-                  <Show when={viewingPreviousRevision()}>
-                    <div class="patient-note-previous-revision__banner">
-                      <span class="patient-note-previous-revision__label">Предыдущая редакция</span>
-                      <span class="patient-note-previous-revision__mode">Только просмотр</span>
-                    </div>
-                  </Show>
-                  <Show when={draftRecovered() && !viewingPreviousRevision()}>
-                    <p class="patient-note-autosave-status" role="status">
-                      Черновик восстановлен
-                    </p>
-                  </Show>
+                <div class="patient-note-form patient-record-editor">
                   <Show when={!editorFullscreen()}>
                     {recordTags()}
                     {recordReminderChip()}
-                  </Show>
-                  <Show when={note()}>
-                    {(currentNote) => (
-                      <NoteAttachedResults
-                        results={currentNote().attachedResults ?? []}
-                        variant="editor"
-                      />
-                    )}
+                    {recordResults()}
                   </Show>
                   <NoteMarkdownEditor
-                    onExitFullscreen={() => navigate(notesPath(card().id))}
+                    onExitFullscreen={() => navigateBack(notesPath(card().id))}
                     onFullscreenChange={setEditorFullscreen}
                     titleValue={recordTitleDraft()}
                     titlePlaceholder="Новая запись"
@@ -2265,11 +2308,20 @@ export function NotesView(props: {
                     fullscreenChromeActions={recordActions}
                     fullscreenHeader={() => (
                       <>
+                        <p class="patient-note-autosave-status" role="status">
+                          {saveStatus()}
+                        </p>
                         {recordTags()}
                         {recordReminderChip()}
+                        {recordResults()}
                       </>
                     )}
-                    fullscreenFooter={recordExtras}
+                    fullscreenFooter={() => (
+                      <>
+                        {recordExtras()}
+                        {recordRelatedDocuments()}
+                      </>
+                    )}
                     exitFullscreenLabel="Назад к записям"
                     autofocus={!editing()}
                     label={editing() ? 'Текст записи' : `Новая заметка для ${card().title}`}
@@ -2282,11 +2334,7 @@ export function NotesView(props: {
                       const current = note();
                       return current ? `note:${current.id}` : `new:${card().id}`;
                     })()}
-                    value={
-                      viewingPreviousRevision()
-                        ? (previousRevision()?.text ?? noteDraft())
-                        : noteDraft()
-                    }
+                    value={noteDraft()}
                     onChange={handleNoteDraftChange}
                     documents={documents()}
                     priorityDocumentIds={note()?.relatedDocumentIds ?? []}
@@ -2310,18 +2358,6 @@ export function NotesView(props: {
                       return;
                     }}
                     onOpenLink={(target) => {
-                      // Leaving commits the record, but a new record needs text to be created;
-                      // otherwise its pending drawing would be discarded with the draft.
-                      if (
-                        route().kind === 'new-record' &&
-                        !noteDraft().trim() &&
-                        pendingImages().length > 0
-                      ) {
-                        toast.info(
-                          'Добавьте текст записи: без него новая запись не сохранится вместе со схемой.',
-                        );
-                        return;
-                      }
                       window.location.hash = target;
                     }}
                     onOpenImages={() =>
@@ -2333,9 +2369,15 @@ export function NotesView(props: {
                     hasReminder={hasActiveReminder()}
                     onOpenReminders={openReminderModal}
                     onRecordAudio={(file, ownerId) => {
-                      const noteId = ownerId.startsWith('note:')
-                        ? ownerId.slice('note:'.length)
-                        : '';
+                      let noteId = ownerId.startsWith('note:') ? ownerId.slice('note:'.length) : '';
+                      if (!noteId && ownerId === `new:${card().id}`) {
+                        // A voice recording may be the first content of a note. Materialize its id
+                        // before persisting so the editor can remove/transcribe that exact file.
+                        flushNoteEditors();
+                        clearTimeout(autosaveTimer);
+                        commitEditor(true, true);
+                        noteId = activeNote()?.id ?? '';
+                      }
                       if (noteId) {
                         return addNoteFiles(noteId, [file])
                           .then((records) => {
@@ -2369,64 +2411,19 @@ export function NotesView(props: {
                         setPendingImages((current) => current.filter((item) => item !== file));
                       }
                     }}
-                    disabled={viewingPreviousRevision()}
                   />
-                  <Show when={!editorFullscreen()}>{recordExtras()}</Show>
+                  <Show when={!editorFullscreen()}>
+                    {recordExtras()}
+                    {recordRelatedDocuments()}
+                  </Show>
                 </div>
 
-                <Show when={viewingPreviousRevision()}>
-                  <div class="patient-note-previous-revision__restore">
-                    <Button
-                      class="patient-note-previous-revision__restore-button"
-                      type="button"
-                      variant="primary"
-                      icon={
-                        <AppGlyph
-                          name="share-fat"
-                          class="patient-note-previous-revision__restore-icon"
-                        />
-                      }
-                      onClick={restorePreviousRevision}
-                    >
-                      Вернуть прошлую редакцию
-                    </Button>
-                  </div>
-                </Show>
-
-                <Show when={!viewingPreviousRevision() ? note() : null}>
-                  {(currentNote) => (
-                    <div class="patient-record-editor-aside">
-                      <Show
-                        when={
-                          relatedDocumentsLoading() || relatedDocuments(currentNote()).length > 0
-                        }
-                      >
-                        <div class="patient-note-related paper-card">
-                          <span>По теме:</span>
-                          <Show
-                            when={!relatedDocumentsLoading()}
-                            fallback={
-                              <span class="patient-note-related__loading" role="status">
-                                Подбираем документы по теме…
-                              </span>
-                            }
-                          >
-                            <For each={relatedDocuments(currentNote())}>
-                              {(document) => (
-                                <button
-                                  type="button"
-                                  onClick={() => openDocumentOverlay(document.id)}
-                                >
-                                  {document.title}
-                                </button>
-                              )}
-                            </For>
-                          </Show>
-                        </div>
-                      </Show>
-                    </div>
-                  )}
-                </Show>
+                <NoteRevisionDialog
+                  open={historyOpen()}
+                  revisions={revisions()}
+                  onRestore={restoreRevision}
+                  onClose={() => setHistoryOpen(false)}
+                />
 
                 <OverlayDialog
                   open={reminderOpen()}

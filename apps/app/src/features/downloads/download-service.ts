@@ -1,3 +1,4 @@
+import { watchNetwork } from '@/systems/networking-system';
 import { RELEASE_VERSION } from '../../../../../release';
 import { DownloadQueue } from './download-queue';
 
@@ -19,16 +20,7 @@ export function getDownloadQueue(): DownloadQueue {
     RELEASE_VERSION,
   );
   shared = queue;
-  if (typeof window !== 'undefined') {
-    const online = (): void => queue.setOnline(navigator.onLine !== false);
-    online();
-    window.addEventListener('online', online);
-    window.addEventListener('offline', online);
-    stopNetworkListeners = () => {
-      window.removeEventListener('online', online);
-      window.removeEventListener('offline', online);
-    };
-  }
+  stopNetworkListeners = watchNetwork((online) => queue.setOnline(online));
   return queue;
 }
 

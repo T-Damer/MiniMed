@@ -39,6 +39,7 @@
   align-items: center;
   margin: 0;
   padding: 0;
+  contain: layout style;
 }
 
 .list-row--with-details {

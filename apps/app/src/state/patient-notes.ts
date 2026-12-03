@@ -114,6 +114,7 @@ export interface PatientNoteDraft {
 export interface PatientNoteRevision {
   readonly noteId: string;
   readonly text: string;
+  readonly title?: string;
   readonly savedAt: string;
 }
 
@@ -159,6 +160,7 @@ function isPatientNoteRevision(value: unknown): value is PatientNoteRevision {
   const candidate = value as Partial<PatientNoteRevision>;
   return (
     typeof candidate.noteId === 'string' &&
+    (candidate.title === undefined || typeof candidate.title === 'string') &&
     typeof candidate.text === 'string' &&
     typeof candidate.savedAt === 'string'
   );
@@ -225,19 +227,49 @@ export function removePatientNoteDraft(noteId: string): void {
   writeNoteStorage(PATIENT_NOTE_DRAFTS_KEY, drafts);
 }
 
-export function loadPreviousPatientNoteRevision(noteId: string): PatientNoteRevision | null {
+export const NOTE_REVISION_LIMIT = 50;
+export const NOTE_REVISION_INTERVAL_MS = 30_000;
+
+export function loadPatientNoteRevisions(noteId: string): readonly PatientNoteRevision[] {
   const value = readNoteStorage(PATIENT_NOTE_REVISIONS_KEY)[noteId];
-  return isPatientNoteRevision(value) ? value : null;
+  if (Array.isArray(value)) return value.filter(isPatientNoteRevision).slice(-NOTE_REVISION_LIMIT);
+  return isPatientNoteRevision(value) ? [value] : [];
+}
+
+export function loadPreviousPatientNoteRevision(noteId: string): PatientNoteRevision | null {
+  return loadPatientNoteRevisions(noteId).at(-1) ?? null;
+}
+
+/** The pre-edit state is retained once per interval; restoration always retains the replaced state. */
+export function capturePatientNoteRevision(
+  note: PatientNote,
+  at = Date.now(),
+  force = false,
+): void {
+  const history = loadPatientNoteRevisions(note.id);
+  const latest = history.at(-1);
+  if (latest?.text === note.text && latest.title === note.title) return;
+  if (!force && latest && at - Date.parse(latest.savedAt) < NOTE_REVISION_INTERVAL_MS) return;
+  const revisions = readNoteStorage(PATIENT_NOTE_REVISIONS_KEY);
+  revisions[note.id] = [
+    ...history,
+    {
+      noteId: note.id,
+      text: note.text,
+      title: note.title,
+      savedAt: new Date(at).toISOString(),
+    } satisfies PatientNoteRevision,
+  ].slice(-NOTE_REVISION_LIMIT);
+  // A failed revision write must not permit a restoration to overwrite the only current copy.
+  window.localStorage.setItem(PATIENT_NOTE_REVISIONS_KEY, JSON.stringify(revisions));
 }
 
 function savePreviousPatientNoteRevision(note: PatientNote): void {
-  const revisions = readNoteStorage(PATIENT_NOTE_REVISIONS_KEY);
-  revisions[note.id] = {
-    noteId: note.id,
-    text: note.text,
-    savedAt: new Date().toISOString(),
-  } satisfies PatientNoteRevision;
-  writeNoteStorage(PATIENT_NOTE_REVISIONS_KEY, revisions);
+  try {
+    capturePatientNoteRevision(note, Date.now(), true);
+  } catch {
+    console.warn('Не удалось сохранить предыдущую редакцию заметки.');
+  }
 }
 
 function removePatientNoteRevision(noteId: string): void {
@@ -714,6 +746,8 @@ export function addPatientNote(
     readonly attachedResults?: readonly NoteAttachedResult[];
     readonly categories?: readonly string[];
     readonly title?: string;
+    /** Editor records may contain only a title or attachments added immediately afterwards. */
+    readonly allowEmpty?: boolean;
   },
 ): PatientNotesSnapshot {
   const title = options?.title?.trim() ?? '';
@@ -721,7 +755,10 @@ export function addPatientNote(
   const attachedResults = normalizedAttachedResults(options?.attachedResults);
   const hasAttachments = (attachedResults?.length ?? 0) > 0;
   const current = loadPatientNotes();
-  if ((!trimmed && !hasAttachments) || !current.cards.some((card) => card.id === cardId)) {
+  if (
+    (!trimmed && !hasAttachments && !options?.allowEmpty) ||
+    !current.cards.some((card) => card.id === cardId)
+  ) {
     return current;
   }
   if (parentNoteId && !current.notes.some((note) => note.id === parentNoteId)) return current;
@@ -731,7 +768,7 @@ export function addPatientNote(
     cardId,
     parentNoteId,
     title,
-    text: trimmed,
+    text: options?.allowEmpty ? text : trimmed,
     createdAt: now,
     updatedAt: now,
     categories:
@@ -766,6 +803,45 @@ export function updatePatientNote(noteId: string, text: string): PatientNotesSna
         : note,
     ),
   });
+}
+
+/** One editor save persists title and body together, including a deliberately cleared body. */
+export function savePatientNoteContent(
+  noteId: string,
+  content: { readonly title: string; readonly text: string },
+  forceRevision = false,
+  at = Date.now(),
+): PatientNotesSnapshot {
+  const current = loadPatientNotes();
+  const existing = current.notes.find((note) => note.id === noteId);
+  if (!existing || (existing.text === content.text && existing.title === content.title))
+    return current;
+  try {
+    capturePatientNoteRevision(existing, at, forceRevision);
+  } catch (cause) {
+    if (forceRevision) throw cause;
+    // History is optional on an ordinary autosave; never discard the latest typed text.
+    console.warn('Не удалось сохранить историю редакций заметки.');
+  }
+  return persist({
+    cards: current.cards,
+    notes: current.notes.map((note) =>
+      note.id === noteId ? { ...note, ...content, updatedAt: new Date(at).toISOString() } : note,
+    ),
+  });
+}
+
+export function restorePatientNoteRevision(
+  noteId: string,
+  revision: PatientNoteRevision,
+): PatientNotesSnapshot {
+  const note = loadPatientNotes().notes.find((entry) => entry.id === noteId);
+  if (!note || revision.noteId !== noteId) return loadPatientNotes();
+  return savePatientNoteContent(
+    noteId,
+    { title: revision.title ?? note.title, text: revision.text },
+    true,
+  );
 }
 
 export function updatePatientNoteTitle(noteId: string, title: string): PatientNotesSnapshot {
@@ -831,6 +907,8 @@ export async function enrichPatientNote(noteId: string, core: MedicalCore): Prom
     .map((group) => group.documentId)
     .slice(0, 5);
   const latest = loadPatientNotes();
+  const currentNote = latest.notes.find((item) => item.id === noteId);
+  if (!currentNote || currentNote.title !== note.title || currentNote.text !== note.text) return;
   persist({
     cards: latest.cards,
     notes: latest.notes.map((item) =>

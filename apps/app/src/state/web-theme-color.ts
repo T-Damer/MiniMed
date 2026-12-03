@@ -1,3 +1,5 @@
+import { colorTokens } from '@/registry/colors';
+
 /**
  * The browser's `theme-color` follows what is under the status bar (owner 2026-11-03: in an
  * installed web app the bar should match the page header, not show a fixed paper colour; owner
@@ -11,9 +13,41 @@
 
 const TRANSPARENT = /^(transparent|rgba\([^)]*,\s*0\))$/u;
 
+let cachedTheme = '';
+let elementColors = new WeakMap<Element, { key: string; background: string; band: string }>();
+const resolvedColors = new Map<string, string>();
+
+function themeKey(): string {
+  const root = document.documentElement;
+  return `${window.location.hash}|${root.className}|${root.getAttribute('style') ?? ''}|${root.getAttribute('data-theme') ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`;
+}
+
+function synchronizeThemeCache(): void {
+  const theme = themeKey();
+  if (theme === cachedTheme) return;
+  cachedTheme = theme;
+  elementColors = new WeakMap();
+  resolvedColors.clear();
+}
+
+function colorsFor(element: Element) {
+  synchronizeThemeCache();
+  const key = `${element.getAttribute('class') ?? ''}|${element.getAttribute('style') ?? ''}`;
+  const cached = elementColors.get(element);
+  if (cached?.key === key) return cached;
+  const style = getComputedStyle(element);
+  const colors = {
+    key,
+    background: style.backgroundColor,
+    band: style.getPropertyValue(colorTokens.heroBand).trim(),
+  };
+  elementColors.set(element, colors);
+  return colors;
+}
+
 function opaqueBackground(element: Element | null): string | undefined {
   for (let node = element; node; node = node.parentElement) {
-    const color = getComputedStyle(node).backgroundColor;
+    const color = colorsFor(node).background;
     if (color && !TRANSPARENT.test(color)) return color;
   }
   return undefined;
@@ -31,7 +65,7 @@ export function topEdgeColor(): string | undefined {
   // Pages kept alive behind the current one are hidden: the shown one has a box on screen.
   for (const hero of Array.from(document.querySelectorAll('.page--hero'))) {
     if (!hero.getClientRects().length) continue;
-    const band = getComputedStyle(hero).getPropertyValue('--page-hero-band').trim();
+    const band = colorsFor(hero).band;
     if (band) return band;
   }
   const probe = document.elementFromPoint(Math.round(window.innerWidth / 2), 1);
@@ -55,6 +89,9 @@ let colorProbe: HTMLSpanElement | undefined;
 
 /** Any CSS colour (a token, `color-mix`) as the browser computes it: `rgb(…)` / `rgba(…)`. */
 function computedColor(value: string): string {
+  synchronizeThemeCache();
+  const cached = resolvedColors.get(value);
+  if (cached !== undefined) return cached;
   if (!colorProbe) {
     colorProbe = document.createElement('span');
     colorProbe.hidden = true;
@@ -62,7 +99,9 @@ function computedColor(value: string): string {
   }
   colorProbe.style.color = '';
   colorProbe.style.color = value;
-  return getComputedStyle(colorProbe).color;
+  const color = getComputedStyle(colorProbe).color;
+  resolvedColors.set(value, color);
+  return color;
 }
 
 /**
@@ -111,7 +150,10 @@ export function watchTopEdgeContrast(
   const schedule = (): void => {
     if (!timer) timer = window.setTimeout(sync, 220);
   };
-  const observer = new MutationObserver(schedule);
+  const observer = new MutationObserver(() => {
+    synchronizeThemeCache();
+    schedule();
+  });
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['class', 'data-theme'],
@@ -160,7 +202,10 @@ export function installWebThemeColor(): () => void {
     if (!timer) timer = window.setTimeout(sync, 220);
   };
   const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-  const observer = new MutationObserver(schedule);
+  const observer = new MutationObserver(() => {
+    synchronizeThemeCache();
+    schedule();
+  });
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['class', 'data-theme'],

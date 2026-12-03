@@ -101,6 +101,28 @@ export function createIndexedDbShelfFacts(appVersion: string): ShelfFactsStore {
   let readFailureReported = false;
   let pruneScheduled = false;
   const unsaved = new Map<string, ShelfFacts>();
+  const memory = new Map<string, { facts: ShelfFacts; rows: number }>();
+  const inFlight = new Map<string, Promise<ShelfFacts | undefined>>();
+  let cachedRows = 0;
+  const remember = (file: string, facts: ShelfFacts): void => {
+    const rows =
+      1 +
+      Object.values(facts.listings ?? {}).reduce<number>(
+        (sum, value) => sum + (Array.isArray(value) ? value.length : 1),
+        0,
+      );
+    const previous = memory.get(file);
+    if (previous) cachedRows -= previous.rows;
+    memory.delete(file);
+    memory.set(file, { facts, rows });
+    cachedRows += rows;
+    // A single huge listing may still be streamed from IDB; smaller static metadata stays warm.
+    for (const [key, entry] of memory) {
+      if (cachedRows <= 32_768 && memory.size <= 512) break;
+      memory.delete(key);
+      cachedRows -= entry.rows;
+    }
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const connect = (): Promise<IDBDatabase> => {
@@ -201,15 +223,32 @@ export function createIndexedDbShelfFacts(appVersion: string): ShelfFactsStore {
     async load(file) {
       const waiting = unsaved.get(file);
       if (waiting) return waiting;
-      return read(file).catch((cause: unknown) => {
-        if (!readFailureReported) {
-          readFailureReported = true;
-          console.warn('Module facts were not read; the module files are asked instead.', cause);
-        }
-        return undefined;
-      });
+      const cached = memory.get(file);
+      if (cached) {
+        remember(file, cached.facts);
+        return cached.facts;
+      }
+      const existing = inFlight.get(file);
+      if (existing) return existing;
+      const pending = read(file)
+        .then((facts) => {
+          const latest = unsaved.get(file) ?? memory.get(file)?.facts ?? facts;
+          if (latest) remember(file, latest);
+          return latest;
+        })
+        .catch((cause: unknown) => {
+          if (!readFailureReported) {
+            readFailureReported = true;
+            console.warn('Module facts were not read; the module files are asked instead.', cause);
+          }
+          return undefined;
+        })
+        .finally(() => inFlight.delete(file));
+      inFlight.set(file, pending);
+      return pending;
     },
     save(file, facts) {
+      remember(file, facts);
       unsaved.set(file, facts);
       timer ??= setTimeout(() => {
         flush().catch((cause: unknown) => {

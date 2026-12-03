@@ -1,5 +1,7 @@
 export type NotesRoute =
   | { readonly kind: 'index' }
+  | { readonly kind: 'my' }
+  | { readonly kind: 'conversations' }
   | { readonly kind: 'patients' }
   | { readonly kind: 'new-patient' }
   | { readonly kind: 'patient'; readonly patientId: string; readonly episodeId?: string }
@@ -83,6 +85,8 @@ export function readNotesRoute(
   const [path, query] = notesPathAndQuery(hash);
   const parts = path.replace(/^#\/?/u, '').split('/');
   if (parts[0] !== 'notes' || !parts[1]) return { kind: 'index' };
+  if (parts[1] === 'my') return { kind: 'my' };
+  if (parts[1] === 'conversations') return { kind: 'conversations' };
   if (parts[1] === 'patients') {
     if (parts.length === 2) return { kind: 'patients' };
     if (parts[2] === 'new') return { kind: 'new-patient' };
@@ -370,7 +374,13 @@ export function isNotesFullscreenRoute(
 ): boolean {
   const [path, query] = notesPathAndQuery(hash);
   if (!path.startsWith('#/notes/')) return false;
-  return new URLSearchParams(query).get(FULLSCREEN_QUERY_KEY) === '1';
+  const route = readNotesRoute(hash);
+  // Old shared/bookmarked record links open the same editor as new links.
+  return (
+    route.kind === 'record' ||
+    route.kind === 'new-record' ||
+    new URLSearchParams(query).get(FULLSCREEN_QUERY_KEY) === '1'
+  );
 }
 
 export function withNotesFullscreen(hash: string, fullscreen: boolean): string {
@@ -415,4 +425,17 @@ export function diaryServicePath(): string {
 /** «Новый пациент»: an empty form, or the draft `draft` to continue. */
 export function diaryNewPatientPath(draft?: string): string {
   return draft ? `#/notes/diaries/new/${draft}` : '#/notes/diaries/new';
+}
+
+export function notesMyNotesPath(): string {
+  return '#/notes/my';
+}
+
+export function notesConversationsPath(): string {
+  return '#/notes/conversations';
+}
+
+/** A single-record card is a note; multi-record cards remain collections. */
+export function notesCardEntryPath(cardId: string, noteIds: readonly string[]): string {
+  return notesPath(cardId, noteIds.length === 1 ? noteIds[0] : undefined);
 }

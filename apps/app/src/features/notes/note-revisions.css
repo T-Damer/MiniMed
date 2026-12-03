@@ -1,0 +1,23 @@
+.note-revisions {
+  display: grid;
+  gap: 0.75rem;
+}
+.note-revisions__entry {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.75rem;
+}
+.note-revisions__date {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+.note-revisions__preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow: auto;
+  margin: 0;
+}

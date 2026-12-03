@@ -575,45 +575,20 @@
 }
 
 .patient-note-form__categories {
-  display: grid;
-  gap: 0.25rem;
+  display: block;
   min-width: 0;
-}
-
-.patient-note-form__categories-label {
-  color: var(--theme-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--theme-type-label);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  margin-block: 0.15rem 0.35rem;
 }
 
 .patient-note-form__categories-control {
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
-  min-height: 2.5rem;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.3rem 0.55rem;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--theme-radius-control);
-  background: var(--theme-surface-raised);
-  transition:
-    border-color var(--motion-fast, 140ms) var(--motion-ease, ease),
-    box-shadow var(--motion-fast, 140ms) var(--motion-ease, ease),
-    background-color var(--motion-fast, 140ms) var(--motion-ease, ease);
-}
-
-.patient-note-form__categories-control:focus-within {
-  border-color: var(--theme-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 22%, transparent);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .patient-note-form__categories-control:hover:not(:focus-within) {
-    border-color: color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border));
-  }
+  gap: 0.375rem;
+  padding: 0.125rem 0;
+  border: 0;
+  background: transparent;
 }
 
 .patient-note-form__category {
@@ -621,14 +596,15 @@
   max-width: 100%;
   min-width: 0;
   align-items: center;
-  gap: 0.2rem;
-  padding: 0.2rem 0.25rem 0.2rem 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--theme-accent) 40%, var(--theme-border));
+  gap: 0.22rem;
+  padding: 0.22rem 0.3rem 0.22rem 0.58rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 26%, var(--theme-border));
   border-radius: 999px;
   color: var(--theme-text);
-  background: var(--theme-accent-soft);
+  background: color-mix(in srgb, var(--theme-accent) 10%, var(--theme-surface-raised));
   font-size: 0.8125rem;
-  line-height: 1.2;
+  font-weight: 500;
+  line-height: 1.25;
 }
 
 .patient-note-form__category-label {
@@ -700,35 +676,49 @@
   height: 0.7rem;
 }
 
-.patient-note-form__categories-input {
-  flex: 1 1 8rem;
-  min-width: 6rem;
-  width: auto;
+.patient-note-form__categories-input.patient-note-form__categories-input {
+  flex: 0 1 7.5rem;
+  min-width: 5.5rem;
+  width: 7.5rem;
   min-height: 1.75rem;
-  padding: 0.2rem 0.15rem;
-  border: 0;
-  border-radius: 0;
+  padding: 0.22rem 0.55rem;
+  border: 1px dashed transparent;
+  border-radius: 999px;
   color: var(--theme-text);
   background: transparent;
   box-shadow: none;
   outline: none;
   font: inherit;
+  font-size: 0.8125rem;
+  transition:
+    border-color var(--motion-fast, 140ms) var(--motion-ease, ease),
+    background-color var(--motion-fast, 140ms) var(--motion-ease, ease);
 }
 
-.patient-note-form__categories-input:focus,
-.patient-note-form__categories-input:focus-visible {
+.patient-note-form__categories-input.patient-note-form__categories-input:focus,
+.patient-note-form__categories-input.patient-note-form__categories-input:focus-visible {
+  flex: 1 1 8rem;
+  border-color: color-mix(in srgb, var(--theme-accent) 48%, var(--theme-border));
+  background: var(--theme-surface-raised);
   outline: none;
   box-shadow: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .patient-note-form__categories-input:hover:not(:focus):not(:disabled) {
+    border-color: var(--theme-border);
+    background: color-mix(in srgb, var(--theme-surface-raised) 65%, transparent);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .patient-note-form__categories-control {
+  .patient-note-form__categories-input {
     transition: none;
   }
 }
 
 .patient-note-form__categories-input::placeholder {
-  color: var(--theme-placeholder);
+  color: var(--theme-text-muted);
 }
 
 .patient-note-form__categories-input:disabled {
@@ -1318,7 +1308,14 @@
   white-space: nowrap;
 }
 
-.note-text-search__toggle,
+.note-text-search__toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  cursor: pointer;
+  line-height: 0;
+}
+
 .note-text-search__button {
   display: grid;
   width: 2.25rem;
@@ -1335,10 +1332,6 @@
   line-height: 0;
 }
 
-.note-text-search__toggle {
-  border-radius: 50%;
-}
-
 .note-text-search__toggle:focus-visible,
 .note-text-search__button:focus-visible {
   outline: 0.125rem solid var(--theme-accent);
@@ -1346,12 +1339,16 @@
 }
 
 .note-text-search__icon.app-glyph {
-  width: 1rem;
-  height: 1rem;
+  width: 1.05rem;
+  height: 1.05rem;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .note-text-search__toggle:hover,
+  .note-text-search__toggle:hover {
+    border-color: color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border));
+    background: var(--theme-hover-surface);
+  }
+
   .note-text-search__button:hover {
     color: var(--theme-accent-contrast);
     border-color: var(--theme-accent);

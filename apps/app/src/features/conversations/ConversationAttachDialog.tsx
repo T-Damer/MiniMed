@@ -31,7 +31,11 @@ import {
 import { enableEncryptedVault } from '@/features/conversations/conversation-transcript';
 import type { TranscriptSegment } from '@/features/conversations/live-transcription';
 import { PulseDots } from '@/features/conversations/PulseDots';
-import { patientName, usePatientSnapshot } from '@/features/conversations/use-patient-snapshot';
+import {
+  recordingPatientId,
+  recordingPatientSubtitle,
+} from '@/features/conversations/recording-patient';
+import { usePatientSnapshot } from '@/features/conversations/use-patient-snapshot';
 import { useSpeechOffer } from '@/features/conversations/use-speech-offer';
 import {
   CONVERSATION_FORMS,
@@ -45,11 +49,6 @@ import { afterLayersClosed } from '@/state/history-layer';
 
 import './conversation-recorder.css';
 
-function sheetTitle(recording: ConversationRecording, from: 'stopped' | 'list'): string {
-  if (recording.status === 'interrupted') return 'Запись прервалась';
-  return from === 'stopped' ? 'Запись сохранена' : 'Запись беседы';
-}
-
 /**
  * One recording (REC1): the app's player with the waveform and the text following it, «Расшифровать»
  * for what is not text yet, the patient it belongs to (added to their card here, or opened from it)
@@ -60,7 +59,7 @@ export function ConversationRecordingSheet(props: {
   readonly onClose: () => void;
 }): JSX.Element {
   const [audioUrl, setAudioUrl] = createSignal('');
-  const [patientId, setPatientId] = createSignal(props.recording.patientId ?? '');
+  const [patientId, setPatientId] = createSignal(recordingPatientId(props.recording));
   const [episodeId, setEpisodeId] = createSignal('');
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal('');
@@ -191,27 +190,63 @@ export function ConversationRecordingSheet(props: {
     }
   };
 
-  const attachedName = (): string =>
-    props.recording.attachedTo
-      ? patientName(patients.snapshot(), props.recording.attachedTo.patientId) || 'Пациент'
-      : '';
-
   return (
     <OverlayDialog
       open
-      title={sheetTitle(props.recording, conversationSession.finishedFrom())}
-      subtitle={`${conversationTitle(props.recording)} · ${new Date(
-        props.recording.startedAt,
-      ).toLocaleString('ru-RU', {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      })}`}
+      title={`${conversationTitle(props.recording)} · ${new Date(props.recording.startedAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
+      subtitle={recordingPatientSubtitle(props.recording, patients.snapshot())}
       class="recording-sheet"
       bodyClass="recording-sheet__body"
       onClose={props.onClose}
     >
+      <div class="recording-sheet__patient">
+        <PatientPickerRow
+          profiles={patients.snapshot()?.profiles ?? []}
+          patientId={patientId()}
+          unlocked={patients.snapshot() !== null}
+          allowNone={false}
+          hint="Кому добавить запись"
+          onPatientChange={setPatientId}
+          onSnapshotChange={patients.setSnapshot}
+        />
+        <Show
+          when={
+            patientId() &&
+            patientId() !== props.recording.attachedTo?.patientId &&
+            episodes().length > 0
+          }
+        >
+          <SelectField
+            label="Визит"
+            value={episodeId()}
+            options={[
+              ...episodes().map((episode) => ({ value: episode.id, label: episode.title })),
+              { value: '', label: 'Без визита' },
+            ]}
+            onChange={(event) => setEpisodeId(event.currentTarget.value)}
+          />
+        </Show>
+        <Show when={patientId() && patientId() !== props.recording.attachedTo?.patientId}>
+          <Button
+            variant="primary"
+            disabled={saving() || !patients.snapshot()}
+            onClick={() => void attach()}
+          >
+            {saving()
+              ? 'Добавляем…'
+              : props.recording.attachedTo
+                ? 'Перенести запись'
+                : 'Добавить в карту'}
+          </Button>
+        </Show>
+        <Show when={props.recording.attachedTo}>
+          {(attached) => (
+            <Button variant="quiet" onClick={() => openPatient(attached().patientId)}>
+              Открыть карту
+            </Button>
+          )}
+        </Show>
+      </div>
       <Show when={props.recording.status === 'interrupted'}>
         <p class="recording-sheet__note">
           Приложение закрылось во время записи. Всё, что успело записаться, сохранено.
@@ -325,49 +360,6 @@ export function ConversationRecordingSheet(props: {
         </Show>
       </Show>
 
-      <div class="recording-sheet__patient">
-        <Show
-          when={props.recording.attachedTo}
-          fallback={
-            <>
-              <PatientPickerRow
-                profiles={patients.snapshot()?.profiles ?? []}
-                patientId={patientId()}
-                unlocked={patients.snapshot() !== null}
-                allowNone={false}
-                hint="Кому добавить запись"
-                onPatientChange={setPatientId}
-                onSnapshotChange={patients.setSnapshot}
-              />
-              <Show when={patientId() && episodes().length > 0}>
-                <SelectField
-                  label="Визит"
-                  value={episodeId()}
-                  options={[
-                    ...episodes().map((episode) => ({ value: episode.id, label: episode.title })),
-                    { value: '', label: 'Без визита' },
-                  ]}
-                  onChange={(event) => setEpisodeId(event.currentTarget.value)}
-                />
-              </Show>
-            </>
-          }
-        >
-          {(attached) => (
-            <div class="recording-sheet__filed">
-              <AppGlyph name="users" class="recording-sheet__filed-icon" />
-              <span class="recording-sheet__filed-text">
-                <span class="recording-sheet__filed-label">В карте пациента</span>
-                <span class="recording-sheet__filed-name">{attachedName()}</span>
-              </span>
-              <Button variant="quiet" onClick={() => openPatient(attached().patientId)}>
-                Открыть
-              </Button>
-            </div>
-          )}
-        </Show>
-      </div>
-
       <Show when={error()}>
         <p class="recording-sheet__error" role="alert">
           {error()}
@@ -382,25 +374,9 @@ export function ConversationRecordingSheet(props: {
           title="Удалить запись"
           onClick={() => setConfirmDelete(true)}
         />
-        <Show
-          when={!props.recording.attachedTo}
-          fallback={
-            <Button variant="primary" onClick={props.onClose}>
-              Готово
-            </Button>
-          }
-        >
-          <Button variant="quiet" onClick={props.onClose}>
-            Позже
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!patientId() || saving()}
-            onClick={() => void attach()}
-          >
-            {saving() ? 'Добавляем…' : 'Добавить в карту'}
-          </Button>
-        </Show>
+        <Button variant="primary" onClick={props.onClose}>
+          Готово
+        </Button>
       </div>
       <ConfirmationDialog
         open={confirmDelete()}

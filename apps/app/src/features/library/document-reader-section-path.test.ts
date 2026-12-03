@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   hasHeadingPassedLine,
+  pickCachedHeadingIndex,
   pickStuckHeadingIndex,
   sameTitlePath,
   sectionPathLabel,
@@ -86,5 +87,20 @@ describe('sectionPathLabel', () => {
     expect(sectionPathLabel('Приложение Б. Алгоритмы действий врача')).toBe('Приложение Б.');
     expect(sectionPathLabel('Критерии оценки качества')).toBe('Критерии оценки качества');
     expect(sectionPathLabel('2019 год')).toBe('2019');
+  });
+});
+
+describe('cached heading geometry', () => {
+  it('uses document coordinates across scroll and jump without reading DOM geometry', () => {
+    const metrics = [
+      { top: 100, bottom: 140 },
+      { top: 300, bottom: 340 },
+      { top: 500, bottom: 540 },
+    ];
+    expect(pickCachedHeadingIndex(metrics, 120)).toBe(-1);
+    expect(pickCachedHeadingIndex(metrics, 140)).toBe(0);
+    expect(pickCachedHeadingIndex(metrics, 501)).toBe(2);
+    expect(pickCachedHeadingIndex(metrics, 299)).toBe(0);
+    expect(pickCachedHeadingIndex(metrics, 99)).toBe(-1);
   });
 });

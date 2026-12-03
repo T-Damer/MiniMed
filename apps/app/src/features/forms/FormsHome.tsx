@@ -1,11 +1,13 @@
-import { For, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { PAGE_HEROES } from '@/app/page-heroes';
 
+import { createDebouncedValue } from '@/components/debounced-value';
 import { ListGroup, ListRow } from '@/components/ListRow';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
+import { QueryEmptyState } from '@/components/QueryEmptyState';
 import { Heading } from '@/components/Text';
-import { listFormSchemas } from '@/features/forms/form-registry';
+import { searchFormSchemas } from '@/features/forms/form-registry';
 import { notesFormsPath, notesPath, notesPatientsPath } from '@/features/notes/notes-routing';
 import '@/styles/forms.css';
 import { navigateBack } from '@/state/app-back';
@@ -16,6 +18,9 @@ export function FormsHome(props: {
   readonly episodeId?: string | undefined;
   readonly onNavigate: (path: string) => void;
 }): JSX.Element {
+  const [query, setQuery] = createSignal('');
+  const settledQuery = createDebouncedValue(query, 150);
+  const forms = createMemo(() => searchFormSchemas(settledQuery()));
   return (
     <section class="forms-workspace" aria-label="Формы">
       <Page
@@ -30,6 +35,12 @@ export function FormsHome(props: {
           />
         }
         title={<Heading depth={1}>Формы</Heading>}
+        headerSearch={{
+          value: query(),
+          onInput: setQuery,
+          placeholder: 'Формы',
+          ariaLabel: 'Поиск форм',
+        }}
         help={
           <>
             <p>Официальные учётные формы Минздрава.</p>
@@ -41,27 +52,29 @@ export function FormsHome(props: {
         }
         helpTitle="О формах"
       />
-      <ListGroup class="forms-home__list" label="Формы">
-        <For each={listFormSchemas()}>
-          {(schema) => (
-            <ListRow
-              class="forms-home__card"
-              icon="file-text"
-              tone="blue"
-              title={schema.title}
-              subtitle={`Форма № ${schema.formNumber}`}
-              onClick={() =>
-                props.onNavigate(
-                  notesFormsPath(schema.id, {
-                    ...(props.patientId ? { patientId: props.patientId } : {}),
-                    ...(props.episodeId ? { episodeId: props.episodeId } : {}),
-                  }),
-                )
-              }
-            />
-          )}
-        </For>
-      </ListGroup>
+      <Show when={forms().length > 0} fallback={<QueryEmptyState />}>
+        <ListGroup class="forms-home__list" label="Формы">
+          <For each={forms()}>
+            {(schema) => (
+              <ListRow
+                class="forms-home__card"
+                icon="file-text"
+                tone="blue"
+                title={schema.title}
+                subtitle={`Форма № ${schema.formNumber}`}
+                onClick={() =>
+                  props.onNavigate(
+                    notesFormsPath(schema.id, {
+                      ...(props.patientId ? { patientId: props.patientId } : {}),
+                      ...(props.episodeId ? { episodeId: props.episodeId } : {}),
+                    }),
+                  )
+                }
+              />
+            )}
+          </For>
+        </ListGroup>
+      </Show>
     </section>
   );
 }

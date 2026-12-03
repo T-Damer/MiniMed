@@ -1,10 +1,10 @@
 import { type Accessor, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
-
 import { getDownloadQueue } from '@/features/downloads/download-service';
 import { useDownloadsPause } from '@/features/downloads/use-downloads-pause';
 import { isModuleReleased } from '@/features/modules/local-packaged-modules';
 import { useModuleInstaller } from '@/features/sections/use-module-installer';
 import { E5_MODEL_TOTAL_BYTES } from '@/features/semantic/e5-model';
+import { confirmBatchDownload } from '@/systems/download-system';
 import { type FullDownloadPlan, fullDownloadPlan } from './full-download';
 
 export interface FullDownload {
@@ -40,9 +40,7 @@ export function useFullDownload(
   onMount(() => {
     // Failed module downloads, read from the shared queue (throttled: it emits on every progress tick).
     const queue = getDownloadQueue();
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const sync = (): void => {
-      timer = undefined;
       const next = new Set(
         queue
           .list()
@@ -54,13 +52,7 @@ export function useFullDownload(
         setFailedTaskIds(next);
     };
     sync();
-    const unsubscribe = queue.subscribe(() => {
-      timer ??= setTimeout(sync, 400);
-    });
-    onCleanup(() => {
-      unsubscribe();
-      clearTimeout(timer);
-    });
+    onCleanup(queue.subscribeView(sync));
     void import('@/features/semantic/e5-model-source')
       .then(({ isE5ModelInstalled }) => isE5ModelInstalled())
       .then(setModelInstalled)
@@ -87,7 +79,7 @@ export function useFullDownload(
 
   const start = async (): Promise<void> => {
     const current = plan();
-    if (!current) return;
+    if (!current || !confirmBatchDownload(current.pending, undefined, current.modelBytes)) return;
     if (current.modelBytes > 0) {
       void import('@/features/semantic/e5-model-store').then(({ installE5Model }) =>
         installE5Model().catch((cause: unknown) => {
@@ -97,7 +89,7 @@ export function useFullDownload(
         }),
       );
     }
-    await installer.start(current.pending);
+    await installer.start(current.pending, { confirmed: true });
   };
 
   const active = (): boolean =>

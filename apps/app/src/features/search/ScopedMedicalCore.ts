@@ -91,6 +91,7 @@ export function documentMatchesSearchScope(
   document: Pick<MedicalDocumentSummary, 'sourceType' | 'metadata'>,
   scope: SearchScope,
 ): boolean {
+  // Personal books, notes and patient cards are searched locally by PersonalNoteMatches, never by the official medical core.
   if (scope === 'personal') return false;
   // WHO ICD-11 is an optional reference: ICD-10 stays the default coding system, so ICD-11 cards
   // are searched only in «Все» (where they carry their own label) and in the «МКБ-11» section,

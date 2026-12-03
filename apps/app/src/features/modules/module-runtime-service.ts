@@ -1,9 +1,12 @@
 import type { ContentModuleCatalog } from '@localmed/contracts';
 
 import { BrowserContentModuleRuntime } from '@/features/modules/browser-module-runtime';
+import { watchForeground } from '@/systems/background-system';
+import { getDownloadUploadManager } from '@/systems/download-system';
 
 let sharedRuntime: BrowserContentModuleRuntime | null = null;
 let sharedCatalogFingerprint = '';
+let stopForeground: (() => void) | undefined;
 const runtimeListeners = new Set<(runtime: BrowserContentModuleRuntime) => void>();
 
 export function contentModuleCatalogFingerprint(catalog: ContentModuleCatalog): string {
@@ -33,7 +36,11 @@ export function getContentModuleRuntime(
 ): BrowserContentModuleRuntime {
   const fingerprint = contentModuleCatalogFingerprint(catalog);
   if (!sharedRuntime) {
-    sharedRuntime = new BrowserContentModuleRuntime(catalog);
+    const runtime = new BrowserContentModuleRuntime(catalog);
+    sharedRuntime = runtime;
+    stopForeground = watchForeground(() =>
+      getDownloadUploadManager(runtime).resumePendingInstalls(),
+    );
     sharedCatalogFingerprint = fingerprint;
     for (const listener of runtimeListeners) listener(sharedRuntime);
   } else if (sharedCatalogFingerprint !== fingerprint) {
@@ -56,6 +63,8 @@ export function subscribeContentModuleRuntime(
 }
 
 export function resetContentModuleRuntimeForTests(): void {
+  stopForeground?.();
+  stopForeground = undefined;
   sharedRuntime?.dispose();
   sharedRuntime = null;
   sharedCatalogFingerprint = '';

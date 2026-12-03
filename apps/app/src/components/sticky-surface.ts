@@ -2,6 +2,7 @@ import { onCleanup, onMount } from 'solid-js';
 
 interface StickyEntry {
   readonly element: () => HTMLElement | undefined;
+  readonly view: HTMLElement | null;
   stickyTop: number | undefined;
   stuck: boolean;
   readResult?: boolean;
@@ -34,10 +35,23 @@ function flushStickyEntries(): void {
     readonly entry: StickyEntry;
     readonly stuck: boolean;
   }> = [];
-  // Phase 1 (reads only): measure every sticky surface before any DOM class mutation.
+  // Phase 1 (reads only): measure every visible sticky surface before any DOM class mutation.
   for (const entry of activeEntries) {
+    // Keep-alive panes stay mounted while hidden; skip their layout reads completely at 120 Hz.
+    if (entry.view && !entry.view.classList.contains('active')) {
+      if (entry.stuck) {
+        const hiddenNode = entry.element();
+        if (hiddenNode) toApply.push({ node: hiddenNode, entry, stuck: false });
+      }
+      continue;
+    }
     const node = entry.element();
     if (!node) continue;
+    // At the top of the document a sticky bar cannot be stuck — avoid touching layout.
+    if (scrollY <= 1) {
+      if (entry.stuck) toApply.push({ node, entry, stuck: false });
+      continue;
+    }
     if (node.getClientRects().length === 0) {
       if (entry.stuck) toApply.push({ node, entry, stuck: false });
       continue;
@@ -47,9 +61,7 @@ function flushStickyEntries(): void {
       entry.stickyTop = Number.isFinite(parsed) ? parsed : Number.NaN;
     }
     const isStuck =
-      Number.isFinite(entry.stickyTop) &&
-      scrollY > 1 &&
-      node.getBoundingClientRect().top <= entry.stickyTop + 1;
+      Number.isFinite(entry.stickyTop) && node.getBoundingClientRect().top <= entry.stickyTop + 1;
     if (isStuck !== entry.stuck) {
       toApply.push({ node, entry, stuck: isStuck });
     }
@@ -97,8 +109,11 @@ function detachSharedListenersIfEmpty(): void {
 
 export function useStickySurface(element: () => HTMLElement | undefined): void {
   onMount(() => {
+    const node = element();
+    const view = node?.closest<HTMLElement>('.app-view') ?? null;
     const entry: StickyEntry = {
       element,
+      view,
       stickyTop: undefined,
       stuck: false,
     };
@@ -106,8 +121,6 @@ export function useStickySurface(element: () => HTMLElement | undefined): void {
     attachSharedListeners();
 
     let viewObserver: MutationObserver | undefined;
-    const node = element();
-    const view = node?.closest('.app-view');
     if (view && typeof MutationObserver !== 'undefined') {
       viewObserver = new MutationObserver(() => {
         entry.stickyTop = undefined;

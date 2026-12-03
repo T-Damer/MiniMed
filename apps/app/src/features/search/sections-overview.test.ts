@@ -1,6 +1,6 @@
 import type { ContentModuleCatalogEntry } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
-import type { SearchCatalogSection } from '@/features/search/searchCatalog';
+import { SEARCH_SECTIONS, type SearchCatalogSection } from '@/features/search/searchCatalog';
 import {
   formatSectionCount,
   sectionShortcutRows,
@@ -56,6 +56,19 @@ describe('sections overview', () => {
         empty: false,
       }),
       expect.objectContaining({ id: 'legal', countLabel: '0 документов', empty: true }),
+    ]);
+  });
+
+  it('offers personal sources without inventing a document count', () => {
+    const personal = SEARCH_SECTIONS.find((section) => section.id === 'personal');
+    expect(personal).toBeDefined();
+    expect(sectionsOverviewRows(personal ? [{ ...personal, groups: [] }] : [])).toEqual([
+      expect.objectContaining({
+        id: 'personal',
+        label: 'Ваши источники',
+        countLabel: '',
+        empty: false,
+      }),
     ]);
   });
 

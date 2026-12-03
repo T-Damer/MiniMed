@@ -92,6 +92,10 @@
     box-shadow: 0 0.625rem 1.875rem rgb(0 0 0 / 38%);
   }
 
+  .platform-android .app-bottom-nav {
+    background: rgb(45 42 38 / 97%);
+  }
+
   .app-bottom-nav .app-nav-button {
     color: #d5cdbc;
   }

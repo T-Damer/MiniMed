@@ -1,4 +1,5 @@
 import { type FormSchema, parseFormSchema } from '@localmed/contracts';
+import { prepareFuzzyQueryScore } from '@/state/fuzzy-text';
 
 import form088u from './schemas/ru-mintrud-minzdrav-488n-551n-088u.json';
 import form0251u from './schemas/ru-minzdrav-274n-025-1u.json';
@@ -45,4 +46,10 @@ export function listFormSchemas(): readonly FormSchema[] {
 
 export function findFormSchema(id: string): FormSchema | undefined {
   return listFormSchemas().find((schema) => schema.id === id);
+}
+
+/** Search the same canonical forms by their printed number or title. */
+export function searchFormSchemas(query: string): readonly FormSchema[] {
+  const score = prepareFuzzyQueryScore(query);
+  return listFormSchemas().filter((schema) => score([schema.title, schema.formNumber]) > 0);
 }

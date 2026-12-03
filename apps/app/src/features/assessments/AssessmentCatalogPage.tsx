@@ -7,7 +7,6 @@ import { ListGroup, ListRow } from '@/components/ListRow';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
 import { QueryEmptyState } from '@/components/QueryEmptyState';
-import { SearchField } from '@/components/SearchField';
 import { Heading } from '@/components/Text';
 import type {
   AssessmentSpecialty,
@@ -163,33 +162,32 @@ export function AssessmentCatalogPage(props: {
         navigation={
           <NavBack
             class="knowledge-back-button"
-            aria-label={props.query.length > 0 ? 'Очистить поиск' : 'К разделам тестов'}
-            onClick={() => (props.query.length > 0 ? props.onQuery('') : props.onBack())}
-            icon={<AppGlyph name={props.query.length > 0 ? 'close' : 'arrow-left'} />}
+            aria-label="К разделам тестов"
+            onClick={props.onBack}
           />
         }
         icon={<AppGlyph name="list-checks" class="page__icon-glyph" />}
         title={<Heading depth={2}>{props.specialty.title}</Heading>}
+        headerSearch={{
+          value: props.query,
+          onInput: props.onQuery,
+          placeholder: props.specialty.title,
+          ariaLabel: 'Найти тест',
+        }}
         description={props.specialty.description}
-      />
-
-      <div class="assessment-search-row">
-        <SearchField
-          class="assessment-search"
-          value={props.query}
-          placeholder="Например: Белбин, темперамент, эгограмма"
-          label="Найти тест"
-          hideLabel
-          onInput={props.onQuery}
-        />
-      </div>
-
-      <ToolAgeFilterBar
-        what={['опросник', 'опросника', 'опросников']}
-        class="assessment-catalog-page__age-filter"
-        value={props.ageFilter}
-        onChange={props.onAgeFilter}
-        hidden={props.allDefinitions.length - props.definitions.length}
+        headerFilter={{
+          title: 'Фильтр опросников',
+          active: props.ageFilter !== 'all',
+          content: (
+            <ToolAgeFilterBar
+              what={['опросник', 'опросника', 'опросников']}
+              class="assessment-catalog-page__age-filter"
+              value={props.ageFilter}
+              onChange={props.onAgeFilter}
+              hidden={props.allDefinitions.length - props.definitions.length}
+            />
+          ),
+        }}
       />
 
       <Show

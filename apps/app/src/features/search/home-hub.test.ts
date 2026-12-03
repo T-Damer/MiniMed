@@ -58,3 +58,14 @@ describe('home hub grouped modal cards', () => {
     expect(source).toContain('onClick={() => props.onOpened()}');
   });
 });
+
+it('keeps the quick actions navigable and icon-only on Home', () => {
+  const source = readFileSync(
+    resolve(process.cwd(), 'apps/app/src/features/search/SearchHome.tsx'),
+    'utf8',
+  );
+  expect(source).toContain('aria-label="Новая заметка"');
+  expect(source).toContain('aria-label="Надиктовать заметку"');
+  expect(source).toContain('href={notesMyNotesPath()}');
+  expect(source).toContain('Ваши заметки');
+});

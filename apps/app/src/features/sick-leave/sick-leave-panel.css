@@ -25,11 +25,14 @@
 
 .sick-leave__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 1rem;
 }
 
 .sick-leave__entry {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
 }
 
@@ -80,7 +83,9 @@
 }
 
 .sick-leave__period {
-  flex: none;
+  flex: 0 0 auto;
+  max-width: 48%;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   text-align: end;

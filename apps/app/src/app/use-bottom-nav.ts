@@ -383,8 +383,14 @@ export function useBottomNav<V extends string = RootView>(options: {
     window.addEventListener('pointerup', finishBottomNavGesture);
     window.addEventListener('pointercancel', handlePointerCancel);
     window.addEventListener('blur', cancelOnWindowBlur);
+    let inRootViewTransition = document.documentElement.classList.contains(
+      'using-root-view-transition',
+    );
     transitionObserver = new MutationObserver(() => {
-      if (!document.documentElement.classList.contains('using-root-view-transition')) {
+      const active = document.documentElement.classList.contains('using-root-view-transition');
+      const finished = inRootViewTransition && !active;
+      inRootViewTransition = active;
+      if (finished) {
         scheduleBottomNavBubble();
       }
     });

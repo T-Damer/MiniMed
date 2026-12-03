@@ -64,7 +64,7 @@ export function normalizeLookupKey(value: string): string {
   return value
     .toLocaleLowerCase('ru-RU')
     .replaceAll('ё', 'е')
-    .replace(/[®™«»"']/gu, '')
+    .replace(/[®™©«»"']/gu, '')
     .replace(/\s+/gu, ' ')
     .trim();
 }

@@ -35,7 +35,7 @@ export function useModuleDownloadView(
       setPending(pendingIds());
     };
     sync();
-    onCleanup(queue.subscribe(sync));
+    onCleanup(queue.subscribeView(sync));
   });
   return createMemo(() => {
     const snapshot = installer.snapshot();

@@ -494,6 +494,9 @@ describe('ScopedMedicalCore', () => {
     expect(documentMatchesSearchScope(unknown, 'guidelines')).toBe(false);
     expect(documentMatchesSearchScope(unknown, 'legal')).toBe(false);
     expect(documentMatchesSearchScope(unknown, 'all')).toBe(true);
+    expect(documentMatchesSearchScope(unknown, 'personal')).toBe(false);
+    expect(documentMatchesSearchScope(medication, 'personal')).toBe(false);
+    expect(documentMatchesSearchScope(legal, 'personal')).toBe(false);
     expect(searchResultDocumentKind(unknown)).toBe('reference');
   });
 

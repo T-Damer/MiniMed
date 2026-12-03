@@ -1,4 +1,4 @@
-import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, type JSX, on, onCleanup, Show } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
 import '@/features/search/search-more-below.css';
@@ -18,6 +18,7 @@ const NOTICED_PX = 48;
 export function SearchMoreBelow(props: {
   /** More results are still being found. */
   readonly pending: boolean;
+  readonly active: boolean;
   /** Changes whenever the list of results does: the button measures the page again. */
   readonly track: () => unknown;
 }): JSX.Element {
@@ -30,25 +31,32 @@ export function SearchMoreBelow(props: {
   let timer: number | undefined;
   const measure = (): void => {
     timer = undefined;
+    if (!props.active || document.hidden) return;
     const page = document.scrollingElement;
     if (!page) return;
-    const more = page.scrollHeight - page.scrollTop - window.innerHeight > BELOW_PX;
+    const top = page.scrollTop;
+    const more = page.scrollHeight - top - window.innerHeight > BELOW_PX;
     setBelow(more);
     if (!more) return;
-    shownAtTop ??= page.scrollTop;
-    if (Math.abs(page.scrollTop - shownAtTop) > NOTICED_PX) setNoticed(true);
+    shownAtTop ??= top;
+    if (Math.abs(top - shownAtTop) > NOTICED_PX) setNoticed(true);
   };
   const measureSoon = (): void => {
+    if (!props.active || document.hidden) return;
     timer ??= window.setTimeout(measure, MEASURE_INTERVAL_MS);
   };
-  onMount(() => {
+  createEffect(() => {
+    if (!props.active) return;
     window.addEventListener('scroll', measureSoon, { passive: true });
     window.addEventListener('resize', measureSoon);
+    document.addEventListener('visibilitychange', measureSoon);
     measureSoon();
     onCleanup(() => {
       window.removeEventListener('scroll', measureSoon);
       window.removeEventListener('resize', measureSoon);
+      document.removeEventListener('visibilitychange', measureSoon);
       window.clearTimeout(timer);
+      timer = undefined;
     });
   });
   createEffect(

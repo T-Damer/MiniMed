@@ -1,6 +1,5 @@
 import {
   createDeferred,
-  createEffect,
   createMemo,
   createSignal,
   For,
@@ -14,8 +13,6 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
-import { SearchField } from '@/components/SearchField';
-import { useStickySurface } from '@/components/sticky-surface';
 import { Heading } from '@/components/Text';
 import { withInstalledReaderCore } from '@/composition/create-browser-core';
 import { ModuleDownloadOffer } from '@/features/modules/ModuleDownloadOffer';
@@ -125,8 +122,6 @@ export function HerbalBookView(props: HerbalBookViewProps): JSX.Element {
   const [action, setAction] = createSignal<string | null>(
     herbalBookActionFromHash(window.location.hash),
   );
-  const [toolbarElement, setToolbarElement] = createSignal<HTMLElement | undefined>();
-  useStickySurface(toolbarElement);
 
   let readGeneration = 0;
   const refresh = async (): Promise<void> => {
@@ -187,17 +182,6 @@ export function HerbalBookView(props: HerbalBookViewProps): JSX.Element {
   };
 
   const actions = createMemo(() => herbalActions(book().plants));
-  const [actionsElement, setActionsElement] = createSignal<HTMLElement | undefined>();
-  // The chosen chip stays in view, also when the address restores a filter far down the row.
-  createEffect(() => {
-    const selected = action();
-    const row = actionsElement();
-    if (!selected || !row || actions().length === 0) return;
-    const chip = Array.from(row.querySelectorAll<HTMLElement>('.herbal-book__action')).find(
-      (element) => element.textContent === selected,
-    );
-    chip?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  });
   const deferredQuery = createDeferred(query, { timeoutMs: 120 });
   const visiblePlants = createMemo((): readonly HerbalChapter[] => {
     const selected = action();
@@ -230,6 +214,51 @@ export function HerbalBookView(props: HerbalBookViewProps): JSX.Element {
         }
         icon={<AppGlyph name="leaf" class="page__icon-glyph" />}
         title={<Heading depth={1}>Травник</Heading>}
+        headerSearch={
+          book().plants.length > 0
+            ? {
+                value: query(),
+                onInput: setQuery,
+                onClear: () => setQuery(''),
+                placeholder: 'Травник',
+                ariaLabel: 'Поиск растения',
+              }
+            : undefined
+        }
+        headerFilter={
+          book().plants.length > 0
+            ? {
+                title: 'Действие',
+                active: action() !== null,
+                content: (
+                  <fieldset class="herbal-book__actions" aria-label="Действие">
+                    <button
+                      type="button"
+                      class="herbal-book__action"
+                      classList={{ 'herbal-book__action--active': action() === null }}
+                      aria-pressed={action() === null}
+                      onClick={() => chooseAction(null)}
+                    >
+                      Все
+                    </button>
+                    <For each={actions()}>
+                      {(item) => (
+                        <button
+                          type="button"
+                          class="herbal-book__action"
+                          classList={{ 'herbal-book__action--active': action() === item }}
+                          aria-pressed={action() === item}
+                          onClick={() => chooseAction(item)}
+                        >
+                          {item}
+                        </button>
+                      )}
+                    </For>
+                  </fieldset>
+                ),
+              }
+            : undefined
+        }
         help={<HerbalHelp />}
         helpTitle="О травнике"
       />
@@ -263,36 +292,6 @@ export function HerbalBookView(props: HerbalBookViewProps): JSX.Element {
       </Show>
 
       <Show when={book().plants.length > 0}>
-        <div
-          ref={setToolbarElement}
-          class="herbal-book__toolbar knowledge-subroute-heading--blurred route-sticky-chrome route-sticky-chrome--transparent"
-        >
-          <SearchField
-            class="herbal-book__search"
-            value={query()}
-            onInput={setQuery}
-            onClear={() => setQuery('')}
-            label="Поиск растения"
-            hideLabel
-            placeholder="Растение или жалоба"
-          />
-          <fieldset ref={setActionsElement} class="herbal-book__actions" aria-label="Действие">
-            <For each={actions()}>
-              {(item) => (
-                <button
-                  type="button"
-                  class="herbal-book__action"
-                  classList={{ 'herbal-book__action--active': action() === item }}
-                  aria-pressed={action() === item}
-                  onClick={() => chooseAction(item)}
-                >
-                  {item}
-                </button>
-              )}
-            </For>
-          </fieldset>
-        </div>
-
         <For each={book().guides}>
           {(guide) => (
             <button

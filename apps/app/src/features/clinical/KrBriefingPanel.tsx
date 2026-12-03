@@ -1,4 +1,8 @@
-import type { CompiledKrBriefing, KrBriefTreatmentLine } from '@localmed/contracts';
+import type {
+  CompiledKrBriefing,
+  KrBriefTreatmentLine,
+  MedicalDocumentSummary,
+} from '@localmed/contracts';
 import {
   createEffect,
   createMemo,
@@ -10,7 +14,17 @@ import {
   Switch,
 } from 'solid-js';
 
-import { type KrBriefingTabId, krBriefingTabs } from '@/features/clinical/kr-briefing-tabs';
+import { AppGlyph } from '@/components/AppGlyph';
+import { OverlayDialog } from '@/components/OverlayDialog';
+import { KrDiagnosisDetails } from '@/features/clinical/KrDiagnosisDetails';
+import { KrSickLeaveDetails } from '@/features/clinical/KrSickLeaveDetails';
+import {
+  type KrBriefingTabId,
+  krBriefingTabs,
+  krDrugLinks,
+  krSickLeaveResults,
+} from '@/features/clinical/kr-briefing-tabs';
+import { peekSickLeaveData } from '@/features/sick-leave/sick-leave-data';
 
 import '@/features/clinical/kr-briefing-panel.css';
 
@@ -45,21 +59,24 @@ function BriefBulletList(props: { readonly items: readonly string[] }): JSX.Elem
  */
 export function KrBriefingPanel(props: {
   readonly briefing: CompiledKrBriefing;
+  readonly availableDocuments?: readonly MedicalDocumentSummary[] | undefined;
   readonly onOpenDrug?: ((drugName: string, targetId?: string | null) => void) | undefined;
   readonly onOpenIcd?: ((code: string) => void) | undefined;
 }): JSX.Element {
   const [activeTab, setActiveTab] = createSignal<KrBriefingTabId | null>(null);
-  const tabs = createMemo(() => krBriefingTabs(props.briefing));
+  const letter = peekSickLeaveData();
+  const sickLeave = createMemo(() => krSickLeaveResults(props.briefing, letter));
+  const tabs = createMemo(() => krBriefingTabs(props.briefing, sickLeave()));
+  const modalTitle = () => {
+    const tab = tabs().find((item) => item.id === activeTab());
+    return tab?.title ?? tab?.label ?? '';
+  };
 
   createEffect(() => {
     // Reset open drawer when switching to another КР document.
     props.briefing.krId;
     setActiveTab(null);
   });
-
-  const toggleTab = (id: KrBriefingTabId): void => {
-    setActiveTab((current) => (current === id ? null : id));
-  };
 
   return (
     <section
@@ -74,16 +91,6 @@ export function KrBriefingPanel(props: {
         <Show when={props.briefing.year}>
           {(year) => <span class="kr-brief__pill">{year()}</span>}
         </Show>
-        <For each={props.briefing.icd10.slice(0, 6)}>
-          {(code) => (
-            <button type="button" class="kr-brief__code" onClick={() => props.onOpenIcd?.(code)}>
-              {code}
-            </button>
-          )}
-        </For>
-        <For each={props.briefing.icd11.slice(0, 4)}>
-          {(code11) => <span class="kr-brief__code kr-brief__code--icd11">МКБ-11: {code11}</span>}
-        </For>
       </div>
 
       <Show when={props.briefing.definition}>
@@ -91,106 +98,117 @@ export function KrBriefingPanel(props: {
       </Show>
 
       <Show when={tabs().length > 0}>
-        <nav class="kr-brief__buttons" aria-label="Разделы брифинга">
+        <nav class="kr-briefing-grid" aria-label="Разделы брифинга">
           <For each={tabs()}>
-            {(tab) => {
-              const isOpen = () => activeTab() === tab.id;
-              return (
-                <button
-                  type="button"
-                  class="kr-brief__tab"
-                  classList={{ 'kr-brief__tab--active': isOpen() }}
-                  aria-expanded={isOpen()}
-                  data-testid={`kr-brief-tab-${tab.id}`}
-                  onClick={() => toggleTab(tab.id)}
-                >
-                  <span class="kr-brief__tab-label">{tab.label}</span>
-                  <span
-                    class="kr-brief__tab-count"
-                    classList={{ 'kr-brief__tab-count--active': isOpen() }}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            }}
+            {(tab) => (
+              <button
+                type="button"
+                class="kr-briefing-grid__btn"
+                classList={{ 'menu-owner--open': activeTab() === tab.id }}
+                aria-label={`${tab.title ?? tab.label}: ${tab.count}`}
+                aria-haspopup="dialog"
+                aria-expanded={activeTab() === tab.id}
+                data-testid={`kr-brief-tab-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span class={`kr-briefing-grid__circle kr-briefing-grid__circle--${tab.tone}`}>
+                  <AppGlyph name={tab.icon} class="kr-briefing-grid__glyph" />
+                  <span class="kr-briefing-grid__badge">{tab.count}</span>
+                </span>
+                <span class="kr-briefing-grid__label">{tab.label}</span>
+              </button>
+            )}
           </For>
         </nav>
       </Show>
 
-      <Show when={activeTab()}>
-        {(openId) => (
-          <div class="kr-brief__drawer" data-testid="kr-brief-drawer">
-            <Switch>
-              <Match when={openId() === 'treatment'}>
-                <section class="kr-brief__therapy" data-testid="kr-brief-treatment">
-                  <ul class="kr-brief__lines">
-                    <For each={props.briefing.treatmentLines}>
-                      {(line) => (
-                        <li class="kr-brief__line">
-                          <div class="kr-brief__line-head">
-                            <span class="kr-brief__line-badge">{LINE_LABELS[line.line]}</span>
-                            <Show when={line.uur}>
-                              {(uur) => (
-                                <span class="kr-brief__evidence">
-                                  УУР {uur()}
-                                  {line.udd ? ` · УДД ${line.udd}` : ''}
-                                </span>
-                              )}
-                            </Show>
-                            <For each={line.drugs}>
-                              {(drug) => (
-                                <button
-                                  type="button"
-                                  class="kr-brief__drug-chip"
-                                  onClick={() => props.onOpenDrug?.(drug)}
-                                >
-                                  {drug}
-                                </button>
-                              )}
-                            </For>
-                          </div>
-                          <p class="kr-brief__line-text">{line.summary}</p>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </section>
-              </Match>
-              <Match when={openId() === 'diagnostics'}>
-                <BriefBulletList items={props.briefing.diagnostics} />
-              </Match>
-              <Match when={openId() === 'course'}>
-                <BriefBulletList items={props.briefing.courseVariants} />
-              </Match>
-              <Match when={openId() === 'urgent'}>
-                <BriefBulletList items={props.briefing.nonDrugAndUrgent} />
-              </Match>
-              <Match when={openId() === 'epidemiology'}>
-                <BriefBulletList items={props.briefing.epidemiology} />
-              </Match>
-              <Match when={openId() === 'rehabilitation'}>
-                <BriefBulletList items={props.briefing.rehabilitation} />
-              </Match>
-              <Match when={openId() === 'drugs'}>
-                <div class="kr-brief__crosslinks-list" data-testid="kr-brief-crosslinks">
-                  <For each={props.briefing.crossLinks.slice(0, 12)}>
-                    {(link) => (
-                      <button
-                        type="button"
-                        class="kr-brief__drug-chip"
-                        onClick={() => props.onOpenDrug?.(link.canonical, link.targetId)}
-                      >
-                        {link.canonical}
-                      </button>
+      <OverlayDialog
+        open={activeTab() !== null}
+        title={modalTitle()}
+        onClose={() => setActiveTab(null)}
+      >
+        <div class="kr-brief__drawer" data-testid="kr-brief-drawer">
+          <Switch>
+            <Match when={activeTab() === 'icd'}>
+              <KrDiagnosisDetails
+                briefing={props.briefing}
+                availableDocuments={props.availableDocuments}
+                onOpenIcd={props.onOpenIcd}
+              />
+            </Match>
+            <Match when={activeTab() === 'sick-leave' && letter}>
+              {(source) => <KrSickLeaveDetails letter={source()} results={sickLeave()} />}
+            </Match>
+            <Match when={activeTab() === 'treatment'}>
+              <section class="kr-brief__therapy" data-testid="kr-brief-treatment">
+                <ul class="kr-brief__lines">
+                  <For each={props.briefing.treatmentLines}>
+                    {(line) => (
+                      <li class="kr-brief__line">
+                        <div class="kr-brief__line-head">
+                          <span class="kr-brief__line-badge">{LINE_LABELS[line.line]}</span>
+                          <Show when={line.uur}>
+                            {(uur) => (
+                              <span class="kr-brief__evidence">
+                                УУР {uur()}
+                                {line.udd ? ` · УДД ${line.udd}` : ''}
+                              </span>
+                            )}
+                          </Show>
+                          <For each={line.drugs}>
+                            {(drug) => (
+                              <button
+                                type="button"
+                                class="kr-brief__drug-chip"
+                                disabled={!props.onOpenDrug}
+                                onClick={() => props.onOpenDrug?.(drug)}
+                              >
+                                {drug}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                        <p class="kr-brief__line-text">{line.summary}</p>
+                      </li>
                     )}
                   </For>
-                </div>
-              </Match>
-            </Switch>
-          </div>
-        )}
-      </Show>
+                </ul>
+              </section>
+            </Match>
+            <Match when={activeTab() === 'diagnostics'}>
+              <BriefBulletList items={props.briefing.diagnostics} />
+            </Match>
+            <Match when={activeTab() === 'course'}>
+              <BriefBulletList items={props.briefing.courseVariants} />
+            </Match>
+            <Match when={activeTab() === 'urgent'}>
+              <BriefBulletList items={props.briefing.nonDrugAndUrgent} />
+            </Match>
+            <Match when={activeTab() === 'epidemiology'}>
+              <BriefBulletList items={props.briefing.epidemiology} />
+            </Match>
+            <Match when={activeTab() === 'rehabilitation'}>
+              <BriefBulletList items={props.briefing.rehabilitation} />
+            </Match>
+            <Match when={activeTab() === 'drugs'}>
+              <div class="kr-brief__crosslinks-list" data-testid="kr-brief-crosslinks">
+                <For each={krDrugLinks(props.briefing)}>
+                  {(link) => (
+                    <button
+                      type="button"
+                      class="kr-brief__drug-chip"
+                      disabled={!props.onOpenDrug}
+                      onClick={() => props.onOpenDrug?.(link.canonical, link.targetId)}
+                    >
+                      {link.canonical}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Match>
+          </Switch>
+        </div>
+      </OverlayDialog>
     </section>
   );
 }

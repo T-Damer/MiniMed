@@ -106,7 +106,7 @@ export function LawsDocumentsView(props: LawsDocumentsViewProps): JSX.Element {
           hideLabel
           value={query()}
           onInput={setQuery}
-          placeholder="Название или номер документа"
+          placeholder={props.module.title}
         />
         <Show when={!props.installed && props.downloadAvailable}>
           <button

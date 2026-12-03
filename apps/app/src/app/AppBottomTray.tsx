@@ -182,7 +182,7 @@ export function AppBottomTray(props: {
               type="button"
               class="app-bottom-tray__btn app-bottom-tray__btn--status"
               classList={{
-                'app-bottom-tray__btn--icon': !pill().label,
+                'app-bottom-tray__btn--icon': pill().markState === 'failed' || !pill().label,
                 'app-bottom-tray__btn--attention': pill().tone === 'attention',
                 'app-bottom-tray__btn--passive': pill().action === 'none',
               }}
@@ -210,7 +210,7 @@ export function AppBottomTray(props: {
                 >
                   <DownloadProgressMark
                     class={
-                      pill().label
+                      pill().label && pill().markState !== 'failed'
                         ? 'app-bottom-tray__progress'
                         : 'app-bottom-tray__progress app-bottom-tray__progress--icon'
                     }
@@ -219,7 +219,7 @@ export function AppBottomTray(props: {
                   />
                 </Match>
               </Switch>
-              <Show when={pill().label}>
+              <Show when={pill().markState !== 'failed' && pill().label}>
                 <span class="app-bottom-tray__label">{pill().label}</span>
               </Show>
               <Show when={(pill().badgeCount ?? 0) > 1}>

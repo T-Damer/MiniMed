@@ -76,7 +76,7 @@ export function ReferenceImageExamplesPanel(): JSX.Element {
     };
     refresh();
     let previous = queue.get(REFERENCE_IMAGES_DOWNLOAD_ID)?.state;
-    const unsubscribe = queue.subscribe(() => {
+    const unsubscribe = queue.subscribeView(() => {
       const current = queue.get(REFERENCE_IMAGES_DOWNLOAD_ID);
       if (current?.state !== previous && current && !isDownloadActive(current)) refresh();
       previous = current?.state;

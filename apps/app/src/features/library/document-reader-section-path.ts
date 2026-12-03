@@ -55,3 +55,22 @@ const NUMBER_LABEL = /^(?:\d+(?:\.\d+)*\.?|Приложение\s+[A-ZА-ЯЁ0-9
 export function sectionPathLabel(title: string): string {
   return title.match(NUMBER_LABEL)?.[0] ?? title;
 }
+
+/** Cached document-space heading boxes; searching them never forces a browser layout. */
+export function pickCachedHeadingIndex(
+  metrics: readonly { top: number; bottom: number }[],
+  line: number,
+  requireFirstPassed = true,
+): number {
+  let low = 0;
+  let high = metrics.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if ((metrics[mid]?.top ?? Infinity) < line) low = mid + 1;
+    else high = mid;
+  }
+  const index = low - 1;
+  return requireFirstPassed && index === 0 && (metrics[0]?.bottom ?? Infinity) > line + 1
+    ? -1
+    : index;
+}

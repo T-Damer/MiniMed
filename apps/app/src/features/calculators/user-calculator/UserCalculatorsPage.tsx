@@ -3,12 +3,12 @@ import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
+import { createDebouncedValue } from '@/components/debounced-value';
 import { FileDropZone } from '@/components/FileDropZone';
 import { NavBack } from '@/components/NavBack';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { Page } from '@/components/Page';
 import { QueryEmptyState } from '@/components/QueryEmptyState';
-import { SearchField } from '@/components/SearchField';
 import { Heading } from '@/components/Text';
 import { USER_CALCULATORS_EVENT } from '@/features/calculators/calculator-events';
 import { userCalculatorBlockingError } from '@/features/calculators/user-calculator/user-calculator-schema';
@@ -69,6 +69,7 @@ export function UserCalculatorsPage(props: {
   const [models, setModels] = createSignal<readonly UserCalculator[]>(listUserCalculators());
   const [problems, setProblems] = createSignal<readonly string[]>(userCalculatorStorageProblems());
   const [query, setQuery] = createSignal('');
+  const settledQuery = createDebouncedValue(query, 150);
   const [importOpen, setImportOpen] = createSignal(false);
   const [pendingDelete, setPendingDelete] = createSignal<UserCalculator | undefined>();
   const [ageFilter, setAgeFilter] = createToolAgeFilter();
@@ -87,7 +88,7 @@ export function UserCalculatorsPage(props: {
       return scope === undefined || toolMatchesAgeFilter(scope, ageFilter());
     }),
   );
-  const visible = createMemo(() => forAge().filter((model) => matchesQuery(model, query())));
+  const visible = createMemo(() => forAge().filter((model) => matchesQuery(model, settledQuery())));
 
   const report = (cause: unknown, fallback: string): void => {
     props.onMessage(cause instanceof Error ? cause.message : fallback);
@@ -162,6 +163,12 @@ export function UserCalculatorsPage(props: {
         }
         icon={<AppGlyph name="calculator" class="page__icon-glyph" />}
         title={<Heading depth={1}>Мои калькуляторы</Heading>}
+        headerSearch={{
+          value: query(),
+          onInput: setQuery,
+          placeholder: 'Мои калькуляторы',
+          ariaLabel: 'Найти калькулятор',
+        }}
         description="Своя формула и диапазоны результата."
         actions={
           <div class="user-calculators__actions">
@@ -187,6 +194,23 @@ export function UserCalculatorsPage(props: {
             />
           </div>
         }
+        headerFilter={
+          models().length > 0
+            ? {
+                title: 'Фильтр калькуляторов',
+                active: ageFilter() !== 'all',
+                content: (
+                  <ToolAgeFilterBar
+                    what={['калькулятор', 'калькулятора', 'калькуляторов']}
+                    class="user-calculators__age-filter"
+                    value={ageFilter()}
+                    onChange={setAgeFilter}
+                    hidden={models().length - forAge().length}
+                  />
+                ),
+              }
+            : undefined
+        }
       />
 
       <Show when={problems().length > 0}>
@@ -195,25 +219,6 @@ export function UserCalculatorsPage(props: {
             {(problem) => <p class="user-calculators__problem">{problem}</p>}
           </For>
         </div>
-      </Show>
-
-      <Show when={models().length > 0}>
-        <SearchField
-          class="user-calculators__search"
-          value={query()}
-          placeholder="Название, описание или данные"
-          label="Найти калькулятор"
-          hideLabel
-          onInput={setQuery}
-          onClear={() => setQuery('')}
-        />
-        <ToolAgeFilterBar
-          what={['калькулятор', 'калькулятора', 'калькуляторов']}
-          class="user-calculators__age-filter"
-          value={ageFilter()}
-          onChange={setAgeFilter}
-          hidden={models().length - forAge().length}
-        />
       </Show>
 
       <Show

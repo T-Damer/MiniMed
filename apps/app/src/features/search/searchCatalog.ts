@@ -52,6 +52,7 @@ export const SEARCH_SECTIONS: readonly {
   countNoun?: CountNounForms;
 }[] = [
   { id: 'all', label: 'Все источники', icon: 'books' },
+  { id: 'personal', label: 'Ваши источники', icon: 'books' },
   {
     id: 'conditions',
     label: 'МКБ, симптомы и состояния',
@@ -473,7 +474,7 @@ function* searchCatalogSectionSteps(
   const sections: SearchCatalogSection[] = [];
   const experimentalEnabled = getExperimentalModulesEnabled();
   for (const section of SEARCH_SECTIONS) {
-    if (section.id === 'diagnosis') {
+    if (section.id === 'diagnosis' || section.id === 'personal') {
       sections.push({ ...section, groups: [] });
       continue;
     }

@@ -35,10 +35,6 @@
   color: var(--theme-danger);
 }
 
-.user-calculators__search {
-  max-width: 42rem;
-}
-
 .user-calculators__empty {
   display: grid;
   justify-items: start;

@@ -341,6 +341,16 @@ export function useRootNavigation() {
   let treeWatcher: MutationObserver | undefined;
   /** An entry waits for the page to mount: until this moment the next tree change starts it. */
   let enterWaitsUntil = Number.NEGATIVE_INFINITY;
+  const stopTreeWatcher = (): void => {
+    treeWatcher?.disconnect();
+    treeWatcher = undefined;
+  };
+  const stopEnter = (): void => {
+    if (enterFrame !== undefined) cancelAnimationFrame(enterFrame);
+    enterFrame = undefined;
+    enterWaitsUntil = Number.NEGATIVE_INFINITY;
+    stopTreeWatcher();
+  };
   const watchTree = (): void => {
     const main = document.querySelector('.app-main');
     if (!main || treeWatcher) return;
@@ -349,12 +359,14 @@ export function useRootNavigation() {
       // The observer's callback runs right after the task that changed the tree, before the next
       // frame is drawn: a page that mounts later than its address (a lazy chunk, a view the tabs
       // reveal) starts its entry here, so the first frame that draws it is already the start.
-      if (lastTreeChangeAt > enterWaitsUntil) return;
+      if (lastTreeChangeAt > enterWaitsUntil) {
+        stopTreeWatcher();
+        return;
+      }
       const view = document.querySelector('.app-view.active');
       // A skeleton is the page's placeholder: its entry is the real content's, when that arrives.
       if (view?.querySelector('.page-skeleton__paper, .page-skeleton__bar')) return;
       if (animatePageEnter(view)) {
-        enterWaitsUntil = Number.NEGATIVE_INFINITY;
         stopEnter();
       }
     });
@@ -364,10 +376,6 @@ export function useRootNavigation() {
       attributes: true,
       attributeFilter: ['class', 'hidden'],
     });
-  };
-  const stopEnter = (): void => {
-    if (enterFrame !== undefined) cancelAnimationFrame(enterFrame);
-    enterFrame = undefined;
   };
   /** The route listener that mounts the page may run just before this one: a little slack. */
   const MOUNT_SLACK_MS = 50;
@@ -404,7 +412,6 @@ export function useRootNavigation() {
     redirectLegacySettingsRoutes();
     applyDocumentReadState();
     setView(viewFromLocation());
-    watchTree();
     window.addEventListener('hashchange', handleHashChange);
     window.addEventListener('hashchange', scheduleEnter);
     window.addEventListener('scroll', handleScroll, { passive: true });

@@ -31,6 +31,12 @@
   backdrop-filter: blur(0.5rem);
 }
 
+.platform-android .section-downloads__bar--sticky {
+  background: var(--theme-surface-raised);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .section-downloads__start {
   width: 100%;
 }

@@ -17,7 +17,7 @@ import {
 import { createQuietResource } from '@/state/quiet-resource';
 import '@/features/sick-leave/sick-leave-panel.css';
 
-function EntryRows(props: {
+export function SickLeaveEntryRows(props: {
   readonly entry: SickLeaveEntry;
   /** The sub-heading above the entry when it differs from the previous entry's. */
   readonly group: string | null;
@@ -61,7 +61,7 @@ function EntryRows(props: {
         <ol class="sick-leave__footnotes">
           <For each={notes().texts}>
             {(text, index) => (
-              <li>
+              <li class="sick-leave__footnote">
                 <sup class="sick-leave__mark">{index() + 1}</sup> {text}
               </li>
             )}
@@ -107,7 +107,7 @@ export function SickLeavePanel(props: { readonly document: MedicalDocument }): J
             <div class="sick-leave__body">
               <For each={shown().entries}>
                 {(entry, index) => (
-                  <EntryRows
+                  <SickLeaveEntryRows
                     entry={entry}
                     group={
                       entry.group !== null && entry.group !== shown().entries[index() - 1]?.group

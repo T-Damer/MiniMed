@@ -1,3 +1,5 @@
+import { ProgressBroadcaster, subscribeRouteView } from '@/managers/performance-manager';
+
 /** One app-wide admission queue. Feature owners still validate and atomically install their data. */
 export type DownloadKind =
   | 'core'
@@ -233,6 +235,7 @@ export function aggregateDownloadFraction(tasks: readonly DownloadTask[]): numbe
 export class DownloadQueue {
   private readonly entries = new Map<string, Entry>();
   private readonly listeners = new Set<() => void>();
+  private readonly viewBroadcaster = new ProgressBroadcaster();
   private readonly waiting: Transfer[] = [];
   private readonly active = new Set<Transfer>();
   private readonly activeKeys = new Set<string>();
@@ -245,6 +248,7 @@ export class DownloadQueue {
   private readonly priority = new Set<string>();
   private persistenceError: string | null = null;
   private lastSaved = 0;
+  private progressTimer: ReturnType<typeof setTimeout> | undefined;
   private batchDepth = 0;
   private pendingEmit = false;
   private pendingDurable = false;
@@ -291,6 +295,9 @@ export class DownloadQueue {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
+  public subscribeView(listener: () => void): () => void {
+    return subscribeRouteView((sync) => this.viewBroadcaster.subscribe(sync), listener);
+  }
   public setOnline(value: boolean): void {
     this.online = value;
     this.drain();
@@ -308,6 +315,10 @@ export class DownloadQueue {
     return this.paused || this.hasHoldableWork();
   }
   public setPaused(value: boolean): void {
+    this.batch(() => this.applyPaused(value));
+  }
+
+  private applyPaused(value: boolean): void {
     if (this.paused === value) return;
     this.paused = value;
     if (value) {
@@ -350,11 +361,16 @@ export class DownloadQueue {
    * order once the last prioritized download ends.
    */
   public prioritize(ids: readonly string[]): void {
+    this.batch(() => this.applyPriority(ids));
+  }
+
+  private applyPriority(ids: readonly string[]): void {
     const chosen = ids.filter((id) => {
       const entry = this.entries.get(id);
       return entry && PAUSABLE_KINDS.has(entry.view.kind) && !TERMINAL.has(entry.view.state);
     });
     if (chosen.length === 0) return;
+    const previousPriority = [...this.priority];
     this.priority.clear();
     for (const id of chosen) this.priority.add(id);
     // Their waiting transfers go to the head of the line, the rest keep their order behind them.
@@ -364,13 +380,19 @@ export class DownloadQueue {
     for (const transfer of this.active) {
       if (this.isHeld(transfer.jobId)) transfer.interrupt?.();
     }
-    for (const id of chosen) {
+    for (const id of new Set([...chosen, ...previousPriority])) {
       const entry = this.entries.get(id);
-      if (entry?.view.state === 'paused') this.update(entry, { state: 'queued' }, false);
+      if (entry)
+        this.update(
+          entry,
+          entry.view.state === 'paused' && this.priority.has(id) ? { state: 'queued' } : {},
+          false,
+          true,
+        );
       this.refreshTransferPhase(id);
     }
     this.drain();
-    this.emit(false);
+    this.emit(true);
   }
   /** A module download that is not finished: waiting, moving, paused or cut by a reload. */
   private hasHoldableWork(): boolean {
@@ -413,7 +435,7 @@ export class DownloadQueue {
     this.entries.set(descriptor.id, entry);
     return entry;
   }
-  private update(entry: Entry, patch: Partial<DownloadTask>, durable = true): void {
+  private update(entry: Entry, patch: Partial<DownloadTask>, durable = true, force = false): void {
     const next = { ...entry.view, ...patch, updatedAt: Date.now() };
     // A held module download shows «на паузе» whatever its owner reports while it waits.
     if (
@@ -423,10 +445,27 @@ export class DownloadQueue {
       (next.state === 'queued' || next.state === 'downloading')
     )
       next.state = 'paused';
+    const before = entry.view;
+    if (
+      !force &&
+      next.state === before.state &&
+      Object.keys(patch).every((key) => {
+        const field = key as keyof DownloadTask;
+        return next[field] === before[field];
+      })
+    )
+      return;
     entry.view = next;
     const priorityEnded =
       TERMINAL.has(next.state) && this.priority.delete(next.id) && this.priority.size === 0;
-    this.emit(durable);
+    if (!durable && next.state === before.state) {
+      if (this.batchDepth > 0) this.emit(false);
+      else
+        this.progressTimer ??= setTimeout(() => {
+          this.progressTimer = undefined;
+          this.emit(false);
+        }, 250);
+    } else this.emit(durable);
     if (priorityEnded) this.releaseHeld();
   }
   /** The last prioritized download ended: the others go on from where they stopped. */
@@ -517,7 +556,8 @@ export class DownloadQueue {
     patch: Partial<DownloadTask>,
     controls: Controls,
   ): void {
-    const entry = this.entries.get(descriptor.id) ?? this.create(descriptor, controls);
+    const existing = this.entries.get(descriptor.id);
+    const entry = existing ?? this.create(descriptor, controls);
     entry.controls = controls;
     const state = patch.state ?? entry.view.state;
     this.update(
@@ -535,7 +575,8 @@ export class DownloadQueue {
           Boolean(controls.retry) &&
           (state === 'failed' || state === 'cancelled' || state === 'interrupted'),
       },
-      state !== entry.view.state,
+      !existing || state !== entry.view.state,
+      !existing,
     );
   }
 
@@ -830,6 +871,10 @@ export class DownloadQueue {
       if (durable) this.pendingDurable = true;
       return;
     }
+    if (this.progressTimer !== undefined) {
+      clearTimeout(this.progressTimer);
+      this.progressTimer = undefined;
+    }
     // A pause holds module downloads. With none left to hold (all done, failed or cancelled) it
     // ends by itself, so the next download the person starts is not silently held.
     if (this.paused && !this.hasHoldableWork()) this.paused = false;
@@ -854,6 +899,7 @@ export class DownloadQueue {
           'Очередь работает, но её состояние не удалось сохранить для следующего запуска.';
       }
     }
+    this.viewBroadcaster.request();
     for (const listener of this.listeners) listener();
   }
   private restore(): void {

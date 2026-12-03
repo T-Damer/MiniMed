@@ -56,7 +56,7 @@ export function EcgModelSettings(): JSX.Element {
     const subscriptions = [
       subscribeEcgModel(sync),
       subscribeEcgDiagnosticModel(sync),
-      queue.subscribe(updateTask),
+      queue.subscribeView(updateTask),
     ];
     onCleanup(() => {
       for (const unsubscribe of subscriptions) unsubscribe();

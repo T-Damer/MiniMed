@@ -30,6 +30,7 @@ export function SheetPopover(props: {
   readonly triggerClassList?: Record<string, boolean>;
   readonly triggerLabel: string;
   readonly triggerTitle?: string;
+  readonly triggerTestId?: string | undefined;
   readonly triggerRef?: (element: HTMLButtonElement) => void;
   /** The trigger sits inside a clickable card: its click must not reach the card. */
   readonly stopTriggerClick?: boolean;
@@ -69,6 +70,7 @@ export function SheetPopover(props: {
             classList={triggerClassList()}
             aria-label={props.triggerLabel}
             title={props.triggerTitle}
+            data-testid={props.triggerTestId}
             onClick={(event: MouseEvent) => {
               if (!props.stopTriggerClick) return;
               event.preventDefault();
@@ -114,6 +116,7 @@ export function SheetPopover(props: {
         classList={triggerClassList()}
         aria-label={props.triggerLabel}
         title={props.triggerTitle}
+        data-testid={props.triggerTestId}
         aria-haspopup="dialog"
         aria-expanded={props.open}
         onClick={(event) => {

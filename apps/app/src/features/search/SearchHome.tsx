@@ -47,6 +47,7 @@ import {
 } from '@/features/library/imaging-entry';
 import { KnowledgeGraph } from '@/features/library/KnowledgeGraph';
 import { selectGraphNeighborhood } from '@/features/library/knowledge-graph-model';
+import { USER_LIBRARY_CATALOG_HASH } from '@/features/library/user-library-routing';
 import { MEDICATION_ATC_HASH } from '@/features/medications/medication-routing';
 import { medicationDocumentGroups } from '@/features/medications/medicationGroups';
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
@@ -55,11 +56,12 @@ import { loadedModuleCatalog } from '@/features/modules/module-catalog-state';
 import {
   diariesPath,
   notesFormsPath,
+  notesMyNotesPath,
   notesPatientsPath,
   notesTemplatesPath,
   notesWorksheetsPath,
 } from '@/features/notes/notes-routing';
-import { QuickNoteSplitTile } from '@/features/notes/QuickNoteSplitTile';
+import { openNewQuickNote } from '@/features/notes/quick-note-entry';
 import { PRESCRIPTION_TOOL } from '@/features/prescription/prescription-tool';
 import { LazyDefinitionReferencePanel } from '@/features/reference/LazyDefinitionReferencePanel';
 import { ClinicalAnalysisEmptyCard } from '@/features/search/ClinicalAnalysisNote';
@@ -90,9 +92,9 @@ import { SearchResultModuleDownload } from '@/features/search/SearchResultModule
 import { SearchSectionPicker } from '@/features/search/SearchSectionPicker';
 import { SearchWorkspace } from '@/features/search/SearchWorkspace';
 import {
-  SEARCH_CORE_NOTE_DELAY_MS,
   type SearchCoreStatus,
-  searchCoreStatusHomeNoteVisible,
+  searchCoreProgress,
+  searchCoreStatusLabel,
 } from '@/features/search/search-core-status';
 import { isSearchHash } from '@/features/search/search-query-route';
 import { scopeFallbackEnabled } from '@/features/search/search-scope-fallback';
@@ -133,7 +135,11 @@ import { openDocumentOverlay } from '@/state/document-navigation';
 import { experimentalModulesEnabled } from '@/state/experimental-modules';
 import { motionRate } from '@/state/motion';
 import { perfSpan } from '@/state/perf-log';
-import { coreIsBaseOnly } from '@/state/search-data-version';
+import {
+  coreIsBaseOnly,
+  coreServesInstalledSet,
+  readInstalledDataVersion,
+} from '@/state/search-data-version';
 import {
   appendSearchHistory,
   replaySearch,
@@ -177,16 +183,7 @@ interface HelpPanelAction {
 }
 
 export function SearchHome(props: SearchHomeProps): JSX.Element {
-  const [coreNoteDelayPassed, setCoreNoteDelayPassed] = createSignal(false);
-  const coreNoteTimer = window.setTimeout(
-    () => setCoreNoteDelayPassed(true),
-    SEARCH_CORE_NOTE_DELAY_MS,
-  );
-  onCleanup(() => window.clearTimeout(coreNoteTimer));
-  const noteCoreStatus = (): SearchCoreStatus | undefined =>
-    props.coreStatus && searchCoreStatusHomeNoteVisible(props.coreStatus, coreNoteDelayPassed())
-      ? props.coreStatus
-      : undefined;
+  const [catalogRequested, setCatalogRequested] = createSignal(false);
   /**
    * Why the medical core is not ready, or undefined once it is. A core that is absent without a
    * status (a moment between signals) counts as opening, so nothing opens onto an empty core.
@@ -349,7 +346,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     if (props.active && browsingIcd11()) untrack(downloads.refresh);
   });
   const catalogOnly = createMemo(() => {
-    if (scope() === 'calculators' || scope() === 'assessments') return true;
+    if (scope() === 'calculators' || scope() === 'assessments' || scope() === 'personal')
+      return true;
     const group = sections()
       .find((section) => section.id === scope())
       ?.groups.find((entry) => entry.id === specialty());
@@ -390,13 +388,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   const toolsAfterResults = createMemo(
     () => scope() === 'all' && toolsFollowResults(catalogQuery(), visibleTools(), leadIsDrug()),
   );
-  const sectionHasLoader = () =>
-    !showSectionsOverview() &&
-    !catalogOnly() &&
-    scope() !== 'diagnosis' &&
-    !browsingIcd11() &&
-    !catalogQuery().trim() &&
-    (catalogLoading() || (!props.baseCore && !catalogError()));
   const [toolsSheetOpen, setToolsSheetOpen] = createSignal(false);
   const [e5Installed, setE5Installed] = createSignal<boolean | undefined>(undefined);
   const totalKnowledgeDocuments = createMemo(() => {
@@ -440,29 +431,74 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
               {(module) => <Icd11Catalog module={module} />}
             </Show>
           </Show>
-          <UnifiedSearchCatalog
-            core={props.baseCore}
-            coreStatus={waitingCoreStatus()}
-            installedProgress={props.installedProgress}
-            onRetryCore={props.onRetryCore}
-            onDownloadCore={props.onDownloadCore}
-            scope={scope()}
-            query={catalogQuery()}
-            catalogOnly={catalogOnly()}
-            hideDocuments={scope() === 'diagnosis' || scope() === 'icd11'}
-            documents={catalogDocuments()}
-            tools={visibleTools()}
-            onOpenTool={() => {
-              if (catalogQuery().trim())
-                appendSearchHistory(catalogQuery(), scope(), visibleTools().length, specialty());
-            }}
-            loading={catalogLoading()}
-            error={catalogError()}
-          />
+          <Show
+            when={scope() !== 'personal'}
+            fallback={
+              <Show when={!catalogQuery().trim()}>
+                <div class="home-quick-notes">
+                  <a class="home-quick-notes__action" href={USER_LIBRARY_CATALOG_HASH}>
+                    <AppGlyph name="books" class="home-quick-notes__icon" /> Мои файлы
+                  </a>
+                  <a class="home-quick-notes__action" href={notesMyNotesPath()}>
+                    <AppGlyph name="notes" class="home-quick-notes__icon" /> Ваши заметки
+                  </a>
+                </div>
+              </Show>
+            }
+          >
+            <UnifiedSearchCatalog
+              core={props.baseCore}
+              coreStatus={waitingCoreStatus()}
+              installedProgress={props.installedProgress}
+              onRetryCore={props.onRetryCore}
+              onDownloadCore={props.onDownloadCore}
+              scope={scope()}
+              query={catalogQuery()}
+              catalogOnly={catalogOnly()}
+              hideDocuments={scope() === 'diagnosis' || scope() === 'icd11'}
+              documents={catalogDocuments()}
+              tools={visibleTools()}
+              onOpenTool={() => {
+                if (catalogQuery().trim())
+                  appendSearchHistory(catalogQuery(), scope(), visibleTools().length, specialty());
+              }}
+              loading={catalogLoading()}
+              error={catalogError()}
+            />
+          </Show>
         </div>
       }
     >
-      <QuickNoteSplitTile variant="wide" class="quick-note-split--home" />
+      <fieldset class="home-quick-notes" aria-label="Быстрые заметки">
+        <button
+          class="home-quick-notes__action"
+          type="button"
+          aria-label="Новая заметка"
+          data-testid="quick-note-create"
+          onClick={() => openNewQuickNote()}
+        >
+          <AppGlyph name="note-pencil" class="home-quick-notes__icon" />
+        </button>
+        <button
+          class="home-quick-notes__action"
+          type="button"
+          aria-label="Надиктовать заметку"
+          data-testid="quick-note-dictate"
+          classList={{
+            'home-quick-notes__action--recording': Boolean(conversationSession.recorder()),
+          }}
+          onClick={() => void conversationSession.prepare()}
+        >
+          <AppGlyph name="microphone" class="home-quick-notes__icon" />
+        </button>
+        <a
+          class="home-quick-notes__action home-quick-notes__action--library"
+          href={notesMyNotesPath()}
+        >
+          <AppGlyph name="notes" class="home-quick-notes__icon" />
+          Ваши заметки
+        </a>
+      </fieldset>
       <SearchHomeHub
         totalDocuments={totalKnowledgeDocuments()}
         sectionRows={sectionsOverviewRows(sourceSections())}
@@ -751,19 +787,23 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     return [...builtIn, ...catalogQuickTools().filter((tool) => !builtInIds.has(tool.id))];
   });
   const [helpMenuOpen, setHelpMenuOpen] = createSignal(false);
-  let listedCore: MedicalCore | undefined;
-  createEffect(() => {
-    const core = props.baseCore;
-    if (listedCore !== core) listedCore = undefined;
-    if (!props.active || !core || listedCore === core || scope() === 'icd11') return;
-    if (coreIsBaseOnly()) {
-      const needsCatalog =
+  const needsCatalog = createMemo(
+    () =>
+      props.active &&
+      (catalogRequested() ||
         helpMenuOpen() ||
         (!showSectionsOverview() &&
           scope() !== 'diagnosis' &&
+          scope() !== 'icd11' &&
           !catalogOnly() &&
-          !catalogQuery().trim());
-      if (!needsCatalog) return;
+          !catalogQuery().trim())),
+  );
+  let listedVersion: string | undefined;
+  let listedCore: MedicalCore | undefined;
+  createEffect(() => {
+    const core = props.baseCore;
+    if (!needsCatalog() || !core) return;
+    if (coreIsBaseOnly()) {
       let current = true;
       void props.onOpenInstalledCatalog().catch((cause: unknown) => {
         console.warn('Unable to open the installed catalog.', cause);
@@ -776,9 +816,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       });
       return;
     }
-    // Only the first read is «loading»: a core swap (module install, pack attach) rereads the list
-    // behind the catalog and the section counts only while Search is visible. A refresh replaces
-    // the existing list only if its contents changed.
+    const version = coreServesInstalledSet() ? readInstalledDataVersion() : undefined;
+    if (listedCore === core || (version !== undefined && version === listedVersion)) return;
     if (untrack(listedDocuments) === undefined) setCatalogLoading(true);
     const pending = new AbortController();
     const end = perfSpan('navigation.catalog');
@@ -789,6 +828,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           const next = await prepareNavigationDocuments(result.value, pending.signal);
           if (!next || pending.signal.aborted) return;
           listedCore = core;
+          listedVersion = version;
           const previous = untrack(listedDocuments);
           if (!previous || !sameDocumentList(previous, next)) setListedDocuments(next);
           setCatalogError(undefined);
@@ -807,6 +847,19 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       .finally(() => end());
     onCleanup(() => pending.abort());
   });
+  const navigationDocumentsForCore = () => {
+    const docs = listedDocuments();
+    const core = props.baseCore;
+    if (!docs || !core) return undefined;
+    if (
+      listedCore === core ||
+      (listedVersion !== undefined &&
+        coreServesInstalledSet() &&
+        readInstalledDataVersion() === listedVersion)
+    )
+      return docs;
+    return undefined;
+  };
   const filters = createMemo(() => {
     const selected = specialty();
     return selected &&
@@ -939,7 +992,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     window.addEventListener('wheel', cancel, { once: true, passive: true });
     window.addEventListener('touchstart', cancel, { once: true, passive: true });
     const step = (): void => {
-      if (cancelled || frames-- <= 0) return;
+      if (cancelled || !props.active || document.hidden || frames-- <= 0) return;
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       if (top <= maxScroll + 1 || frames <= 1) {
         window.scrollTo({ top, behavior: motionRate() === 0 ? 'auto' : 'smooth' });
@@ -1021,9 +1074,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   let fieldUnderAt = Number.POSITIVE_INFINITY;
   let fieldAwayAt = Number.POSITIVE_INFINITY;
   const updateSearchScroll = (): void => {
-    if (searchScrollFrame !== undefined) return;
+    if (!props.active || document.hidden || searchScrollFrame !== undefined) return;
     searchScrollFrame = requestAnimationFrame(() => {
       searchScrollFrame = undefined;
+      if (!props.active || document.hidden) return;
       const scrolled = window.scrollY;
       setHasSearchScroll(scrolled > 1);
       setFieldUnder(scrolled > fieldUnderAt);
@@ -1033,47 +1087,51 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
 
   createEffect(() => {
     const form = fieldForm();
-    if (!form) return;
-    // Measured on resize, never per scroll frame: where the row's middle cell sits (the bar's side
-    // covers end there) and how far the page scrolls before the field's top reaches «MiniMed» (it
-    // fades with the scroll over that whole distance, gone before the field passes under it).
+    if (!props.active || !form) return;
+    let frame: number | undefined;
     const measureRow = (): void => {
+      frame = undefined;
       const row = searchModeTools;
       const slot = row?.querySelector<HTMLElement>('.search-home__slot');
       const mark = row?.querySelector<HTMLElement>('.search-home__mark');
-      if (!row || !form || !slot || !mark) return;
+      if (!props.active || document.hidden || !row || !slot || !mark) return;
       const rowBox = row.getBoundingClientRect();
-      // A hidden tab measures as zero; it measures again when shown (its size changes).
       if (rowBox.height === 0) return;
       const slotBox = slot.getBoundingClientRect();
-      setLength(row, '--search-bar-middle-left', slotBox.left - rowBox.left);
-      setLength(row, '--search-bar-middle-right', rowBox.right - slotBox.right);
       const stuckTop = Number.parseFloat(getComputedStyle(row).top) || 0;
-      const fieldTop = form.getBoundingClientRect().top + window.scrollY;
+      const scroll = window.scrollY;
+      const fieldTop = form.getBoundingClientRect().top + scroll;
       const markBottom = stuckTop + (mark.getBoundingClientRect().bottom - rowBox.top);
-      setLength(row, '--search-mark-fade-end', Math.max(remToPx(1.5), fieldTop - markBottom));
-      // The side covers slide in with the scroll from 2rem before the field's top reaches the
-      // row's lower edge until 1.5rem after it (the field sits close under the row at rest).
-      const reachRow = Math.max(0, fieldTop - (stuckTop + rowBox.height));
-      setLength(row, '--search-bar-sides-start', Math.max(0, reachRow - remToPx(2)));
-      setLength(row, '--search-bar-sides-end', reachRow + remToPx(1.5));
-      // The two stages as scroll offsets, so the scroll handler reads no layout: under the row's
-      // buttons once the field's top passes the stuck row's lower edge; the middle and the pill
-      // once the typing line has risen 2rem past it (until then the field shows in the row's open
-      // middle, framed by the covers' concave corners, owner 2026-10-29).
       const input = form.querySelector('[data-testid="search-input"]') ?? form;
-      const inputBottom = input.getBoundingClientRect().bottom + window.scrollY;
+      const inputBottom = input.getBoundingClientRect().bottom + scroll;
+      const rem = remToPx(1);
+      const reachRow = Math.max(0, fieldTop - (stuckTop + rowBox.height));
+      const snap = (value: number) => Math.round(value * devicePixelRatio) / devicePixelRatio;
+      // All geometry reads above; CSS writes below.
+      setLength(row, '--search-bar-middle-left', snap(slotBox.left - rowBox.left));
+      setLength(row, '--search-bar-middle-right', snap(rowBox.right - slotBox.right));
+      setLength(row, '--search-mark-fade-end', Math.max(rem * 1.5, fieldTop - markBottom));
+      setLength(row, '--search-bar-sides-start', Math.max(0, reachRow - rem * 2));
+      setLength(row, '--search-bar-sides-end', reachRow + rem * 1.5);
       fieldUnderAt = reachRow;
-      fieldAwayAt = Math.max(0, inputBottom - (stuckTop + rowBox.height) + remToPx(2));
+      fieldAwayAt = Math.max(0, inputBottom - (stuckTop + rowBox.height) + rem * 2);
       updateSearchScroll();
     };
-    const rowObserver = new ResizeObserver(measureRow);
+    const scheduleMeasure = (): void => {
+      if (!props.active || document.hidden || frame !== undefined) return;
+      frame = requestAnimationFrame(measureRow);
+    };
+    const rowObserver = new ResizeObserver(scheduleMeasure);
     if (searchModeTools) rowObserver.observe(searchModeTools);
     rowObserver.observe(form);
-    const stopInsets = watchInsets(measureRow);
+    const stopInsets = watchInsets(scheduleMeasure);
+    document.addEventListener('visibilitychange', scheduleMeasure);
+    scheduleMeasure();
     onCleanup(() => {
       rowObserver.disconnect();
       stopInsets();
+      document.removeEventListener('visibilitychange', scheduleMeasure);
+      if (frame !== undefined) cancelAnimationFrame(frame);
     });
   });
 
@@ -1212,7 +1270,29 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     });
   });
 
-  const coreNeedsDownload = (): boolean => props.coreStatus?.kind === 'download-required';
+  const coreNeedsDownload = (): boolean =>
+    scope() !== 'personal' && props.coreStatus?.kind === 'download-required';
+  const pendingSearchStatus = (): string | undefined => {
+    const progress = props.installedProgress;
+    if (progress && progress.total > 0)
+      return `Подключаем модули · ${progress.processed} / ${progress.total}`;
+    const status = waitingCoreStatus();
+    if (
+      !status ||
+      status.kind === 'error' ||
+      status.kind === 'other-tab' ||
+      status.kind === 'download-required' ||
+      status.kind === 'waiting'
+    )
+      return undefined;
+    return searchCoreStatusLabel(status);
+  };
+  const pendingSearchProgress = (): number | null => {
+    const progress = props.installedProgress;
+    if (progress && progress.total > 0) return Math.min(1, progress.processed / progress.total);
+    const status = waitingCoreStatus();
+    return status ? searchCoreProgress(status) : null;
+  };
 
   return (
     <section class="search-home page-grain" aria-label="Поиск MiniMed">
@@ -1239,8 +1319,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           }}
           aria-hidden="true"
         >
-          <span class="search-mode-tools__cover search-mode-tools__cover--start" />
-          <span class="search-mode-tools__cover search-mode-tools__cover--end" />
+          <span class="search-mode-tools__cover search-mode-tools__cover--start search-mode-tools__cover--fillet" />
+          <span class="search-mode-tools__cover search-mode-tools__cover--end search-mode-tools__cover--fillet" />
         </span>
         <Show when={props.active}>
           <SearchHistoryPanel
@@ -1302,30 +1382,26 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           referenceCore={props.baseCore}
           onContentChanged={props.onContentChanged}
           scope={scope()}
-          searchAllowed={props.baseCore !== undefined}
+          searchAllowed={scope() === 'personal' || props.baseCore !== undefined}
           searchPending={
             props.coreStatus !== undefined &&
             props.coreStatus.kind !== 'error' &&
             props.coreStatus.kind !== 'download-required' &&
             props.coreStatus.kind !== 'waiting'
           }
+          active={props.active}
+          hideSubmit={scope() !== 'personal' && pendingSearchStatus() !== undefined}
+          navigationDocuments={navigationDocumentsForCore()}
           controlsReplacement={
             coreNeedsDownload() ? (
-              <div class="search-base-download-row" data-testid="search-core-download-bar">
-                <span class="search-base-download-row__copy">
-                  <strong class="search-base-download-row__title">
-                    Для поиска нужна основная база
-                  </strong>
-                  <span class="search-base-download-row__hint">
-                    Можно уже вводить запрос — поиск заработает сразу после загрузки
-                  </span>
-                </span>
+              <div class="search-home-status" data-testid="search-core-download-bar">
+                <span class="search-home-status__label">Нужна основная база</span>
                 <Show when={props.onDownloadCore}>
                   {(download) => (
                     <Button
                       type="button"
                       variant="primary"
-                      class="search-base-download-row__action"
+                      class="search-home-status__action"
                       onClick={() => download()()}
                     >
                       Скачать · ~{CORE_DOWNLOAD_SIZE_LABEL}
@@ -1337,40 +1413,16 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           }
           fieldStatus={
             <>
-              <Show when={!sectionHasLoader() && !coreNeedsDownload()}>
-                <Show
-                  when={
-                    noteCoreStatus()?.kind !== 'opening' && noteCoreStatus()
-                      ? undefined
-                      : props.installedProgress
-                  }
-                  fallback={
-                    <Show when={noteCoreStatus()}>
-                      {(status) => (
-                        <SearchCoreStatusNote
-                          variant="inline"
-                          status={status()}
-                          {...(props.onRetryCore ? { onRetry: props.onRetryCore } : {})}
-                          {...(props.onDownloadCore ? { onDownload: props.onDownloadCore } : {})}
-                        />
-                      )}
-                    </Show>
-                  }
-                >
-                  {(progress) => (
-                    <div class="search-core-status search-core-status--inline">
-                      <span class="search-core-status__title">
-                        {progress().processed === progress().total
-                          ? 'Подготавливаем поиск по наборам…'
-                          : `Подключаем локальные наборы · ${progress().processed} / ${progress().total}`}
-                      </span>
-                      <progress
-                        class="search-core-status__progress"
-                        aria-label="Подключение локальных наборов"
-                        value={progress().processed}
-                        max={progress().total}
-                      />
-                    </div>
+              <Show
+                when={props.coreStatus?.kind === 'error' || props.coreStatus?.kind === 'other-tab'}
+              >
+                <Show when={props.coreStatus}>
+                  {(status) => (
+                    <SearchCoreStatusNote
+                      variant="inline"
+                      status={status()}
+                      {...(props.onRetryCore ? { onRetry: props.onRetryCore } : {})}
+                    />
                   )}
                 </Show>
               </Show>
@@ -1422,6 +1474,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           intro={
             featuresHidden() || openSectionId() !== undefined ? undefined : (
               <SearchHomeIntro
+                active={props.active}
                 features={homeFeatures()}
                 onHideFeatures={() =>
                   hideUsefulFeatures((message) =>
@@ -1453,8 +1506,16 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                   : 'Болезнь, код МКБ, препарат, фраза'
           }
           modePicker={
-            <div class="search-source-controls">
+            <div
+              class="search-source-controls"
+              classList={{
+                'search-source-controls--pending':
+                  scope() !== 'personal' && pendingSearchStatus() !== undefined,
+              }}
+            >
               <SearchSectionPicker
+                compact={scope() !== 'personal' && pendingSearchStatus() !== undefined}
+                onOpen={() => setCatalogRequested(true)}
                 loading={catalogLoading() && !showSectionsOverview()}
                 documents={documents()}
                 tools={toolRows()}
@@ -1470,25 +1531,52 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                   openSection(next, group);
                 }}
               />
-              {/* One compact row under the field: the clinical analysis is an icon toggle. */}
-              <button
-                type="button"
-                class="search-clinical-toggle"
-                classList={{ 'search-clinical-toggle--on': clinicalAnalysis() }}
-                aria-pressed={clinicalAnalysis()}
-                aria-label="Клинический разбор"
-                title={
-                  clinicalAnalysis()
-                    ? 'Клинический разбор включён: вопросы уточняют случай'
-                    : 'Клинический разбор выключен'
+              <Show
+                when={scope() !== 'personal' && pendingSearchStatus() !== undefined}
+                fallback={
+                  <button
+                    type="button"
+                    class="search-clinical-toggle search-clinical-toggle--home"
+                    classList={{ 'search-clinical-toggle--on': clinicalAnalysis() }}
+                    aria-pressed={clinicalAnalysis()}
+                    aria-label="Клинический разбор"
+                    title={
+                      clinicalAnalysis()
+                        ? 'Клинический разбор включён: вопросы уточняют случай'
+                        : 'Клинический разбор выключен'
+                    }
+                    onClick={() => setClinicalAnalysis(!clinicalAnalysis())}
+                  >
+                    <AppGlyph
+                      name={clinicalAnalysis() ? 'brain-fill' : 'brain'}
+                      class="search-clinical-toggle__icon"
+                    />
+                  </button>
                 }
-                onClick={() => setClinicalAnalysis(!clinicalAnalysis())}
               >
-                <AppGlyph
-                  name={clinicalAnalysis() ? 'brain-fill' : 'brain'}
-                  class="search-clinical-toggle__icon"
-                />
-              </button>
+                <div class="search-home-status search-home-status--pending" role="status">
+                  <Show
+                    when={pendingSearchProgress()}
+                    fallback={
+                      <progress
+                        class="search-home-status__progress"
+                        aria-label="Подготовка поиска"
+                        max={1}
+                      />
+                    }
+                  >
+                    {(ratio) => (
+                      <progress
+                        class="search-home-status__progress"
+                        aria-label="Подготовка поиска"
+                        max={1}
+                        value={Number.isFinite(ratio()) ? ratio() : 0}
+                      />
+                    )}
+                  </Show>
+                  <span class="search-home-status__label">{pendingSearchStatus()}</span>
+                </div>
+              </Show>
             </div>
           }
         />

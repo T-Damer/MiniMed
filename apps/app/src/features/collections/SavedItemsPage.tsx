@@ -5,7 +5,6 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { createDebouncedValue } from '@/components/debounced-value';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
-import { SearchField } from '@/components/SearchField';
 import { Heading } from '@/components/Text';
 import { SavedItemRow } from '@/features/collections/SavedItemRow';
 import { buildSavedSections, type SavedEntry } from '@/features/collections/saved-items';
@@ -59,6 +58,13 @@ export function SavedItemsPage(props: {
           />
         }
         title={<Heading depth={1}>Избранное</Heading>}
+        headerSearch={{
+          value: query(),
+          onInput: setQuery,
+          onClear: () => setQuery(''),
+          placeholder: 'Избранное',
+          ariaLabel: 'Поиск по сохранённому',
+        }}
         help={
           <p>
             Сюда попадает всё, что сохранено кнопкой-закладкой: документы, препараты, записи и ваши
@@ -66,14 +72,6 @@ export function SavedItemsPage(props: {
           </p>
         }
         helpTitle="Об избранном"
-      />
-      <SearchField
-        class="saved-items__search"
-        value={query()}
-        onInput={setQuery}
-        label="Поиск по сохранённому"
-        hideLabel
-        placeholder="Название"
       />
       <Show
         when={!nothingSaved()}

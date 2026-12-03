@@ -166,7 +166,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  margin: 0.5rem 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
@@ -186,6 +186,12 @@
     border-color var(--motion-fast) var(--motion-ease),
     background-color var(--motion-fast) var(--motion-ease),
     color var(--motion-fast) var(--motion-ease);
+}
+
+@media (hover: hover) {
+  .medication-filter-chip:hover {
+    border-color: var(--theme-accent);
+  }
 }
 
 .medication-filter-chip--active {

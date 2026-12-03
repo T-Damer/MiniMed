@@ -142,5 +142,10 @@ describe('bottom-tray-state', () => {
     expect(trayCss).toContain('.app-bottom-nav.app-bottom-dock__nav');
     expect(trayCss).toContain('html.app-chrome-hidden .app-bottom-nav.app-bottom-dock__nav');
     expect(trayCss).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);');
+    expect(trayCss).toContain('flex-direction: column-reverse;');
+    expect(trayCss).not.toContain('margin-right: -1.15rem');
+    expect(trayCss).not.toContain('margin-left: -1.15rem');
+    const tray = readFileSync(resolve(__dirname, 'AppBottomTray.tsx'), 'utf8');
+    expect(tray).toContain("pill().markState !== 'failed' && pill().label");
   });
 });

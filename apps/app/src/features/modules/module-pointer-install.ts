@@ -47,7 +47,11 @@ export type ModulePointerResolution =
     };
 
 export interface ModulePointerRuntime {
-  readonly install: (module: ContentModuleCatalogEntry) => ContentModuleDownloadTask;
+  readonly install: (
+    module: ContentModuleCatalogEntry,
+    options?: { readonly priority?: 'high' | 'normal' },
+  ) => ContentModuleDownloadTask;
+  readonly prioritizeModule?: (moduleId: string) => void;
   readonly wait: (taskId: string) => Promise<ContentModuleDownloadTask>;
   readonly subscribe: (listener: (task: ContentModuleDownloadTask) => void) => () => void;
 }
@@ -385,7 +389,8 @@ export async function installModulePointer(
     };
   }
 
-  const task = existingTask ?? runtime.install(resolution.module);
+  if (existingTask) runtime.prioritizeModule?.(resolution.module.id);
+  const task = existingTask ?? runtime.install(resolution.module, { priority: 'high' });
   onProgress?.(contentModuleTaskProgress(task));
   const unsubscribe = runtime.subscribe((nextTask) => {
     if (nextTask.id === task.id) onProgress?.(contentModuleTaskProgress(nextTask));

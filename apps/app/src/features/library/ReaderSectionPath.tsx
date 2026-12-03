@@ -1,8 +1,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
-
+import { skippedByContentVisibility } from '@/features/library/document-reader-outline';
 import {
-  hasHeadingPassedLine,
-  pickStuckHeadingIndex,
+  pickCachedHeadingIndex,
   sameTitlePath,
   sectionPathLabel,
   sectionTitlePath,
@@ -30,12 +29,13 @@ export function ReaderSectionPath(): JSX.Element {
   const [shown, setShown] = createSignal(false);
   let pageHost: ReaderPageHost | undefined;
   const [hostsPages, setHostsPages] = createSignal(false);
+  let origin: HTMLDivElement | undefined;
   let anchor: HTMLDivElement | undefined;
   let line: HTMLDivElement | undefined;
 
   onMount(() => {
     const paper = anchor?.closest<HTMLElement>('.document-overlay-paper');
-    if (!anchor || !line || !paper) return;
+    if (!origin || !anchor || !line || !paper) return;
     pageHost = readerPageHostOf(anchor);
     if (pageHost) {
       const release = pageHost.claim();
@@ -43,30 +43,38 @@ export function ReaderSectionPath(): JSX.Element {
       onCleanup(release);
     }
     const stickyAnchor = anchor;
+    const flowOrigin = origin;
     const documentPage = paper.closest<HTMLElement>('.document-page');
     let headings: readonly HTMLElement[] = [];
-    // The list is read again only when the page changed, in the next frame, not on every mutation
-    // or scroll (owner 2026-11-06: the reader lagged).
+    let metrics: readonly { heading: HTMLElement; top: number; bottom: number }[] = [];
+    let geometryStale = true;
     let headingsStale = true;
-    let lastIndex = -1;
+    let stickyTop = 0;
+    let originTop = 0;
     const update = (): void => {
+      const scroll = window.scrollY;
       if (headingsStale) {
         headings = Array.from(paper.querySelectorAll<HTMLElement>(TITLE_SELECTOR));
         headingsStale = false;
-        lastIndex = -1;
       }
-      const parsedTop = Number.parseFloat(getComputedStyle(stickyAnchor).top);
-      const stickyTop = Number.isFinite(parsedTop) ? parsedTop : 0;
-      const anchorTop = stickyAnchor.getBoundingClientRect().top;
-      // Before the user scrolls and the anchor pins below the chrome, stay hidden in flow above
-      // the first heading.
-      const stuck = window.scrollY > 0 && anchorTop <= stickyTop + 1;
-      let index = stuck ? pickStuckHeadingIndex(headings, anchorTop, lastIndex) : -1;
-      if (index === 0 && headings[0] && !hasHeadingPassedLine(headings[0], anchorTop)) {
-        index = -1;
+      if (geometryStale) {
+        const parsedTop = Number.parseFloat(getComputedStyle(stickyAnchor).top);
+        stickyTop = Number.isFinite(parsedTop) ? parsedTop : 0;
+        originTop = flowOrigin.getBoundingClientRect().top + scroll;
+        // Read geometry only when layout changes, never on ordinary scroll updates.
+        metrics = headings
+          .filter((heading) => !skippedByContentVisibility(heading))
+          .map((heading) => {
+            const rect = heading.getBoundingClientRect();
+            return { heading, top: rect.top + scroll, bottom: rect.bottom + scroll };
+          });
+        geometryStale = false;
       }
-      lastIndex = index;
-      const heading = index < 0 ? undefined : headings[index];
+      const stuck = scroll > 0 && originTop <= scroll + stickyTop + 1;
+      const index = stuck
+        ? pickCachedHeadingIndex(metrics, scroll + stickyTop, metrics[0]?.heading === headings[0])
+        : -1;
+      const heading = metrics[index]?.heading;
       const showPageOnly =
         stuck &&
         headings.length === 0 &&
@@ -105,11 +113,15 @@ export function ReaderSectionPath(): JSX.Element {
       }, wait);
     };
     const remeasure = (): void => {
+      geometryStale = true;
       schedule();
     };
-    const mutations = new MutationObserver(() => {
+    const resize = new ResizeObserver(remeasure);
+    resize.observe(paper);
+    const mutations = new MutationObserver((records) => {
+      if (records.every((record) => stickyAnchor.contains(record.target))) return;
       headingsStale = true;
-      schedule();
+      remeasure();
     });
     mutations.observe(paper, { childList: true, subtree: true });
     const pageStyle = documentPage ? new MutationObserver(remeasure) : undefined;
@@ -117,7 +129,7 @@ export function ReaderSectionPath(): JSX.Element {
       pageStyle?.observe(documentPage, { attributes: true, attributeFilter: ['style'] });
     }
     // A section the browser starts or stops rendering changes which headings can be measured.
-    paper.addEventListener('contentvisibilityautostatechange', schedule, true);
+    paper.addEventListener('contentvisibilityautostatechange', remeasure, true);
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', remeasure);
     // The line moves to the screen edge when the chrome hides: measure again once it has settled.
@@ -136,7 +148,8 @@ export function ReaderSectionPath(): JSX.Element {
       if (timer !== undefined) window.clearTimeout(timer);
       mutations.disconnect();
       pageStyle?.disconnect();
-      paper.removeEventListener('contentvisibilityautostatechange', schedule, true);
+      paper.removeEventListener('contentvisibilityautostatechange', remeasure, true);
+      resize.disconnect();
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', remeasure);
       stickyAnchor.removeEventListener('transitionend', remeasure);
@@ -145,43 +158,46 @@ export function ReaderSectionPath(): JSX.Element {
   });
 
   return (
-    <div ref={anchor} class="reader-section-path">
-      <div
-        ref={line}
-        class="reader-section-path__line"
-        classList={{ 'reader-section-path__line--shown': shown() }}
-      >
-        <span class="reader-section-path__trail" aria-hidden="true">
-          <For each={path()}>
-            {(title, index) => (
-              <>
-                <Show when={index() > 0}>
-                  <span class="reader-section-path__separator">›</span>
-                </Show>
-                <span
-                  class="reader-section-path__title"
-                  classList={{
-                    'reader-section-path__title--current': index() === path().length - 1,
-                  }}
-                >
-                  {index() === path().length - 1 ? title : sectionPathLabel(title)}
-                </span>
-              </>
+    <>
+      <div ref={origin} class="reader-section-path__origin" aria-hidden="true" />
+      <div ref={anchor} class="reader-section-path">
+        <div
+          ref={line}
+          class="reader-section-path__line"
+          classList={{ 'reader-section-path__line--shown': shown() }}
+        >
+          <span class="reader-section-path__trail" aria-hidden="true">
+            <For each={path()}>
+              {(title, index) => (
+                <>
+                  <Show when={index() > 0}>
+                    <span class="reader-section-path__separator">›</span>
+                  </Show>
+                  <span
+                    class="reader-section-path__title"
+                    classList={{
+                      'reader-section-path__title--current': index() === path().length - 1,
+                    }}
+                  >
+                    {index() === path().length - 1 ? title : sectionPathLabel(title)}
+                  </span>
+                </>
+              )}
+            </For>
+          </span>
+          <Show when={hostsPages() && pageHost && pageHost.total() > 0 ? pageHost : undefined}>
+            {(host) => (
+              <ReaderPageBubble
+                inline
+                page={host().page()}
+                total={host().total()}
+                hidden={host().hidden()}
+                onGo={host().go}
+              />
             )}
-          </For>
-        </span>
-        <Show when={hostsPages() && pageHost && pageHost.total() > 0 ? pageHost : undefined}>
-          {(host) => (
-            <ReaderPageBubble
-              inline
-              page={host().page()}
-              total={host().total()}
-              hidden={host().hidden()}
-              onGo={host().go}
-            />
-          )}
-        </Show>
+          </Show>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

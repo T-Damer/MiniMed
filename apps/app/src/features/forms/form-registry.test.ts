@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findFormSchema, listFormSchemas } from '@/features/forms/form-registry';
+import { findFormSchema, listFormSchemas, searchFormSchemas } from '@/features/forms/form-registry';
 
 describe('shipped form schemas', () => {
   it('parse against the contract and carry provenance of the official publication', () => {
@@ -141,5 +141,20 @@ describe('shipped form schemas', () => {
     const talon = findFormSchema('ru.minzdrav.274n.025-1u');
     expect(talon?.layout.page.orientation).toBe('landscape');
     expect(talon?.layout.blocks.filter((block) => block.framed).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('form catalog search', () => {
+  it('lists the canonical forms when the search is cleared', () => {
+    expect(searchFormSchemas('')).toEqual(listFormSchemas());
+  });
+
+  it('finds a form by its printed number and title', () => {
+    expect(searchFormSchemas('070/у').map((form) => form.formNumber)).toEqual(['070/у']);
+    expect(searchFormSchemas('санаторно').map((form) => form.formNumber)).toContain('072/у');
+  });
+
+  it('returns no forms for unrelated searches', () => {
+    expect(searchFormSchemas('несуществующий запрос')).toEqual([]);
   });
 });

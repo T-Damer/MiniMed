@@ -18,8 +18,6 @@ import { CountBadge } from '@/components/CountBadge';
 import { LayoutVirtualizedGrid } from '@/components/LayoutVirtualizedGrid';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
-import { SearchField } from '@/components/SearchField';
-import { useStickySurface } from '@/components/sticky-surface';
 import { Heading } from '@/components/Text';
 import {
   buildConditionCatalog,
@@ -85,9 +83,6 @@ export function ConditionCatalogView(props: ConditionCatalogViewProps): JSX.Elem
   const [query, setQuery] = createSignal('');
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal<string>();
-  const [toolbarElement, setToolbarElement] = createSignal<HTMLElement | undefined>();
-
-  useStickySurface(toolbarElement);
 
   let refreshGeneration = 0;
   const refresh = async (): Promise<void> => {
@@ -223,42 +218,39 @@ export function ConditionCatalogView(props: ConditionCatalogViewProps): JSX.Elem
               }
               icon={<AppGlyph name="book-open" class="page__icon-glyph" />}
               title={<Heading depth={1}>Заболевания и состояния</Heading>}
+              headerSearch={{
+                value: query(),
+                onInput: setQuery,
+                onClear: () => setQuery(''),
+                placeholder: 'Заболевания и состояния',
+                ariaLabel: `Поиск: ${conditionSectionLabel(section()).toLowerCase()}`,
+              }}
+              headerFilter={{
+                title: 'Раздел перечня',
+                active: section() !== 'diseases',
+                content: (
+                  <nav class="condition-catalog-tabs" aria-label="Разделы перечня">
+                    <For each={CONDITION_CATALOG_SECTIONS}>
+                      {(item) => (
+                        <button
+                          type="button"
+                          class="condition-catalog-tabs__item"
+                          classList={{
+                            'condition-catalog-tabs__item--active': section() === item.id,
+                          }}
+                          aria-current={section() === item.id ? 'page' : undefined}
+                          onClick={() => openSection(item.id)}
+                        >
+                          <span class="condition-catalog-tabs__label">{item.label}</span>
+                          <span class="condition-catalog-tabs__count">{counts()[item.id]}</span>
+                        </button>
+                      )}
+                    </For>
+                  </nav>
+                ),
+              }}
               description="МКБ-10, симптомы и клинические рекомендации."
             />
-
-            <div
-              ref={setToolbarElement}
-              class="condition-catalog-toolbar knowledge-subroute-heading--blurred route-sticky-chrome route-sticky-chrome--transparent"
-            >
-              <nav
-                class="condition-catalog-tabs knowledge-subroute-heading__control"
-                aria-label="Разделы перечня"
-              >
-                <For each={CONDITION_CATALOG_SECTIONS}>
-                  {(item) => (
-                    <button
-                      type="button"
-                      class="condition-catalog-tabs__item"
-                      classList={{ 'condition-catalog-tabs__item--active': section() === item.id }}
-                      aria-current={section() === item.id ? 'page' : undefined}
-                      onClick={() => openSection(item.id)}
-                    >
-                      <span class="condition-catalog-tabs__label">{item.label}</span>
-                      <span class="condition-catalog-tabs__count">{counts()[item.id]}</span>
-                    </button>
-                  )}
-                </For>
-              </nav>
-              <SearchField
-                class="condition-catalog-search knowledge-subroute-heading__control"
-                value={query()}
-                onInput={setQuery}
-                onClear={() => setQuery('')}
-                label={`Поиск: ${conditionSectionLabel(section()).toLowerCase()}`}
-                hideLabel
-                placeholder="Название, синоним или код МКБ-10"
-              />
-            </div>
 
             <section class="condition-catalog-results">
               <div class="module-collection-heading">

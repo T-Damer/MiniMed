@@ -1,5 +1,6 @@
 /* Section cards of the notes root: the whole card is the tap target, an icon leads and a chevron trails. */
 .patient-card-open.notes-section-card {
+  width: 100%;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.85rem;

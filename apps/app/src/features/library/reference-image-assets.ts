@@ -270,7 +270,7 @@ export class ReferenceImageResolver {
     return bytes;
   }
 
-  public async downloadStatus(): Promise<{
+  public async downloadStatus(includeTotals = true): Promise<{
     readonly complete: boolean;
     readonly files: number;
     readonly totalBytes: number;
@@ -278,7 +278,9 @@ export class ReferenceImageResolver {
   }> {
     const cache = await this.cache();
     const complete = Boolean(await cache?.match(new URL('complete', this.baseUrl).href));
+    if (complete && !includeTotals) return { complete, files: 0, totalBytes: 0, totalFiles: 0 };
     const files = (await cache?.keys())?.length ?? 0;
+    if (!includeTotals) return { complete, files, totalBytes: 0, totalFiles: 0 };
     const manifest = await this.manifest();
     const records = new Map(
       [...(manifest?.images.values() ?? [])].flat().map((record) => [record.path, record]),

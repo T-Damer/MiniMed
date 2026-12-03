@@ -657,7 +657,14 @@ export async function attachConversation(
   if (segments.length > 0) await filePatientTranscript(recording.id, segments, patientId);
   await updatePatientVault((current) =>
     current.events.some((candidate) => candidate.id === eventId)
-      ? current
+      ? {
+          ...current,
+          events: current.events.map((candidate) => {
+            if (candidate.id !== eventId) return candidate;
+            const { episodeId: _previousEpisode, ...rest } = candidate;
+            return { ...rest, patientId, ...(episodeId ? { episodeId } : {}) };
+          }),
+        }
       : appendEvent(current, event),
   );
   await markConversationAttached(recording.id, { patientId, eventId });

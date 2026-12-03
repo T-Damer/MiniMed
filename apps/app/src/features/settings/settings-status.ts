@@ -205,7 +205,10 @@ export function referenceImagesStatus(context: ReferenceImagesStatusContext): Se
   if (known.complete) return { label: 'Готово', tone: 'ok' };
   if (known.files > 0) {
     return {
-      label: `Скачано ${formatCount(known.files)} из ${formatCount(known.totalFiles)}`,
+      label:
+        known.totalFiles > 0
+          ? `Скачано ${formatCount(known.files)} из ${formatCount(known.totalFiles)}`
+          : `Скачано ${formatCount(known.files)}`,
       tone: 'attention',
     };
   }

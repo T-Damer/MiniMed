@@ -13,14 +13,20 @@
     var(--motion-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
 
-/* iOS WebKit: full-screen backdrop-filter blur over sheets allocates large GPU IOSurfaces inside
-   the standalone WebApp Jetsam coalition and drops scroll/sheet FPS on 4 GB iPhones. */
+/* iOS WebKit & Android WebView: full-screen backdrop-filter blur over sheets allocates large GPU
+   offscreen buffers and recomputes a full-viewport blur on every 120 Hz drag frame. */
 @supports (-webkit-touch-callout: none) {
   .overlay-backdrop {
     background: rgb(35 33 29 / calc(62% * var(--sheet-backdrop-factor, 1)));
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+}
+
+.platform-android .overlay-backdrop {
+  background: rgb(35 33 29 / calc(62% * var(--sheet-backdrop-factor, 1)));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .overlay-dialog {

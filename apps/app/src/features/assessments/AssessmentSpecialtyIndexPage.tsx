@@ -9,7 +9,6 @@ import { NavBack } from '@/components/NavBack';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { Page } from '@/components/Page';
 import { QueryEmptyState } from '@/components/QueryEmptyState';
-import { SearchField } from '@/components/SearchField';
 import { Heading } from '@/components/Text';
 import {
   assessmentsInSpecialty,
@@ -60,6 +59,7 @@ export function AssessmentSpecialtyIndexPage(props: {
   readonly matches: ReturnType<typeof searchAssessments>;
   readonly installation: AssessmentInstallationState;
   readonly query: string;
+  readonly settledQuery: string;
   readonly recentRecords: readonly AssessmentRecord[];
   readonly userQuestionnaires: readonly StoredUserQuestionnaire[];
   /**
@@ -92,15 +92,15 @@ export function AssessmentSpecialtyIndexPage(props: {
   ) => void;
 }): JSX.Element {
   const installed = (id: string): boolean => props.installation.installedIds.has(id);
-  const hasQuery = () => props.query.trim().length > 0;
+  const hasQuery = () => props.settledQuery.trim().length > 0;
   const visibleSpecialties = () =>
-    visibleAssessmentSpecialties(props.query, props.definitions, props.matches);
+    visibleAssessmentSpecialties(props.settledQuery, props.definitions, props.matches);
   const userQuestionnairesForAge = () =>
     byRecentEdit(props.userQuestionnaires).filter((stored) =>
       toolMatchesAgeFilter(userQuestionnaireAgeScope(stored.questionnaire), props.ageFilter),
     );
   const visibleUserQuestionnaires = () => {
-    const query = props.query.trim();
+    const query = props.settledQuery.trim();
     if (!query) return userQuestionnairesForAge();
     const normalizedQuery = query.toLocaleLowerCase('ru-RU');
     return userQuestionnairesForAge().filter((stored) =>
@@ -174,37 +174,38 @@ export function AssessmentSpecialtyIndexPage(props: {
               : 'Тесты и опросники'}
           </Heading>
         }
+        headerSearch={{
+          value: props.query,
+          onInput: props.onQuery,
+          placeholder: props.mineOnly
+            ? props.builtInScales
+              ? props.onOpenWorksheets
+                ? 'Библиотека'
+                : 'Опросники'
+              : 'Мои опросники'
+            : 'Тесты и опросники',
+          ariaLabel: props.mineOnly ? 'Найти опросник' : 'Найти тест',
+        }}
+        headerFilter={{
+          title: 'Фильтр опросников',
+          active: props.ageFilter !== 'all',
+          content: (
+            <ToolAgeFilterBar
+              what={['опросник', 'опросника', 'опросников']}
+              class="assessment-index__age-filter"
+              value={props.ageFilter}
+              onChange={props.onAgeFilter}
+              hidden={
+                props.mineOnly
+                  ? props.userQuestionnaires.length -
+                    userQuestionnairesForAge().length +
+                    props.builtInHiddenByAge
+                  : props.allDefinitions.length - props.definitions.length
+              }
+            />
+          ),
+        }}
       />
-
-      <ToolAgeFilterBar
-        what={['опросник', 'опросника', 'опросников']}
-        class="assessment-index__age-filter"
-        value={props.ageFilter}
-        onChange={props.onAgeFilter}
-        hidden={
-          props.mineOnly
-            ? props.userQuestionnaires.length -
-              userQuestionnairesForAge().length +
-              props.builtInHiddenByAge
-            : props.allDefinitions.length - props.definitions.length
-        }
-      />
-
-      <div class="assessment-search-row">
-        <SearchField
-          class="assessment-search"
-          value={props.query}
-          placeholder={
-            props.mineOnly
-              ? 'Название, описание или вопрос'
-              : 'Например: Белбин, темперамент, эгограмма'
-          }
-          label={props.mineOnly ? 'Найти опросник' : 'Найти тест'}
-          hideLabel
-          onInput={props.onQuery}
-          onClear={() => props.onQuery('')}
-        />
-      </div>
 
       <Show
         when={

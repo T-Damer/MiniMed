@@ -46,7 +46,7 @@ export function ReferenceImagesSettings(): JSX.Element {
     };
     update();
     syncSafely();
-    onCleanup(queue.subscribe(update));
+    onCleanup(queue.subscribeView(update));
   });
   // Leaving Settings removes subscriptions only. The app-wide owner retains the transfer.
   onCleanup(() => {

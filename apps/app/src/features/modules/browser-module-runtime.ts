@@ -69,7 +69,10 @@ import {
   localPackagedModulesToInstall,
 } from '@/features/modules/local-packaged-modules';
 import { BUNDLED_CORE_MODULE } from '@/features/modules/module-catalog-shell';
-import { companionModulesToInstall } from '@/features/modules/module-companions';
+import {
+  companionModuleIds,
+  companionModulesToInstall,
+} from '@/features/modules/module-companions';
 import { describeModuleFailure } from '@/features/modules/module-failure-message';
 import {
   assertBundleCanInstall,
@@ -1144,6 +1147,8 @@ export class BrowserContentModuleRuntime {
   private readonly pendingLocalEntries = new Map<string, ContentModuleCatalogEntry>();
   private readonly localTaskIds = new Set<string>();
   private readonly catalogListeners = new Set<() => void>();
+  private readonly installedListeners = new Set<() => void>();
+  private descriptorByKey = new Map<string, ContentModuleCatalogEntry>();
   private readonly unsubscribeLocalEntries: () => void;
   private readonly unsubscribePriority: () => void;
   /** Queue ids «Скачать сейчас» last passed on to the installer. */
@@ -1151,6 +1156,7 @@ export class BrowserContentModuleRuntime {
   private readonly registry: PersistentInstalledModuleRegistry;
   private readonly backend = new BrowserModuleBackend();
   private readonly installer: ForegroundContentModuleInstaller;
+  private readonly lastTaskStates = new Map<string, ContentModuleDownloadTask['state']>();
   private readonly retryTimers = new Map<string, number>();
   /** Automatic re-queues of a failed module since it last installed or was cancelled. */
   private readonly retryCounts = new Map<string, number>();
@@ -1168,6 +1174,7 @@ export class BrowserContentModuleRuntime {
       this.catalog,
       new Set(this.listInstalled().map((module) => module.moduleId)),
       (task) => this.watchRecoveredInstall(task),
+      getDownloadQueue(),
     );
   };
 
@@ -1175,6 +1182,7 @@ export class BrowserContentModuleRuntime {
     this.baseCatalog = catalog;
     this.registry = createRegistry();
     this.catalog = this.withLocalEntries(catalog);
+    this.indexCatalog();
     for (const installed of this.registry.list()) {
       if (
         catalog.modules.some(
@@ -1203,8 +1211,12 @@ export class BrowserContentModuleRuntime {
       decodeModuleIndex,
     );
     this.installer.subscribe((task) => {
-      if (task.state !== 'downloading') markInstallState(task.moduleId, task.state);
+      if (this.lastTaskStates.get(task.id) !== task.state) {
+        this.lastTaskStates.set(task.id, task.state);
+        if (task.state !== 'downloading') markInstallState(task.moduleId, task.state);
+      }
       if (task.state === 'completed') {
+        this.emitInstalledChanged();
         retireSupersededModuleDownloads(getDownloadQueue(), task.moduleId, task.version);
         this.clearRetry(task.moduleId, task.version);
         dequeuePendingModuleInstall(task.moduleId, task.version);
@@ -1230,9 +1242,7 @@ export class BrowserContentModuleRuntime {
           discardPendingModuleInstall(task.moduleId, task.version);
         }
       }
-      const descriptor = this.catalog.modules.find(
-        (item) => item.id === task.moduleId && item.version === task.version,
-      );
+      const descriptor = this.descriptorByKey.get(this.retryKey(task.moduleId, task.version));
       getDownloadQueue().observe(
         {
           id: `module:${task.moduleId}@${task.version}`,
@@ -1271,6 +1281,7 @@ export class BrowserContentModuleRuntime {
       catalog,
       new Set(this.listInstalled().map((module) => module.moduleId)),
       (task) => this.watchRecoveredInstall(task),
+      getDownloadQueue(),
     );
     const queue = getDownloadQueue();
     for (const task of queue
@@ -1341,6 +1352,10 @@ export class BrowserContentModuleRuntime {
       if (finished.state !== 'completed' || this.disposed) return;
       for (const listener of this.recoveredInstallListeners) listener(finished);
     });
+  }
+
+  public resumePendingInstalls(): void {
+    if (!this.disposed && navigator.onLine !== false) this.handleOnline();
   }
 
   public whenLocalPackagedModulesReady(): Promise<void> {
@@ -1609,7 +1624,36 @@ export class BrowserContentModuleRuntime {
     this.emitCatalogChanged();
   }
 
+  private indexCatalog(): void {
+    this.descriptorByKey = new Map(
+      this.catalog.modules.map((module) => [this.retryKey(module.id, module.version), module]),
+    );
+  }
+
+  public prioritizeModule(moduleId: string): void {
+    const queue = getDownloadQueue();
+    const task = queue
+      .list()
+      .find(
+        (entry) =>
+          entry.kind === 'module' &&
+          entry.id.startsWith(`module:${moduleId}@`) &&
+          queue.canPrioritize(entry.id),
+      );
+    if (task) queue.prioritize([task.id]);
+  }
+
+  private emitInstalledChanged(): void {
+    for (const listener of this.installedListeners) listener();
+  }
+
+  public subscribeInstalled(listener: () => void): () => void {
+    this.installedListeners.add(listener);
+    return () => this.installedListeners.delete(listener);
+  }
+
   private emitCatalogChanged(): void {
+    this.indexCatalog();
     for (const listener of this.catalogListeners) listener();
   }
 
@@ -1711,10 +1755,11 @@ export class BrowserContentModuleRuntime {
     return this.installer.subscribe(listener);
   }
 
-  public install(module: ContentModuleCatalogEntry): ContentModuleDownloadTask {
-    const current = this.catalog.modules.find(
-      (candidate) => candidate.id === module.id && candidate.version === module.version,
-    );
+  public install(
+    module: ContentModuleCatalogEntry,
+    options?: { readonly priority?: 'high' | 'normal' },
+  ): ContentModuleDownloadTask {
+    const current = this.descriptorByKey.get(this.retryKey(module.id, module.version));
     if (!current || !isModuleReleased(current)) {
       throw new Error(`Набор ${module.id}@${module.version} пока недоступен для скачивания.`);
     }
@@ -1738,11 +1783,13 @@ export class BrowserContentModuleRuntime {
       throw cause;
     }
     this.installCompanions(module.id);
+    if (options?.priority === 'high') this.prioritizeModule(module.id);
     return task;
   }
 
   /** One download for the doctor: a drug group's registry module brings its instructions. */
   private installCompanions(moduleId: string): void {
+    if (!companionModuleIds(moduleId).length) return;
     const companions = companionModulesToInstall({
       moduleId,
       catalogModules: this.catalog.modules,
@@ -1765,10 +1812,13 @@ export class BrowserContentModuleRuntime {
     this.catalog = this.withLocalEntries(catalog);
     this.localSignature = localEntriesSignature(this.localEntryCandidates());
     this.installer.updateCatalog(this.catalog);
+    this.emitCatalogChanged();
     recoverPendingModuleInstalls(
       this,
       this.catalog,
       new Set(this.listInstalled().map((module) => module.moduleId)),
+      (task) => this.watchRecoveredInstall(task),
+      getDownloadQueue(),
     );
     this.reconcileAssessmentDependencies();
   }
@@ -1860,6 +1910,7 @@ export class BrowserContentModuleRuntime {
     this.assessmentDependencyScans.clear();
     this.unsubscribeLocalEntries();
     this.catalogListeners.clear();
+    this.installedListeners.clear();
     window.removeEventListener('online', this.handleOnline);
   }
 
@@ -1876,6 +1927,7 @@ export class BrowserContentModuleRuntime {
         console.warn(`Unable to forget the descriptor of ${moduleId}.`, cause);
       });
       this.refreshLocalEntries();
+      this.emitInstalledChanged();
       this.scheduleOrphanSweep();
     } catch (cause) {
       this.restoreAssessmentDependencyScan(moduleId);
@@ -1919,6 +1971,7 @@ export class BrowserContentModuleRuntime {
     }
 
     this.refreshLocalEntries();
+    this.emitInstalledChanged();
     try {
       await this.syncAssessmentDependencies(moduleId, installed.version);
     } catch (cause) {
@@ -2113,7 +2166,15 @@ export async function loadInstalledModuleMounts(
       }
     };
     await Promise.all(
-      Array.from({ length: Math.min(MODULE_MOUNT_CONCURRENCY, pointers.length) }, mountNext),
+      Array.from(
+        {
+          length: Math.min(
+            memoryPolicy.eagerWarmModules ? MODULE_MOUNT_CONCURRENCY : 2,
+            pointers.length,
+          ),
+        },
+        mountNext,
+      ),
     );
     return mounted.filter((mount): mount is MedicalStoreMount => mount !== undefined);
   } finally {

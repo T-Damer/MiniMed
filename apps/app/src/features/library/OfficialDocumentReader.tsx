@@ -23,6 +23,7 @@ import { toast } from 'solid-sonner';
 import type { AppContextMenuAction } from '@/components/AppContextMenu';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { CalmError } from '@/components/CalmError';
 import { Disclosure } from '@/components/Disclosure';
 import { DocumentCrumbs } from '@/components/DocumentCrumbs';
 import { DocumentText } from '@/components/DocumentText';
@@ -288,6 +289,7 @@ interface OfficialDocumentReaderProps {
   readonly initialAnchor?: string | null;
   readonly trail: DocumentTrail | null;
   readonly openError?: string | null;
+  readonly onRetryOpen?: () => void;
   readonly modulePointer?: ModulePointerResolution | null;
   readonly modulePointerPending?: boolean;
   readonly modulePointerProgress?: number | null;
@@ -1720,19 +1722,31 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         <Show when={props.openError}>
           {(message) => (
             <div class="document-page__error">
-              <NotFoundState
-                title={
-                  message() === 'Документ не найден.'
-                    ? 'Документ не найден'
-                    : 'Документ не открылся'
+              <Show
+                when={message() !== 'Документ не найден.' && props.onRetryOpen}
+                fallback={
+                  <NotFoundState
+                    title={
+                      message() === 'Документ не найден.'
+                        ? 'Документ не найден'
+                        : 'Документ не открылся'
+                    }
+                    text={
+                      message() === 'Документ не найден.'
+                        ? 'Ссылка повреждена или документа нет на этом устройстве.'
+                        : message()
+                    }
+                    onSearch={() => props.onNavigate('#/search')}
+                  />
                 }
-                text={
-                  message() === 'Документ не найден.'
-                    ? 'Ссылка повреждена или документа нет на этом устройстве.'
-                    : message()
-                }
-                onSearch={() => props.onNavigate('#/search')}
-              />
+              >
+                <CalmError
+                  embedded
+                  title="Документ не открылся"
+                  detail={message()}
+                  onAction={props.onRetryOpen}
+                />
+              </Show>
             </div>
           )}
         </Show>
@@ -1945,11 +1959,13 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                         </Show>
                         <Show when={!isIcd11Document(documentValue()) && tablesReady()}>
                           <Suspense>
-                            <Icd10ToIcd11Panel
-                              document={documentValue()}
-                              onContentChanged={props.onContentChanged}
-                            />
-                            <SickLeavePanel document={documentValue()} />
+                            <Show when={!activeKrBriefing()}>
+                              <Icd10ToIcd11Panel
+                                document={documentValue()}
+                                onContentChanged={props.onContentChanged}
+                              />
+                              <SickLeavePanel document={documentValue()} />
+                            </Show>
                           </Suspense>
                         </Show>
                         <Show when={props.editionNotice}>
@@ -2276,6 +2292,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                     <Suspense>
                       <KrBriefingPanel
                         briefing={briefing()}
+                        availableDocuments={props.availableDocuments}
                         onOpenDrug={(drugName, targetId) => {
                           if (
                             targetId &&

@@ -19,7 +19,7 @@ import {
   getReferenceImageResolver,
   REFERENCE_IMAGES_DOWNLOAD_ID,
 } from '@/features/library/reference-image-assets';
-import { isModuleReleased } from '@/features/modules/local-packaged-modules';
+import { isModuleReleasedWith } from '@/features/modules/local-packaged-modules';
 import {
   isOcrLanguagePackInstalled,
   OCR_DOWNLOAD_ID,
@@ -49,6 +49,7 @@ import {
   type SettingsStatus,
   type SettingsStatuses,
 } from '@/features/settings/settings-status';
+import { getExperimentalModulesEnabled } from '@/state/app-preferences';
 import {
   type ClinicianProfile,
   getClinicianProfile,
@@ -123,7 +124,7 @@ export function useSettingsStatuses(inputs: SettingsStatusInputs): Accessor<Sett
     syncVault();
     const unsubscribers = [
       subscribeClinicianProfile(setProfile),
-      queue.subscribe(onQueue),
+      queue.subscribeView(onQueue),
       subscribeE5Model(syncE5),
       subscribeAsr(syncAsr),
       subscribeEcgModel(syncEcg),
@@ -143,7 +144,10 @@ export function useSettingsStatuses(inputs: SettingsStatusInputs): Accessor<Sett
   const sectionsOnDevice = createMemo(() => {
     const snapshot = installer.snapshot();
     if (!snapshot) return undefined;
-    const sections = buildSections(snapshot.catalog, sectionManifest(), isModuleReleased);
+    const experimental = getExperimentalModulesEnabled();
+    const sections = buildSections(snapshot.catalog, sectionManifest(), (module) =>
+      isModuleReleasedWith(module, experimental),
+    );
     const noSkips: ReadonlySet<string> = new Set();
     const count = sections.filter(
       (section) => installState(sectionModules(section, noSkips), snapshot.isInstalled) !== 'none',
@@ -200,7 +204,7 @@ export function useReferenceImagesStatus(): Accessor<SettingsStatus> {
   onMount(() => {
     let disposed = false;
     const sync = () => {
-      resolver.downloadStatus().then(
+      resolver.downloadStatus(false).then(
         (value) => {
           if (!disposed) setCache(value);
         },
@@ -211,7 +215,7 @@ export function useReferenceImagesStatus(): Accessor<SettingsStatus> {
     };
     let previous = queue.get(REFERENCE_IMAGES_DOWNLOAD_ID)?.state;
     sync();
-    const unsubscribe = queue.subscribe(() => {
+    const unsubscribe = queue.subscribeView(() => {
       const current = queue.get(REFERENCE_IMAGES_DOWNLOAD_ID);
       setTask(current);
       if (current?.state !== previous && current && !isDownloadActive(current)) sync();

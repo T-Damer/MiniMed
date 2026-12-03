@@ -5,7 +5,7 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { NavBack } from '@/components/NavBack';
 import { OverlayDialog } from '@/components/OverlayDialog';
-import { SearchField } from '@/components/SearchField';
+import { Page } from '@/components/Page';
 import { Heading } from '@/components/Text';
 import { HOME_VISIT_EXAMINATION_TEMPLATE } from '@/features/notes/note-template-examples';
 import { matchesFuzzyQuery } from '@/state/fuzzy-text';
@@ -164,46 +164,47 @@ export function NoteTemplatesCatalog(props: {
           event.currentTarget.value = '';
         }}
       />
-      <div class="note-templates-catalog__search-chrome knowledge-subroute-heading knowledge-subroute-heading--blurred knowledge-subroute-heading--titled">
-        <NavBack
-          class="note-templates-catalog__back knowledge-back-button knowledge-subroute-heading__control knowledge-subroute-heading__back"
-          aria-label="Назад к заметкам"
-          onClick={props.onBack}
-        />
-        <Heading depth={1} class="knowledge-subroute-heading__title">
-          Ваши шаблоны
-        </Heading>
-        <div class="knowledge-subroute-heading__actions">
-          <Button
-            type="button"
-            variant="icon"
-            class="note-templates-catalog__action note-templates-catalog__upload"
-            aria-label="Загрузить шаблоны"
-            title="Загрузить шаблоны"
-            onClick={() => fileInput?.click()}
-            icon={<AppGlyph name="file-plus" class="note-templates-catalog__action-icon" />}
+      <Page
+        class="note-templates-catalog__page"
+        navigation={
+          <NavBack
+            class="note-templates-catalog__back knowledge-back-button"
+            aria-label="Назад к заметкам"
+            onClick={props.onBack}
           />
-          <Button
-            type="button"
-            variant="icon"
-            class="note-templates-catalog__action note-templates-catalog__create ui-button--primary"
-            aria-label="Создать шаблон"
-            title="Создать шаблон"
-            onClick={openCreateDialog}
-            icon={<AppGlyph name="plus" class="note-templates-catalog__action-icon" />}
-          />
-        </div>
-        <SearchField
-          class="note-templates-catalog__search route-search knowledge-subroute-heading__control knowledge-subroute-heading__search"
-          id="note-templates-search"
-          value={search()}
-          onInput={setSearch}
-          onClear={() => setSearch('')}
-          label="Поиск по шаблонам"
-          hideLabel
-          placeholder="Название шаблона или файл"
-        />
-      </div>
+        }
+        title={<Heading depth={1}>Ваши шаблоны</Heading>}
+        headerSearch={{
+          value: search(),
+          onInput: setSearch,
+          onClear: () => setSearch(''),
+          placeholder: 'Ваши шаблоны',
+          ariaLabel: 'Поиск по шаблонам',
+          testId: 'note-templates-search',
+        }}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="icon"
+              class="note-templates-catalog__action note-templates-catalog__upload"
+              aria-label="Загрузить шаблоны"
+              title="Загрузить шаблоны"
+              onClick={() => fileInput?.click()}
+              icon={<AppGlyph name="file-plus" class="note-templates-catalog__action-icon" />}
+            />
+            <Button
+              type="button"
+              variant="icon"
+              class="note-templates-catalog__action note-templates-catalog__create ui-button--primary"
+              aria-label="Создать шаблон"
+              title="Создать шаблон"
+              onClick={openCreateDialog}
+              icon={<AppGlyph name="plus" class="note-templates-catalog__action-icon" />}
+            />
+          </>
+        }
+      />
 
       <div class="note-templates-catalog__list">
         <button

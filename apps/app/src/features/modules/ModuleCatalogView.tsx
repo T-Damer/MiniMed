@@ -122,6 +122,8 @@ import {
   returnToControlIcon,
   returnToControlLabel,
 } from '@/state/return-navigation';
+import { getDownloadUploadManager } from '@/systems/download-system';
+import { currentViewRoute } from '@/systems/performance-system';
 
 interface ModuleCatalogViewProps {
   readonly status: CoreStatus;
@@ -259,6 +261,7 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
 
   useStickySurface(moduleCatalogHeading);
 
+  const ownerRoute = currentViewRoute();
   const bindRuntime = (nextCatalog: ContentModuleCatalog): void => {
     unsubscribeTask?.();
     unsubscribeCatalog?.();
@@ -269,10 +272,16 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
     unsubscribeCatalog = nextRuntime.subscribeCatalog(() => setCatalog(nextRuntime.getCatalog()));
     setInstalled(nextRuntime.listInstalled());
     setTasks(nextRuntime.listTasks());
-    unsubscribeTask = nextRuntime.subscribe(() => {
-      setTasks(nextRuntime.listTasks());
-      setInstalled(nextRuntime.listInstalled());
-    });
+    const manager = getDownloadUploadManager(nextRuntime);
+    let previous = manager.installedSnapshot();
+    unsubscribeTask = manager.subscribe(() => {
+      setTasks(manager.tasks());
+      const installed = manager.installedSnapshot();
+      if (previous !== installed) {
+        previous = installed;
+        setInstalled(nextRuntime.listInstalled());
+      }
+    }, ownerRoute);
   };
 
   // Opening a section syncs at once and again on the hashchange that follows; a query typed in

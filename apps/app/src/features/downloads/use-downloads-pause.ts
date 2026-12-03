@@ -21,7 +21,7 @@ export function useDownloadsPause(): DownloadsPauseControl {
       setAvailable(queue.canPause());
     };
     sync();
-    onCleanup(queue.subscribe(sync));
+    onCleanup(queue.subscribeView(sync));
   });
   return { paused, available, toggle: () => queue.setPaused(!queue.isPaused()) };
 }

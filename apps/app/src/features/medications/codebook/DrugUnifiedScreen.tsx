@@ -5,16 +5,7 @@ import type {
   DrugCodebookDictionary,
   MedicalDocument,
 } from '@localmed/contracts';
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  For,
-  type JSX,
-  onCleanup,
-  Show,
-} from 'solid-js';
+import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
@@ -253,8 +244,7 @@ function ClinicalItemsBlock(props: {
   readonly drugName: string;
   readonly dict?: DrugCodebookDictionary | null | undefined;
   readonly documentId?: string | undefined;
-  readonly clinicalLinks?: readonly ClinicalMedicationLink[] | undefined;
-  readonly compiledSchemas?: readonly CompiledDrugRecord['schemas'][number][] | undefined;
+  readonly matchedKrs?: ReadonlyMap<ClinicalSectionItem, readonly MatchedKrRef[]> | undefined;
   readonly onJumpAnchor: (anchor: string | null, event: MouseEvent) => void;
   readonly onOpenIcd?: ((code: string) => void) | undefined;
   readonly onOpenKr?: ((krId: string, sectionId?: string) => void) | undefined;
@@ -270,7 +260,6 @@ function ClinicalItemsBlock(props: {
     });
   };
   const isContra = () => props.kind === 'contraindications';
-  const itemIcon = (): AppGlyphName => (isContra() ? 'stop-circle' : 'check');
 
   return (
     <ul class="drug-uni-clinical-list">
@@ -283,11 +272,7 @@ function ClinicalItemsBlock(props: {
               ? `${item.text.slice(0, CLINICAL_ITEM_CLAMP_CHARS).replace(/\s+\S*$/u, '')}…`
               : item.text;
           const icdCode = () => item.icd10 ?? item.icd11?.[0] ?? null;
-          const matchedKrs = createMemo<readonly MatchedKrRef[]>(() =>
-            isContra()
-              ? []
-              : matchKrLinksForIndication(item.text, props.clinicalLinks, props.compiledSchemas),
-          );
+          const matchedKrs = () => props.matchedKrs?.get(item) ?? [];
           const hasLinks = () =>
             Boolean((item.anchor && props.documentId) || icdCode() || matchedKrs().length > 0);
 
@@ -296,13 +281,6 @@ function ClinicalItemsBlock(props: {
               class="drug-uni-clinical-item"
               classList={{ 'drug-uni-clinical-item--danger': isContra() }}
             >
-              <span
-                class="drug-uni-clinical-item__icon-wrap"
-                classList={{ 'drug-uni-clinical-item__icon-wrap--danger': isContra() }}
-                aria-hidden="true"
-              >
-                <AppGlyph name={itemIcon()} class="drug-uni-clinical-item__icon" />
-              </span>
               <div class="drug-uni-clinical-item__body">
                 <p class="drug-uni-clinical-item__text">{shownText()}</p>
                 <Show when={isLong()}>
@@ -882,14 +860,20 @@ export function DrugUnifiedScreen(props: {
   const [expandedReceptor, setExpandedReceptor] = createSignal<string | null>(null);
 
   // Lazy ATC class names & ЕСКЛП drug directory for «Несовместимые комбинации»
-  const [atcNamesCatalog] = createResource(
-    () => (openModal() === 'monitoring' ? true : undefined),
-    loadAtcNames,
-  );
-  const [atcDirectory] = createResource(
-    () => (openModal() === 'monitoring' ? true : undefined),
-    loadAtcDirectoryEntries,
-  );
+  const [atcNamesCatalog, setAtcNamesCatalog] =
+    createSignal<Awaited<ReturnType<typeof loadAtcNames>>>();
+  const [atcDirectory, setAtcDirectory] =
+    createSignal<Awaited<ReturnType<typeof loadAtcDirectoryEntries>>>();
+  createEffect(() => {
+    if (openModal() !== 'monitoring' || atcNamesCatalog() || atcDirectory()) return;
+    // A modal's optional enrichment must not suspend the surrounding reader.
+    void Promise.all([loadAtcNames(), loadAtcDirectoryEntries()])
+      .then(([names, directory]) => {
+        setAtcNamesCatalog(names);
+        setAtcDirectory(directory);
+      })
+      .catch((error: unknown) => console.warn('Unable to load ATC references.', error));
+  });
 
   // Full instruction safety & clinical extractions (only when full instruction is mounted)
   const instructionDoc = createMemo(() =>
@@ -1097,6 +1081,23 @@ export function DrugUnifiedScreen(props: {
       fromInstruction: false,
     }));
   });
+  // Matching every indication against its KR labels is not work for the tile's click handler.
+  const indicationKrMatches = createMemo(
+    () =>
+      new Map(
+        displayIndications().map(
+          (item) =>
+            [
+              item,
+              matchKrLinksForIndication(
+                item.text,
+                props.clinicalMedicationLinks,
+                props.compiledDrug?.schemas,
+              ),
+            ] as const,
+        ),
+      ),
+  );
   const isInstructionLoaded = () =>
     props.fullInstructionLoaded === true || Boolean(instructionDoc());
   const antidotes = createMemo(() => {
@@ -2193,7 +2194,11 @@ export function DrugUnifiedScreen(props: {
                 </For>
               </div>
 
-              <Show when={indicationsTab() === 'indications'}>
+              <div
+                role="tabpanel"
+                class="drug-uni-modal__panel"
+                classList={{ 'drug-uni-modal__panel--hidden': indicationsTab() !== 'indications' }}
+              >
                 <Show
                   when={displayIndications().length > 0}
                   fallback={
@@ -2210,8 +2215,7 @@ export function DrugUnifiedScreen(props: {
                     drugName={props.drugName}
                     dict={props.dict}
                     documentId={props.document?.id}
-                    clinicalLinks={props.clinicalMedicationLinks}
-                    compiledSchemas={props.compiledDrug?.schemas}
+                    matchedKrs={indicationKrMatches()}
                     onJumpAnchor={jumpToAnchor}
                     onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
                     onOpenKr={props.onOpenKr}
@@ -2277,9 +2281,15 @@ export function DrugUnifiedScreen(props: {
                     </ul>
                   </section>
                 </Show>
-              </Show>
+              </div>
 
-              <Show when={indicationsTab() === 'contraindications'}>
+              <div
+                role="tabpanel"
+                class="drug-uni-modal__panel"
+                classList={{
+                  'drug-uni-modal__panel--hidden': indicationsTab() !== 'contraindications',
+                }}
+              >
                 <Show
                   when={displayContraindications().length > 0}
                   fallback={
@@ -2300,7 +2310,7 @@ export function DrugUnifiedScreen(props: {
                     onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
                   />
                 </Show>
-              </Show>
+              </div>
             </div>
           </Show>
 

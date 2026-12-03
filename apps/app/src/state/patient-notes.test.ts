@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   addPatientNote,
+  capturePatientNoteRevision,
   categorizeNoteText,
   childNotes,
   completeNoteReminder,
@@ -11,14 +12,20 @@ import {
   enrichPatientNote,
   injectColleagueNote,
   loadPatientNoteDraft,
+  loadPatientNoteRevisions,
   loadPatientNotes,
   loadPreviousPatientNoteRevision,
+  NOTE_REVISION_INTERVAL_MS,
+  NOTE_REVISION_LIMIT,
   type NoteAttachedAssessmentResult,
   type NoteAttachedCalculatorResult,
+  PATIENT_NOTE_REVISIONS_KEY,
   PATIENT_NOTES_KEY,
   removePatientCard,
   removePatientNote,
   removePatientNoteDraft,
+  restorePatientNoteRevision,
+  savePatientNoteContent,
   savePatientNoteDraft,
   searchPatientNotes,
   setNoteReminder,
@@ -399,6 +406,87 @@ describe('patient notes store', () => {
       'calculator',
     );
     expect(searchPatientNotes('ПДР по УЗИ')[0]?.note).toBeTruthy();
+  });
+
+  it('debounces snapshots by meaningful changes without skipping the actual saves', () => {
+    const card = createPatientCard('История').cards[0];
+    if (!card) throw new Error('Missing card');
+    const note = addPatientNote(card.id, 'initial', null, { title: 'old' }).notes[0];
+    if (!note) throw new Error('Missing note');
+    const at = Date.now();
+    savePatientNoteContent(note.id, { title: 'new', text: 'first' }, false, at);
+    savePatientNoteContent(note.id, { title: 'new', text: 'second' }, false, at + 1000);
+    expect(loadPatientNotes().notes[0]?.text).toBe('second');
+    expect(loadPatientNoteRevisions(note.id)).toMatchObject([{ title: 'old', text: 'initial' }]);
+    savePatientNoteContent(
+      note.id,
+      { title: 'new', text: 'third' },
+      false,
+      at + NOTE_REVISION_INTERVAL_MS,
+    );
+    expect(loadPatientNoteRevisions(note.id)).toMatchObject([
+      { text: 'initial' },
+      { text: 'second' },
+    ]);
+    capturePatientNoteRevision(
+      { ...note, title: 'new', text: 'second' },
+      at + NOTE_REVISION_INTERVAL_MS * 2,
+      true,
+    );
+    expect(loadPatientNoteRevisions(note.id)).toHaveLength(2);
+  });
+
+  it('caps revision history and restores title and body including an empty body, preserving the replaced version', () => {
+    const card = createPatientCard('История').cards[0];
+    if (!card) throw new Error('Missing card');
+    const note = addPatientNote(card.id, '', null, { title: 'Title', allowEmpty: true }).notes[0];
+    if (!note) throw new Error('Missing note');
+    const at = Date.now();
+    savePatientNoteContent(note.id, { title: 'Next', text: 'exact body\n' }, false, at);
+    const first = loadPatientNoteRevisions(note.id)[0];
+    if (!first) throw new Error('Missing revision');
+    restorePatientNoteRevision(note.id, first);
+    expect(loadPatientNotes().notes[0]).toMatchObject({ title: 'Title', text: '' });
+    const undo = loadPatientNoteRevisions(note.id).at(-1);
+    if (!undo) throw new Error('Missing undo');
+    restorePatientNoteRevision(note.id, undo);
+    expect(loadPatientNotes().notes[0]).toMatchObject({ title: 'Next', text: 'exact body\n' });
+    for (let i = 0; i < NOTE_REVISION_LIMIT + 5; i++) {
+      savePatientNoteContent(
+        note.id,
+        { title: String(i), text: String(i) },
+        true,
+        at + i * NOTE_REVISION_INTERVAL_MS,
+      );
+    }
+    expect(loadPatientNoteRevisions(note.id)).toHaveLength(NOTE_REVISION_LIMIT);
+    expect(loadPatientNoteRevisions(note.id).at(-1)?.text).toBe(String(NOTE_REVISION_LIMIT + 3));
+    removePatientNote(note.id);
+    expect(loadPatientNoteRevisions(note.id)).toEqual([]);
+  });
+
+  it('refuses a restore if its undo snapshot cannot be saved, but ordinary editing still saves', () => {
+    const card = createPatientCard('History').cards[0];
+    if (!card) throw new Error('Missing card');
+    const note = addPatientNote(card.id, 'old').notes[0];
+    if (!note) throw new Error('Missing note');
+    savePatientNoteContent(note.id, { title: 'New', text: 'current' });
+    const old = loadPatientNoteRevisions(note.id)[0];
+    if (!old) throw new Error('Missing revision');
+    const original = window.localStorage.setItem;
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === PATIENT_NOTE_REVISIONS_KEY) throw new Error('Quota');
+      original(key, value);
+    });
+    expect(() => restorePatientNoteRevision(note.id, old)).toThrow('Quota');
+    expect(loadPatientNotes().notes[0]?.text).toBe('current');
+    savePatientNoteContent(
+      note.id,
+      { title: 'New', text: 'latest' },
+      false,
+      Date.now() + NOTE_REVISION_INTERVAL_MS,
+    );
+    expect(loadPatientNotes().notes[0]?.text).toBe('latest');
   });
 
   it('keeps an autosaved draft separate from the previous stable revision', () => {

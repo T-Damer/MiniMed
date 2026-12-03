@@ -8,10 +8,6 @@
   padding-bottom: 2rem;
 }
 
-.worksheets-catalog__search {
-  width: 100%;
-}
-
 .worksheets-catalog__group {
   display: grid;
   gap: 0.4rem;

@@ -30,9 +30,7 @@ import { PatientAvatar } from '@/components/PatientAvatar';
 import { PatientAvatarPicker } from '@/components/PatientAvatarPicker';
 import { PatientVaultUnlock } from '@/components/PatientVaultUnlock';
 import { patientRowSummary } from '@/components/patient-picker-summary';
-import { SearchField } from '@/components/SearchField';
 import { SelectField } from '@/components/SelectField';
-import { useStickySurface } from '@/components/sticky-surface';
 import { Heading } from '@/components/Text';
 import { TextArea } from '@/components/TextArea';
 import { TextField } from '@/components/TextField';
@@ -802,9 +800,6 @@ function PatientList(props: {
   readonly onDeleteAll: () => void;
 }): JSX.Element {
   const [query, setQuery] = createSignal('');
-  const [headingElement, setHeadingElement] = createSignal<HTMLElement | undefined>();
-
-  useStickySurface(headingElement);
 
   const visibleProfiles = createMemo(() => {
     const normalizedQuery = query().trim().toLocaleLowerCase('ru-RU');
@@ -864,6 +859,14 @@ function PatientList(props: {
           />
         }
         title={<Heading depth={1}>Пациенты</Heading>}
+        headerSearch={{
+          value: query(),
+          onInput: setQuery,
+          onClear: () => setQuery(''),
+          placeholder: 'Пациенты',
+          ariaLabel: 'Поиск по пациентам',
+          testId: 'patient-workspace-search',
+        }}
         help={<PatientStorageHelp />}
         helpTitle="Где хранятся карточки"
         actions={
@@ -880,21 +883,6 @@ function PatientList(props: {
           </AppContextMenu>
         }
       />
-      <div
-        ref={setHeadingElement}
-        class="patient-workspace__search-chrome sticky-surface route-sticky-chrome route-sticky-chrome--transparent"
-      >
-        <SearchField
-          class="patient-workspace__search route-search"
-          id="patient-workspace-search"
-          value={query()}
-          onInput={setQuery}
-          onClear={() => setQuery('')}
-          label="Поиск по пациентам"
-          hideLabel
-          placeholder="Имя, номер карты или дата рождения"
-        />
-      </div>
       <FloatingActionButton
         class="floating-window-controls__item"
         label="Новый пациент"

@@ -236,9 +236,9 @@ let prepared:
   | undefined;
 
 export function prepareInstalledSubstanceReader(id: string): void {
-  if (Capacitor.getPlatform() !== 'android' || !id.startsWith('esklp.mnn.') || prepared?.id === id)
-    return;
+  if (Capacitor.getPlatform() !== 'android' || !id.startsWith('esklp.mnn.')) return;
   const dataVersion = readInstalledDataVersion();
+  if (prepared?.id === id && prepared.dataVersion === dataVersion) return;
   prepared = { id, dataVersion, read: guardedRead(id, dataVersion) };
 }
 
@@ -251,6 +251,7 @@ export function readInstalledSubstance(
   if (pending) prepared = undefined;
   const read = pending?.dataVersion === dataVersion ? pending.read : guardedRead(id, dataVersion);
   return read.then((result) => {
+    if (readInstalledDataVersion() !== dataVersion) return undefined;
     // A speculative search result can warm the read, but only an opened card takes the disk slot.
     if (result && !result.fromDisk) {
       setTimeout(() => {

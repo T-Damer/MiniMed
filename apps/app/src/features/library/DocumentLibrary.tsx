@@ -19,7 +19,6 @@ import { IcdText } from '@/components/IcdText';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { Page } from '@/components/Page';
 import { PageSkeletonBody } from '@/components/PageSkeleton';
-import { SearchField } from '@/components/SearchField';
 import { Heading } from '@/components/Text';
 import { displayDocumentTitle } from '@/features/library/document-display';
 import { KnowledgeGraph } from '@/features/library/KnowledgeGraph';
@@ -229,6 +228,17 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
           class="archive-library-page-header"
           icon={<AppGlyph name="book-open" class="page__icon-glyph" />}
           title={<Heading depth={1}>Документы</Heading>}
+          headerSearch={
+            props.query === undefined
+              ? {
+                  value: filter(),
+                  onInput: setFilter,
+                  onClear: () => setFilter(''),
+                  placeholder: 'Документы',
+                  ariaLabel: 'Поиск по документам',
+                }
+              : undefined
+          }
           description="Рекомендации, лекарства и нормативные документы."
           actions={
             <fieldset class="library-mode-tabs library-mode-tabs--page-header">
@@ -267,20 +277,6 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
           >
             Карта связей
           </Button>
-        </div>
-      </Show>
-
-      <Show when={!props.embedded && props.query === undefined}>
-        <div class="archive-search-row">
-          <SearchField
-            class="route-search"
-            value={filter()}
-            onInput={setFilter}
-            onClear={() => setFilter('')}
-            label="Поиск по документам"
-            hideLabel
-            placeholder="Название, специальность или источник"
-          />
         </div>
       </Show>
 

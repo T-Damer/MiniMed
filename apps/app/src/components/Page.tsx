@@ -13,6 +13,28 @@ import { type PageHero, PageHeroBand, useHeroBleed, useHeroScroll } from '@/comp
 import { SheetPopover } from '@/components/SheetPopover';
 import { visitRoute } from '@/state/app-back';
 
+import '@/components/Page.css';
+
+export interface PageHeaderSearch {
+  readonly value: string;
+  readonly onInput: (value: string) => void;
+  readonly placeholder: string;
+  readonly ariaLabel?: string;
+  readonly onClear?: () => void;
+  readonly inputRef?: (el: HTMLInputElement) => void;
+  readonly testId?: string;
+}
+
+export interface PageHeaderFilter {
+  readonly title?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+  /** True (or count > 0) when a non-default filter is active. */
+  readonly active?: boolean | undefined;
+  readonly activeCount?: number | undefined;
+  readonly testId?: string | undefined;
+  readonly content: JSX.Element;
+}
+
 export interface PageProps {
   readonly class?: string;
   readonly navigation?: JSX.Element;
@@ -20,6 +42,8 @@ export interface PageProps {
   readonly breadcrumbs?: JSX.Element;
   readonly icon?: JSX.Element;
   readonly title?: JSX.Element;
+  readonly headerSearch?: PageHeaderSearch | undefined;
+  readonly headerFilter?: PageHeaderFilter | undefined;
   /** The title takes the row's free width (a search field standing in for the title). */
   readonly titleFill?: boolean;
   /**
@@ -70,6 +94,10 @@ export interface PageProps {
 export function Page(props: PageProps): JSX.Element {
   const className = (base: string, extra?: string): string => (extra ? `${base} ${extra}` : base);
   const [helpOpen, setHelpOpen] = createSignal(false);
+  const [filterOpen, setFilterOpen] = createSignal(false);
+  const filterTitle = () => props.headerFilter?.title ?? 'Фильтры';
+  const filterActive = () =>
+    props.headerFilter?.active === true || (props.headerFilter?.activeCount ?? 0) > 0;
   // Each slot is built once: reading a JSX prop builds its elements again, and the header reads
   // them in several places (a search field or a menu in the row was rebuilt, losing its state).
   const slot = {
@@ -94,12 +122,14 @@ export function Page(props: PageProps): JSX.Element {
     () => props.hero !== undefined,
   );
   const inline = (): boolean =>
-    slot.title() !== undefined &&
-    slot.breadcrumbs() === undefined &&
-    (slot.navigation() !== undefined ||
-      slot.actions() !== undefined ||
-      props.headerActions !== undefined ||
-      props.help !== undefined);
+    props.headerSearch !== undefined ||
+    (slot.title() !== undefined &&
+      slot.breadcrumbs() === undefined &&
+      (slot.navigation() !== undefined ||
+        slot.actions() !== undefined ||
+        props.headerActions !== undefined ||
+        props.headerFilter !== undefined ||
+        props.help !== undefined));
   const helpTitle = (): string => props.helpTitle ?? 'Как это работает';
   const helpBody = (): JSX.Element => (
     <div class="page__help-body">
@@ -171,6 +201,7 @@ export function Page(props: PageProps): JSX.Element {
       class={`page ${props.class ?? ''}`}
       classList={{
         'page--inline': inline(),
+        'page--header-search': props.headerSearch !== undefined,
         'page--hero': props.hero !== undefined,
         'page--hero-trace': props.hero?.ambient === 'ecg',
         'page--hero-clouds': props.hero?.ambient === 'clouds',
@@ -179,6 +210,8 @@ export function Page(props: PageProps): JSX.Element {
       <Show when={props.hero}>{(hero) => <PageHeroBand hero={hero()} />}</Show>
       <Show
         when={
+          props.headerSearch !== undefined ||
+          props.headerFilter !== undefined ||
           slot.navigation() !== undefined ||
           slot.breadcrumbs() !== undefined ||
           slot.actions() !== undefined ||
@@ -191,7 +224,10 @@ export function Page(props: PageProps): JSX.Element {
             rowElement = element;
           }}
           class="page__above-header"
-          classList={{ 'page__above-header--hero': props.hero !== undefined }}
+          classList={{
+            'page__above-header--hero': props.hero !== undefined,
+            'page__above-header--search': props.headerSearch !== undefined,
+          }}
           {...{ [HEADER_ROW_ATTRIBUTE]: '' }}
         >
           {/* The route's emblem: large and faint on the band at rest, cut at the band's edges, and
@@ -211,7 +247,63 @@ export function Page(props: PageProps): JSX.Element {
           <Show when={slot.breadcrumbs() !== undefined}>
             <div class="page__breadcrumbs">{slot.breadcrumbs()}</div>
           </Show>
-          <Show when={inline()}>{titleRow()}</Show>
+          <Show when={props.headerSearch} fallback={<Show when={inline()}>{titleRow()}</Show>}>
+            <Show when={slot.title() !== undefined}>
+              <div class="sr-only">{slot.title()}</div>
+            </Show>
+            <div class="page-header-search" {...{ [HEADER_TITLE_ATTRIBUTE]: '' }}>
+              <AppGlyph name="search" class="page-header-search__icon" />
+              <input
+                class="page-header-search__input"
+                type="search"
+                size={1}
+                value={props.headerSearch?.value ?? ''}
+                placeholder={props.headerSearch?.placeholder}
+                aria-label={props.headerSearch?.ariaLabel ?? props.headerSearch?.placeholder}
+                autocomplete="off"
+                data-fuzzy="true"
+                data-search-focus-target="true"
+                data-testid={props.headerSearch?.testId}
+                ref={(element) => props.headerSearch?.inputRef?.(element)}
+                onInput={(event) => props.headerSearch?.onInput(event.currentTarget.value)}
+              />
+              <button
+                class="page-header-search__clear"
+                classList={{
+                  'page-header-search__clear--hidden': !props.headerSearch?.value.length,
+                }}
+                type="button"
+                disabled={!props.headerSearch?.value.length}
+                aria-label="Очистить поиск"
+                title="Очистить поиск"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  const search = props.headerSearch;
+                  if (search?.onClear) search.onClear();
+                  else search?.onInput('');
+                }}
+              >
+                <AppGlyph name="close" class="page-header-search__clear-icon" />
+              </button>
+            </div>
+          </Show>
+          <Show when={props.headerFilter}>
+            <SheetPopover
+              open={filterOpen()}
+              onOpenChange={setFilterOpen}
+              title={filterTitle()}
+              triggerClass="page-header-filter"
+              triggerClassList={{ 'page-header-filter--active': filterActive() }}
+              triggerLabel={props.headerFilter?.ariaLabel ?? filterTitle()}
+              triggerTitle={filterTitle()}
+              triggerTestId={props.headerFilter?.testId ?? 'page-header-filter'}
+              trigger={<AppGlyph name="funnel" class="page-header-filter__icon" />}
+              contentClass="page-header-filter__panel"
+              placement="bottom-end"
+            >
+              {props.headerFilter?.content}
+            </SheetPopover>
+          </Show>
           <Show
             when={
               slot.actions() !== undefined ||

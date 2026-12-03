@@ -24,13 +24,14 @@ import {
   searchSectionDownloadBlocksSliced,
 } from '@/features/search/searchSectionDownloads';
 import type { SearchSectionDownloads } from '@/features/search/useSearchSectionDownloads';
-import { SETTINGS_DOWNLOADS_HASH } from '@/features/settings/settings-routing';
 import { formatCount } from '@/i18n/format-count';
 import { matchesFuzzyQuery } from '@/state/fuzzy-text';
 import { afterLayersClosed } from '@/state/history-layer';
 
 export function SearchSectionPicker(props: {
   readonly loading: boolean;
+  readonly onOpen?: () => void;
+  readonly compact?: boolean;
   readonly documents: readonly MedicalDocumentSummary[];
   readonly tools: readonly SearchCatalogTool[];
   readonly downloads: SearchSectionDownloads;
@@ -102,11 +103,16 @@ export function SearchSectionPicker(props: {
         if (value) {
           setQuery('');
           setExpanded(props.group ? props.scope : undefined);
+          props.onOpen?.();
           requestAnimationFrame(() => downloads.refresh());
         }
       }}
       title="Разделы поиска"
-      triggerClass="search-source-picker"
+      triggerClass={
+        props.compact
+          ? 'search-source-picker search-source-picker--pending'
+          : 'search-source-picker'
+      }
       triggerLabel="Раздел поиска"
       triggerRef={(element) => {
         trigger = element;
@@ -187,7 +193,11 @@ export function SearchSectionPicker(props: {
                     <button
                       class="search-section-menu__option search-section-menu__option--top"
                       type="button"
-                      aria-label={`${section().label} (${formatCount(section().count ?? 0)})`}
+                      aria-label={
+                        section().count === undefined
+                          ? section().label
+                          : `${section().label} (${formatCount(section().count ?? 0)})`
+                      }
                       onClick={() => select(section().id)}
                     >
                       <AppGlyph name={section().icon} class="search-section-menu__icon" />
@@ -198,10 +208,14 @@ export function SearchSectionPicker(props: {
                       block={block(section().id)}
                       downloads={downloads}
                       loading={props.loading}
-                      noDownload={section().id === 'diagnosis'}
+                      noDownload={section().id === 'diagnosis' || section().id === 'personal'}
                     />
                     <span class="search-section-menu__count">
-                      {props.loading ? '…' : formatCount(section().count ?? 0)}
+                      {section().count === undefined
+                        ? ''
+                        : props.loading
+                          ? '…'
+                          : formatCount(section().count ?? 0)}
                     </span>
                     <Show when={groups().length > 0}>
                       <button
@@ -282,14 +296,6 @@ export function SearchSectionPicker(props: {
           </Show>
         </div>
       </div>
-      <a
-        class="search-section-menu__downloads"
-        href={SETTINGS_DOWNLOADS_HASH}
-        onClick={() => setOpen(false)}
-      >
-        Загрузки
-        <AppGlyph name="caret-right" class="search-section-menu__downloads-icon" />
-      </a>
     </SheetPopover>
   );
 }

@@ -5,7 +5,6 @@ import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { Page } from '@/components/Page';
-import { SearchField } from '@/components/SearchField';
 import {
   filterSettingsPages,
   SETTINGS_GROUPS,
@@ -112,17 +111,14 @@ export function SettingsList(props: SettingsListProps): JSX.Element {
         }
         icon={<AppGlyph name="system" class="page__icon-glyph" />}
         title={<h1 class="settings-page__title">Настройки</h1>}
+        headerSearch={{
+          value: query(),
+          onInput: setQuery,
+          onClear: () => setQuery(''),
+          placeholder: 'Настройки',
+          ariaLabel: 'Найти настройку',
+        }}
         hero={props.compact ? undefined : PAGE_HEROES.settings}
-      />
-      <SearchField
-        class="settings-list__search"
-        value={query()}
-        onInput={setQuery}
-        onClear={() => setQuery('')}
-        label="Найти настройку"
-        hideLabel
-        placeholder="Найти настройку"
-        autocomplete="off"
       />
       <Show
         when={!filtering()}

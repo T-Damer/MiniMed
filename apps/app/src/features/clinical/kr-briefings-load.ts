@@ -1,5 +1,6 @@
 import type { CompiledKrBriefing, CompiledKrBriefingsPack } from '@localmed/contracts';
 
+import { loadSickLeaveData } from '@/features/sick-leave/sick-leave-data';
 import { registerMemoryConsumer } from '@/state/memory-budget';
 
 export interface LoadedKrBriefings {
@@ -63,6 +64,13 @@ export function loadKrBriefings(): Promise<LoadedKrBriefings | null> {
         (await fetchGzipJson<CompiledKrBriefingsPack>(resolveContentUrl('kr-briefings.json.gz'))) ??
         (await fetchGzipJson<CompiledKrBriefingsPack>(resolveContentUrl('kr-briefings.json')));
       if (pack?.schemaVersion !== 1 || !Array.isArray(pack.briefings)) return null;
+      // Resolve the optional tile before exposing the briefing: no late grid reflow.
+      await loadSickLeaveData().catch((failure: unknown) => {
+        console.warn(
+          'Сроки нетрудоспособности не загрузились.',
+          failure instanceof Error ? failure.name : 'unknown',
+        );
+      });
       const byKrId = new Map<string, CompiledKrBriefing>();
       const byOfficialId = new Map<string, CompiledKrBriefing>();
       for (const item of pack.briefings) {

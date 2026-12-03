@@ -185,9 +185,9 @@ body {
   will-change: height, opacity;
 }
 
-/* On iOS WebKit, fixed masked backdrop-filter blurs under the status bar both create a double
-   gradient with iOS 26/27 Liquid Glass scroll-edge effects and trigger per-frame offscreen GPU
-   re-blurs while scrolling. */
+/* On iOS WebKit and Android WebView, fixed masked backdrop-filter blurs under the status bar and
+   floating nav trigger per-frame offscreen GPU readbacks + Gaussian blurs on every scroll frame,
+   breaking 120 Hz pacing (and on iOS double up with Liquid Glass scroll-edge effects). */
 @supports (-webkit-touch-callout: none) {
   .masked-backdrop-blur,
   .knowledge-subroute-heading--blurred::before,
@@ -201,6 +201,23 @@ body {
     -webkit-mask-image: none;
     mask-image: none;
   }
+}
+
+.platform-android .app-shell::before,
+.platform-android .masked-backdrop-blur,
+.platform-android .knowledge-subroute-heading--blurred::before,
+.platform-android .search-mode-tools::before,
+.platform-android .app-topbar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.platform-android .app-shell::before,
+.platform-android .knowledge-subroute-heading--blurred::before,
+.platform-android .search-mode-tools::before {
+  background-image: none;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .app-topbar {

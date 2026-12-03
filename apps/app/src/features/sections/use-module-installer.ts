@@ -14,16 +14,10 @@ import {
 import { toast } from 'solid-sonner';
 import { useDownloadsPause } from '@/features/downloads/use-downloads-pause';
 import type { BrowserContentModuleRuntime } from '@/features/modules/browser-module-runtime';
-import {
-  contentModuleNeedsInstall,
-  mergePreinstalledModules,
-} from '@/features/modules/local-packaged-modules';
 import { loadModuleCatalog } from '@/features/modules/module-catalog-state';
 import { getContentModuleRuntime } from '@/features/modules/module-runtime-service';
-import {
-  installPublishedCategoryModules,
-  removeInstalledCategoryModules,
-} from '@/features/modules/recommendation-category-operations';
+import { confirmBatchDownload, getDownloadUploadManager } from '@/systems/download-system';
+import { currentViewRoute } from '@/systems/performance-system';
 
 const FINISHED_TASK_STATES = new Set<ContentModuleDownloadTask['state']>([
   'completed',
@@ -54,7 +48,10 @@ export interface ModuleInstaller {
   /** Packages are being queued by {@link ModuleInstaller.start}. */
   readonly starting: Accessor<boolean>;
   /** Queues the packages not yet installed or queued; resolves when they are all done. */
-  readonly start: (modules: readonly ContentModuleCatalogEntry[]) => Promise<void>;
+  readonly start: (
+    modules: readonly ContentModuleCatalogEntry[],
+    options?: { readonly confirmed?: boolean },
+  ) => Promise<void>;
   /** Packages are being removed by {@link ModuleInstaller.remove}. */
   readonly removing: Accessor<boolean>;
   /**
@@ -78,30 +75,19 @@ export function useModuleInstaller(
   const [runtime, setRuntime] = createSignal<BrowserContentModuleRuntime>();
   const [failed, setFailed] = createSignal(false);
   const [revision, setRevision] = createSignal(0);
+  const [tasks, setTasks] = createSignal<readonly ContentModuleDownloadTask[]>([]);
   const [starting, setStarting] = createSignal(0);
   const [problem, setProblem] = createSignal(false);
   const [removing, setRemoving] = createSignal(0);
   const pause = useDownloadsPause();
 
+  const owner = currentViewRoute();
   let loading = false;
   let disposed = false;
   let unsubscribe: (() => void) | undefined;
-  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastRefresh = 0;
-  const scheduleRefresh = (): void => {
-    if (refreshTimer !== undefined) return;
-    const wait = Math.max(0, 150 - (Date.now() - lastRefresh));
-    refreshTimer = setTimeout(() => {
-      refreshTimer = undefined;
-      if (disposed) return;
-      lastRefresh = Date.now();
-      setRevision((value) => value + 1);
-    }, wait);
-  };
   onCleanup(() => {
     disposed = true;
     unsubscribe?.();
-    clearTimeout(refreshTimer);
   });
   onMount(() => {
     createEffect(() => {
@@ -111,9 +97,14 @@ export function useModuleInstaller(
         .then((catalog) => {
           if (disposed) return;
           const current = getContentModuleRuntime(catalog);
-          setRuntime(current);
-          lastRefresh = Date.now();
-          unsubscribe = current.subscribe(scheduleRefresh);
+          const manager = getDownloadUploadManager(current);
+          const sync = () => {
+            setRuntime(current);
+            setTasks(manager.tasks());
+            setRevision((value) => value + 1);
+          };
+          unsubscribe = manager.subscribe(sync, owner);
+          if (currentViewRoute() === owner) sync();
         })
         .catch((cause: unknown) => {
           console.warn('Каталог пакетов не загрузился.', cause);
@@ -122,53 +113,59 @@ export function useModuleInstaller(
     });
   });
 
-  const current = createMemo(() => {
-    revision();
+  const manager = createMemo(() => {
     const active = runtime();
+    return active ? getDownloadUploadManager(active) : undefined;
+  });
+  const installed = createMemo(() => {
+    revision();
+    return manager()?.installedSnapshot();
+  });
+  const catalog = createMemo(() => installed()?.catalog);
+  // Getters track individual fields: a catalog-only consumer never reacts to task or registry
+  // updates. The projection itself stays stable until its runtime changes.
+  const snapshot = createMemo<ModuleInstallerSnapshot | undefined>(() => {
+    const active = manager();
     if (!active) return undefined;
-    const catalog = active.getCatalog();
-    const installedById = new Map(
-      mergePreinstalledModules(catalog, active.listInstalled()).map((module) => [
-        module.moduleId,
-        module,
-      ]),
-    );
-    const isInstalled = (module: ContentModuleCatalogEntry): boolean =>
-      !contentModuleNeedsInstall(module, installedById.get(module.id));
     return {
-      active,
-      snapshot: {
-        catalog,
-        isInstalled,
-        installedIds: new Set(
-          catalog.modules.filter((module) => isInstalled(module)).map((module) => module.id),
-        ),
-        tasks: active.listTasks(),
-        paused: pause.paused(),
-      } satisfies ModuleInstallerSnapshot,
+      get catalog() {
+        // The manager and its installed snapshot are initialized together.
+        return catalog() ?? active.installedSnapshot().catalog;
+      },
+      get isInstalled() {
+        return installed()?.isInstalled ?? (() => false);
+      },
+      get installedIds() {
+        return installed()?.installedIds ?? new Set<string>();
+      },
+      get tasks() {
+        return tasks();
+      },
+      get paused() {
+        return pause.paused();
+      },
     };
   });
 
-  const snapshot = createMemo(() => current()?.snapshot);
-
-  const start = async (modules: readonly ContentModuleCatalogEntry[]): Promise<void> => {
-    const value = current();
-    if (!value) return;
+  const start = async (
+    modules: readonly ContentModuleCatalogEntry[],
+    options?: { readonly confirmed?: boolean },
+  ): Promise<void> => {
+    const value = snapshot();
+    const active = manager();
+    if (!value || !active) return;
     const queued = new Set(
-      value.snapshot.tasks
+      active
+        .tasks()
         .filter((task) => !FINISHED_TASK_STATES.has(task.state))
         .map((task) => task.moduleId),
     );
-    const wanted = modules.filter((module) => !queued.has(module.id));
-    if (wanted.length === 0) return;
+    const wanted = modules.filter((module) => !queued.has(module.id) && !value.isInstalled(module));
+    if (wanted.length === 0 || (!options?.confirmed && !confirmBatchDownload(wanted))) return;
     setProblem(false);
     setStarting((count) => count + 1);
     try {
-      const result = await installPublishedCategoryModules(
-        value.active,
-        wanted,
-        value.snapshot.installedIds,
-      );
+      const result = await active.installModules(wanted, value.installedIds);
       if (result.errorMessage) {
         setProblem(true);
         toast.error(result.errorMessage);
@@ -183,12 +180,13 @@ export function useModuleInstaller(
   };
 
   const remove = async (modules: readonly ContentModuleCatalogEntry[]): Promise<boolean> => {
-    const value = current();
-    if (!value) return false;
+    const value = snapshot();
+    const active = manager();
+    if (!value || !active) return false;
     setRemoving((count) => count + 1);
     try {
-      await removeInstalledCategoryModules(value.active, modules, value.snapshot.installedIds);
-      // The runtime announces download tasks, not removals: look at the registry again.
+      await active.removeModules(modules, value.installedIds);
+      // Reflect the registry mutation before the core reconnects.
       setRevision((count) => count + 1);
       await onContentChanged();
       return true;

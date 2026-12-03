@@ -12,10 +12,10 @@ import { toast } from 'solid-sonner';
 
 import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import { createDebouncedValue } from '@/components/debounced-value';
 import type { HeaderAction } from '@/components/HeaderActions';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
-import { SearchField } from '@/components/SearchField';
 import { SkeletonLines } from '@/components/SkeletonLines';
 import { Heading } from '@/components/Text';
 import { ASSIGNMENT_CHECKLIST } from '@/features/worksheets/assignment-memo';
@@ -82,6 +82,7 @@ export function WorksheetsCatalog(props: {
   readonly onEdit: (fileId: string) => void;
 }): JSX.Element {
   const [search, setSearch] = createSignal('');
+  const settledQuery = createDebouncedValue(search, 150);
   const [builtIns] = createResource(loadBuiltInWorksheets);
   const [own, setOwn] = createSignal<readonly StoredUserWorksheet[] | undefined>();
 
@@ -100,7 +101,7 @@ export function WorksheetsCatalog(props: {
   onCleanup(() => window.removeEventListener(USER_LIBRARY_EVENT, refresh));
 
   const matches = (worksheet: UserWorksheet): boolean => {
-    const query = search().trim();
+    const query = settledQuery().trim();
     return (
       !query ||
       matchesFuzzyQuery(query, [
@@ -149,6 +150,12 @@ export function WorksheetsCatalog(props: {
         hero={PAGE_HEROES.library}
         navigation={<NavBack aria-label="Назад" onClick={props.onBack} />}
         title={<Heading depth={1}>Дневники и задания</Heading>}
+        headerSearch={{
+          value: search(),
+          onInput: setSearch,
+          placeholder: 'Дневники и задания',
+          ariaLabel: 'Найти дневник или задание',
+        }}
         headerActions={headerActions()}
         helpTitle="Как давать задание"
         help={
@@ -165,14 +172,6 @@ export function WorksheetsCatalog(props: {
             </ul>
           </>
         }
-      />
-      <SearchField
-        class="worksheets-catalog__search"
-        value={search()}
-        onInput={setSearch}
-        label="Найти дневник или задание"
-        hideLabel
-        placeholder="Найти дневник или задание"
       />
       <Show
         when={builtIns() !== undefined}

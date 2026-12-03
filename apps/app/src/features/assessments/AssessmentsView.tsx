@@ -10,6 +10,7 @@ import {
 } from 'solid-js';
 import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
+import { createDebouncedValue } from '@/components/debounced-value';
 import { notifyWithOpen } from '@/components/notify';
 import { AssessmentCatalogPage } from '@/features/assessments/AssessmentCatalogPage';
 import { AssessmentMissingPage } from '@/features/assessments/AssessmentMissingPage';
@@ -132,6 +133,7 @@ function filterAssessments(
 export function AssessmentsView(props: { readonly active: boolean }): JSX.Element {
   const [route, setRoute] = createSignal<AssessmentRoute>(readAssessmentRoute());
   const [query, setQuery] = createSignal('');
+  const settledQuery = createDebouncedValue(query, 150);
   const [records, setRecords] = createSignal<readonly AssessmentRecord[]>(loadAssessmentRecords());
   const [transientRecord, setTransientRecord] = createSignal<AssessmentRecord>();
   const [notes, setNotes] = createSignal<PatientNotesSnapshot>({ cards: [], notes: [] });
@@ -147,12 +149,12 @@ export function AssessmentsView(props: { readonly active: boolean }): JSX.Elemen
     activeProfile()?.builtInScales ?? null;
   const builtInScales = createMemo(() => {
     const scales = profileScales();
-    return scales ? builtInScaleCards(scales, ageFilteredCatalog(), query()) : null;
+    return scales ? builtInScaleCards(scales, ageFilteredCatalog(), settledQuery()) : null;
   });
   const builtInHiddenByAge = createMemo(() => {
     const scales = profileScales();
     return scales
-      ? builtInScaleCards(scales, assessmentCatalog(), query()).length -
+      ? builtInScaleCards(scales, assessmentCatalog(), settledQuery()).length -
           (builtInScales()?.length ?? 0)
       : 0;
   });
@@ -776,9 +778,12 @@ export function AssessmentsView(props: { readonly active: boolean }): JSX.Elemen
           allDefinitions={assessmentCatalog()}
           ageFilter={ageFilter()}
           onAgeFilter={setAgeFilter}
-          matches={query().trim() ? filterAssessments(query(), ageFilteredCatalog()) : []}
+          matches={
+            settledQuery().trim() ? filterAssessments(settledQuery(), ageFilteredCatalog()) : []
+          }
           installation={installation()}
           query={query()}
+          settledQuery={settledQuery()}
           recentRecords={records().slice(0, 8)}
           userQuestionnaires={userQuestionnaires()}
           builtInScales={builtInScales()}
@@ -823,11 +828,11 @@ export function AssessmentsView(props: { readonly active: boolean }): JSX.Elemen
             specialty={specialty()}
             definitions={assessmentsInSpecialty(
               specialty().id,
-              filterAssessments(query(), ageFilteredCatalog()),
+              filterAssessments(settledQuery(), ageFilteredCatalog()),
             )}
             allDefinitions={assessmentsInSpecialty(
               specialty().id,
-              filterAssessments(query(), assessmentCatalog()),
+              filterAssessments(settledQuery(), assessmentCatalog()),
             )}
             ageFilter={ageFilter()}
             onAgeFilter={setAgeFilter}
@@ -870,11 +875,11 @@ export function AssessmentsView(props: { readonly active: boolean }): JSX.Elemen
             sectionId={(route() as { sectionId: AssessmentSectionId }).sectionId}
             definitions={assessmentsInSpecialty(
               specialty().id,
-              filterAssessments(query(), ageFilteredCatalog()),
+              filterAssessments(settledQuery(), ageFilteredCatalog()),
             )}
             allDefinitions={assessmentsInSpecialty(
               specialty().id,
-              filterAssessments(query(), assessmentCatalog()),
+              filterAssessments(settledQuery(), assessmentCatalog()),
             )}
             ageFilter={ageFilter()}
             onAgeFilter={setAgeFilter}

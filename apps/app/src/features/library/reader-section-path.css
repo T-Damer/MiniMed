@@ -83,3 +83,9 @@ html.app-chrome-hidden .reader-section-path {
     transition: none;
   }
 }
+
+.reader-section-path__origin {
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+}

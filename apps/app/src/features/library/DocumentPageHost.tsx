@@ -21,6 +21,7 @@ import {
 } from 'solid-js';
 import { toast } from 'solid-sonner';
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { loadComparisonIndex } from '@/features/drug-comparison/comparison-load';
 import { DocumentNotFound } from '@/features/library/DocumentNotFound';
 import {
   displayDocumentTitle,
@@ -49,6 +50,10 @@ import {
   type ClinicalMedicationLink,
   parseClinicalMedicationLinks,
 } from '@/features/medications/clinical-medication-links';
+import {
+  loadDrugCodebook,
+  peekDrugCodebook,
+} from '@/features/medications/codebook/drug-codebook-load';
 import {
   instructionIndexFromSummaries,
   instructionSourceClassIndexFromSummaries,
@@ -93,7 +98,12 @@ import { withoutRegistrySections } from '@/features/medications/substance-readin
 import {
   extractTradeNameRedirectHint,
   findPointerDocumentIdForTarget,
+  indexedTradeNameHint,
   isDocumentNotFoundError,
+  isMedicationReaderId,
+  medicationPointerId,
+  normalizeMedicationLookupKey,
+  readMedicationOnCurrentCore,
 } from '@/features/medications/trade-name-resolution';
 import {
   type ClinicalEditionLink,
@@ -190,7 +200,7 @@ interface DocumentPageHostProps {
 }
 
 function normalizedTradeName(value: string): string {
-  return value.toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').replace(/\s+/gu, ' ').trim();
+  return normalizeMedicationLookupKey(value);
 }
 
 /** «ТЕСТОВИН (для приема внутрь)» is the trade name «ТЕСТОВИН» with a dosage-form qualifier. */
@@ -692,6 +702,8 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       metadata = pointer?.metadata,
     ): boolean => {
       if (!target.sections.some((section) => section.chunks.length > 0)) return false;
+      const highlight = highlightedTradeName();
+      if (highlight) queueHighlightedTradeName(target.id, highlight);
       preparedTarget = { core: owner, document: target };
       const anchor = modulePointerTargetAnchor(
         metadata,
@@ -706,6 +718,13 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       return true;
     };
 
+    // A stuck worker/reload must never leave the reader without a way out.
+    const openingTimeout = window.setTimeout(() => {
+      if (!current() || document() || modulePointer()) return;
+      officialLoadGeneration += 1;
+      loadingDocumentId = null;
+      setOpenError('Не удалось открыть документ. Повторите попытку.');
+    }, 12_000);
     try {
       // Read the selected document before queuing catalog SQL on the same worker/native owner.
       // Merely awaiting it first is insufficient when the catalog request was already dispatched.
@@ -720,7 +739,10 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
                 direct = await readInstalledSubstance(documentId);
                 if (direct) return ok(direct.source);
               }
-              const initial = await core.getDocument(documentId);
+              const initial = isMedicationReaderId(documentId)
+                ? await readMedicationOnCurrentCore(core, props.getCore, documentId)
+                : await core.getDocument(documentId);
+              core = props.getCore() ?? core;
               const attachInstalled = props.ensureInstalledModules ?? props.reconnectContent;
               if (
                 !current() ||
@@ -734,6 +756,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
               const staged = await readStagedDocument(documentId);
               if (!current()) return initial;
               if (staged) return ok(staged);
+              if (isMedicationReaderId(documentId) && !expectedIdentity) return initial;
               // On a base-first start, join the in-flight attachment before asking for navigation
               // listings. A direct link into an installed pack can then open on its first attempt.
               await attachInstalled();
@@ -751,42 +774,192 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         endRead();
       }
       if (!current()) return;
+      // Missing medication links use the exact bundled indexes, not the navigation list.
+      if (!requested.ok && !expectedIdentity && isMedicationReaderId(documentId)) {
+        const canonical = canonicalDocumentId(documentId);
+        let candidates = canonical.startsWith('esklp.mnn.') ? [canonical] : [];
+        let tradeName: string | undefined;
+        if (!candidates.length) {
+          const [codebook, comparison] = await Promise.all([
+            loadDrugCodebook(),
+            loadComparisonIndex().catch((cause: unknown) => {
+              console.warn('Unable to read the medication comparison index.', cause);
+              return null;
+            }),
+          ]);
+          if (!current()) return;
+          const hint = indexedTradeNameHint(canonical, earlyTitle, codebook, comparison);
+          candidates = [...(hint?.candidateMnnIds ?? [])];
+          tradeName = hint?.tradeName;
+        }
+        for (const candidate of candidates) {
+          const source =
+            candidate === documentId
+              ? requested
+              : await readMedicationOnCurrentCore(core, props.getCore, candidate);
+          if (!current()) return;
+          const discoveryId = await medicationPointerId(candidate);
+          const discovery = source.ok
+            ? source
+            : await readMedicationOnCurrentCore(core, props.getCore, discoveryId);
+          if (!current()) return;
+          if (
+            !discovery.ok ||
+            (!source.ok &&
+              parseModulePointerMetadata(discovery.value.metadata)?.targetDocumentId !== candidate)
+          )
+            continue;
+          core = props.getCore() ?? core;
+          if (tradeName) {
+            preparedTarget = { core, document: discovery.value };
+            queueHighlightedTradeName(discovery.value.id, tradeName);
+            openDocumentOverlay(discovery.value.id, null, {
+              preferSummary: true,
+              replace: true,
+              title: displayDocumentTitle(discovery.value),
+            });
+            return;
+          }
+          requested = discovery;
+          break;
+        }
+        if (!requested.ok) {
+          const runtime =
+            peekContentModuleRuntime() ?? getContentModuleRuntime(await loadModuleCatalog());
+          if (!current()) return;
+          const resolution = resolveCatalogDocumentPointer(
+            canonical,
+            runtime.getCatalog(),
+            runtime.listInstalled(),
+          );
+          if (resolution) {
+            setModulePointer(resolution);
+            if (resolution.state === 'installed')
+              setModulePointerInstallError(
+                'Набор установлен, но документ недоступен. Повторите подключение.',
+              );
+            setPendingTitle(earlyTitle ?? 'Документ из дополнительного набора');
+            loadedOfficialRequestId = documentId;
+          } else {
+            setOpenError(userFacingOpenError(requested.error.message));
+          }
+          return;
+        }
+      }
       const requestedPointer = requested.ok
         ? parseModulePointerMetadata(requested.value.metadata)
         : null;
       const canFollowPointer =
-        requestedPointer && !expectedIdentity && requestedPointer.targetDocumentId !== documentId;
+        requestedPointer &&
+        !expectedIdentity &&
+        requestedPointer.targetDocumentId !== (requested.ok ? requested.value.id : documentId);
       let pointerPaintedEarly = false;
       if (canFollowPointer) {
+        const isMedicationPointer = requestedPointer.targetDocumentId.startsWith('esklp.mnn.');
+        const runtime =
+          peekContentModuleRuntime() ??
+          (isMedicationPointer ? getContentModuleRuntime(await loadModuleCatalog()) : undefined);
+        if (!current()) return;
+        runtime?.prioritizeModule(requestedPointer.primaryModuleId);
+        if (isMedicationPointer && runtime && requested.ok) {
+          const resolution = resolveModulePointer(
+            requestedPointer,
+            runtime.getCatalog(),
+            runtime.listInstalled(),
+          );
+          if (resolution.state !== 'installed') {
+            const pointerDocument = requested.value;
+            batch(() => {
+              setModulePointer(resolution);
+              showText(pointerDocument);
+            });
+            loadedOfficialRequestId = documentId;
+            return;
+          }
+        }
         // A verified active store can answer an exact ID without the expensive navigation list.
-        const target = await core.getDocument(requestedPointer.targetDocumentId);
+        const target = await readMedicationOnCurrentCore(
+          core,
+          props.getCore,
+          requestedPointer.targetDocumentId,
+        );
         if (!current()) return;
         const resolved = target.ok
           ? target.value
           : await readStagedDocument(requestedPointer.targetDocumentId, requestedPointer);
         if (!current()) return;
-        if (
+        if (resolved?.id === documentId) {
+          requested = ok(resolved);
+          showText(resolved);
+        } else if (
           resolved &&
-          openPreparedTarget(core, resolved, requested.ok ? requested.value : undefined)
-        )
+          openPreparedTarget(
+            props.getCore() ?? core,
+            resolved,
+            requested.ok ? requested.value : undefined,
+          )
+        ) {
           return;
+        }
         // Target is not installed locally: if the module runtime is already warm and confirms
         // the pack is not installed, paint the pointer + codebook card right away instead of
         // waiting on `listDocuments(core)` (~20 000 entries).
-        const warmRuntime = peekContentModuleRuntime();
-        if (warmRuntime && requested.ok) {
+        const warmRuntime =
+          peekContentModuleRuntime() ??
+          (requestedPointer.targetDocumentId.startsWith('esklp.mnn.')
+            ? getContentModuleRuntime(await loadModuleCatalog())
+            : undefined);
+        if (!current()) return;
+        if (
+          warmRuntime &&
+          requested.ok &&
+          requested.value.id !== requestedPointer.targetDocumentId
+        ) {
           const pointerDocument = requested.value;
           const earlyResolution = resolveModulePointer(
             requestedPointer,
             warmRuntime.getCatalog(),
             warmRuntime.listInstalled(),
           );
-          if (earlyResolution.state !== 'installed') {
+          if (
+            earlyResolution.state !== 'installed' ||
+            requestedPointer.targetDocumentId.startsWith('esklp.mnn.')
+          ) {
             batch(() => {
               setModulePointer(earlyResolution);
+              if (earlyResolution.state === 'installed') {
+                setModulePointerInstallError(
+                  'Набор установлен, но полный документ недоступен. Повторите подключение в разделе скачивания.',
+                );
+              }
               showText(pointerDocument);
             });
             pointerPaintedEarly = true;
+            if (isMedicationPointer) {
+              loadedOfficialRequestId = documentId;
+              const attach = props.ensureInstalledModules ?? props.reconnectContent;
+              if (earlyResolution.state === 'installed' && attach && !coreServesInstalledSet()) {
+                await attach();
+                if (!current()) return;
+                const refreshed = props.getCore();
+                if (refreshed) {
+                  const reread = await refreshed.getDocument(requestedPointer.targetDocumentId);
+                  if (!current()) return;
+                  if (reread.ok) {
+                    if (reread.value.id === documentId) {
+                      batch(() => {
+                        setModulePointer(null);
+                        setModulePointerInstallError(null);
+                        showText(reread.value);
+                      });
+                    } else {
+                      openPreparedTarget(refreshed, reread.value, pointerDocument);
+                    }
+                  }
+                }
+              }
+              return;
+            }
           }
         }
       }
@@ -815,10 +988,10 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
             rememberHighlightedTradeName(directMnn.source.id, tradeName);
             return true;
           }
-          const mnnResult = await owner.getDocument(candidateId);
+          const mnnResult = await readMedicationOnCurrentCore(owner, props.getCore, candidateId);
           if (!current()) return true;
           if (mnnResult.ok) {
-            preparedTarget = { core: owner, document: mnnResult.value };
+            preparedTarget = { core: props.getCore() ?? owner, document: mnnResult.value };
             queueHighlightedTradeName(mnnResult.value.id, tradeName);
             openDocumentOverlay(mnnResult.value.id, null, {
               preferSummary: true,
@@ -845,7 +1018,12 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         // or skeleton blink). When the INN module is not installed, stay on the already-loaded
         // trade-name document immediately instead of redirecting into a missing target.
         if (!selectedMedicationProduct && !expectedIdentity) {
-          const hint = extractTradeNameRedirectHint(value);
+          const extracted = extractTradeNameRedirectHint(value);
+          const hint = extracted?.candidateMnnIds.length
+            ? extracted
+            : extracted &&
+              (indexedTradeNameHint(value.id, extracted.tradeName, peekDrugCodebook(), null) ??
+                extracted);
           if (hint) {
             if (
               hint.candidateMnnIds.length > 0 &&
@@ -1142,6 +1320,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       }
       setOpenError(cause instanceof Error ? cause.message : 'Не удалось открыть документ.');
     } finally {
+      window.clearTimeout(openingTimeout);
       if (current()) {
         loadingDocumentId = null;
       }
@@ -1364,7 +1543,8 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         peekContentModuleRuntime() ?? getContentModuleRuntime(await loadModuleCatalog());
       const module = runtime.getCatalog().modules.find((entry) => entry.id === offer.moduleId);
       if (!module) throw new Error('Набор инструкций не найден в каталоге.');
-      const task = running ?? runtime.install(module);
+      runtime.prioritizeModule(module.id);
+      const task = running ?? runtime.install(module, { priority: 'high' });
       setInstructionOfferProgress(contentModuleTaskProgress(task));
       const unsubscribe = runtime.subscribe((nextTask) => {
         if (nextTask.id === task.id)
@@ -1489,13 +1669,15 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     setModulePointerProgress(activeTask ? contentModuleTaskProgress(activeTask) : null);
     setModulePointerInstallError(null);
     try {
+      runtime.prioritizeModule(resolution.module.id);
+      const urgentTask = activeTask ?? runtime.install(resolution.module, { priority: 'high' });
       await installModulePointer(
         runtime,
         resolution,
         (progress) => {
           if (current()) setModulePointerProgress(progress);
         },
-        activeTask,
+        urgentTask,
       );
       expectInstallTarget(resolution.pointer.targetDocumentId);
       if (!props.reconnectContent) {
@@ -1629,9 +1811,14 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       if (!resolution) throw new Error('Эту редакцию не удалось найти в каталоге загрузок.');
       if (resolution.state === 'unavailable') throw new Error(resolution.message);
       if (resolution.state === 'available') {
-        await installModulePointer(runtime, resolution, (progress) => {
-          if (stillHere()) setEditionProgress(progress);
-        });
+        await installModulePointer(
+          runtime,
+          resolution,
+          (progress) => {
+            if (stillHere()) setEditionProgress(progress);
+          },
+          runtime.install(resolution.module, { priority: 'high' }),
+        );
         if (!props.reconnectContent) {
           throw new Error('Редакция загружена, но локальный поиск не удалось обновить.');
         }
@@ -1684,7 +1871,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         .listInstalled()
         .some((item) => item.moduleId === module.id && item.version === module.version);
       if (!installed) {
-        const task = runtime.install(module);
+        const task = runtime.install(module, { priority: 'high' });
         onProgress?.(contentModuleTaskProgress(task));
         const unsubscribe = runtime.subscribe((nextTask) => {
           if (nextTask.moduleId !== module.id || nextTask.version !== module.version) return;
@@ -1794,6 +1981,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       return;
     }
     officialLoadGeneration += 1;
+    loadingDocumentId = null;
     requestedIdentityKey = '';
     setDocument(undefined);
     setSupplementalPanels([]);
@@ -1918,6 +2106,14 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
                 initialAnchor={initialAnchor()}
                 trail={trail()}
                 openError={openError()}
+                onRetryOpen={() => {
+                  const parsed = route();
+                  if (parsed?.kind === 'official') {
+                    loadedOfficialRequestId = null;
+                    loadingDocumentId = null;
+                    void loadOfficial(parsed);
+                  }
+                }}
                 modulePointer={modulePointer()}
                 modulePointerPending={modulePointerPending()}
                 modulePointerProgress={modulePointerProgress()}

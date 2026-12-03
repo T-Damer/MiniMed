@@ -75,6 +75,7 @@ import flaskBold from '@phosphor-icons/core/assets/bold/flask-bold.svg?raw';
 import folderOpenBold from '@phosphor-icons/core/assets/bold/folder-open-bold.svg?raw';
 import forkKnifeBold from '@phosphor-icons/core/assets/bold/fork-knife-bold.svg?raw';
 import frameCornersBold from '@phosphor-icons/core/assets/bold/frame-corners-bold.svg?raw';
+import funnelBold from '@phosphor-icons/core/assets/bold/funnel-bold.svg?raw';
 import gearSixBold from '@phosphor-icons/core/assets/bold/gear-six-bold.svg?raw';
 import globeBold from '@phosphor-icons/core/assets/bold/globe-bold.svg?raw';
 import graphBold from '@phosphor-icons/core/assets/bold/graph-bold.svg?raw';
@@ -161,6 +162,7 @@ import type { JSX } from 'solid-js';
 
 export type AppGlyphName =
   | 'search'
+  | 'funnel'
   | 'archive'
   | 'modules'
   | 'history'
@@ -406,6 +408,7 @@ const glyphBodies: Record<AppGlyphName, string> = {
   globe: svgBody(globeBold),
   'arrow-square-out': svgBody(arrowSquareOutBold),
   search: svgBody(magnifyingGlassBold),
+  funnel: svgBody(funnelBold),
   archive: svgBody(archiveBold),
   modules: svgBody(stackBold),
   history: svgBody(clockCounterClockwiseBold),

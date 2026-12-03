@@ -748,6 +748,12 @@
   backdrop-filter: blur(1rem);
 }
 
+.platform-android .user-library-selection-bar {
+  background: rgb(58 57 51 / 97%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .user-library-selection-bar__summary {
   overflow: hidden;
   min-width: 3.5rem;

@@ -1,4 +1,4 @@
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
 import { Button } from '@/components/Button';
 import { DownloadTaskRow } from '@/features/downloads/DownloadTaskRow';
@@ -24,19 +24,27 @@ export function DownloadTaskList(props: {
   const limit = (): number => props.limit ?? DOWNLOAD_PREVIEW_ROWS;
   // A few rows beyond the limit are not worth a button: show them.
   const folded = (): boolean => !expanded() && props.tasks.length > limit() + 2;
-  const visible = (): readonly DownloadTask[] =>
-    folded() ? props.tasks.slice(0, limit()) : props.tasks;
+  const visible = createMemo(() => (folded() ? props.tasks.slice(0, limit()) : props.tasks));
+  const byId = createMemo(() => new Map(visible().map((task) => [task.id, task])));
+  const ids = createMemo(() => [...byId().keys()]);
   return (
     <ul class="downloads-group__list paper-card">
-      <For each={visible()}>
-        {(task) => (
-          <DownloadTaskRow
-            task={task}
-            onCancel={props.onCancel}
-            onRetry={props.onRetry}
-            {...(props.onDismiss ? { onDismiss: props.onDismiss } : {})}
-          />
-        )}
+      <For each={ids()}>
+        {(id) => {
+          const current = createMemo(() => byId().get(id));
+          return (
+            <Show when={current()}>
+              {(task) => (
+                <DownloadTaskRow
+                  task={task()}
+                  onCancel={props.onCancel}
+                  onRetry={props.onRetry}
+                  {...(props.onDismiss ? { onDismiss: props.onDismiss } : {})}
+                />
+              )}
+            </Show>
+          );
+        }}
       </For>
       <Show when={folded()}>
         <li class="downloads-group__more">

@@ -180,6 +180,9 @@ interface SearchWorkspaceProps {
   readonly referenceCore?: MedicalCore | undefined;
   readonly onContentChanged?: () => Promise<void>;
   readonly scope: SearchScope;
+  readonly active?: boolean;
+  readonly hideSubmit?: boolean;
+  readonly navigationDocuments?: readonly MedicalDocumentSummary[] | undefined;
   readonly searchAllowed?: boolean;
   /** The core is on its way (opening, downloading): the send button shows a spinner meanwhile. */
   readonly searchPending?: boolean;
@@ -379,6 +382,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   // Resolved once: reading a JSX slot prop in both a condition (`<Show when=…>` / `classList`)
   // and its output builds duplicate component trees — for `toolStrip` that mounted two stacked
   // `<OverlayDialog>` portals into `document.body`, making closing the tools modal flicker.
+  const resizeField = (element: HTMLTextAreaElement): void => {
+    if (props.active !== false && !document.hidden) resizeTextarea(element);
+  };
   const modePicker = children(() => props.modePicker);
   const toolStrip = children(() => props.toolStrip);
   const intro = children(() => props.intro);
@@ -409,23 +415,40 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     props.core instanceof ScopedMedicalCore
       ? props.core.acceptsDocument(document)
       : documentMatchesSearchScope(document, props.scope);
-  // The titles are read once the core is there and indexed while the screen is idle (~70 ms on a
-  // Mac, a few hundred on a phone), so the results never wait for them.
+  // Reuse the page's catalog once it is loaded. Without one, title indexing is deliberately
+  // deferred until after the first answer: opening every module must not delay boot or a search.
   createEffect(() => {
     const core = props.core;
-    if (!core || coreIsBaseOnly() || props.searchAllowed === false || props.catalogOnly) return;
+    const documents = props.navigationDocuments;
+    if (
+      props.active === false ||
+      !core ||
+      coreIsBaseOnly() ||
+      props.searchAllowed === false ||
+      props.catalogOnly ||
+      (props.active !== undefined && !documents)
+    )
+      return;
     if (contextDocuments().length > 0) return;
-    void (core.listNavigationDocuments?.() ?? core.listDocuments()).then((available) => {
-      if (!available.ok || contextDocuments().length > 0) return;
-      setContextDocuments(available.value);
+    let current = true;
+    const available = documents
+      ? Promise.resolve({ ok: true as const, value: documents })
+      : (core.listNavigationDocuments?.() ?? core.listDocuments());
+    void available.then((result) => {
+      if (!current || !result.ok || contextDocuments().length > 0) return;
+      setContextDocuments(result.value);
       const build = (): void => {
-        prepareTitleIndex(available.value).catch((cause: unknown) => {
+        if (props.active === false) return;
+        prepareTitleIndex(result.value).catch((cause: unknown) => {
           console.warn('The title index was not prepared ahead of the first query.', cause);
         });
       };
-      if (typeof window.requestIdleCallback === 'function') {
+      if (typeof window.requestIdleCallback === 'function')
         window.requestIdleCallback(build, { timeout: 2000 });
-      } else globalThis.setTimeout(build, 200);
+      else globalThis.setTimeout(build, 200);
+    });
+    onCleanup(() => {
+      current = false;
     });
   });
   const contextLinkMatcher = createMemo(() =>
@@ -580,7 +603,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     if (!textarea) return;
     textarea.focus();
     textarea.setSelectionRange(text.length, text.length);
-    resizeTextarea(textarea);
+    resizeField(textarea);
   }
 
   const activeAnalysis = createMemo(() => {
@@ -1152,7 +1175,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   });
 
   createEffect(() => {
-    if (expanded() && textarea) resizeTextarea(textarea);
+    if (props.active !== false && expanded() && textarea) resizeField(textarea);
   });
 
   const handleReplaySearch = (event: Event): void => {
@@ -1163,7 +1186,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     // A history entry asks its query again. The versioned result cache answers at once when the
     // installed data is the data the earlier answer was made with, and the search runs otherwise.
     requestAnimationFrame(() => {
-      if (textarea) resizeTextarea(textarea);
+      if (textarea) resizeField(textarea);
       void runSearch(replayQuery, false, { specialty: replay.detail.entry.specialty });
     });
   };
@@ -1822,7 +1845,10 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     generation: number,
     trimmed: string,
   ): Promise<void> {
-    const available = await (core.listNavigationDocuments?.() ?? core.listDocuments());
+    const documents = props.navigationDocuments;
+    const available = documents
+      ? { ok: true as const, value: documents }
+      : await (core.listNavigationDocuments?.() ?? core.listDocuments());
     if (generation !== searchGeneration || searchableQuery(query()) !== trimmed) return;
     if (available.ok) setContextDocuments(available.value);
     else setError(available.error.message);
@@ -1834,7 +1860,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     updateQuery(value);
     requestAnimationFrame(() => {
       if (!textarea) return;
-      resizeTextarea(textarea);
+      resizeField(textarea);
       textarea.focus();
       textarea.setSelectionRange(value.length, value.length);
     });
@@ -1860,7 +1886,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     setSearchQueued(false);
     requestAnimationFrame(() => {
       if (!textarea) return;
-      resizeTextarea(textarea);
+      resizeField(textarea);
       textarea.focus();
     });
   }
@@ -1945,7 +1971,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     setToolPickerOpen(false);
     requestAnimationFrame(() => {
       if (!textarea) return;
-      resizeTextarea(textarea);
+      resizeField(textarea);
       textarea.focus();
       textarea.setSelectionRange(next.caret, next.caret);
     });
@@ -1982,7 +2008,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             <textarea
               ref={(element) => {
                 textarea = element;
-                if (!props.compact) resizeTextarea(element);
+                if (!props.compact) resizeField(element);
               }}
               id="clinical-query"
               class="query-sheet__input"
@@ -2005,7 +2031,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                   updateQuery(value);
                   syncToolPicker(value, caret);
                 });
-                requestAnimationFrame(() => resizeTextarea(target));
+                requestAnimationFrame(() => resizeField(target));
               }}
               onKeyDown={handleKeyDown}
               onFocus={() => setFocused(true)}
@@ -2055,7 +2081,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                   </Show>
                   <div
                     class="query-buttons"
-                    classList={{ 'query-buttons--with-picker': modePicker.toArray().length > 0 }}
+                    classList={{
+                      'query-buttons--with-picker': modePicker.toArray().length > 0,
+                    }}
                   >
                     {modePicker()}
                     <Popover
@@ -2121,25 +2149,30 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                         </Popover.Content>
                       </Popover.Portal>
                     </Popover>
-                    <div class="search-submit-reveal visible">
-                      <div class="search-submit-reveal__content search-submit-reveal__content--visible">
-                        <button
-                          class="search-button"
-                          data-testid="search-submit"
-                          data-haptic="medium"
-                          type="submit"
-                          aria-label={submitBusy() ? 'Ищем…' : 'Найти'}
-                          title={submitBusy() ? 'Ищем…' : 'Найти (Enter)'}
-                          aria-busy={submitBusy()}
-                          disabled={loading() || props.searchAllowed === false}
-                        >
-                          <AppGlyph
-                            name={submitBusy() ? 'refresh' : 'arrow-up'}
-                            class={`search-button__icon${submitBusy() ? ' search-button__icon--spinning' : ''}`}
-                          />
-                        </button>
+                    <Show when={!props.hideSubmit}>
+                      <div
+                        class="search-submit-reveal visible"
+                        classList={{ 'search-submit-reveal--home': props.active !== undefined }}
+                      >
+                        <div class="search-submit-reveal__content search-submit-reveal__content--visible">
+                          <button
+                            class="search-button"
+                            data-testid="search-submit"
+                            data-haptic="medium"
+                            type="submit"
+                            aria-label={submitBusy() ? 'Ищем…' : 'Найти'}
+                            title={submitBusy() ? 'Ищем…' : 'Найти (Enter)'}
+                            aria-busy={submitBusy()}
+                            disabled={loading() || props.searchAllowed === false}
+                          >
+                            <AppGlyph
+                              name={submitBusy() ? 'refresh' : 'arrow-up'}
+                              class={`search-button__icon${submitBusy() ? ' search-button__icon--spinning' : ''}`}
+                            />
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    </Show>
                   </div>
                 </Show>
               </div>
@@ -2413,8 +2446,11 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             )}
           </Show>
 
-          <Show when={props.scope !== 'personal' && (response() || loading())}>
+          <Show
+            when={props.active !== false && props.scope !== 'personal' && (response() || loading())}
+          >
             <SearchMoreBelow
+              active={props.active !== false}
               pending={
                 (loading() && retainedTitles().length > 0) || refinePending() || meaningPending()
               }

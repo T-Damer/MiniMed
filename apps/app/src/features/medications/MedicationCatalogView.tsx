@@ -20,9 +20,7 @@ import { stripKnownHtmlMarkupInline } from '@/components/html-markup';
 import { LayoutVirtualizedGrid } from '@/components/LayoutVirtualizedGrid';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
-import { SearchField } from '@/components/SearchField';
 import { SegmentedControl } from '@/components/SegmentedControl';
-import { useStickySurface } from '@/components/sticky-surface';
 import { Heading } from '@/components/Text';
 import {
   type CatalogPediatricSummary,
@@ -352,12 +350,10 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   const [loading, setLoading] = createSignal(true);
   const [catalogComplete, setCatalogComplete] = createSignal(false);
   const [error, setError] = createSignal<string>();
-  const [headingElement, setHeadingElement] = createSignal<HTMLElement | undefined>();
   const [safetyIndex, setSafetyIndex] = createSignal<SafetyIndex | null>(null);
   const [pediatricFilter, setPediatricFilter] = createSignal<PediatricCatalogFilter>('all');
   const [tableLimit, setTableLimit] = createSignal(TABLE_PAGE_SIZE);
 
-  useStickySurface(headingElement);
   const mfgCountries = useMfgCountries(() => true);
 
   onMount(() => {
@@ -587,6 +583,62 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
         }
         icon={<AppGlyph name="pill" class="page__icon-glyph" />}
         title={<Heading depth={1}>Препараты</Heading>}
+        headerSearch={
+          isListOrTableMode()
+            ? {
+                value: searchQuery(),
+                onInput: setSearchQuery,
+                onClear: () => setSearchQuery(''),
+                placeholder: 'Препараты',
+                ariaLabel: 'Поиск по препаратам',
+              }
+            : undefined
+        }
+        headerFilter={
+          isListOrTableMode()
+            ? {
+                title: 'Фильтр препаратов',
+                active: pediatricFilter() !== 'all',
+                content: (
+                  <fieldset class="medication-filter-bar" aria-label="Фильтр по детскому возрасту">
+                    <button
+                      type="button"
+                      class="medication-filter-chip"
+                      classList={{ 'medication-filter-chip--active': pediatricFilter() === 'all' }}
+                      aria-pressed={pediatricFilter() === 'all'}
+                      onClick={() => setPediatricFilter('all')}
+                    >
+                      Все
+                    </button>
+                    <button
+                      type="button"
+                      class="medication-filter-chip"
+                      classList={{
+                        'medication-filter-chip--active': pediatricFilter() === 'children',
+                      }}
+                      aria-pressed={pediatricFilter() === 'children'}
+                      data-testid="medication-filter-children"
+                      onClick={() => setPediatricFilter('children')}
+                    >
+                      Разрешены детям
+                    </button>
+                    <button
+                      type="button"
+                      class="medication-filter-chip"
+                      classList={{
+                        'medication-filter-chip--active': pediatricFilter() === 'offlabel',
+                      }}
+                      aria-pressed={pediatricFilter() === 'offlabel'}
+                      data-testid="medication-filter-offlabel"
+                      onClick={() => setPediatricFilter('offlabel')}
+                    >
+                      Off-label (дети)
+                    </button>
+                  </fieldset>
+                ),
+              }
+            : undefined
+        }
         description="Справочник препаратов и инструкций."
         help={
           mode() === 'atc' ? (
@@ -611,53 +663,6 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
           ]}
         />
       </div>
-      <Show when={isListOrTableMode()}>
-        <div
-          ref={setHeadingElement}
-          class="knowledge-subroute-heading knowledge-subroute-heading--blurred medication-route-heading route-sticky-chrome route-sticky-chrome--transparent"
-        >
-          <SearchField
-            class="route-search knowledge-subroute-heading__control"
-            value={searchQuery()}
-            onInput={setSearchQuery}
-            onClear={() => setSearchQuery('')}
-            label="Поиск по препаратам"
-            hideLabel
-            placeholder="Название, МНН или показание"
-          />
-        </div>
-        <fieldset class="medication-filter-bar" aria-label="Фильтр по детскому возрасту">
-          <button
-            type="button"
-            class="medication-filter-chip"
-            classList={{ 'medication-filter-chip--active': pediatricFilter() === 'all' }}
-            aria-pressed={pediatricFilter() === 'all'}
-            onClick={() => setPediatricFilter('all')}
-          >
-            Все
-          </button>
-          <button
-            type="button"
-            class="medication-filter-chip"
-            classList={{ 'medication-filter-chip--active': pediatricFilter() === 'children' }}
-            aria-pressed={pediatricFilter() === 'children'}
-            data-testid="medication-filter-children"
-            onClick={() => setPediatricFilter('children')}
-          >
-            Разрешены детям
-          </button>
-          <button
-            type="button"
-            class="medication-filter-chip"
-            classList={{ 'medication-filter-chip--active': pediatricFilter() === 'offlabel' }}
-            aria-pressed={pediatricFilter() === 'offlabel'}
-            data-testid="medication-filter-offlabel"
-            onClick={() => setPediatricFilter('offlabel')}
-          >
-            Off-label (дети)
-          </button>
-        </fieldset>
-      </Show>
 
       <Show when={mode() === 'flashcards'}>
         <section class="medication-catalog-section">

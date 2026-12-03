@@ -10,7 +10,6 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-
 import { DownloadsPage } from '@/features/downloads/DownloadsPage';
 import { ClinicianProfileSettings } from '@/features/settings/ClinicianProfileSettings';
 import { ReferenceImagesPage } from '@/features/settings/ReferenceImagesPage';
@@ -34,11 +33,12 @@ import {
   settingsParentHash,
 } from '@/features/settings/settings-routing';
 import { useWideLayout } from '@/features/settings/use-wide-layout';
+import { motion } from '@/registry/motion';
 import { motionRate } from '@/state/motion';
 import { peekReturnTo, RETURN_TO_EVENT } from '@/state/return-navigation';
 import '@/styles/settings-list.css';
 
-const DETAIL_ITEM_DURATION_MS = 170;
+const DETAIL_ITEM_DURATION_MS = motion.base;
 const DETAIL_ITEM_STAGGER_MS = 18;
 const DETAIL_MAX_ITEMS = 6;
 const DETAIL_ENTER_KEYFRAMES: Keyframe[] = [
@@ -74,13 +74,7 @@ function detailEnterTargets(detailContainer: HTMLElement): HTMLElement[] {
       expanded.push(child);
     }
   }
-  const viewportHeight = window.innerHeight || Number.POSITIVE_INFINITY;
-  return expanded
-    .filter((element) => {
-      const box = element.getBoundingClientRect();
-      return box.height > 0 && box.bottom > 0 && box.top < viewportHeight;
-    })
-    .slice(0, DETAIL_MAX_ITEMS);
+  return expanded.slice(0, DETAIL_MAX_ITEMS);
 }
 
 function animateSettingsDetailEnter(detailContainer: HTMLElement | undefined): void {
@@ -91,7 +85,7 @@ function animateSettingsDetailEnter(detailContainer: HTMLElement | undefined): v
     item.animate(DETAIL_ENTER_KEYFRAMES, {
       duration: DETAIL_ITEM_DURATION_MS,
       delay: index * DETAIL_ITEM_STAGGER_MS,
-      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      easing: motion.easeOut,
       fill: 'backwards',
     });
   });

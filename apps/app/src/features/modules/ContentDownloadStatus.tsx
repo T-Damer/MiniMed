@@ -1,4 +1,4 @@
-import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
@@ -24,7 +24,6 @@ const RUNNING = new Set<DownloadPhase>(['downloading', 'verifying', 'installing'
 const WAITING = new Set<DownloadPhase>(['queued', 'retrying']);
 const ATTENTION = new Set<DownloadPhase>(['failed', 'interrupted']);
 const PAUSED = new Set<DownloadPhase>(['paused']);
-const REFRESH_INTERVAL_MS = 250;
 
 function downloadSummary(active: number, queued: number, attention: number): string {
   const parts: string[] = [];
@@ -50,51 +49,29 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
     setOnline(queue.isOnline());
     setStorageError(queue.getStorageError());
   };
-  // The queue emits on every progress tick and holds up to ~840 entries after «Скачать всё»: the
-  // page follows it at most four times a second (trailing), so a big queue never competes with taps.
-  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastRefresh = 0;
-  const scheduleUpdate = (): void => {
-    if (refreshTimer !== undefined) return;
-    const wait = Math.max(0, REFRESH_INTERVAL_MS - (Date.now() - lastRefresh));
-    refreshTimer = setTimeout(() => {
-      refreshTimer = undefined;
-      lastRefresh = Date.now();
-      update();
-    }, wait);
-  };
   onMount(() => {
     update();
-    lastRefresh = Date.now();
-    onCleanup(queue.subscribe(scheduleUpdate));
-    onCleanup(() => clearTimeout(refreshTimer));
+    onCleanup(queue.subscribeView(update));
   });
-  const attention = () => tasks().filter((task) => ATTENTION.has(task.state));
-  const fraction = () => aggregateDownloadFraction([...running(), ...held(), ...waiting()]);
-  const running = () => tasks().filter((task) => RUNNING.has(task.state));
-  const waiting = () => tasks().filter((task) => WAITING.has(task.state));
-  const held = () => tasks().filter((task) => PAUSED.has(task.state));
-  /** Attention first, then work in progress, then the queue; newest first inside each group. */
-  const groups = () =>
-    [
-      { label: 'Требуют внимания', tasks: attention() },
-      { label: 'Скачиваются', tasks: running() },
-      { label: 'На паузе', tasks: held() },
-      { label: 'В очереди', tasks: waiting() },
-    ]
-      // Newest first where the newest matters (errors, what is running); the waiting line keeps
-      // its order so the first row is the next to start.
-      .map((group) => ({
-        ...group,
-        tasks:
-          group.label === 'На паузе' || group.label === 'В очереди'
-            ? group.tasks
-            : [...group.tasks].reverse(),
-      }))
-      .filter((group) => group.tasks.length > 0);
-  const current = () => [...attention(), ...running(), ...held(), ...waiting()];
-  const finished = () =>
-    [...tasks()].reverse().filter((task) => !isDownloadActive(task) && !ATTENTION.has(task.state));
+  const attention = createMemo(() => tasks().filter((task) => ATTENTION.has(task.state)));
+  const running = createMemo(() => tasks().filter((task) => RUNNING.has(task.state)));
+  const waiting = createMemo(() => tasks().filter((task) => WAITING.has(task.state)));
+  const held = createMemo(() => tasks().filter((task) => PAUSED.has(task.state)));
+  const fraction = createMemo(() =>
+    aggregateDownloadFraction([...running(), ...held(), ...waiting()]),
+  );
+  // Keep group identities stable across ticks; otherwise Solid remounts each list and discards its
+  // expanded state whenever any byte changes.
+  const groups = [
+    { label: 'Требуют внимания', tasks: createMemo(() => attention().toReversed()) },
+    { label: 'Скачиваются', tasks: createMemo(() => running().toReversed()) },
+    { label: 'На паузе', tasks: held },
+    { label: 'В очереди', tasks: waiting },
+  ];
+  const current = createMemo(() => [...attention(), ...running(), ...held(), ...waiting()]);
+  const finished = createMemo(() =>
+    [...tasks()].reverse().filter((task) => !isDownloadActive(task) && !ATTENTION.has(task.state)),
+  );
   const canCancelAny = () => tasks().some((task) => task.canCancel);
   const overviewMark = (): DownloadProgressMarkState | undefined => {
     if (running().length > 0) return 'running';
@@ -285,20 +262,22 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
                   </p>
                 }
               >
-                <For each={groups()}>
+                <For each={groups}>
                   {(group) => (
-                    <section class="downloads-group" aria-label={group.label}>
-                      <h3 class="downloads-group__title">
-                        {group.label}
-                        <span class="downloads-group__count">{group.tasks.length}</span>
-                      </h3>
-                      <DownloadTaskList
-                        tasks={group.tasks}
-                        onCancel={cancel}
-                        onRetry={retry}
-                        onDismiss={dismiss}
-                      />
-                    </section>
+                    <Show when={group.tasks().length > 0}>
+                      <section class="downloads-group" aria-label={group.label}>
+                        <h3 class="downloads-group__title">
+                          {group.label}
+                          <span class="downloads-group__count">{group.tasks().length}</span>
+                        </h3>
+                        <DownloadTaskList
+                          tasks={group.tasks()}
+                          onCancel={cancel}
+                          onRetry={retry}
+                          onDismiss={dismiss}
+                        />
+                      </section>
+                    </Show>
                   )}
                 </For>
               </Show>

@@ -1,15 +1,43 @@
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 
+import { AppGlyph } from '@/components/AppGlyph';
+import { Button } from '@/components/Button';
+import { createDebouncedValue } from '@/components/debounced-value';
+import { NavBack } from '@/components/NavBack';
+import { Page } from '@/components/Page';
 import { ConversationRecordingList } from '@/features/conversations/ConversationRecordingList';
+import { conversationSession } from '@/features/conversations/conversation-session';
+import { notesPath } from '@/features/notes/notes-routing';
+import { navigateBack } from '@/state/app-back';
 
-/**
- * The notes screen's inbox: recordings that are not in a patient's card yet. All recordings are in
- * «Файлы» → «Записи бесед», and each patient's on their card (REC1).
- */
 export function ConversationInbox(): JSX.Element {
+  const [query, setQuery] = createSignal('');
+  const settled = createDebouncedValue(query, 150);
   return (
-    <section class="conversation-inbox" aria-label="Записи бесед">
-      <ConversationRecordingList unfiled heading="Записи бесед" empty="none" />
-    </section>
+    <>
+      <Page
+        title="Записи бесед"
+        headerSearch={{
+          value: query(),
+          onInput: setQuery,
+          onClear: () => setQuery(''),
+          placeholder: 'Записи бесед',
+          ariaLabel: 'Поиск записей',
+          testId: 'conversation-search',
+        }}
+        navigation={
+          <NavBack aria-label="Назад к заметкам" onClick={() => navigateBack(notesPath())} />
+        }
+        actions={
+          <Button
+            variant="icon"
+            aria-label="Новая запись"
+            icon={<AppGlyph name="microphone" />}
+            onClick={() => conversationSession.prepare()}
+          />
+        }
+      />
+      <ConversationRecordingList query={settled()} />
+    </>
   );
 }

@@ -19,6 +19,7 @@ const USEFUL_FEATURES_AUTOPLAY_MS = 7000;
  * a capability the tour points at stays in view.
  */
 export function SearchHomeIntro(props: {
+  readonly active: boolean;
   readonly features: readonly HomeFeature[];
   readonly onHideFeatures: () => void;
 }): JSX.Element {
@@ -32,7 +33,7 @@ export function SearchHomeIntro(props: {
           slides={props.features}
           startIndex={featureOfDayIndex(props.features.length, new Date())}
           autoplayMs={USEFUL_FEATURES_AUTOPLAY_MS}
-          autoplayPaused={onboardingOnScreen}
+          autoplayPaused={() => !props.active || onboardingOnScreen()}
           controlsEnd={
             <button
               type="button"

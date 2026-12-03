@@ -7,13 +7,13 @@ import { AppContextMenu, type AppContextMenuAction } from '@/components/AppConte
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
+import { createDebouncedValue } from '@/components/debounced-value';
 import { FolderFigure } from '@/components/FolderFigure';
 import { LayoutVirtualizedGrid } from '@/components/LayoutVirtualizedGrid';
 import { NavBack } from '@/components/NavBack';
 import { notifyWithOpen } from '@/components/notify';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { Page } from '@/components/Page';
-import { SearchField } from '@/components/SearchField';
 import { Heading } from '@/components/Text';
 import { userQuestionnairePath } from '@/features/assessments/assessment-routing';
 import { SavedItemRow } from '@/features/collections/SavedItemRow';
@@ -474,6 +474,7 @@ export function UserLibraryPage(props: {
   const [renameTarget, setRenameTarget] = createSignal<RenameTarget | null>(null);
   const [renameValue, setRenameValue] = createSignal('');
   const [searchQuery, setSearchQuery] = createSignal('');
+  const settledQuery = createDebouncedValue(searchQuery, 150);
   const [creatingFolder, setCreatingFolder] = createSignal(false);
   const [folderTitle, setFolderTitle] = createSignal('');
   const [deleteTarget, setDeleteTarget] = createSignal<DeleteTarget | null>(null);
@@ -771,7 +772,7 @@ export function UserLibraryPage(props: {
     place().kind !== 'folders' ? [] : rootAndChildFolders(),
   );
   const visibleDocuments = createMemo(() => {
-    const query = searchQuery().trim();
+    const query = settledQuery().trim();
     const group = kindGroup();
     if (place().kind === 'computer') return [];
     return documents().filter((document) => {
@@ -795,11 +796,11 @@ export function UserLibraryPage(props: {
   // Saved items are found by the same field that finds the files: a title matches here too.
   const savedMatches = createMemo(() =>
     currentFolderId() === null
-      ? searchSavedItems(itemCollections(), savedToolsById(), searchQuery())
+      ? searchSavedItems(itemCollections(), savedToolsById(), settledQuery())
       : [],
   );
   const visibleExampleSlots = createMemo(() => {
-    const query = searchQuery().trim();
+    const query = settledQuery().trim();
     if (place().kind !== 'folders') return [];
     return USER_LIBRARY_EXAMPLE_SLOTS.filter(
       (slot) =>
@@ -825,7 +826,7 @@ export function UserLibraryPage(props: {
    * records stay the same objects, so the grid keeps their cards.
    */
   const visibleEntries = createMemo<readonly LibraryEntry[]>((previous = []) => {
-    const query = searchQuery().trim();
+    const query = settledQuery().trim();
     const folderEntries = visibleFolders()
       .filter((folder) => !query || matchesFuzzyQuery(query, [folder.title]))
       .map((folder): LibraryEntry => ({ key: folder.id, kind: 'folder', folder }));
@@ -898,7 +899,7 @@ export function UserLibraryPage(props: {
     ),
   );
   const showPlaces = (): boolean =>
-    place().kind === 'folders' && currentFolderId() === null && searchQuery().trim() === '';
+    place().kind === 'folders' && currentFolderId() === null && settledQuery().trim() === '';
 
   /**
    * A file opened from «Мой компьютер»: the app keeps a copy in the folder «С компьютера» (it works
@@ -2085,32 +2086,20 @@ export function UserLibraryPage(props: {
           <Page
             class="user-library-page__heading"
             hero={PAGE_HEROES.files}
-            titleFill
             navigation={
               <NavBack
                 class="knowledge-back-button"
-                aria-label={searchQuery().length > 0 ? 'Очистить поиск' : backTargetLabel()}
-                onClick={() =>
-                  searchQuery().length > 0 ? setSearchQuery('') : goUpFolderHierarchy()
-                }
-                icon={<AppGlyph name={searchQuery().length > 0 ? 'close' : 'arrow-left'} />}
+                aria-label={backTargetLabel()}
+                onClick={goUpFolderHierarchy}
               />
             }
-            title={
-              <>
-                <Heading depth={1} class="sr-only">
-                  {folderTrail().at(-1)?.title ?? 'Ваши файлы'}
-                </Heading>
-                <SearchField
-                  class="route-search user-library-page__search"
-                  value={searchQuery()}
-                  onInput={setSearchQuery}
-                  label="Поиск по текущей папке"
-                  hideLabel
-                  placeholder="Название или файл"
-                />
-              </>
-            }
+            title={<Heading depth={1}>{folderTrail().at(-1)?.title ?? 'Ваши файлы'}</Heading>}
+            headerSearch={{
+              value: searchQuery(),
+              onInput: setSearchQuery,
+              placeholder: folderTrail().at(-1)?.title ?? 'Ваши файлы',
+              ariaLabel: 'Поиск по текущей папке',
+            }}
             actions={
               <AppContextMenu
                 actions={pageActions()}
@@ -2251,7 +2240,7 @@ export function UserLibraryPage(props: {
           <Show
             when={
               !sourceView() &&
-              searchQuery().trim().length === 0 &&
+              settledQuery().trim().length === 0 &&
               (showPlaces() || currentFolderId() === USER_LIBRARY_NOTES_FOLDER_ID)
             }
           >
@@ -2291,7 +2280,7 @@ export function UserLibraryPage(props: {
               when={visibleEntries().length > 0}
               fallback={
                 <Show
-                  when={searchQuery().trim()}
+                  when={settledQuery().trim()}
                   fallback={
                     <div class="user-library-page__empty-context">
                       <button
