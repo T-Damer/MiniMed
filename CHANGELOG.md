@@ -4,6 +4,10 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.146] - 2026-12-03
+
+- **Header filter popover & clean Note Editor:** Open `Page.headerFilter` (`funnel`) as an anchored popover tooltip right below the button on every viewport (via `SheetPopover` `alwaysPopover`) instead of a bottom-sheet modal on phones; remove the visible «Сохранено» autosave status line above tags in the Note Editor.
+
 ## [0.6.145] - 2026-12-03
 
 - **120 FPS performance, Systems/Managers architecture & batch downloads (ADR 0029):** Introduce layered `UI → Systems → Managers → Registry` runtime architecture; eliminate the `use-module-installer` timer storm (atomic batch queue admission, 4 Hz visible-only progress broadcasts, route-scoped subscriptions stopping timers on hidden keep-alive panes, stable keyed download rows/groups preventing per-tick DOM remounts); add bounded in-memory deduplicated cache for `module-facts-read`, coalesced `core-reload` at batch end / 120s quiet window, lazy version-cached `navigation.catalog`, lightweight Settings image status checks, cached theme colors, and cached reader heading geometry; disable per-frame offscreen GPU `backdrop-filter` blurs on `.platform-android` (bottom nav, sheet backdrop, masked top haze, floating controls), disconnect the `.app-main` `MutationObserver` outside route arrival, skip hidden keep-alive views in `sticky-surface.ts`, stop spurious bottom-nav reflows on reader chrome hide, and add `contain: layout style` to list rows and indication cards; prompt once per multi-module download batch with module count + total MB and automatically promote explicitly opened documents to the front of the download queue.

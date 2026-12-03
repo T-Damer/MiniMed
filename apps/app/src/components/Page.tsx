@@ -291,6 +291,7 @@ export function Page(props: PageProps): JSX.Element {
             <SheetPopover
               open={filterOpen()}
               onOpenChange={setFilterOpen}
+              alwaysPopover
               title={filterTitle()}
               triggerClass="page-header-filter"
               triggerClassList={{ 'page-header-filter--active': filterActive() }}

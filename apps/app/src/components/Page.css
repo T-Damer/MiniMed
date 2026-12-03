@@ -168,8 +168,8 @@
 
 .page-header-filter__panel {
   width: max-content;
-  max-width: min(24rem, calc(100vw - 2rem));
-  padding: 0.875rem;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  padding: 0.625rem;
   border: 1px solid var(--theme-border);
   border-radius: 0.875rem;
   background: var(--theme-surface-raised);

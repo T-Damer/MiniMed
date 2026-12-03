@@ -39,6 +39,8 @@ export function SheetPopover(props: {
   readonly contentRef?: (element: HTMLElement) => void;
   readonly onOpenAutoFocus?: (event: Event) => void;
   readonly placement?: 'bottom-start' | 'bottom-end' | 'top-start';
+  /** Always render as an anchored popover tooltip, never a bottom-sheet modal on phones. */
+  readonly alwaysPopover?: boolean | undefined;
   readonly children: JSX.Element;
 }): JSX.Element {
   const narrow = useNarrowViewport();
@@ -54,7 +56,7 @@ export function SheetPopover(props: {
   );
   return (
     <Show
-      when={narrow()}
+      when={narrow() && !props.alwaysPopover}
       fallback={
         <Popover
           open={props.open}

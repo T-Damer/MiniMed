@@ -2308,9 +2308,6 @@ export function NotesView(props: {
                     fullscreenChromeActions={recordActions}
                     fullscreenHeader={() => (
                       <>
-                        <p class="patient-note-autosave-status" role="status">
-                          {saveStatus()}
-                        </p>
                         {recordTags()}
                         {recordReminderChip()}
                         {recordResults()}
