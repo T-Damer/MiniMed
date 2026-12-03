@@ -336,17 +336,28 @@ describe('WorkerOpfsMedicalStore', () => {
 
     const navigation = [{ id: 'doc-1' }];
     const firstList = first.listNavigationDocuments();
+    // The rebuilt core leases the same owner even while the listing is still in flight.
+    const second = await WorkerOpfsMedicalStore.open(options);
+    const secondList = second.listNavigationDocuments();
+    const searchList = second.listSearchDocuments();
+    expect(calls('listNavigationDocuments')).toHaveLength(1);
+    expect(calls('listSearchDocuments')).toHaveLength(0);
     answerLast('listNavigationDocuments', navigation);
     await expect(firstList).resolves.toEqual(navigation);
-
-    // The rebuilt core leases the same owner: no second worker round trip.
-    const second = await WorkerOpfsMedicalStore.open(options);
+    await expect(secondList).resolves.toBe(await firstList);
+    await expect(searchList).resolves.toBe(await firstList);
     await expect(second.listNavigationDocuments()).resolves.toBe(await firstList);
-    expect(calls('listNavigationDocuments')).toHaveLength(1);
-    // `listSearchDocuments` is a strict subset of `listNavigationDocuments`: reuse it without a
-    // second full-table SQLite scan on the same worker.
     await expect(second.listSearchDocuments()).resolves.toBe(await firstList);
-    expect(calls('listSearchDocuments')).toHaveLength(0);
+
+    const full = [{ id: 'doc-1', metadata: { extra: 'full' } }];
+    const fullFirst = first.listDocuments();
+    const fullSecond = second.listDocuments();
+    expect(calls('listDocuments')).toHaveLength(1);
+    answerLast('listDocuments', full);
+    await expect(fullFirst).resolves.toEqual(full);
+    await expect(fullSecond).resolves.toBe(await fullFirst);
+    await expect(second.listDocuments()).resolves.toBe(await fullFirst);
+    expect(calls('listDocuments')).toHaveLength(1);
 
     // A failed read reaches its caller and is not kept.
     const failed = second.listAliases();
@@ -365,6 +376,26 @@ describe('WorkerOpfsMedicalStore', () => {
     answerLast('listNavigationDocuments', navigation);
     await reread;
     expect(calls('listNavigationDocuments')).toHaveLength(2);
+    const fullReread = second.listDocuments();
+    answerLast('listDocuments', full);
+    await expect(fullReread).resolves.toEqual(full);
+    expect(calls('listDocuments')).toHaveLength(2);
+
+    // Invalidation must not allow a late failed listing to evict its replacement.
+    const oldAliases = second.listAliases();
+    const oldRequest = calls('listAliases').at(-1)?.[0];
+    const oldFailure = expect(oldAliases).rejects.toThrow('stale');
+    const reseeded = second.initialize({ id: 'new-seed' } as unknown as ContentPackSeed);
+    answerLast('initialize', HEALTH);
+    await reseeded;
+    const newAliases = second.listAliases();
+    worker?.onmessage?.({ data: { id: oldRequest?.id, error: 'stale' } } as MessageEvent);
+    await oldFailure;
+    const sharedNewAliases = first.listAliases();
+    expect(calls('listAliases')).toHaveLength(4);
+    answerLast('listAliases', [{ id: 'new-alias' }]);
+    await expect(newAliases).resolves.toEqual([{ id: 'new-alias' }]);
+    await expect(sharedNewAliases).resolves.toBe(await newAliases);
   });
 
   it('rejects pending calls when the worker fails', async () => {

@@ -52,6 +52,7 @@ export interface OpfsDownloadUi {
 
 /** Whole-pack listings that never change while a pack is open read-only. */
 type PackListingMethod =
+  | 'listDocuments'
   | 'listDocumentIdentities'
   | 'listAliases'
   | 'listNavigationDocuments'
@@ -285,7 +286,7 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
   }
 
   public listDocuments(): Promise<readonly DocumentRecord[]> {
-    return this.readCatalog('listDocuments');
+    return this.listing('listDocuments');
   }
 
   public listDocumentTitles(
@@ -450,6 +451,7 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
     method: M,
   ): Promise<Awaited<ReturnType<WorkerOpfsMedicalStore[M]>>> {
     const owner = this.owner;
+    if (owner.connectionClosed) return Promise.reject(new Error('OPFS pack worker is closed.'));
     let pending = owner.listings.get(method);
     if (!pending && method === 'listSearchDocuments') {
       // `listNavigationDocuments` extracts a strict superset of `listSearchDocuments`
@@ -463,12 +465,18 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
     }
     if (!pending) {
       pending =
-        method === 'listNavigationDocuments' || method === 'listSearchDocuments'
+        method === 'listDocuments' ||
+        method === 'listNavigationDocuments' ||
+        method === 'listSearchDocuments'
           ? this.readCatalog(method)
           : this.call(method, []);
       owner.listings.set(method, pending);
       // Callers still receive the failure through `pending`; only the cache entry is dropped.
-      pending.catch(() => owner.listings.delete(method));
+      const cached = pending;
+      void cached.catch(() => {
+        // An older generation's failed read must not evict its replacement after seeding.
+        if (owner.listings.get(method) === cached) owner.listings.delete(method);
+      });
     }
     // Several screens wait for the same listing; each gets it in a task of its own, so their work
     // over 20 000 records does not run back to back in one frame (it held the main thread for over
@@ -509,6 +517,7 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
     if (!this.connectionClosed) {
       this.connectionClosed = true;
       this.worker.terminate();
+      this.listings.clear();
     }
     if (
       this.shared &&

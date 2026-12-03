@@ -14,7 +14,7 @@ import {
   untrack,
 } from 'solid-js';
 import { toast } from 'solid-sonner';
-import { animatePageEnter } from '@/app/page-enter';
+import { observeSearchPageEntrance } from '@/app/page-enter';
 import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
@@ -395,7 +395,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     if (allSection?.count !== undefined && allSection.count > 0) return allSection.count;
     return documents().length;
   });
-  const catalogView = (): JSX.Element => (
+  const CatalogView = (): JSX.Element => (
     <Show
       when={showSectionsOverview()}
       fallback={
@@ -1045,9 +1045,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       }
       if (previous === undefined) {
         window.scrollTo({ top: 0, behavior: motionRate() === 0 ? 'auto' : 'smooth' });
-        requestAnimationFrame(() => {
-          animatePageEnter(document.querySelector('.app-view.active'));
-        });
       }
       if (current === id) return;
       if (current) {
@@ -1294,8 +1291,21 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     return status ? searchCoreProgress(status) : null;
   };
 
+  // The catalog has one Solid owner even when it moves below the results.
+  const catalog = <CatalogView />;
+  const showIntro = createMemo(() => !featuresHidden() && openSectionId() === undefined);
+  let searchPage: HTMLElement | undefined;
+  onMount(() => {
+    if (searchPage) onCleanup(observeSearchPageEntrance(searchPage, () => props.active));
+  });
+
   return (
-    <section class="search-home page-grain" aria-label="Поиск MiniMed">
+    <section
+      ref={searchPage}
+      class="search-home page-grain"
+      aria-label="Поиск MiniMed"
+      data-page-enter-managed="true"
+    >
       <PageHeroBand hero={PAGE_HEROES.search} class="page-hero--search" />
       <div
         class="search-home__backdrop-blur masked-backdrop-blur"
@@ -1304,6 +1314,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       />
       <div
         class="search-mode-tools route-sticky-chrome--transparent"
+        data-no-page-enter="true"
         classList={{ 'search-mode-tools--filled': fieldAway() }}
         ref={(element) => {
           searchModeTools = element;
@@ -1472,7 +1483,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           // An open section (calculators, questionnaires, ...) starts at its own list: the promo
           // carousel belongs to the section list only.
           intro={
-            featuresHidden() || openSectionId() !== undefined ? undefined : (
+            showIntro() ? (
               <SearchHomeIntro
                 active={props.active}
                 features={homeFeatures()}
@@ -1490,10 +1501,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                   )
                 }
               />
-            )
+            ) : undefined
           }
-          catalog={toolsAfterResults() ? undefined : catalogView()}
-          catalogAfterResults={toolsAfterResults() ? catalogView() : undefined}
+          catalog={catalog}
+          catalogAfterResults={toolsAfterResults()}
           // The field stays usable while the core opens; its status is a line at the block's bottom.
           // One line on a 375 px phone: a textarea placeholder cannot end with «…».
           placeholder={

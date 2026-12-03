@@ -1,4 +1,7 @@
-import { lastItemAboveLine } from '@/features/library/document-reader-outline';
+import {
+  lastItemAboveLine,
+  skippedByContentVisibility,
+} from '@/features/library/document-reader-outline';
 
 const SECTION_SELECTOR = '.document-overlay-section';
 const TITLE_SELECTOR = '.document-overlay-section__title';
@@ -73,4 +76,30 @@ export function pickCachedHeadingIndex(
   return requireFirstPassed && index === 0 && (metrics[0]?.bottom ?? Infinity) > line + 1
     ? -1
     : index;
+}
+
+export interface HeadingMetric {
+  readonly heading: HTMLElement;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** Read one small slice per frame; an entire long reader must not force layout in a single task. */
+export function measureHeadingSlice(
+  headings: readonly HTMLElement[],
+  start: number,
+  metrics: HeadingMetric[],
+  scroll: number,
+): number {
+  const deadline = performance.now() + 4;
+  let index = start;
+  for (; index < headings.length && index < start + 32; index += 1) {
+    const heading = headings[index];
+    if (heading && !skippedByContentVisibility(heading)) {
+      const rect = heading.getBoundingClientRect();
+      metrics.push({ heading, top: rect.top + scroll, bottom: rect.bottom + scroll });
+    }
+    if (performance.now() >= deadline) return index + 1;
+  }
+  return index;
 }

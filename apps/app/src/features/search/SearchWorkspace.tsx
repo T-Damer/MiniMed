@@ -191,7 +191,7 @@ interface SearchWorkspaceProps {
   readonly modePicker?: JSX.Element;
   readonly catalog?: JSX.Element;
   /** Tool cards that follow the results instead of leading them (a bare disease name). */
-  readonly catalogAfterResults?: JSX.Element;
+  readonly catalogAfterResults?: boolean;
   readonly catalogOnly?: boolean;
   readonly specialty?: string | undefined;
   readonly catalogResultCount?: number;
@@ -388,6 +388,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   const modePicker = children(() => props.modePicker);
   const toolStrip = children(() => props.toolStrip);
   const intro = children(() => props.intro);
+  const catalog = children(() => props.catalog);
   const controlsReplacement = children(() => props.controlsReplacement);
   // The address may carry the query (`#/search?q=…`): a reload or a shared link restores it. It
   // waits here until the doctor types or the page has searched it, because opening a section
@@ -1997,6 +1998,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           <form
             ref={(element) => props.onFieldElement?.(element)}
             class="query-sheet"
+            data-no-page-enter="true"
             onSubmit={(event) => {
               event.preventDefault();
               submitSearch();
@@ -2180,7 +2182,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             {props.fieldStatus}
           </form>
           <Show when={toolStrip()}>
-            <div class="search-tool-strip">{toolStrip()}</div>
+            <div class="search-tool-strip" data-no-page-enter="true">
+              {toolStrip()}
+            </div>
           </Show>
           {/* The field leads the page; capabilities follow it and fold away once a search starts,
             leaving results right under the field. The tool strip above stays. */}
@@ -2412,7 +2416,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           </Show>
         </div>
         <div class="search-workspace__results">
-          {props.catalog}
+          <Show when={!props.catalogAfterResults}>{catalog()}</Show>
 
           <PersonalNoteMatches query={searchableQuery(query())} scope={props.scope} />
 
@@ -2473,7 +2477,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             </Show>
             <Show when={response()}>
               {(_searchResponse) => (
-                <div class="search-results-slot__content search-results-slot__reveal">
+                <div class="search-results-slot__content">
                   <Show when={!identitiesLate()}>{rewriteNote()}</Show>
 
                   <Show when={props.scope !== 'personal' ? response()?.sourceScope : undefined}>
@@ -2683,7 +2687,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             </a>
           </Show>
 
-          {props.catalogAfterResults}
+          <Show when={props.catalogAfterResults}>{catalog()}</Show>
         </div>
       </div>
 

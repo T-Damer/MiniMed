@@ -14,6 +14,7 @@ import {
   ForegroundContentModuleInstaller,
   type StagedContentModuleArtifact,
 } from '@localmed/core';
+import { createTimeSlicer } from '@localmed/search-lexical';
 import {
   type InstalledModuleRegistry,
   type MedicalStore,
@@ -513,7 +514,10 @@ export async function migrateInactiveModuleCopies(
         versionKey(pointer.moduleId, pointer.version),
       ),
     );
+    const slice = createTimeSlicer(4);
     for (const key of await readVersionKeys(database)) {
+      const due = slice();
+      if (due) await due;
       const moduleId = key.slice(0, key.lastIndexOf('@'));
       if (active.has(key) || !largeModuleIds.has(moduleId)) continue;
       const row = await readVersion(database, moduleId, key.slice(moduleId.length + 1));
@@ -1307,7 +1311,9 @@ export class BrowserContentModuleRuntime {
         });
       }
     }
-    this.reconcileAssessmentDependencies();
+    void this.reconcileAssessmentDependencies().catch((cause: unknown) => {
+      console.warn('Unable to reconcile questionnaire dependencies.', cause);
+    });
     this.localPackagedModulesReady = this.ensureLocalPackagedModules();
     void this.reconcileStoredIndexes();
   }
@@ -1485,18 +1491,24 @@ export class BrowserContentModuleRuntime {
     this.retryTimers.set(key, timer);
   }
 
-  private reconcileAssessmentDependencies(): void {
+  private async reconcileAssessmentDependencies(): Promise<void> {
     const installed = new Map(
       this.listInstalled().map((module) => [module.moduleId, module.version] as const),
     );
-    const state = pruneAssessmentModuleDependencies(installed, getAssessmentCatalog());
+    const definitions = getAssessmentCatalog();
+    const state = pruneAssessmentModuleDependencies(installed, definitions);
+    const slice = createTimeSlicer(4);
     for (const [moduleId, version] of installed) {
-      const descriptor = this.catalog.modules.find(
-        (module) => module.id === moduleId && module.version === version,
-      );
+      const due = slice();
+      if (due) await due;
+      if (this.disposed) return;
+      if (this.activeModuleVersion(moduleId) !== version) continue;
+      const descriptor = this.descriptorByKey.get(this.retryKey(moduleId, version));
       if (descriptor?.kind !== 'clinical') {
         this.invalidateAssessmentDependencyScans(moduleId);
-        removeAssessmentModuleDependencies(moduleId, getAssessmentCatalog());
+        if (state.moduleDependencies[moduleId]) {
+          removeAssessmentModuleDependencies(moduleId, definitions);
+        }
         continue;
       }
       if (state.moduleDependencies[moduleId]?.version === version) continue;
@@ -1732,9 +1744,12 @@ export class BrowserContentModuleRuntime {
 
   public async listInstalledToolDefinitions(): Promise<readonly ToolDefinitionRecord[]> {
     const definitions: ToolDefinitionRecord[] = [];
+    const slice = createTimeSlicer(4);
     for (const installed of this.listInstalled()) {
-      const descriptor = this.catalog.modules.find(
-        (module) => module.id === installed.moduleId && module.version === installed.version,
+      const due = slice();
+      if (due) await due;
+      const descriptor = this.descriptorByKey.get(
+        this.retryKey(installed.moduleId, installed.version),
       );
       if (descriptor?.kind !== 'tool') continue;
       const bytes = await this.backend.readIndexBytes(installed.moduleId, installed.version);
@@ -1820,7 +1835,9 @@ export class BrowserContentModuleRuntime {
       (task) => this.watchRecoveredInstall(task),
       getDownloadQueue(),
     );
-    this.reconcileAssessmentDependencies();
+    void this.reconcileAssessmentDependencies().catch((cause: unknown) => {
+      console.warn('Unable to reconcile questionnaire dependencies.', cause);
+    });
   }
 
   public getCatalog(): ContentModuleCatalog {

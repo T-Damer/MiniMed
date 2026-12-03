@@ -4,6 +4,11 @@ import type {
   CompiledDrugRecord,
   DrugCodebookDictionary,
 } from '@localmed/contracts';
+import { createTimeSlicer } from '@localmed/search-lexical';
+import {
+  type CodebookWorkerResponse,
+  fetchDrugCodebookPack,
+} from '@/features/medications/codebook/drug-codebook.worker';
 
 export interface DecodedTerm {
   readonly code: string;
@@ -69,11 +74,12 @@ export function normalizeLookupKey(value: string): string {
     .trim();
 }
 
-function indexPack(pack: CompiledDrugCodebookPack): LoadedDrugCodebook {
+async function indexPack(pack: CompiledDrugCodebookPack): Promise<LoadedDrugCodebook> {
   const bySlug = new Map<string, CompiledDrugRecord>();
   const byInn = new Map<string, CompiledDrugRecord>();
   const byTradeName = new Map<string, CompiledDrugRecord>();
   const byDocId = new Map<string, CompiledDrugRecord>();
+  const slice = createTimeSlicer(4);
   for (const drug of pack.drugs) {
     bySlug.set(normalizeLookupKey(drug.slug), drug);
     byInn.set(normalizeLookupKey(drug.inn), drug);
@@ -84,6 +90,8 @@ function indexPack(pack: CompiledDrugCodebookPack): LoadedDrugCodebook {
     for (const docId of drug.sourceDocIds) {
       if (!byDocId.has(docId)) byDocId.set(docId, drug);
     }
+    const due = slice();
+    if (due) await due;
   }
   return { pack, bySlug, byInn, byTradeName, byDocId };
 }
@@ -96,19 +104,38 @@ export function peekDrugCodebook(): LoadedDrugCodebook | null {
   return cachedValue;
 }
 
-async function fetchGzipJson<T>(url: string): Promise<T | null> {
-  const response = await fetch(url);
-  if (!response.ok) return null;
-  const contentType = response.headers.get('content-type') ?? '';
-  if (contentType.includes('application/json')) {
-    return (await response.json()) as T;
-  }
-  if (typeof DecompressionStream !== 'undefined' && response.body) {
-    const decompressed = response.body.pipeThrough(new DecompressionStream('gzip'));
-    const text = await new Response(decompressed).text();
-    return JSON.parse(text) as T;
-  }
-  return null;
+function fetchPackInWorker(urls: readonly string[]): Promise<CompiledDrugCodebookPack | null> {
+  if (typeof Worker === 'undefined') return fetchDrugCodebookPack(urls);
+  return new Promise<CompiledDrugCodebookPack | null>((resolve, reject) => {
+    const worker = new Worker(new URL('./drug-codebook.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    const fail = (): void => {
+      worker.terminate();
+      reject(new Error('Drug codebook worker unavailable.'));
+    };
+    worker.onmessage = (event: MessageEvent<CodebookWorkerResponse>) => {
+      if ('error' in event.data) {
+        fail();
+        return;
+      }
+      worker.terminate();
+      resolve(event.data.pack);
+    };
+    worker.onerror = fail;
+    worker.onmessageerror = fail;
+    try {
+      // Relative content URLs must resolve against the page, not the worker script.
+      worker.postMessage(
+        typeof document === 'undefined'
+          ? urls
+          : urls.map((url) => new URL(url, document.baseURI).href),
+      );
+    } catch (cause) {
+      worker.terminate();
+      reject(cause);
+    }
+  }).catch(() => fetchDrugCodebookPack(urls));
 }
 
 function resolveContentUrl(filename: string): string {
@@ -125,14 +152,12 @@ export function loadDrugCodebook(): Promise<LoadedDrugCodebook | null> {
   if (cachedPromise) return cachedPromise;
   cachedPromise = (async () => {
     try {
-      // Android aapt strips the `.gz` suffix from packaged assets, so fall back to plain `.json`.
-      const pack =
-        (await fetchGzipJson<CompiledDrugCodebookPack>(
-          resolveContentUrl('drug-codebook.json.gz'),
-        )) ??
-        (await fetchGzipJson<CompiledDrugCodebookPack>(resolveContentUrl('drug-codebook.json')));
+      const pack = await fetchPackInWorker([
+        resolveContentUrl('drug-codebook.json.gz'),
+        resolveContentUrl('drug-codebook.json'),
+      ]);
       if (pack?.schemaVersion !== 1 || !Array.isArray(pack.drugs)) return null;
-      cachedValue = indexPack(pack);
+      cachedValue = await indexPack(pack);
       return cachedValue;
     } catch (cause: unknown) {
       console.warn('Drug codebook pack unavailable; falling back to instruction text only.', cause);

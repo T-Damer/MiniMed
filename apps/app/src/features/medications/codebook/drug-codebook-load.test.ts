@@ -1,5 +1,6 @@
+import { gzipSync } from 'node:zlib';
 import type { CompiledDrugCodebookPack } from '@localmed/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   decodeEffects,
   decodeTermRef,
@@ -116,4 +117,88 @@ describe('drug-codebook-load decoders', () => {
     expect(routeLabelRu('subcutaneous')).toBe('Подкожно');
     expect(normalizeLookupKey('Торендо® Ку-таб')).toBe('торендо ку-таб');
   });
+});
+
+describe('drug-codebook loading', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('uses the worker result once for concurrent requests', async () => {
+    const terminate = vi.fn();
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminate = terminate;
+        onmessage: ((event: MessageEvent) => void) | undefined;
+        postMessage = vi.fn(() =>
+          this.onmessage?.({ data: { pack: SAMPLE_PACK } } as MessageEvent),
+        );
+      },
+    );
+    const { loadDrugCodebook, peekDrugCodebook } = await import(
+      '@/features/medications/codebook/drug-codebook-load'
+    );
+    const first = loadDrugCodebook();
+    expect(loadDrugCodebook()).toBe(first);
+    const loaded = await first;
+    expect(loaded?.byDocId.get('drug.rf.1')).toEqual(SAMPLE_PACK.drugs[0]);
+    expect(peekDrugCodebook()).toBe(loaded);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(terminate).toHaveBeenCalledOnce();
+  });
+
+  it('terminates a failed worker and loads the gzip pack on the main thread', async () => {
+    const terminate = vi.fn();
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminate = terminate;
+        onerror: (() => void) | undefined;
+        postMessage = vi.fn(() => this.onerror?.());
+      },
+    );
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(Uint8Array.from(gzipSync(JSON.stringify(SAMPLE_PACK))), {
+        headers: { 'content-type': 'application/gzip' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const { loadDrugCodebook } = await import('@/features/medications/codebook/drug-codebook-load');
+    await expect(loadDrugCodebook()).resolves.toMatchObject({ pack: SAMPLE_PACK });
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each(['missing', 'constructor failure'])(
+    'falls back to plain JSON with worker %s',
+    async (mode) => {
+      vi.stubGlobal(
+        'Worker',
+        mode === 'missing'
+          ? undefined
+          : class {
+              constructor() {
+                throw new Error('unsupported');
+              }
+            },
+      );
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(Response.json(SAMPLE_PACK));
+      vi.stubGlobal('fetch', fetch);
+      const { loadDrugCodebook } = await import(
+        '@/features/medications/codebook/drug-codebook-load'
+      );
+      const loaded = await loadDrugCodebook();
+      expect(loaded?.pack).toEqual(SAMPLE_PACK);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch.mock.calls[0]?.[0]).toMatch(/drug-codebook\.json\.gz$/u);
+      expect(fetch.mock.calls[1]?.[0]).toMatch(/drug-codebook\.json$/u);
+    },
+  );
 });

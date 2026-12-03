@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
-import { skippedByContentVisibility } from '@/features/library/document-reader-outline';
 import {
+  type HeadingMetric,
+  measureHeadingSlice,
   pickCachedHeadingIndex,
   sameTitlePath,
   sectionPathLabel,
@@ -46,30 +47,16 @@ export function ReaderSectionPath(): JSX.Element {
     const flowOrigin = origin;
     const documentPage = paper.closest<HTMLElement>('.document-page');
     let headings: readonly HTMLElement[] = [];
-    let metrics: readonly { heading: HTMLElement; top: number; bottom: number }[] = [];
+    let metrics: readonly HeadingMetric[] = [];
+    let pendingMetrics: HeadingMetric[] | undefined;
+    let nextHeading = 0;
+    let lastHeading: HTMLElement | undefined;
     let geometryStale = true;
     let headingsStale = true;
     let stickyTop = 0;
     let originTop = 0;
     const update = (): void => {
       const scroll = window.scrollY;
-      if (headingsStale) {
-        headings = Array.from(paper.querySelectorAll<HTMLElement>(TITLE_SELECTOR));
-        headingsStale = false;
-      }
-      if (geometryStale) {
-        const parsedTop = Number.parseFloat(getComputedStyle(stickyAnchor).top);
-        stickyTop = Number.isFinite(parsedTop) ? parsedTop : 0;
-        originTop = flowOrigin.getBoundingClientRect().top + scroll;
-        // Read geometry only when layout changes, never on ordinary scroll updates.
-        metrics = headings
-          .filter((heading) => !skippedByContentVisibility(heading))
-          .map((heading) => {
-            const rect = heading.getBoundingClientRect();
-            return { heading, top: rect.top + scroll, bottom: rect.bottom + scroll };
-          });
-        geometryStale = false;
-      }
       const stuck = scroll > 0 && originTop <= scroll + stickyTop + 1;
       const index = stuck
         ? pickCachedHeadingIndex(metrics, scroll + stickyTop, metrics[0]?.heading === headings[0])
@@ -83,8 +70,9 @@ export function ReaderSectionPath(): JSX.Element {
         window.scrollY > PAGE_LINE_SCROLL_PX;
       setShown(heading !== undefined || showPageOnly);
       // The last path stays while the line fades out; clear it for heading-less page-only docs.
-      if (heading) setPath(sectionTitlePath(heading));
+      if (heading && heading !== lastHeading) setPath(sectionTitlePath(heading));
       else if (showPageOnly) setPath([]);
+      lastHeading = heading;
     };
     const SECTION_PATH_INTERVAL_MS = 180;
     let frame: number | undefined;
@@ -97,7 +85,31 @@ export function ReaderSectionPath(): JSX.Element {
       frame = requestAnimationFrame(() => {
         frame = undefined;
         measuredAt = performance.now();
+        if (paper.closest('.app-view:not(.active)')) return;
+        if (headingsStale) {
+          headings = Array.from(paper.querySelectorAll<HTMLElement>(TITLE_SELECTOR));
+          headingsStale = false;
+          pendingMetrics = undefined;
+        }
+        if (geometryStale && !pendingMetrics) {
+          const parsedTop = Number.parseFloat(getComputedStyle(stickyAnchor).top);
+          stickyTop = Number.isFinite(parsedTop) ? parsedTop : 0;
+          originTop = flowOrigin.getBoundingClientRect().top + window.scrollY;
+          pendingMetrics = [];
+          nextHeading = 0;
+          geometryStale = false;
+        }
+        if (pendingMetrics) {
+          nextHeading = measureHeadingSlice(headings, nextHeading, pendingMetrics, window.scrollY);
+          if (nextHeading === headings.length) {
+            metrics = pendingMetrics;
+            lastHeading = undefined;
+            pendingMetrics = undefined;
+          }
+        }
         update();
+        if (pendingMetrics) measureAfterPaint();
+        else if (geometryStale) schedule();
       });
     };
     const schedule = (): void => {

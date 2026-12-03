@@ -19,7 +19,7 @@ const resolvedColors = new Map<string, string>();
 
 function themeKey(): string {
   const root = document.documentElement;
-  return `${window.location.hash}|${root.className}|${root.getAttribute('style') ?? ''}|${root.getAttribute('data-theme') ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`;
+  return `${window.location.hash}|${root.className}|${root.getAttribute('data-theme') ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`;
 }
 
 function synchronizeThemeCache(): void {
@@ -64,12 +64,94 @@ export function topEdgeColor(): string | undefined {
   }
   // Pages kept alive behind the current one are hidden: the shown one has a box on screen.
   for (const hero of Array.from(document.querySelectorAll('.page--hero'))) {
-    if (!hero.getClientRects().length) continue;
+    if (hero.closest('.app-view:not(.active), [hidden]') || !hero.getClientRects().length) continue;
     const band = colorsFor(hero).band;
     if (band) return band;
   }
   const probe = document.elementFromPoint(Math.round(window.innerWidth / 2), 1);
   return opaqueBackground(probe) ?? opaqueBackground(document.body);
+}
+
+/** A fixed hero/cap surface cannot change color simply because its contents scrolled. */
+function barSurface(installed: boolean, scrollRevision: number) {
+  const active = document.querySelector('.app-view.active:not([hidden])');
+  const hero =
+    active?.querySelector(':is(.page--hero, .search-home):not([hidden] *)') ??
+    document.querySelector('.page--hero:not(.app-view *, [hidden] *)');
+  const cap = document.querySelector('.app-shell__status-cap');
+  const toolbar = document.querySelector('.floating-window__toolbar--fullscreen');
+  const key = [
+    themeKey(),
+    installed,
+    active,
+    hero,
+    cap,
+    cap?.className,
+    toolbar,
+    toolbar?.className,
+    Boolean(document.querySelector('.floating-window--fullscreen')),
+    hero?.className,
+    window.innerWidth,
+    hero || toolbar ? 0 : window.innerHeight,
+    // Other top edges may expose a different background as the reader scrolls.
+    installed && !hero && !toolbar ? scrollRevision : 0,
+  ];
+  return key;
+}
+
+function sameSurface(left: readonly unknown[], right: readonly unknown[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function watchBarSurface(installed: () => boolean, sync: () => void): () => void {
+  let timer = 0;
+  let frame = 0;
+  let lastSurface: readonly unknown[] = [];
+  let scrollRevision = 0;
+  const schedule = (): void => {
+    if (timer || frame) return;
+    timer = window.setTimeout(() => {
+      timer = 0;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const surface = barSurface(installed(), scrollRevision);
+        if (sameSurface(lastSurface, surface)) return;
+        // Ancestor selectors (e.g. :has(.page--hero)) can change the same element's color.
+        if (!sameSurface(lastSurface.slice(0, -1), surface.slice(0, -1))) {
+          elementColors = new WeakMap();
+          resolvedColors.clear();
+        }
+        lastSurface = surface;
+        sync();
+      });
+    }, 220);
+  };
+  const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+  const observer = new MutationObserver(schedule);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'data-theme'],
+  });
+  const shell = document.querySelector('.app-shell');
+  observer.observe(shell ?? document.body, { childList: true });
+  const onScrollEnd = (): void => {
+    scrollRevision += 1;
+    schedule();
+  };
+  window.addEventListener('scrollend', onScrollEnd, { capture: true, passive: true });
+  window.addEventListener('resize', schedule, { passive: true });
+  window.addEventListener('hashchange', schedule);
+  scheme.addEventListener('change', schedule);
+  schedule();
+  return () => {
+    if (timer) window.clearTimeout(timer);
+    if (frame) cancelAnimationFrame(frame);
+    observer.disconnect();
+    window.removeEventListener('scrollend', onScrollEnd, { capture: true });
+    window.removeEventListener('resize', schedule);
+    window.removeEventListener('hashchange', schedule);
+    scheme.removeEventListener('change', schedule);
+  };
 }
 
 function themeMeta(): HTMLMetaElement {
@@ -133,42 +215,21 @@ function computedColorOf(color: string): string {
 export function watchTopEdgeContrast(
   apply: (darkIcons: boolean, floatingFullscreen: boolean) => void,
 ): () => void {
-  let timer = 0;
   let last: boolean | undefined;
   let wasFloatingFullscreen = false;
-  const sync = (): void => {
-    timer = 0;
-    const color = topEdgeColor();
-    const dark = color ? wantsDarkIcons(color) : undefined;
-    const floatingFullscreen = Boolean(document.querySelector('.floating-window--fullscreen'));
-    if (dark === undefined || (dark === last && floatingFullscreen === wasFloatingFullscreen))
-      return;
-    last = dark;
-    wasFloatingFullscreen = floatingFullscreen;
-    apply(dark, floatingFullscreen);
-  };
-  const schedule = (): void => {
-    if (!timer) timer = window.setTimeout(sync, 220);
-  };
-  const observer = new MutationObserver(() => {
-    synchronizeThemeCache();
-    schedule();
-  });
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['class', 'data-theme'],
-  });
-  const shell = document.querySelector('.app-shell');
-  observer.observe(shell ?? document.body, { childList: true });
-  window.addEventListener('scrollend', schedule, { capture: true, passive: true });
-  window.addEventListener('hashchange', schedule);
-  schedule();
-  return () => {
-    if (timer) window.clearTimeout(timer);
-    observer.disconnect();
-    window.removeEventListener('scrollend', schedule, { capture: true });
-    window.removeEventListener('hashchange', schedule);
-  };
+  return watchBarSurface(
+    () => true,
+    () => {
+      const color = topEdgeColor();
+      const dark = color ? wantsDarkIcons(color) : undefined;
+      const floatingFullscreen = Boolean(document.querySelector('.floating-window--fullscreen'));
+      if (dark === undefined || (dark === last && floatingFullscreen === wasFloatingFullscreen))
+        return;
+      last = dark;
+      wasFloatingFullscreen = floatingFullscreen;
+      apply(dark, floatingFullscreen);
+    },
+  );
 }
 
 /** Running as an installed web app (its own window or the home-screen icon), not in a browser tab. */
@@ -190,39 +251,8 @@ export function browserBarColor(installed = standalone()): string | undefined {
 /** Keeps `theme-color` in step with the page; returns a stop function. */
 export function installWebThemeColor(): () => void {
   const meta = themeMeta();
-  let timer = 0;
-  const sync = (): void => {
-    timer = 0;
+  return watchBarSurface(standalone, () => {
     const color = browserBarColor();
     if (color && meta.content !== color) meta.content = color;
-  };
-  // Sync after scroll settles or theme/route changes — never during active scrolling where
-  // `topEdgeColor()` (`getClientRects` + `elementFromPoint`) would force layout mid-fling.
-  const schedule = (): void => {
-    if (!timer) timer = window.setTimeout(sync, 220);
-  };
-  const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-  const observer = new MutationObserver(() => {
-    synchronizeThemeCache();
-    schedule();
   });
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['class', 'data-theme'],
-  });
-  const shell = document.querySelector('.app-shell');
-  observer.observe(shell ?? document.body, { childList: true });
-  window.addEventListener('scrollend', schedule, { capture: true, passive: true });
-  window.addEventListener('resize', schedule, { passive: true });
-  window.addEventListener('hashchange', schedule);
-  scheme.addEventListener('change', schedule);
-  schedule();
-  return () => {
-    if (timer) window.clearTimeout(timer);
-    observer.disconnect();
-    window.removeEventListener('scrollend', schedule, { capture: true });
-    window.removeEventListener('resize', schedule);
-    window.removeEventListener('hashchange', schedule);
-    scheme.removeEventListener('change', schedule);
-  };
 }

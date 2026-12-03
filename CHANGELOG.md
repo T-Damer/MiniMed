@@ -4,6 +4,11 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.147] - 2026-12-03
+
+- **Search page anti-flicker rendering & sequential staggered reveal:** Exclude the search input (`.query-sheet`), sticky top tools, and pinned strip (`.search-tool-strip`) from `animatePageEnter` / `animatePageLeave` via `data-no-page-enter="true"`, remove the delayed rAF re-animation flash, stabilize `catalogView` / `intro` / `SearchHomeHub` ownership across reactive status updates, and reveal Quick Notes, Hub cards, Intro, and newly mounted search results sequentially on the compositor (`220 ms`, `32 ms` stagger, respecting reduced-motion / animation-off settings).
+- **120 FPS main-thread freeze fixes from 0.6.146 Xiaomi 14 trace:** Add a 5 ms burst budget with timer-based paint yielding in `yield-task.ts`, shared per-generation `storage.catalog` caching in `worker-opfs-medical-store.ts`, and 4 ms time-sliced module processing in `browser-module-runtime.ts`; add 4 ms adaptive per-row time-budgeting to `packages/storage-sqlite`; offload `drug-codebook.json.gz` fetch, gunzip, and `JSON.parse` into a dedicated `drug-codebook.worker.ts` (with main-thread fallback); eliminate LoAF stalls in `ReaderSectionPath`, `PageHero` (hidden-view skip + shared rAF measurement), `reference-image-assets`, and `web-theme-color`.
+
 ## [0.6.146] - 2026-12-03
 
 - **Header filter popover & clean Note Editor:** Open `Page.headerFilter` (`funnel`) as an anchored popover tooltip right below the button on every viewport (via `SheetPopover` `alwaysPopover`) instead of a bottom-sheet modal on phones; remove the visible «Сохранено» autosave status line above tags in the Note Editor.

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ReferenceImageResolver, type ResolvedReferenceImage } from './reference-image-assets';
+import {
+  ReferenceImageResolver,
+  type ResolvedReferenceImage,
+} from '@/features/library/reference-image-assets';
 
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes));
@@ -164,6 +167,11 @@ describe('ReferenceImageResolver', () => {
     ).rejects.toThrow();
     expect(await resolver.downloadStatus()).toMatchObject({ complete: false, files: 1 });
     await resolver.downloadAll(new AbortController().signal, () => undefined);
+    const readResponse = vi.spyOn(Response.prototype, 'arrayBuffer');
+    const readBlob = vi.spyOn(Response.prototype, 'blob');
+    expect(await resolver.downloadStatus(false)).toMatchObject({ complete: true });
+    expect(readResponse).not.toHaveBeenCalled();
+    expect(readBlob).not.toHaveBeenCalled();
     expect(await resolver.downloadStatus()).toMatchObject({
       complete: true,
       files: 1,
@@ -174,6 +182,13 @@ describe('ReferenceImageResolver', () => {
       url: 'blob:offline',
     });
     expect(imageFetches).toBe(1);
+    expect(readBlob).toHaveBeenCalledTimes(1);
+    expect(readResponse).not.toHaveBeenCalled();
+    // Size mismatch is rejected without materializing the cached blob's bytes.
+    entries.set(`http://localhost/content/reference-images/${fixture.path}`, new Response('bad'));
+    const readBlobBytes = vi.spyOn(Blob.prototype, 'arrayBuffer');
+    expect(await resolver.cachedSamples(1)).toEqual([]);
+    expect(readBlobBytes).not.toHaveBeenCalled();
     await resolver.removeDownloaded();
     expect(await resolver.downloadStatus()).toMatchObject({ complete: false, files: 0 });
     resolver.dispose();

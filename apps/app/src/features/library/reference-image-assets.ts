@@ -114,11 +114,22 @@ function parseManifest(value: unknown): ParsedImageManifest | null {
   return { images: result };
 }
 
-async function digest(bytes: Uint8Array): Promise<string> {
-  const hash = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes));
+async function digest(bytes: ArrayBuffer): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
   return `sha256:${[...new Uint8Array(hash)]
     .map((value) => value.toString(16).padStart(2, '0'))
     .join('')}`;
+}
+
+/** Metadata rejects wrong-sized cached files before reading their body; valid bytes still hash. */
+async function verifiedImageBlob(
+  response: Response,
+  record: ManifestImageRecord,
+): Promise<Blob | null> {
+  const blob = await response.blob();
+  if (blob.size !== record.size || (await digest(await blob.arrayBuffer())) !== record.sha256)
+    return null;
+  return blob.type === record.contentType ? blob : blob.slice(0, blob.size, record.contentType);
 }
 
 function sameOriginUrl(baseUrl: string, path: string): string | null {
@@ -170,7 +181,7 @@ export class ReferenceImageResolver {
     const response = await this.fetchValue(manifestUrl, { credentials: 'same-origin' });
     if (!response.ok)
       throw new Error(`Не удалось загрузить манифест иллюстраций (${response.status}).`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const bytes = await response.arrayBuffer();
     if ((await digest(bytes)) !== this.manifestSha256) {
       throw new Error('Манифест иллюстраций не прошёл проверку контрольной суммы.');
     }
@@ -208,10 +219,8 @@ export class ReferenceImageResolver {
     if (!parsed || !record || !record.path.startsWith('assets/')) return null;
     const assetUrl = sameOriginUrl(this.baseUrl, record.path);
     if (!assetUrl) return null;
-    const bytes = await this.imageBytes(record);
-    const blobBytes = new Uint8Array(bytes.byteLength);
-    blobBytes.set(bytes);
-    const url = URL.createObjectURL(new Blob([blobBytes.buffer], { type: record.contentType }));
+    const blob = await this.imageBlob(record);
+    const url = URL.createObjectURL(blob);
     if (generation !== this.cacheGeneration) {
       URL.revokeObjectURL(url);
       return null;
@@ -220,18 +229,18 @@ export class ReferenceImageResolver {
     return { alt: record.alt, contentType: record.contentType, sourceUrl: record.sourceUrl, url };
   }
 
-  private async imageBytes(
+  private async imageBlob(
     record: ManifestImageRecord,
     signal?: AbortSignal,
     jobId?: string,
-  ): Promise<Uint8Array> {
+  ): Promise<Blob> {
     const assetUrl = sameOriginUrl(this.baseUrl, record.path);
     if (!assetUrl) throw new Error('Некорректный адрес локального изображения.');
     const cache = await this.cache();
     const cached = await cache?.match(assetUrl);
     if (cached) {
-      const bytes = new Uint8Array(await cached.arrayBuffer());
-      if (bytes.byteLength === record.size && (await digest(bytes)) === record.sha256) return bytes;
+      const blob = await verifiedImageBlob(cached, record);
+      if (blob) return blob;
       await cache?.delete(assetUrl);
     }
     const url = this.localAssets ? assetUrl : new URL(record.path, IMAGE_MIRROR).href;
@@ -260,14 +269,13 @@ export class ReferenceImageResolver {
           retryMissingAssets: false,
         });
     signal?.throwIfAborted();
-    if (bytes.byteLength !== record.size || (await digest(bytes)) !== record.sha256) {
+    const buffer = Uint8Array.from(bytes).buffer;
+    if (buffer.byteLength !== record.size || (await digest(buffer)) !== record.sha256) {
       throw new Error('Иллюстрация не прошла проверку контрольной суммы.');
     }
-    await cache?.put(
-      assetUrl,
-      new Response(Uint8Array.from(bytes), { headers: { 'Content-Type': record.contentType } }),
-    );
-    return bytes;
+    const blob = new Blob([buffer], { type: record.contentType });
+    await cache?.put(assetUrl, new Response(blob));
+    return blob;
   }
 
   public async downloadStatus(includeTotals = true): Promise<{
@@ -329,12 +337,10 @@ export class ReferenceImageResolver {
         if (!assetUrl || !cached.has(assetUrl)) continue;
         const response = await cache.match(assetUrl);
         if (!response) continue;
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (bytes.byteLength !== record.size || (await digest(bytes)) !== record.sha256) continue;
+        const blob = await verifiedImageBlob(response, record);
+        if (!blob) continue;
         if (generation !== this.cacheGeneration) return [];
-        const url = URL.createObjectURL(
-          new Blob([Uint8Array.from(bytes)], { type: record.contentType }),
-        );
+        const url = URL.createObjectURL(blob);
         this.objectUrls.add(url);
         samples.push({
           alt: record.alt,
@@ -397,7 +403,7 @@ export class ReferenceImageResolver {
             signal.throwIfAborted();
             const next = pending.next();
             if (next.done) return;
-            await this.imageBytes(next.value, signal, context.id);
+            await this.imageBlob(next.value, signal, context.id);
             downloaded += next.value.size;
             completedFiles += 1;
             context.progress(downloaded, total, completedFiles, records.size);

@@ -173,6 +173,50 @@ export function PageHeroBand(props: {
   );
 }
 
+type HeroMeasure = (box: DOMRect) => void;
+const heroMeasures = new WeakMap<
+  HTMLElement,
+  { frame: number | undefined; pending: Set<HeroMeasure> }
+>();
+
+/** Both hero hooks share a single natural-box read per frame; ignore hidden keep-alive panes. */
+export function scheduleHeroMeasure(
+  element: HTMLElement,
+  measure: HeroMeasure,
+): {
+  schedule: () => void;
+  dispose: () => void;
+} {
+  const work = heroMeasures.get(element) ?? { frame: undefined, pending: new Set<HeroMeasure>() };
+  heroMeasures.set(element, work);
+  let disposed = false;
+  const visible = (): boolean =>
+    element.isConnected && !element.closest('.app-view:not(.active), .app-view[hidden]');
+  return {
+    schedule: () => {
+      if (disposed || !visible()) return;
+      work.pending.add(measure);
+      if (work.frame !== undefined) return;
+      work.frame = requestAnimationFrame(() => {
+        work.frame = undefined;
+        const pending = [...work.pending];
+        work.pending.clear();
+        if (!visible()) return;
+        const box = naturalBox(element);
+        for (const read of pending) read(box);
+      });
+    },
+    dispose: () => {
+      disposed = true;
+      work.pending.delete(measure);
+      if (work.frame !== undefined && work.pending.size === 0) {
+        cancelAnimationFrame(work.frame);
+        work.frame = undefined;
+      }
+    },
+  };
+}
+
 /**
  * The header shrinks into a bar as the page scrolls (owner 2026-10-28): it is sticky with its
  * bottom strip left on screen and its row (back, title, actions) sticky under the status bar;
@@ -190,11 +234,10 @@ export function useHeroScroll(
   onMount(() => {
     const element = header();
     if (!enabled() || !element || typeof ResizeObserver === 'undefined') return;
-    const measure = (): void => {
+    const measure = (box: DOMRect): void => {
       // The row may appear after mount (header actions arriving later): read it every time.
       const pinned = row();
       if (!pinned || !element.isConnected) return;
-      const box = naturalBox(element);
       if (box.height === 0) return;
       const safeTop = measurePinTop();
       const lip = remToPx(1.25);
@@ -226,14 +269,18 @@ export function useHeroScroll(
       // row reaches it, so a page that scrolls only a little never shows the two overlapping.
       setLength(element, '--page-hero-fade-end', start + Math.max(4, clear));
       if (hasEmblem) setLength(element, '--page-hero-row-offset', pinnedOffsetTop);
-      element.classList.add('page--hero-sticky');
-      pinned.classList.add('page__above-header--sticky');
+      if (!element.classList.contains('page--hero-sticky'))
+        element.classList.add('page--hero-sticky');
+      if (!pinned.classList.contains('page__above-header--sticky'))
+        pinned.classList.add('page__above-header--sticky');
     };
-    const observer = new ResizeObserver(measure);
+    const { schedule, dispose } = scheduleHeroMeasure(element, measure);
+    const observer = new ResizeObserver(schedule);
     observer.observe(element);
-    const stopInsets = watchInsets(measure);
+    const stopInsets = watchInsets(schedule);
     onCleanup(() => {
       observer.disconnect();
+      dispose();
       stopInsets();
     });
   });
@@ -324,8 +371,7 @@ export function useHeroBleed(header: () => HTMLElement | undefined, enabled: () 
   onMount(() => {
     const element = header();
     if (!enabled() || !element || typeof ResizeObserver === 'undefined') return;
-    const measure = (): void => {
-      const box = naturalBox(element);
+    const measure = (box: DOMRect): void => {
       if (box.height === 0) return;
       const surface =
         element.closest('.page-surface, .model-status-view, .diary-page') ?? element.parentElement;
@@ -355,26 +401,28 @@ export function useHeroBleed(header: () => HTMLElement | undefined, enabled: () 
       awaitingEntrance = true;
       void Promise.allSettled(entrances.map((animation) => animation.finished)).then(() => {
         awaitingEntrance = false;
-        measure();
+        schedule();
       });
     };
-    const observer = new ResizeObserver(() => {
-      measure();
+    const { schedule, dispose } = scheduleHeroMeasure(element, (box) => {
+      measure(box);
       measureAfterEntrance();
     });
+    const observer = new ResizeObserver(schedule);
     observer.observe(element);
-    measureAfterEntrance();
-    const stopInsets = watchInsets(measure);
+    schedule();
+    const stopInsets = watchInsets(schedule);
     // A screen that slides, scales or fades in was measured mid-way (a scaled ancestor shrinks every
     // box): measure again once an entrance of the header or of anything holding it has ended — not
     // on every control's transition inside the page.
     const settled = (event: Event): void => {
-      if (event.target instanceof Node && event.target.contains(element)) measure();
+      if (event.target instanceof Node && event.target.contains(element)) schedule();
     };
     document.addEventListener('animationend', settled);
     document.addEventListener('transitionend', settled);
     onCleanup(() => {
       observer.disconnect();
+      dispose();
       stopInsets();
       document.removeEventListener('animationend', settled);
       document.removeEventListener('transitionend', settled);

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type HeadingMetric,
   hasHeadingPassedLine,
+  measureHeadingSlice,
   pickCachedHeadingIndex,
   pickStuckHeadingIndex,
   sameTitlePath,
@@ -102,5 +104,22 @@ describe('cached heading geometry', () => {
     expect(pickCachedHeadingIndex(metrics, 501)).toBe(2);
     expect(pickCachedHeadingIndex(metrics, 299)).toBe(0);
     expect(pickCachedHeadingIndex(metrics, 99)).toBe(-1);
+  });
+});
+
+describe('heading measurement slices', () => {
+  it('bounds the scan, skips unrendered headings and records document coordinates', () => {
+    const headings = Array.from({ length: 40 }, (_, index) =>
+      heading(index * 10, index !== 2, index * 10 + 5),
+    );
+    const metrics: HeadingMetric[] = [];
+    let next = measureHeadingSlice(headings, 0, metrics, 300);
+    expect(next).toBeGreaterThan(0);
+    expect(next).toBeLessThanOrEqual(32);
+    while (next < headings.length) next = measureHeadingSlice(headings, next, metrics, 300);
+    expect(metrics).toHaveLength(39);
+    expect(metrics[0]).toMatchObject({ top: 300, bottom: 305 });
+    expect(metrics[2]).toMatchObject({ top: 330, bottom: 335 });
+    expect(pickCachedHeadingIndex(metrics, 329)).toBe(1);
   });
 });

@@ -324,10 +324,10 @@ function executeStatement(statement: PreparedStatement, values: readonly Bindabl
 }
 
 /** Work a whole-pack listing does before it lets queued messages (a document being opened) run. */
-const LISTING_SLICE_MS = 10;
+const LISTING_SLICE_MS = 4;
 /** Time one listing query aims for, so a message waits for at most about one of them. */
-const LISTING_QUERY_MS = 6;
-const LISTING_FIRST_BATCH = 4;
+const LISTING_QUERY_MS = 4;
+const LISTING_FIRST_BATCH = 1;
 const LISTING_MAX_BATCH = 512;
 
 /** SQLite's NOCASE: ASCII letters fold, everything else compares as it is. */
@@ -354,7 +354,8 @@ async function listDocumentRows<T>(
   let limit = LISTING_FIRST_BATCH;
   let sliceStartedAt = performance.now();
   for (;;) {
-    const queryStartedAt = performance.now();
+    let workStartedAt = performance.now();
+    let batchWorkMs = 0;
     const rows = queryRows(database, `${select} WHERE d.rowid > ? ORDER BY d.rowid LIMIT ?`, [
       after,
       limit,
@@ -365,13 +366,23 @@ async function listDocumentRows<T>(
         id: readString(row, 'id'),
         item: toItem(row),
       });
+      const now = performance.now();
+      if (now - sliceStartedAt >= LISTING_SLICE_MS) {
+        batchWorkMs += now - workStartedAt;
+        await yieldToEventLoop();
+        workStartedAt = sliceStartedAt = performance.now();
+      }
     }
     const last = rows.at(-1);
     if (!last || rows.length < limit) break;
     after = readNumber(last, 'doc_rowid');
     const now = performance.now();
-    const perRowMs = Math.max(now - queryStartedAt, 0.05) / rows.length;
-    limit = Math.min(LISTING_MAX_BATCH, Math.max(1, Math.round(LISTING_QUERY_MS / perRowMs)));
+    const perRowMs = Math.max(batchWorkMs + now - workStartedAt, 0.05) / rows.length;
+    limit = Math.min(
+      LISTING_MAX_BATCH,
+      limit * 2,
+      Math.max(1, Math.floor(LISTING_QUERY_MS / perRowMs)),
+    );
     if (now - sliceStartedAt >= LISTING_SLICE_MS) {
       await yieldToEventLoop();
       sliceStartedAt = performance.now();

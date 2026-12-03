@@ -307,6 +307,19 @@ describe('SqliteMedicalStore', () => {
       expect(yieldToEventLoop.mock.calls.length).toBeGreaterThan(5);
     });
 
+    it('yields for a four millisecond budget even on small batches', async () => {
+      const store = await storeWithExtraDocuments(12);
+      let clock = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => {
+        clock += 4;
+        return clock;
+      });
+      yieldToEventLoop.mockClear();
+      const documents = await store.listDocuments();
+      expect(documents).toHaveLength(CORE_SLICE_PACK.documents.length + 12);
+      expect(yieldToEventLoop.mock.calls.length).toBeGreaterThanOrEqual(documents.length);
+    });
+
     it('identifies a document by its current version, not by another version row', async () => {
       const store = await storeWithExtraDocuments(3);
       const database = databaseOf(store);
