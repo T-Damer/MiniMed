@@ -333,6 +333,59 @@ Done when the watch works fully offline after a local phone sync, renders pinned
 calculators from the shared schema with zero clinical hardcoding, toggles the phone recorder
 reliably, and passes idle battery/no-endless-animation checks on real or emulated watch hardware.
 
+## Clinical & psychiatric simulators / trainers (Тренажёры — planned)
+
+Interactive clinical and psychiatric training stations (OSCE / ОСКЭ, diagnostic interviewing,
+psychotherapy/CBT dialogues, suicide-risk screening, and psychopharmacology discussions) available
+both inside the MiniMed app and **directly on the MiniMed website without installing the app**.
+
+- **Landscape & design references:**
+  - **SimCare AI** — voice therapy simulator (500+ personas, live voice dialogue, post-session skill
+    debrief; English, subscription).
+  - **PATIENT-Ψ** (`ruiyiw/patient-psi`, EMNLP open-source CBT framework) — models the virtual
+    patient through an explicit cognitive conceptualization (core beliefs, automatic thoughts,
+    defenses, resistance triggers) so the patient does not trivially agree with the clinician.
+  - **TMind AI / PsychReady / PsychBase / Lyssn** — psychiatry residency simulators (diagnostic
+    interview, suicide risk, medication counseling, OSCE rubrics; English, mostly B2B).
+  - **Russian gap:** no mainstream Russian turnkey psychiatry simulator exists yet; training still
+    relies on live standardized patients in university OSCE centers.
+- **Architecture & MiniMed invariants:**
+  - **Strictly synthetic teaching surface:** clearly badged as «Учебный тренажёр»; never mixes with
+    official clinical sources or real patient cards/vaults and collects no PHI.
+  - **Schema-driven scenarios (deterministic first):** scenarios live in a versioned, declarative
+    schema contract (like calculators/assessments) — patient persona, cognitive conceptualization
+    (beliefs, defenses, resistance, hidden cues unlocked by targeted questions), OSCE rubric
+    checklist, red-flag triggers, and links to verified MiniMed КР, МКБ, ГРЛС cards, and validated
+    scales (e.g. PHQ-9, GAD-7, C-SSRS, YMRS). UI renders schemas generically with zero hardcoded case
+    branching.
+  - **Browser-first & zero-install web access:** runs directly in the browser (standalone route on
+    the MiniMed web build / site) as well as inside the Capacitor app.
+  - **Two execution tiers:**
+    1. **Offline deterministic OSCE mode** (no network, no LLM, no backend): structured interview
+       moves, integrated MiniMed scales/calculators, differential & treatment selection, and
+       deterministic rubric scoring with source-backed debrief.
+    2. **Interactive text/voice roleplay mode (optional AI layer):** PATIENT-Ψ-style persona driven
+       by the scenario's cognitive conceptualization over an optional local model or user-configured
+       BYOK endpoint (preserving ADR-0004 no mandatory backend; any future hosted web demo on the
+       public site requires a separate ADR and rate-limited proxy). Voice mode reuses MiniMed's
+       existing local/browser ASR pipeline plus optional TTS.
+- **Phased delivery:**
+  1. **Phase 1 — Scenario contract & deterministic OSCE web/app runner:** shared schema contract in
+     `packages/contracts`, initial Russian psychiatry & general-medicine scenario pack (5–10
+     reviewed synthetic stations), rubric scorer with clickable MiniMed КР/drug/scale links, and a
+     no-install web entry point.
+  2. **Phase 2 — Structured-persona LLM dialogue:** cognitive-conceptualization state tracking
+     (defenses, rapport, hidden cues), free-form Russian chat over local model or BYOK, and
+     hybrid deterministic + model-assisted OSCE debrief.
+  3. **Phase 3 — Voice sessions & specialty packs:** hands-free voice roleplay (ASR + TTS), local
+     training history (no account required), and expandable packs across psychiatry, psychotherapy,
+     pediatrics, and internal medicine.
+
+Done when the deterministic trainer runs directly in the browser without installing the app and
+offline inside MiniMed from shared scenario schemas, every clinical debrief item cites verified
+MiniMed sources/scales, and optional AI dialogue preserves persona resistance without breaking
+offline fallback or PHI boundaries.
+
 ## Non-goals
 
 - a Rust runtime migration before the 1.1 evaluation;

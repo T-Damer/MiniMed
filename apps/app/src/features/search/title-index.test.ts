@@ -1,7 +1,12 @@
 import type { MedicalDocumentSummary } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { buildTitleIndex, buildTitleIndexSliced } from './title-index';
+import {
+  buildTitleIndex,
+  buildTitleIndexSliced,
+  prepareTitleIndex,
+  readyTitleIndex,
+} from '@/features/search/title-index';
 
 function doc(id: string, title: string): MedicalDocumentSummary {
   return {
@@ -23,6 +28,20 @@ const DOCUMENTS = [
 ];
 
 describe('title index', () => {
+  it('publishes only a prepared index and shares concurrent preparation', async () => {
+    const documents = [...DOCUMENTS];
+    expect(readyTitleIndex(documents)).toBeUndefined();
+    const preparation = prepareTitleIndex(documents);
+    expect(prepareTitleIndex(documents)).toBe(preparation);
+    expect(readyTitleIndex(documents)).toBeUndefined();
+    await preparation;
+    expect(
+      readyTitleIndex(documents)
+        ?.lookup('шизофрения', 5)
+        .map((item) => item.id),
+    ).toEqual(['b', 'a']);
+  });
+
   it('built in slices answers as the one-piece index does', async () => {
     const whole = buildTitleIndex(DOCUMENTS);
     const sliced = await buildTitleIndexSliced(DOCUMENTS, () => Promise.resolve());
@@ -33,6 +52,28 @@ describe('title index', () => {
     }
     expect(sliced.stats.words).toBe(whole.stats.words);
     expect(sliced.stats.postings).toBe(whole.stats.postings);
+  });
+
+  it('merges sorted word runs without changing prefix matches', async () => {
+    const documents = Array.from({ length: 700 }, (_, index) =>
+      doc(String(index), `термин${String(700 - index).padStart(3, '0')}`),
+    );
+    const sliced = await buildTitleIndexSliced(documents, () => Promise.resolve());
+    expect(sliced.stats.words).toBe(700);
+    expect(sliced.lookup('термин1', 5).map((item) => item.title)).toEqual([
+      'термин199',
+      'термин198',
+      'термин197',
+      'термин196',
+      'термин195',
+    ]);
+    expect(sliced.lookup('термин001', 5).map((item) => item.title)).toEqual(['термин001']);
+    const pending = new AbortController();
+    expect(await sliced.lookupSliced('термин1', 5, () => true, pending.signal)).toEqual(
+      sliced.lookup('термин1', 5),
+    );
+    pending.abort();
+    expect(await sliced.lookupSliced('термин1', 5, () => true, pending.signal)).toEqual([]);
   });
 
   it('finds titles by a word or its start, the exact name first', () => {

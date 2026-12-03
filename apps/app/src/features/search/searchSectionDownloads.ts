@@ -148,6 +148,7 @@ function* searchSectionDownloadBlockSteps(
   const byTool = new Map<string, ContentModuleCatalogEntry[]>();
   for (const module of catalog.modules) {
     for (const document of module.documents) {
+      yield;
       if (
         !module.artifacts.some(
           (artifact) =>
@@ -164,6 +165,7 @@ function* searchSectionDownloadBlockSteps(
       byDocument.set(document.documentId, matches);
     }
     for (const tool of module.tools ?? []) {
+      yield;
       const key = `${tool.kind}/${tool.id}`;
       const matches = byTool.get(key) ?? [];
       matches.push(module);
@@ -239,6 +241,7 @@ function* searchSectionDownloadBlockSteps(
     yield;
   }
   for (const tool of tools) {
+    yield;
     const candidates =
       byTool.get(`${tool.scope === 'assessments' ? 'assessment' : 'calculator'}/${tool.id}`) ?? [];
     const module = candidates.find(isReleased);

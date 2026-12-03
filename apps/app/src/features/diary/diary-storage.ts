@@ -1,4 +1,4 @@
-import type { PassiveDailySummary } from '@localmed/contracts';
+import type { PassiveDailySummary, PassiveIntradayDay } from '@localmed/contracts';
 import {
   type JoiningAcceptance,
   parseJoiningAcceptances,
@@ -32,6 +32,7 @@ import {
   mergePassiveDailySummaries,
   parsePassiveDailySummary,
 } from '@/features/diary/telemetry/passive-daily';
+import { mergePassiveIntradayDays } from '@/features/diary/telemetry/passive-intraday';
 
 /** Entries live only in the patient's browser; there is no server copy. */
 const KEY_PREFIX = 'minimed.diary.v1.';
@@ -61,6 +62,8 @@ export interface DiaryMeta {
   readonly chatPlanChanges?: readonly DiaryPlanChange[];
   /** Explicit patient consent for sharing daily passive wearable/phone summaries with the doctor. */
   readonly passiveTelemetry?: { readonly enabled: boolean; readonly atMs: number };
+  /** Separate explicit opt-in consent for sharing 15-min intraday HR/BP (last 14 days) via E2EE. */
+  readonly passiveIntraday?: { readonly enabled: boolean; readonly atMs: number };
 }
 
 /** A patient's mark the doctor deleted: what it said and when, shown struck out in «Записи». */
@@ -267,6 +270,15 @@ export function createDiaryStore(storage: Storage, now: () => number = Date.now)
         rawPassive['atMs'] > 0
           ? { enabled: rawPassive['enabled'], atMs: rawPassive['atMs'] }
           : undefined;
+      const rawIntraday = value['passiveIntraday'];
+      const passiveIntraday =
+        isRecord(rawIntraday) &&
+        typeof rawIntraday['enabled'] === 'boolean' &&
+        typeof rawIntraday['atMs'] === 'number' &&
+        Number.isSafeInteger(rawIntraday['atMs']) &&
+        rawIntraday['atMs'] > 0
+          ? { enabled: rawIntraday['enabled'], atMs: rawIntraday['atMs'] }
+          : undefined;
       return {
         ...(typeof value['lastOpenedAt'] === 'string'
           ? { lastOpenedAt: value['lastOpenedAt'] }
@@ -284,6 +296,7 @@ export function createDiaryStore(storage: Storage, now: () => number = Date.now)
         ...(planChange ? { planChange } : {}),
         ...(chatPlanChanges.length ? { chatPlanChanges } : {}),
         ...(passiveTelemetry ? { passiveTelemetry } : {}),
+        ...(passiveIntraday ? { passiveIntraday } : {}),
       };
     } catch {
       return {};
@@ -521,4 +534,14 @@ export function withPassiveDaily(
   const passiveDaily = mergePassiveDailySummaries(results.passiveDaily, summaries);
   const { passiveDaily: _prev, ...rest } = results;
   return passiveDaily.length ? { ...rest, passiveDaily } : rest;
+}
+
+/** Idempotent upsert of opt-in 15-min intraday vitals days (newest 14 days). */
+export function withPassiveIntraday(
+  results: DiaryResults,
+  days: readonly PassiveIntradayDay[],
+): DiaryResults {
+  const passiveIntraday = mergePassiveIntradayDays(results.passiveIntraday, days);
+  const { passiveIntraday: _prev, ...rest } = results;
+  return passiveIntraday.length ? { ...rest, passiveIntraday } : rest;
 }

@@ -1,0 +1,9 @@
+.document-overlay-outline-nav-scroll--native {
+  overflow-x: hidden;
+  scrollbar-width: none;
+  scrollbar-color: var(--theme-scrollbar-thumb) transparent;
+}
+
+.document-overlay-outline-nav-scroll--native-bar {
+  scrollbar-width: thin;
+}

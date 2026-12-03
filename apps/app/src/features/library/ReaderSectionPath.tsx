@@ -55,8 +55,10 @@ export function ReaderSectionPath(): JSX.Element {
     let headingsStale = true;
     let stickyTop = 0;
     let originTop = 0;
+    let scrollPosition = 0;
+    let firstPaintDone = false;
     const update = (): void => {
-      const scroll = window.scrollY;
+      const scroll = scrollPosition;
       const stuck = scroll > 0 && originTop <= scroll + stickyTop + 1;
       const index = stuck
         ? pickCachedHeadingIndex(metrics, scroll + stickyTop, metrics[0]?.heading === headings[0])
@@ -67,7 +69,7 @@ export function ReaderSectionPath(): JSX.Element {
         headings.length === 0 &&
         pageHost !== undefined &&
         pageHost.total() > 0 &&
-        window.scrollY > PAGE_LINE_SCROLL_PX;
+        scroll > PAGE_LINE_SCROLL_PX;
       setShown(heading !== undefined || showPageOnly);
       // The last path stays while the line fades out; clear it for heading-less page-only docs.
       if (heading && heading !== lastHeading) setPath(sectionTitlePath(heading));
@@ -86,6 +88,10 @@ export function ReaderSectionPath(): JSX.Element {
         frame = undefined;
         measuredAt = performance.now();
         if (paper.closest('.app-view:not(.active)')) return;
+        if (scrollPosition <= 0) {
+          setShown(false);
+          return;
+        }
         if (headingsStale) {
           headings = Array.from(paper.querySelectorAll<HTMLElement>(TITLE_SELECTOR));
           headingsStale = false;
@@ -94,13 +100,13 @@ export function ReaderSectionPath(): JSX.Element {
         if (geometryStale && !pendingMetrics) {
           const parsedTop = Number.parseFloat(getComputedStyle(stickyAnchor).top);
           stickyTop = Number.isFinite(parsedTop) ? parsedTop : 0;
-          originTop = flowOrigin.getBoundingClientRect().top + window.scrollY;
+          originTop = flowOrigin.getBoundingClientRect().top + scrollPosition;
           pendingMetrics = [];
           nextHeading = 0;
           geometryStale = false;
         }
         if (pendingMetrics) {
-          nextHeading = measureHeadingSlice(headings, nextHeading, pendingMetrics, window.scrollY);
+          nextHeading = measureHeadingSlice(headings, nextHeading, pendingMetrics, scrollPosition);
           if (nextHeading === headings.length) {
             metrics = pendingMetrics;
             lastHeading = undefined;
@@ -113,7 +119,13 @@ export function ReaderSectionPath(): JSX.Element {
       });
     };
     const schedule = (): void => {
-      if (frame !== undefined || timer !== undefined) return;
+      if (!firstPaintDone || frame !== undefined || timer !== undefined) return;
+      // At the top the breadcrumb cannot be visible. Do not force the document's first layout
+      // just to measure headings the reader has not reached yet.
+      if (scrollPosition <= 0) {
+        setShown(false);
+        return;
+      }
       const wait = SECTION_PATH_INTERVAL_MS - (performance.now() - measuredAt);
       if (wait <= 0) {
         measureAfterPaint();
@@ -142,7 +154,11 @@ export function ReaderSectionPath(): JSX.Element {
     }
     // A section the browser starts or stops rendering changes which headings can be measured.
     paper.addEventListener('contentvisibilityautostatechange', remeasure, true);
-    window.addEventListener('scroll', schedule, { passive: true });
+    const onScroll = (): void => {
+      scrollPosition = window.scrollY;
+      schedule();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', remeasure);
     // The line moves to the screen edge when the chrome hides: measure again once it has settled.
     stickyAnchor.addEventListener('transitionend', remeasure);
@@ -154,15 +170,24 @@ export function ReaderSectionPath(): JSX.Element {
       remeasure();
     });
     rootClass.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    schedule();
+    // A restored reader can already be scrolled when mounted. Sample that position after paint.
+    let initialTimer: number | undefined;
+    const initialFrame = requestAnimationFrame(() => {
+      initialTimer = window.setTimeout(() => {
+        firstPaintDone = true;
+        onScroll();
+      }, 0);
+    });
     onCleanup(() => {
+      cancelAnimationFrame(initialFrame);
+      if (initialTimer !== undefined) window.clearTimeout(initialTimer);
       if (frame !== undefined) cancelAnimationFrame(frame);
       if (timer !== undefined) window.clearTimeout(timer);
       mutations.disconnect();
       pageStyle?.disconnect();
       paper.removeEventListener('contentvisibilityautostatechange', remeasure, true);
       resize.disconnect();
-      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', remeasure);
       stickyAnchor.removeEventListener('transitionend', remeasure);
       rootClass.disconnect();

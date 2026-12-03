@@ -1,4 +1,4 @@
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
@@ -21,6 +21,7 @@ import {
 import { parseDiaryInvitation } from '@/features/diary/diary-model';
 import { MedHistoryContext } from '@/features/diary/med-history/plan-removals';
 import { DrugFields } from '@/features/diary/PatientScreenEditor';
+import { evaluatePlanDrugNames } from '@/features/diary/pk/pk-timeline-interactions';
 
 function DraftRow(props: {
   readonly row: DictatedPlanRow;
@@ -71,6 +72,13 @@ export function DictatedPlanPage(props: {
   const editable = () =>
     props.patient.summary.role !== 'reader' && props.patient.summary.status === 'active';
   const history = () => Object.values(props.patient.replica.medHistory ?? {});
+  const draftOverlaps = createMemo(() => {
+    const activeNames = (props.patient.replica.invitation?.plan ?? [])
+      .filter((item) => !item.ended)
+      .map((item) => item.name);
+    const draftNames = (draft()?.rows ?? []).map((row) => row.section.title).filter(Boolean);
+    return evaluatePlanDrugNames([...activeNames, ...draftNames]);
+  });
   const save = async () => {
     if (busy() || !editable()) return;
     const base = props.workspace.patient(patientId)?.replica.invitation;
@@ -143,6 +151,42 @@ export function DictatedPlanPage(props: {
                 </For>
               </MedHistoryContext.Provider>
             </div>
+            <Show
+              when={
+                draftOverlaps().pharmacodynamic.length > 0 ||
+                draftOverlaps().metabolicReadouts.length > 0
+              }
+            >
+              <section
+                class="pk-timeline__detail-item"
+                aria-label="Справочные заметки по сочетаниям"
+              >
+                <h2 class="pk-timeline__detail-title">Справочные заметки по сочетаниям</h2>
+                <For each={draftOverlaps().pharmacodynamic}>
+                  {(item) => (
+                    <p class="pk-timeline__detail-text">
+                      <strong>
+                        {item.drugA} + {item.drugB}:
+                      </strong>{' '}
+                      {item.title} ({item.mechanism}).{' '}
+                      <a class="pk-timeline__detail-link" href={item.checkerHash}>
+                        Инструкции →
+                      </a>
+                    </p>
+                  )}
+                </For>
+                <For each={draftOverlaps().metabolicReadouts}>
+                  {(cyp) => (
+                    <p class="pk-timeline__detail-text">
+                      <strong>
+                        {cyp.drugA} + {cyp.drugB} (CYP, справочно):
+                      </strong>{' '}
+                      {cyp.title} — {cyp.mechanism}.
+                    </p>
+                  )}
+                </For>
+              </section>
+            </Show>
             <Show when={error()}>
               <p class="diary-dash__error" role="alert">
                 {error()}

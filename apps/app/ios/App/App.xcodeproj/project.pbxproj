@@ -26,6 +26,10 @@
 		7A0C20000000000000000008 /* RecordingActivityAttributes.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = 7A0C20000000000000000001; };
 		7A0C20000000000000000009 /* RecordingActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C20000000000000000003; };
 		7A0C2000000000000000000A /* RecordingActivity.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 7A0C20000000000000000005; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
+		7A0C30000000000000000004 /* SignumSessionAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C30000000000000000001; };
+		7A0C30000000000000000005 /* LocalMedSignumWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C30000000000000000002; };
+		7A0C30000000000000000006 /* SignumSessionAttributes.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = 7A0C30000000000000000001; };
+		7A0C30000000000000000007 /* SignumSessionLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0C30000000000000000003; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -72,6 +76,9 @@
 		7A0C20000000000000000003 /* RecordingActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingActivityWidget.swift; sourceTree = "<group>"; };
 		7A0C20000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7A0C20000000000000000005 /* RecordingActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RecordingActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A0C30000000000000000001 /* SignumSessionAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignumSessionAttributes.swift; sourceTree = "<group>"; };
+		7A0C30000000000000000002 /* LocalMedSignumWidgetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMedSignumWidgetPlugin.swift; sourceTree = "<group>"; };
+		7A0C30000000000000000003 /* SignumSessionLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignumSessionLiveActivity.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -118,6 +125,8 @@
 				7A0C10150000000000000005 /* LocalMedHealthTelemetryPlugin.swift */,
 				7A0C20000000000000000001 /* RecordingActivityAttributes.swift */,
 				7A0C20000000000000000002 /* LocalMedRecordingActivityPlugin.swift */,
+				7A0C30000000000000000001 /* SignumSessionAttributes.swift */,
+				7A0C30000000000000000002 /* LocalMedSignumWidgetPlugin.swift */,
 				7A0C10130000000000000003 /* libsqlite3.tbd */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -134,6 +143,7 @@
 			isa = PBXGroup;
 			children = (
 				7A0C20000000000000000003 /* RecordingActivityWidget.swift */,
+				7A0C30000000000000000003 /* SignumSessionLiveActivity.swift */,
 				7A0C20000000000000000004 /* Info.plist */,
 			);
 			path = RecordingActivity;
@@ -247,6 +257,8 @@
 				7A0C10050000000000000005 /* LocalMedHealthTelemetryPlugin.swift in Sources */,
 				7A0C20000000000000000006 /* RecordingActivityAttributes.swift in Sources */,
 				7A0C20000000000000000007 /* LocalMedRecordingActivityPlugin.swift in Sources */,
+				7A0C30000000000000000004 /* SignumSessionAttributes.swift in Sources */,
+				7A0C30000000000000000005 /* LocalMedSignumWidgetPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -256,6 +268,8 @@
 			files = (
 				7A0C20000000000000000008 /* RecordingActivityAttributes.swift in Widget Sources */,
 				7A0C20000000000000000009 /* RecordingActivityWidget.swift in Sources */,
+				7A0C30000000000000000006 /* SignumSessionAttributes.swift in Widget Sources */,
+				7A0C30000000000000000007 /* SignumSessionLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,4 +1,4 @@
-import type { PassiveDailySummary } from '@localmed/contracts';
+import type { PassiveDailySummary, PassiveIntradayDay } from '@localmed/contracts';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
@@ -7,6 +7,7 @@ import { Switch } from '@/components/Switch';
 import {
   buildDoctorTelemetryPreview,
   formatShortPassiveDate,
+  PASSIVE_INTRADAY_CONSENT,
   PASSIVE_TELEMETRY_CONSENT,
 } from '@/features/diary/consent/passive-telemetry-consent';
 import {
@@ -30,11 +31,15 @@ export type PassiveTelemetryPlatformStatus =
 export interface PassiveTelemetrySheetProps {
   readonly enabled: boolean;
   readonly enabledAtMs?: number | undefined;
+  readonly intradayEnabled?: boolean | undefined;
+  readonly intradayEnabledAtMs?: number | undefined;
   readonly summaries: readonly PassiveDailySummary[];
+  readonly intradayDays?: readonly PassiveIntradayDay[] | undefined;
   readonly platformStatus?: PassiveTelemetryPlatformStatus | undefined;
   readonly healthStatus?: HealthTelemetryStatus | undefined;
   readonly syncing?: boolean | undefined;
   readonly onToggle: (enabled: boolean) => void;
+  readonly onToggleIntraday?: ((enabled: boolean) => void) | undefined;
   readonly onSyncNow?: (() => void) | undefined;
   readonly onRequestBackgroundPermission?: (() => void) | undefined;
   readonly onImportFile?: ((file: File) => Promise<string>) | undefined;
@@ -181,6 +186,42 @@ export function PassiveTelemetrySheet(props: PassiveTelemetrySheetProps): JSX.El
           </Show>
         </p>
       </div>
+
+      <Show when={props.onToggleIntraday}>
+        {(onToggleIntraday) => (
+          <div class="passive-telemetry__consent-card">
+            <div class="passive-telemetry__toggle-row">
+              <span class="passive-telemetry__toggle-label">
+                {PASSIVE_INTRADAY_CONSENT.title} (14 дней)
+              </span>
+              <Switch
+                class="passive-telemetry__switch"
+                checked={props.intradayEnabled === true}
+                aria-label="Передавать подробный пульс и АД по 15 минут врачу"
+                onChange={(next) => onToggleIntraday()(next)}
+              />
+            </div>
+            <p class="passive-telemetry__status" role="status">
+              <Show
+                when={props.intradayEnabled === true}
+                fallback="Без согласия подробный пульс остаётся только на вашем устройстве."
+              >
+                {(() => {
+                  const daysCount = props.intradayDays?.length ?? 0;
+                  const since =
+                    props.intradayEnabledAtMs && Number.isFinite(props.intradayEnabledAtMs)
+                      ? `с ${formatShortPassiveDate(props.intradayEnabledAtMs)}`
+                      : 'включено';
+                  return daysCount > 0
+                    ? `Передача E2EE (${since}): ${daysCount} дн. по 15-мин интервалам (макс. 14 дн.).`
+                    : `Передача E2EE (${since}): 15-минутные интервалы за последние 14 дней.`;
+                })()}
+              </Show>
+            </p>
+            <p class="passive-telemetry__platform-meta">{PASSIVE_INTRADAY_CONSENT.summary}</p>
+          </div>
+        )}
+      </Show>
 
       <section class="passive-telemetry__platform" aria-label="Источник данных">
         <div class="passive-telemetry__platform-body">

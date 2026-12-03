@@ -1,6 +1,5 @@
 import { type Accessor, createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { toast } from 'solid-sonner';
-
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { PatientVaultRecoveryForm } from '@/components/PatientVaultRecovery';
@@ -19,6 +18,7 @@ import {
   patientVaultDisplayState,
   patientVaultHasRecovery,
 } from '@/state/patient-vault';
+import { clearSearchHistory } from '@/state/search-history';
 
 /** One backup action: the whole row is the button, a download mark trails. */
 function BackupRow(props: {
@@ -163,6 +163,22 @@ export function SettingsDataPage(): JSX.Element {
             </span>
           </span>
         </div>
+      </li>
+      <li class="settings-list__item">
+        <button
+          type="button"
+          class="settings-list__row settings-list__row--action settings-list__row--divided"
+          onClick={() => {
+            if (!window.confirm('Очистить историю поиска на этом устройстве?')) return;
+            clearSearchHistory();
+            toast.success('История поиска очищена.');
+          }}
+        >
+          <span class="settings-tile settings-tile--teal">
+            <AppGlyph name="trash" class="settings-tile__glyph" />
+          </span>
+          <span class="settings-list__title">Очистить историю поиска</span>
+        </button>
       </li>
       <BackupRow
         icon="notes"

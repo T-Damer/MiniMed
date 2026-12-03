@@ -94,17 +94,32 @@ export function AppBottomTray(props: {
     const nav = dock?.querySelector<HTMLElement>('.app-bottom-dock__nav');
     if (wing && dock && nav) {
       // Keep the circular wing intact even when a six-tab bar leaves too little room beside it.
-      const update = (): void => {
+      const widths = new Map<Element, number>();
+      let frame: number | undefined;
+      const observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          widths.set(entry.target, entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width);
+        }
+        const dockWidth = widths.get(dock);
+        const navWidth = widths.get(nav);
+        const wingWidth = widths.get(wing);
+        if (dockWidth === undefined || navWidth === undefined || wingWidth === undefined) return;
         const gap = Number.parseFloat(getComputedStyle(dock).columnGap) || 0;
-        const available = (dock.clientWidth - nav.offsetWidth) / 2 - gap;
-        setRightWingAboveNav(wing.offsetWidth > 0 && wing.offsetWidth > available);
-      };
-      const observer = new ResizeObserver(update);
-      observer.observe(dock);
-      observer.observe(nav);
-      observer.observe(wing);
-      update();
-      onCleanup(() => observer.disconnect());
+        const available = (dockWidth - navWidth) / 2 - gap;
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        // ResizeObserver already has the measurements; publish the layout change in the next frame.
+        frame = requestAnimationFrame(() => {
+          frame = undefined;
+          setRightWingAboveNav(wingWidth > 0 && wingWidth > available);
+        });
+      });
+      observer.observe(dock, { box: 'border-box' });
+      observer.observe(nav, { box: 'border-box' });
+      observer.observe(wing, { box: 'border-box' });
+      onCleanup(() => {
+        observer.disconnect();
+        if (frame !== undefined) cancelAnimationFrame(frame);
+      });
     }
   });
 

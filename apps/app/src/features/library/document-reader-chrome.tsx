@@ -51,6 +51,8 @@ import { useDocumentEdgeSwipe } from '@/features/library/use-document-edge-swipe
 import type { DocumentTrail } from '@/state/document-trail';
 import { holdReaderChrome } from '@/state/reader-chrome-hold';
 
+import '@/features/library/document-reader-scrollbars.css';
+
 interface OverlayScrollbarsInstance {
   elements: () => { viewport: HTMLElement | null };
   options: (options: { scrollbars: { visibility: 'auto' | 'hidden' } }) => unknown;
@@ -88,6 +90,7 @@ export interface DocumentReaderChromeController {
   readonly setOutline: (element: HTMLElement) => void;
   readonly outlineElement: () => HTMLElement | undefined;
   readonly setOutlineNav: (element: HTMLElement) => void;
+  readonly bindNativeOutline: (element: HTMLElement) => void;
   readonly setOutlineScrollbars: (value: OverlayScrollbarsComponentRef) => void;
   readonly setPaper: (element: HTMLElement) => void;
   /** `fraction` lands that share of the section's own text below its heading (a page's first line). */
@@ -161,6 +164,7 @@ export function useDocumentReaderChrome(
   let outline: HTMLElement | undefined;
   let outlineNav: HTMLElement | undefined;
   let outlineScrollbars: OverlayScrollbarsComponentRef | undefined;
+  let nativeOutline: HTMLElement | undefined;
   let paper: HTMLElement | undefined;
   let detachOutlineViewportScroll: (() => void) | undefined;
   let outlineSearchFrame: number | undefined;
@@ -255,7 +259,9 @@ export function useDocumentReaderChrome(
   });
 
   const updateOutlineSearchSticky = (): void => {
-    const viewport = outlineScrollbars?.osInstance()?.elements().viewport;
+    const viewport = nativeOutline?.isConnected
+      ? nativeOutline
+      : outlineScrollbars?.osInstance()?.elements().viewport;
     const scrollTop = viewport?.scrollTop ?? outline?.scrollTop ?? 0;
     setOutlineSearchStuck(scrollTop > 1);
   };
@@ -443,7 +449,9 @@ export function useDocumentReaderChrome(
     const anchor = activeAnchor();
     if (!anchor || !outlineNav) return;
     queueMicrotask(() => {
-      const viewport = outlineScrollbars?.osInstance()?.elements().viewport;
+      const viewport = nativeOutline?.isConnected
+        ? nativeOutline
+        : outlineScrollbars?.osInstance()?.elements().viewport;
       const item = outlineNav?.querySelector<HTMLElement>(
         outlineItemSelector(options.outlineItemAttr, anchor),
       );
@@ -505,7 +513,7 @@ export function useDocumentReaderChrome(
       sizes?.observe(viewport);
       for (const child of Array.from(viewport.children)) sizes?.observe(child);
     }
-    syncScrollbar();
+    scheduleScrollbar();
     detachOutlineViewportScroll = () => {
       viewport?.removeEventListener('scroll', scheduleOutlineSearchSticky);
       sizes?.disconnect();
@@ -529,6 +537,37 @@ export function useDocumentReaderChrome(
   return {
     outlineOpen,
     setOutlineOpen,
+    bindNativeOutline: (element) => {
+      detachOutlineViewportScroll?.();
+      nativeOutline = element;
+      setOutlineScrollbar(false);
+      element.addEventListener('scroll', scheduleOutlineSearchSticky, { passive: true });
+      scheduleOutlineSearchSticky();
+      let frame: number | undefined;
+      const scheduleSize = (): void => {
+        if (frame !== undefined) return;
+        frame = requestAnimationFrame(() => {
+          frame = undefined;
+          if (!element.isConnected) return;
+          setOutlineScrollbar(outlineNeedsScrollbar(element.scrollHeight, element.clientHeight));
+        });
+      };
+      const sizes =
+        typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleSize);
+      sizes?.observe(element);
+      // The nav may not be attached to its wrapper until the ref finishes.
+      queueMicrotask(() => {
+        if (nativeOutline !== element) return;
+        if (outlineNav) sizes?.observe(outlineNav);
+        scheduleSize();
+      });
+      detachOutlineViewportScroll = () => {
+        element.removeEventListener('scroll', scheduleOutlineSearchSticky);
+        sizes?.disconnect();
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        nativeOutline = undefined;
+      };
+    },
     outlineSearchStuck,
     outlineScrollbar,
     activeAnchor,
@@ -725,26 +764,50 @@ export function DocumentReaderChromeShell(props: DocumentReaderChromeShellProps)
                 </button>
               </header>
               {props.outlineSearchSlot}
-              <OverlayScrollbarsComponent
-                ref={(value) => {
-                  chrome.setOutlineScrollbars(value);
-                  const instance = value?.osInstance();
-                  if (instance) chrome.bindOutlineScrollbars(instance);
-                }}
-                class="document-overlay-outline-nav-scroll os-theme-dark"
-                options={{ overflow: { x: 'hidden', y: 'scroll' } }}
-                // Deferred: the instance exists only from here, after the ref has run.
-                events={{ initialized: (instance) => chrome.bindOutlineScrollbars(instance) }}
-                defer
+              <Show
+                when={
+                  typeof document === 'undefined' ||
+                  !document.documentElement.classList.contains('platform-android')
+                }
+                fallback={
+                  <div
+                    class="document-overlay-outline-nav-scroll document-overlay-outline-nav-scroll--native"
+                    classList={{
+                      'document-overlay-outline-nav-scroll--native-bar': chrome.outlineScrollbar(),
+                    }}
+                    ref={chrome.bindNativeOutline}
+                  >
+                    <nav
+                      ref={chrome.setOutlineNav}
+                      class={`document-overlay-outline-nav${chrome.outlineSearchStuck() ? ' document-overlay-outline-nav--stuck' : ''}${chrome.outlineScrollbar() ? ' document-overlay-outline-nav--gutter' : ''}`}
+                      aria-label="Разделы документа"
+                    >
+                      {props.outlineNav}
+                    </nav>
+                  </div>
+                }
               >
-                <nav
-                  ref={chrome.setOutlineNav}
-                  class={`document-overlay-outline-nav${chrome.outlineSearchStuck() ? ' document-overlay-outline-nav--stuck' : ''}${chrome.outlineScrollbar() ? ' document-overlay-outline-nav--gutter' : ''}`}
-                  aria-label="Разделы документа"
+                <OverlayScrollbarsComponent
+                  ref={(value) => {
+                    chrome.setOutlineScrollbars(value);
+                    const instance = value?.osInstance();
+                    if (instance) chrome.bindOutlineScrollbars(instance);
+                  }}
+                  class="document-overlay-outline-nav-scroll os-theme-dark"
+                  options={{ overflow: { x: 'hidden', y: 'scroll' } }}
+                  // Deferred: the instance exists only from here, after the ref has run.
+                  events={{ initialized: (instance) => chrome.bindOutlineScrollbars(instance) }}
+                  defer
                 >
-                  {props.outlineNav}
-                </nav>
-              </OverlayScrollbarsComponent>
+                  <nav
+                    ref={chrome.setOutlineNav}
+                    class={`document-overlay-outline-nav${chrome.outlineSearchStuck() ? ' document-overlay-outline-nav--stuck' : ''}${chrome.outlineScrollbar() ? ' document-overlay-outline-nav--gutter' : ''}`}
+                    aria-label="Разделы документа"
+                  >
+                    {props.outlineNav}
+                  </nav>
+                </OverlayScrollbarsComponent>
+              </Show>
               {props.outlineFooter}
             </aside>
           </Show>

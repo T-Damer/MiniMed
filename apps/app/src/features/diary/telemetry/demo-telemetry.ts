@@ -5,8 +5,11 @@
  */
 import type {
   PassiveActivitySummary,
+  PassiveBloodPressurePoint,
   PassiveCardioSummary,
   PassiveDailySummary,
+  PassiveIntradayDay,
+  PassiveIntradayHrBucket,
   PassiveSleepSummary,
   TelemetrySource,
 } from '@localmed/contracts';
@@ -16,6 +19,10 @@ import {
   MS_PER_MINUTE,
   parsePassiveDailySummary,
 } from '@/features/diary/telemetry/passive-daily';
+import {
+  INTRADAY_BUCKET_MS,
+  parsePassiveIntradayDay,
+} from '@/features/diary/telemetry/passive-intraday';
 
 export type DemoTelemetryPattern = 'stable' | 'sleep_shift' | 'activity_drop' | 'phone_only_gap';
 
@@ -285,4 +292,113 @@ export function generateDemoPassiveTelemetry(
   }
 
   return summaries;
+}
+
+/**
+ * Generates deterministic 14-day intraday 15-min HR buckets + sparse BP points for demo patients
+ * with wearables, including realistic circadian baseline, post-dose mild autonomic drift, and an
+ * occasional marked workout interval so exercise exclusion can be inspected on the timeline.
+ */
+export function generateDemoIntradayTelemetry(
+  dailySummaries: readonly PassiveDailySummary[],
+  seed: number,
+  now: Date = new Date(),
+): readonly PassiveIntradayDay[] {
+  const wearableDays = dailySummaries.filter((summary) => summary.wearableConnected).slice(-14);
+  if (wearableDays.length === 0) return [];
+
+  const random = mulberry32(seed ^ 0x5a17_c3b1);
+  const nowMs = now.getTime();
+  const output: PassiveIntradayDay[] = [];
+
+  for (let dayIdx = 0; dayIdx < wearableDays.length; dayIdx += 1) {
+    const summary = wearableDays[dayIdx];
+    if (!summary) continue;
+    const baseResting = summary.cardio?.restingHr ?? summary.cardio?.sleepMeanHr ?? 64;
+    const hrBuckets: PassiveIntradayHrBucket[] = [];
+    // Insert a 45-min afternoon workout every 3rd day so workout dimming & exclusion are visible.
+    const hasWorkout = dayIdx % 3 === 1;
+    const workoutStartSlot = 72; // 18:00
+    const workoutEndSlot = 75; // 18:45
+    // Insert a realistic 1-hour charging gap mid-afternoon every 4th day to verify gap breaking.
+    const hasChargingGap = dayIdx % 4 === 2;
+
+    for (let slot = 0; slot < 96; slot += 1) {
+      const bucketStartMs = summary.dayStartMs + slot * INTRADAY_BUCKET_MS;
+      if (bucketStartMs > nowMs) break;
+      if (hasChargingGap && slot >= 58 && slot <= 61) continue;
+
+      const hour = slot / 4;
+      const inSleep =
+        summary.sleep != null
+          ? bucketStartMs >= summary.sleep.onsetMs && bucketStartMs < summary.sleep.wakeMs
+          : hour < 6.5 || hour >= 23.25;
+      const inWorkout = hasWorkout && slot >= workoutStartSlot && slot < workoutEndSlot;
+
+      let targetBpm: number;
+      if (inWorkout) {
+        targetBpm = 136 + between(random, -6, 14);
+      } else if (inSleep) {
+        targetBpm = baseResting - 4 + Math.sin(hour * 0.7) * 2.5 + between(random, -2, 2);
+      } else {
+        // Circadian curve + mild late-morning & evening dose-window elevation.
+        const circadian = 9 + 5 * Math.sin(((hour - 8) / 14) * Math.PI);
+        const morningWindow = hour >= 10 && hour <= 14 ? 6.5 : 0;
+        const eveningWindow = hour >= 21.5 && hour <= 23.5 ? 5.0 : 0;
+        targetBpm =
+          baseResting + circadian + morningWindow + eveningWindow + between(random, -3.5, 4);
+      }
+
+      const meanBpm = Math.round(Math.max(42, Math.min(185, targetBpm)) * 10) / 10;
+      const spread = inWorkout ? 8 : inSleep ? 2.5 : 4.5;
+      const minBpm = Math.round(Math.max(38, meanBpm - spread) * 10) / 10;
+      const maxBpm = Math.round(Math.min(200, meanBpm + spread) * 10) / 10;
+      hrBuckets.push({
+        bucketStartMs,
+        meanBpm,
+        minBpm,
+        maxBpm,
+        sampleCount: inWorkout ? 15 : 3,
+        ...(inWorkout ? { inWorkout: true } : {}),
+        ...(inSleep ? { inSleep: true } : {}),
+      });
+    }
+
+    const bpPoints: PassiveBloodPressurePoint[] = [];
+    const morningBpAt = summary.dayStartMs + 8.5 * 60 * MS_PER_MINUTE;
+    const eveningBpAt = summary.dayStartMs + 21.5 * 60 * MS_PER_MINUTE;
+    if (morningBpAt <= nowMs) {
+      bpPoints.push({
+        atMs: Math.trunc(morningBpAt),
+        systolic: roundInt(random, 114, 124),
+        diastolic: roundInt(random, 72, 80),
+      });
+    }
+    if (eveningBpAt <= nowMs) {
+      bpPoints.push({
+        atMs: Math.trunc(eveningBpAt),
+        systolic: roundInt(random, 110, 122),
+        diastolic: roundInt(random, 68, 78),
+      });
+    }
+
+    if (hrBuckets.length > 0 || bpPoints.length > 0) {
+      output.push(
+        parsePassiveIntradayDay({
+          kind: 'passive_intraday',
+          dayStartMs: summary.dayStartMs,
+          tzOffsetMin: summary.tzOffsetMin,
+          source: summary.source,
+          ...(summary.deviceLabel ? { deviceLabel: summary.deviceLabel } : {}),
+          bucketMinutes: 15,
+          hrBuckets,
+          ...(bpPoints.length > 0 ? { bpPoints } : {}),
+          restingHr: Math.round(baseResting * 10) / 10,
+          capturedAtMs: summary.capturedAtMs,
+        }),
+      );
+    }
+  }
+
+  return output;
 }

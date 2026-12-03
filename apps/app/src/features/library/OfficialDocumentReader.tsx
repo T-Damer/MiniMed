@@ -821,12 +821,17 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     setRenderStage('tables');
 
     let work: number | undefined;
+    let afterPaint: number | undefined;
     const frame = requestAnimationFrame(() => {
-      setRenderStage('links');
-      work = scheduleIdleWork(() => setRenderStage('graphics'), null);
+      // rAF itself runs before paint; avoid reconciling inline links in that first frame.
+      afterPaint = window.setTimeout(() => {
+        setRenderStage('links');
+        work = scheduleIdleWork(() => setRenderStage('graphics'), null);
+      }, 0);
     });
     onCleanup(() => {
       cancelAnimationFrame(frame);
+      if (afterPaint !== undefined) window.clearTimeout(afterPaint);
       if (work !== undefined) cancelIdleWork(work);
     });
   });
@@ -982,19 +987,44 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     const source = props.medicationSource ?? props.document;
     return !!props.medicationProduct || (!!source && isEsklpSubstanceDocument(source));
   });
-  const mfgCountries = useMfgCountries(() => isDrugDocument());
-  const fallbackAsset = useSubstanceFallback(() => isDrugDocument());
-  const drugSourceProducts = createMemo(() => {
+  const [secondaryDrugReady, setSecondaryDrugReady] = createSignal(false);
+  const secondaryDrugDocumentId = createMemo(() => props.document?.id);
+  createEffect(() => {
+    const documentId = secondaryDrugDocumentId();
+    setSecondaryDrugReady(false);
+    if (!documentId || !isDrugDocument()) return;
+    // The first frame has the source text, not the work of importing and indexing two catalogs.
+    let timer: number | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => setSecondaryDrugReady(true), 0);
+    });
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      if (timer !== undefined) window.clearTimeout(timer);
+    });
+  });
+  const mfgCountries = useMfgCountries(secondaryDrugReady);
+  const fallbackAsset = useSubstanceFallback(secondaryDrugReady);
+  const rawDrugSourceProducts = createMemo(() => {
     const source = props.medicationSource ?? props.document;
     if (!source || !isEsklpSubstanceDocument(source)) return [];
     const index = instructionIndexFromSummaries(props.availableDocuments ?? []);
-    const products = parseEsklpMedicationProducts(
+    return parseEsklpMedicationProducts(
       source,
       index,
       instructionSourceClassIndexFromSummaries(props.availableDocuments ?? []),
     );
+  });
+  const drugSourceProducts = createMemo(() => {
+    const products = rawDrugSourceProducts();
     const asset = fallbackAsset();
-    return asset ? applyInstructionFallbacks(products, asset, index) : products;
+    return asset
+      ? applyInstructionFallbacks(
+          products,
+          asset,
+          instructionIndexFromSummaries(props.availableDocuments ?? []),
+        )
+      : products;
   });
   const drugScreen = createMemo(() => {
     const document = props.document;

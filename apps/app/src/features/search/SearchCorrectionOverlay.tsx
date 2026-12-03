@@ -64,7 +64,7 @@ export function SearchCorrectionOverlay(props: SearchCorrectionOverlayProps): JS
     setBox(mirrored);
   };
   onMount(() => {
-    measure();
+    // The first ResizeObserver delivery comes after layout, unlike a synchronous mount read.
     const observer = new ResizeObserver(measure);
     observer.observe(props.field);
     onCleanup(() => observer.disconnect());

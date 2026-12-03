@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-
+import {
+  createComparisonIndex,
+  createComparisonIndexSliced,
+  parseComparisonIndex,
+  parseComparisonIndexSliced,
+  ROW_MASK,
+  SECTION_BITS,
+} from '@/features/drug-comparison/comparison-index';
 import {
   type ComparisonBuildCard,
   type ComparisonBuildDocument,
@@ -9,7 +16,6 @@ import {
   registryFacts,
   sectionMask,
 } from './comparison-build';
-import { parseComparisonIndex, ROW_MASK, SECTION_BITS } from './comparison-index';
 
 const normalizeRegistration = (value: string): string => value.replace(/\s+/gu, '').toLowerCase();
 
@@ -208,6 +214,12 @@ describe('createComparisonBuilder', () => {
 });
 
 describe('parseComparisonIndex', () => {
+  it('keeps the real bundled index identical across sliced and synchronous loaders', async () => {
+    const { default: raw } = await import('@/features/drug-comparison/data/comparison-index.json');
+    const parsed = parseComparisonIndex(raw);
+    expect(await parseComparisonIndexSliced(raw)).toEqual(parsed);
+    expect(await createComparisonIndexSliced(parsed)).toEqual(createComparisonIndex(parsed));
+  });
   it('rejects a malformed asset instead of reading it as empty', () => {
     expect(() => parseComparisonIndex(null)).toThrow(/not an object/u);
     expect(() => parseComparisonIndex({ schemaVersion: 99 })).toThrow(/schema version/u);

@@ -39,7 +39,7 @@ import { filterByAge, type ToolAgeFilter } from '@/features/tools/tool-age-filte
 import { VACCINATION_TOOL } from '@/features/vaccination/vaccination-tool';
 import { specialtyLabel } from '@/i18n/labels';
 import { getExperimentalModulesEnabled } from '@/state/app-preferences';
-import { matchesFuzzyQuery } from '@/state/fuzzy-text';
+import { prepareFuzzyQueryScore } from '@/state/fuzzy-text';
 
 /** Russian one / few / many forms of what a section's count counts. */
 export type CountNounForms = readonly [one: string, few: string, many: string];
@@ -280,6 +280,36 @@ export function matchingCatalogTools(
   query: string,
   ageFilter: ToolAgeFilter = 'all',
 ): readonly SearchCatalogTool[] {
+  return [...matchingCatalogToolSteps(rows, scope, group, query, ageFilter)].filter(
+    (entry): entry is SearchCatalogTool => entry !== undefined,
+  );
+}
+
+export async function matchingCatalogToolsSliced(
+  rows: readonly SearchCatalogTool[],
+  scope: SearchScope,
+  group: string | undefined,
+  query: string,
+  signal: AbortSignal,
+): Promise<readonly SearchCatalogTool[]> {
+  const result: SearchCatalogTool[] = [];
+  const slice = createTimeSlicer();
+  for (const entry of matchingCatalogToolSteps(rows, scope, group, query, 'all')) {
+    if (signal.aborted) return [];
+    if (entry) result.push(entry);
+    const due = slice();
+    if (due) await due;
+  }
+  return result;
+}
+
+function* matchingCatalogToolSteps(
+  rows: readonly SearchCatalogTool[],
+  scope: SearchScope,
+  group: string | undefined,
+  query: string,
+  ageFilter: ToolAgeFilter,
+): Generator<SearchCatalogTool | undefined> {
   // The «create your own» card is an action, not a tool for a patient: no age filter hides it.
   const searching = scope === 'all' && query.trim() !== '';
   const custom = [
@@ -291,19 +321,16 @@ export function matchingCatalogTools(
     ...filterByAge(rows, ageFilter),
     ...(searching ? formCatalogTools() : []),
   ];
-  return candidates.filter(
-    (entry) =>
-      (scope === 'all' || entry.scope === scope) &&
-      (!group ||
-        !entry.group ||
-        (scope === 'all' ? unifiedSearchSpecialty(entry.group) : entry.group) === group) &&
-      matchesFuzzyQuery(query, [
-        entry.title,
-        entry.description,
-        ...entry.aliases,
-        toolGroupLabel(entry),
-      ]),
-  );
+  const score = prepareFuzzyQueryScore(query);
+  for (const entry of candidates) {
+    yield (scope === 'all' || entry.scope === scope) &&
+    (!group ||
+      !entry.group ||
+      (scope === 'all' ? unifiedSearchSpecialty(entry.group) : entry.group) === group) &&
+    score([entry.title, entry.description, ...entry.aliases, toolGroupLabel(entry)]) > 0
+      ? entry
+      : undefined;
+  }
 }
 const TOOL_REQUEST_STEMS = [
   'шкал',
@@ -501,9 +528,8 @@ function* searchCatalogSectionSteps(
     const sectionDocuments: MedicalDocumentSummary[] | undefined =
       documentsByScope && section.id !== 'all' ? [] : undefined;
     let countedDocuments = 0;
-    let processed = 0;
     for (const entry of toolScope ? [] : documents) {
-      if (++processed % 64 === 0) yield;
+      yield;
       if (!documentBelongsToSearchCatalog(entry, section.id)) continue;
       sectionDocuments?.push(entry);
       if (fixedCount === undefined) countedDocuments++;
@@ -528,7 +554,7 @@ function* searchCatalogSectionSteps(
     if (sectionDocuments) documentsByScope?.set(section.id, sectionDocuments);
     if (section.id === 'medications') {
       for (const module of modules) {
-        if (++processed % 64 === 0) yield;
+        yield;
         if (module.kind !== 'medication' || !isModuleReleasedWith(module, experimentalEnabled))
           continue;
         const id = `module:${module.id}`;
@@ -537,12 +563,14 @@ function* searchCatalogSectionSteps(
         kinds.set(id, new Set(['medication']));
       }
     }
-    for (const entry of rows)
+    for (const entry of rows) {
+      yield;
       add(
         [section.id === 'all' ? unifiedSearchSpecialty(entry.group) : entry.group],
         entry.scope === 'assessments' ? 'assessment' : 'calculator',
         false,
       );
+    }
     sections.push({
       ...section,
       count: fixedCount ?? rows.length + countedDocuments,

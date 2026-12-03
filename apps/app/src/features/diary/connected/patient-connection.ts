@@ -108,6 +108,7 @@ import {
   withEntry,
   withoutEntry,
   withPassiveDaily,
+  withPassiveIntraday,
 } from '@/features/diary/diary-storage';
 import { mergePlanChange, planChanges } from '@/features/diary/plan-changes';
 import {
@@ -122,6 +123,14 @@ import {
   passiveDailyFingerprint,
   passiveDailyRecordId,
 } from '@/features/diary/telemetry/passive-daily';
+import {
+  isPassiveIntradayRecord,
+  PassiveIntradayFormatError,
+  parsePassiveIntradayDay,
+  passiveIntradayDayStartMsFromRecordId,
+  passiveIntradayFingerprint,
+  passiveIntradayRecordId,
+} from '@/features/diary/telemetry/passive-intraday';
 
 function consentFingerprint(
   at: string | undefined,
@@ -281,6 +290,38 @@ function outbox(store: DiaryStore, connection: StoredConnection) {
       const fingerprint = passiveDailyFingerprint(summary);
       if (connection.synced[id] !== fingerprint) {
         items.push({ id, payload: { kind: 'passive_daily', summary }, fingerprint });
+      }
+    }
+  }
+  // Intraday 15-min vitals (last 14 days): strictly gated behind the separate intraday opt-in.
+  // Without explicit opt-in, intraday buckets remain purely local on the patient's device.
+  if (connection.kind !== 'carer') {
+    if (meta.passiveIntraday?.enabled === true) {
+      const activeIds = new Set<string>();
+      for (const day of results?.passiveIntraday ?? []) {
+        const id = passiveIntradayRecordId(day.dayStartMs);
+        activeIds.add(id);
+        const fingerprint = passiveIntradayFingerprint(day);
+        if (connection.synced[id] !== fingerprint) {
+          items.push({ id, payload: { kind: 'passive_intraday', day }, fingerprint });
+        }
+      }
+      // Trim older days that aged out of the 14-day retention window.
+      for (const id of Object.keys(connection.synced)) {
+        if (
+          isPassiveIntradayRecord(id) &&
+          !activeIds.has(id) &&
+          connection.synced[id] !== 'deleted'
+        ) {
+          items.push({ id, payload: { kind: 'deleted' }, fingerprint: 'deleted' });
+        }
+      }
+    } else {
+      // Opt-out removes previously synced intraday buckets from the clinician's view while keeping local data.
+      for (const id of Object.keys(connection.synced)) {
+        if (isPassiveIntradayRecord(id) && connection.synced[id] !== 'deleted') {
+          items.push({ id, payload: { kind: 'deleted' }, fingerprint: 'deleted' });
+        }
       }
     }
   }
@@ -734,6 +775,27 @@ export class PatientConnection {
             if (summary.dayStartMs !== dayStartMs) continue;
             this.store.save(withPassiveDaily(results, [summary]));
             synced[revision.id] = passiveDailyFingerprint(summary);
+          }
+        } else if (isPassiveIntradayRecord(revision.id)) {
+          const results = this.store.read(this.patientId);
+          if (!results || !revision.author.startsWith('p:')) continue;
+          const dayStartMs = passiveIntradayDayStartMsFromRecordId(revision.id);
+          if (dayStartMs === undefined) continue;
+          const list = results.passiveIntraday ?? [];
+          const local = list.find((item) => item.dayStartMs === dayStartMs);
+          if (local && passiveIntradayFingerprint(local) !== synced[revision.id]) continue;
+          if (payload['kind'] === 'deleted') {
+            const remaining = list.filter((item) => item.dayStartMs !== dayStartMs);
+            const { passiveIntraday: _prev, ...restResults } = results;
+            this.store.save(
+              remaining.length ? { ...restResults, passiveIntraday: remaining } : restResults,
+            );
+            synced[revision.id] = 'deleted';
+          } else if (payload['kind'] === 'passive_intraday') {
+            const day = parsePassiveIntradayDay(payload['day'] ?? payload);
+            if (day.dayStartMs !== dayStartMs) continue;
+            this.store.save(withPassiveIntraday(results, [day]));
+            synced[revision.id] = passiveIntradayFingerprint(day);
           }
         } else if (revision.id.startsWith('e-')) {
           const results = this.store.read(this.patientId);

@@ -105,8 +105,9 @@ import {
 } from '@/features/search/search-section-gate';
 import { searchSectionFromHash, searchSectionHash } from '@/features/search/search-section-route';
 import {
-  matchingCatalogTools,
+  matchingCatalogToolsSliced,
   SEARCH_SECTIONS,
+  type SearchCatalogTool,
   searchCatalogSections,
   searchCatalogSectionsSliced,
   searchCatalogTools,
@@ -362,9 +363,47 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   });
   // Search lists every tool; each card's age badge says whom it is for (owner 2026-10-25: no
   // «Дети / Взрослые / Все» filter inside search).
-  const visibleTools = createMemo(() =>
-    matchingCatalogTools(toolRows(), scope(), specialty(), catalogQuery()),
-  );
+  const [toolMatch, setToolMatch] = createSignal<{
+    readonly rows: readonly SearchCatalogTool[];
+    readonly scope: SearchScope;
+    readonly group: string | undefined;
+    readonly query: string;
+    readonly matches: readonly SearchCatalogTool[];
+  }>();
+  const visibleTools = () => {
+    const match = toolMatch();
+    return match &&
+      match.rows === toolRows() &&
+      match.scope === scope() &&
+      match.group === specialty() &&
+      match.query === catalogQuery()
+      ? match.matches
+      : [];
+  };
+  createEffect(() => {
+    const rows = toolRows();
+    const currentScope = scope();
+    const group = specialty();
+    const query = catalogQuery();
+    const pending = new AbortController();
+    if (!props.active) return;
+    // Keep fuzzy matching out of the typing event and cancel superseded queries.
+    const timer = window.setTimeout(
+      () => {
+        void matchingCatalogToolsSliced(rows, currentScope, group, query, pending.signal).then(
+          (next) => {
+            if (!pending.signal.aborted)
+              setToolMatch({ rows, scope: currentScope, group, query, matches: next });
+          },
+        );
+      },
+      query.trim() ? 120 : 0,
+    );
+    onCleanup(() => {
+      window.clearTimeout(timer);
+      pending.abort();
+    });
+  });
   const visibleDocuments = createMemo(() => {
     const current = scope();
     const group = specialty();
@@ -963,8 +1002,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   const setClinicalAnalysis = (on: boolean): void => {
     if (on === clinicalAnalysis()) return;
     if (on && !allowSection('diagnosis')) return;
-    if (on) setSourceScope(scope());
-    setScope(on ? 'diagnosis' : sourceScope());
+    batch(() => {
+      if (on) setSourceScope(scope());
+      setScope(on ? 'diagnosis' : sourceScope());
+    });
   };
   /** A section (or one of its groups) is open and the field is empty: the way up is the section list. */
   const sectionOpen = () =>
@@ -1003,9 +1044,11 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     requestAnimationFrame(step);
   };
   const resetToSections = (): void => {
-    setGroups({});
-    setSourceScope('all');
-    setScope('all');
+    batch(() => {
+      setGroups({});
+      setSourceScope('all');
+      setScope('all');
+    });
   };
   const backToSections = (): void => {
     if (ownsSectionEntry() && searchSectionFromHash(window.location.hash, isSearchSection)) {
@@ -1018,9 +1061,11 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   const openSection = (next: SearchScope, group?: string): void => {
     if (!allowSection(next)) return;
     if (openSectionId() === undefined) listScroll = window.scrollY;
-    setGroups({ ...groups(), [next]: group });
-    setSourceScope(next);
-    setScope(next);
+    batch(() => {
+      setGroups({ ...groups(), [next]: group });
+      setSourceScope(next);
+      setScope(next);
+    });
   };
   // Keep the address and the scroll in step with the open section: opening pushes an entry and
   // starts the page at the top, switching section replaces it, closing leaves it and puts the
@@ -1044,7 +1089,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         return;
       }
       if (previous === undefined) {
-        window.scrollTo({ top: 0, behavior: motionRate() === 0 ? 'auto' : 'smooth' });
+        requestAnimationFrame(() => {
+          if (props.active && openSectionId() === id)
+            window.scrollTo({ top: 0, behavior: motionRate() === 0 ? 'auto' : 'smooth' });
+        });
       }
       if (current === id) return;
       if (current) {

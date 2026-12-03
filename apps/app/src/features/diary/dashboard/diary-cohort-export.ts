@@ -25,6 +25,11 @@ import type {
   DiaryResults,
 } from '@/features/diary/diary-model';
 import { DIARY_MISS_REASON_SHORT, type DiaryMissReason } from '@/features/diary/diary-model';
+import { buildPkTimeline } from '@/features/diary/pk/pk-engine';
+import {
+  buildTimelineVitalsTrace,
+  summarizeTimelinePhaseVitals,
+} from '@/features/diary/pk/pk-vitals-correlation';
 import { planOn } from '@/features/diary/plan-history';
 import { localDayKeyFromMs, sleepOnsetOffsetMin } from '@/features/diary/telemetry/passive-daily';
 import {
@@ -146,6 +151,8 @@ export async function cohortSheets(
   const qualityList: PatientTelemetryQuality[] = [];
   const today = dayKey(now);
   const hasAnyPassive = diaries.some((diary) => (diary.results.passiveDaily?.length ?? 0) > 0);
+  const hasAnyIntraday = diaries.some((diary) => (diary.results.passiveIntraday?.length ?? 0) > 0);
+  const phaseVitalsRows: CohortCell[][] = [];
 
   for (const diary of diaries) {
     const { invitation, entries } = diary.results;
@@ -330,6 +337,50 @@ export async function cohortSheets(
         quality.missingByWeekdayPct.sun,
       ]);
     }
+
+    if (hasAnyIntraday) {
+      const intradayDays = diary.results.passiveIntraday ?? [];
+      const itemsById = new Map(
+        (diary.results.invitation.plan ?? []).map((item) => [item.id, item]),
+      );
+      for (const intraday of intradayDays) {
+        const dayStr = localDayKeyFromMs(intraday.dayStartMs, intraday.tzOffsetMin);
+        const obsDay = dayNumber(start, dayStr);
+        const windowStartMs = intraday.dayStartMs;
+        const windowEndMs = intraday.dayStartMs + 86_400_000;
+        const timeline = buildPkTimeline({
+          invitation: diary.results.invitation,
+          entries,
+          windowStartMs,
+          windowEndMs,
+          stepMinutes: 15,
+        });
+        const trace = buildTimelineVitalsTrace({
+          intradayDays: [intraday],
+          dailySummaries: diary.results.passiveDaily,
+          entries,
+          windowStartMs,
+          windowEndMs,
+        });
+        for (const summary of summarizeTimelinePhaseVitals(timeline, trace)) {
+          const item = itemsById.get(summary.itemId);
+          phaseVitalsRows.push([
+            code,
+            obsDay,
+            item?.atc?.join(', ') ?? '',
+            item?.drug ?? summary.itemId,
+            Math.round(summary.tmaxHours * 10) / 10,
+            summary.preDoseMeanBpm ?? '',
+            summary.peakWindowMeanBpm ?? '',
+            summary.deltaPeakVsPre ?? '',
+            summary.deltaPeakVsResting ?? '',
+            summary.declineWindowMeanBpm ?? '',
+            summary.workoutExcludedCount,
+            summary.sampleCountInPeak,
+          ]);
+        }
+      }
+    }
   }
 
   if (hasAnyPassive && qualityList.length > 0) {
@@ -469,6 +520,28 @@ export async function cohortSheets(
               'Пропуски Вс, %',
             ],
             rows: passiveQualityRows,
+          },
+        ]
+      : []),
+    ...(phaseVitalsRows.length > 0
+      ? [
+          {
+            name: 'Фазы и пульс',
+            columns: [
+              'Код',
+              'День',
+              'АТХ',
+              'Код препарата',
+              'Tmax, ч',
+              'До приёма (уд/мин)',
+              'Окно Tmax (уд/мин)',
+              'Δ пик − предприём',
+              'Δ пик − покой',
+              'Спад (уд/мин)',
+              'Исключено тренировок',
+              'Бакеты в окне пика',
+            ],
+            rows: phaseVitalsRows,
           },
         ]
       : []),

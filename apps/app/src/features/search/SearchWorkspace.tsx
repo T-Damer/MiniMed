@@ -61,7 +61,6 @@ import { isIcd11DocumentId } from '@/features/icd11/icd11-document';
 import { DocumentLibrary } from '@/features/library/DocumentLibrary';
 import { displayDocumentTitle } from '@/features/library/document-display';
 import {
-  buildDocumentLinkPhrases,
   createDocumentLinkMatcher,
   type DocumentLinkMatcher,
   documentLinkMatcherFor,
@@ -146,12 +145,13 @@ import {
 } from '@/features/search/search-scope-fallback';
 import { narrowSearchResponseForScope } from '@/features/search/search-scope-switch';
 import { RESULT_TYPE_VISUALS, resultTypeVisual } from '@/features/search/searchResultKindVisuals';
-import { prepareTitleIndex, titleIndexFor } from '@/features/search/title-index';
+import { prepareTitleIndex, readyTitleIndex, type TitleIndex } from '@/features/search/title-index';
 import { SemanticModelOffer } from '@/features/semantic/SemanticModelOffer';
 import '@/features/search/search-error.css';
 import '@/features/search/search-refresh.css';
+import '@/features/search/search-field.css';
 import { createLingeringFlag } from '@/features/search/search-skeleton';
-import { sourceCatalogOf } from '@/features/search/source-names';
+import { sourceCatalogOfSliced } from '@/features/search/source-names';
 import '@/features/search/search-results-skeleton.css';
 import { distinctNavigationDocuments } from '@/features/search/navigation-documents';
 import { browserI18n } from '@/i18n';
@@ -382,9 +382,22 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   // Resolved once: reading a JSX slot prop in both a condition (`<Show when=…>` / `classList`)
   // and its output builds duplicate component trees — for `toolStrip` that mounted two stacked
   // `<OverlayDialog>` portals into `document.body`, making closing the tools modal flicker.
+  const nativeFieldSizing =
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('field-sizing', 'content');
+  let resizeFrame: number | undefined;
   const resizeField = (element: HTMLTextAreaElement): void => {
-    if (props.active !== false && !document.hidden) resizeTextarea(element);
+    if (nativeFieldSizing || resizeFrame !== undefined) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = undefined;
+      if (element.isConnected && props.active !== false && !document.hidden)
+        resizeTextarea(element);
+    });
   };
+  onCleanup(() => {
+    if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
+  });
   const modePicker = children(() => props.modePicker);
   const toolStrip = children(() => props.toolStrip);
   const intro = children(() => props.intro);
@@ -412,10 +425,6 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   // not list follow the results (SRCHDRUG1; until 2026-11-13 they were a «По названию» strip above
   // the results that, for a drug, repeated its first results).
   const [titleQuery, setTitleQuery] = createSignal('');
-  const acceptsTitle = (document: MedicalDocumentSummary): boolean =>
-    props.core instanceof ScopedMedicalCore
-      ? props.core.acceptsDocument(document)
-      : documentMatchesSearchScope(document, props.scope);
   // Reuse the page's catalog once it is loaded. Without one, title indexing is deliberately
   // deferred until after the first answer: opening every module must not delay boot or a search.
   createEffect(() => {
@@ -438,25 +447,76 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     void available.then((result) => {
       if (!current || !result.ok || contextDocuments().length > 0) return;
       setContextDocuments(result.value);
-      const build = (): void => {
-        if (props.active === false) return;
-        prepareTitleIndex(result.value).catch((cause: unknown) => {
-          console.warn('The title index was not prepared ahead of the first query.', cause);
-        });
-      };
-      if (typeof window.requestIdleCallback === 'function')
-        window.requestIdleCallback(build, { timeout: 2000 });
-      else globalThis.setTimeout(build, 200);
     });
     onCleanup(() => {
       current = false;
     });
   });
-  const contextLinkMatcher = createMemo(() =>
-    createDocumentLinkMatcher(
-      buildDocumentLinkPhrases(context() ? contextDocuments() : [], context()?.document.id),
-    ),
-  );
+  const [preparedTitleIndex, setPreparedTitleIndex] = createSignal<{
+    readonly documents: readonly MedicalDocumentSummary[];
+    readonly index: TitleIndex;
+  }>();
+  const titleIndex = () => {
+    const prepared = preparedTitleIndex();
+    return prepared?.documents === contextDocuments() ? prepared.index : undefined;
+  };
+  createEffect(() => {
+    const documents = contextDocuments();
+    setPreparedTitleIndex(undefined);
+    if (!documents.length || props.active === false) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    void prepareTitleIndex(documents)
+      .then(() => {
+        const index = readyTitleIndex(documents);
+        if (current && index) setPreparedTitleIndex({ documents, index });
+      })
+      .catch((cause: unknown) => {
+        console.warn('The title index could not be prepared.', cause);
+      });
+  });
+  const [titleLookup, setTitleLookup] = createSignal<{
+    readonly index: TitleIndex;
+    readonly words: string;
+    readonly scope: SearchScope;
+    readonly core: MedicalCore | undefined;
+    readonly hits: readonly MedicalDocumentSummary[];
+  }>();
+  const titleHits = () => {
+    const lookup = titleLookup();
+    return lookup &&
+      lookup.words === titleQuery() &&
+      lookup.scope === props.scope &&
+      lookup.core === props.core &&
+      lookup.index === titleIndex()
+      ? lookup.hits
+      : [];
+  };
+  createEffect(() => {
+    const index = titleIndex();
+    const words = titleQuery();
+    const scope = props.scope;
+    const core = props.core;
+    if (!index || !words || scope === 'diagnosis' || scope === 'personal' || props.active === false)
+      return;
+    const pending = new AbortController();
+    onCleanup(() => pending.abort());
+    void index
+      .lookupSliced(
+        words,
+        INSTANT_TITLE_LIMIT,
+        (document) =>
+          core instanceof ScopedMedicalCore
+            ? core.acceptsDocument(document)
+            : documentMatchesSearchScope(document, scope),
+        pending.signal,
+      )
+      .then((hits) => {
+        if (!pending.signal.aborted) setTitleLookup({ index, words, scope, core, hits });
+      });
+  });
   // The matcher over every document name is built when the browser is idle, not in the task that
   // receives the list: that task already builds the home catalog (1.7 s in one piece at phone speed).
   const linkDocuments = createDeferred(() => (response() ? contextDocuments() : undefined), {
@@ -465,9 +525,12 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   // Search only needs the shared matcher to disambiguate actual results.
   const [queryLinkMatcher, setQueryLinkMatcher] =
     createSignal<DocumentLinkMatcher>(EMPTY_LINK_MATCHER);
+  const [preparedLinkDocuments, setPreparedLinkDocuments] =
+    createSignal<readonly MedicalDocumentSummary[]>();
   createEffect(() => {
     const documents = linkDocuments();
     if (!documents?.length) {
+      setPreparedLinkDocuments(undefined);
       setQueryLinkMatcher(() => EMPTY_LINK_MATCHER);
       return;
     }
@@ -476,8 +539,21 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       current = false;
     });
     void prepareDocumentLinkMatcher(documents).then(() => {
-      if (current) setQueryLinkMatcher(() => documentLinkMatcherFor(documents));
+      if (current) {
+        batch(() => {
+          setPreparedLinkDocuments(documents);
+          setQueryLinkMatcher(() => documentLinkMatcherFor(documents));
+        });
+      }
     });
+  });
+  const contextLinkMatcher = createMemo(() => {
+    const document = context()?.document;
+    const documents = preparedLinkDocuments();
+    // Never fall back to a synchronous build for a newly arrived document list.
+    return document && documents && documents === contextDocuments()
+      ? documentLinkMatcherFor(documents, document.id)
+      : EMPTY_LINK_MATCHER;
   });
   // A phrase that names several documents offers them as choices, but only those the results do
   // not already list (owner 2026-11-13: «Кветиапин» showed its card twice, above and in the list).
@@ -535,6 +611,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   let textarea: HTMLTextAreaElement | undefined;
   let analysisTimer: ReturnType<typeof setTimeout> | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let contentRefreshPending = false;
   let searchGeneration = 0;
   // Last trimmed queries that completed, so whitespace-only edits skip the heavy work entirely.
   let lastSearchedQuery = '';
@@ -631,7 +708,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     if (!words || props.scope === 'diagnosis') return [];
     const documents = contextDocuments();
     if (resultsPending() && loading() && documents.length > 0) {
-      const titles = titleIndexFor(documents).lookup(words, INSTANT_TITLE_LIMIT, acceptsTitle);
+      const titles = titleHits();
       if (titles.length) return titles;
     }
     if (
@@ -969,7 +1046,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const documents = contextDocuments();
     if (documents.length === 0) return [];
     return titleMatchesBeyondResults(
-      titleIndexFor(documents).lookup(words, TITLE_MATCH_LIMIT, acceptsTitle),
+      titleHits().slice(0, TITLE_MATCH_LIMIT),
       displayDocumentTitle,
       [
         ...shown.groups,
@@ -1196,9 +1273,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   // fragment, the link labels and the list itself — while the query re-runs behind it. The new
   // outcome replaces the list silently when identical, otherwise waits behind «Обновить».
   const handleContentChanged = (): void => {
-    setError(undefined);
-    const trimmed = query().trim();
-    if (trimmed) void runSearch(trimmed, false, { reloadContextDocuments: true });
+    if (!query().trim()) return;
+    contentRefreshPending = true;
+    scheduleSearch(query());
   };
   const handleCalculatorPacksChanged = (): void => {
     setCalculatorPacksRevision((revision) => revision + 1);
@@ -1314,7 +1391,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     }
     // A trailing space used to schedule a full second search for the identical query — the whole
     // FTS5 + vector pass ran again on the main thread just to produce the same results.
-    if (trimmed === lastSearchedQuery) {
+    if (trimmed === lastSearchedQuery && !contentRefreshPending) {
       setSearchQueued(false);
       return;
     }
@@ -1322,7 +1399,11 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     performance.mark('minimed:search:queued');
     searchTimer = setTimeout(() => {
       performance.mark('minimed:search:debounced');
-      void runSearch(trimmed, false, { autoRecord: true });
+      const reload = contentRefreshPending;
+      void runSearch(trimmed, false, {
+        autoRecord: !reload || trimmed !== lastSearchedQuery,
+        reloadContextDocuments: reload,
+      });
     }, 500);
   }
 
@@ -1411,6 +1492,16 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   ): Promise<void> {
     const rawQuery = nextQuery.trim();
     const trimmed = searchableQuery(nextQuery);
+    if (
+      trimmed &&
+      props.core &&
+      props.searchAllowed !== false &&
+      !props.catalogOnly &&
+      contentRefreshPending
+    ) {
+      contentRefreshPending = false;
+      options = { ...options, reloadContextDocuments: true };
+    }
     const specialty = options.specialty ?? props.specialty;
     const core = props.core;
     const everywhere = everywhereQuery() === trimmed;
@@ -1511,7 +1602,11 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         appendSearchHistory(rawQuery, props.scope, shownResponse, specialty, {
           auto: !recordHistory,
         });
-      if (!coreIsBaseOnly() && generation === searchGeneration && contextDocuments().length === 0) {
+      if (
+        !coreIsBaseOnly() &&
+        generation === searchGeneration &&
+        (options.reloadContextDocuments || contextDocuments().length === 0)
+      ) {
         await loadContextDocuments(core, generation, trimmed);
       }
       return;
@@ -1809,20 +1904,37 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   }
 
   // A bare source name lists the source instead of searching it.
-  const sourceListing = createMemo((): readonly MedicalDocumentSummary[] => {
+  const [sourceListing, setSourceListing] = createSignal<readonly MedicalDocumentSummary[]>([]);
+  createEffect(() => {
     const source = response()?.sourceScope;
-    if (!source || source.remainder) return [];
     const documents = contextDocuments();
-    const ids = new Set(
-      sourceCatalogOf(documents, SOURCE_COLLECTIONS)
-        .sources.filter((entry) => source.id.split('+').includes(entry.id))
-        .flatMap((entry) => entry.documentIds),
-    );
-    return distinctNavigationDocuments(
-      documents.filter(
-        (document) => ids.has(document.id) && documentMatchesSearchScope(document, props.scope),
-      ),
-    );
+    const scope = props.scope;
+    setSourceListing([]);
+    if (!source || source.remainder || !documents.length) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    void sourceCatalogOfSliced(documents, SOURCE_COLLECTIONS)
+      .then((catalog) => {
+        if (!current) return;
+        const sourceIds = new Set(source.id.split('+'));
+        const ids = new Set(
+          catalog.sources
+            .filter((entry) => sourceIds.has(entry.id))
+            .flatMap((entry) => entry.documentIds),
+        );
+        setSourceListing(
+          distinctNavigationDocuments(
+            documents.filter(
+              (document) => ids.has(document.id) && documentMatchesSearchScope(document, scope),
+            ),
+          ),
+        );
+      })
+      .catch((cause: unknown) => {
+        console.warn('The source listing could not be prepared.', cause);
+      });
   });
 
   /** Saves a finished search unless the installed data moved on while it ran. */
@@ -2033,7 +2145,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                   updateQuery(value);
                   syncToolPicker(value, caret);
                 });
-                requestAnimationFrame(() => resizeField(target));
+                resizeField(target);
               }}
               onKeyDown={handleKeyDown}
               onFocus={() => setFocused(true)}

@@ -1,0 +1,239 @@
+/* Hallmark: a single live, scaled page, not a sheet stacked over another sheet. */
+@property --history-reveal-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+:root {
+  --history-reveal-width: min(22rem, 80vw);
+  --history-reveal-scale: 0.91;
+  --history-reveal-duration: 240ms;
+  --history-reveal-background: #242d2d;
+  --history-reveal-ink: #f2ead8;
+  --history-reveal-muted: #d1d2c5;
+  --history-reveal-row: #354141;
+  --history-reveal-shadow: rgb(8 12 12 / 60%);
+}
+
+.search-history-reveal-surface {
+  overflow-x: clip;
+  /* The iOS status-cap route rules otherwise keep the exposed frame in the paper colour. */
+  background: transparent !important;
+}
+
+/* One uninterrupted canvas beneath the whole live screen. */
+:root.search-history-reveal-surface {
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--history-reveal-background) 75%, transparent),
+      transparent
+    ),
+    var(--history-reveal-art) center / cover fixed var(--history-reveal-background) !important;
+}
+
+.search-history-reveal-surface .app-shell,
+.search-history-reveal-surface .app-bottom-dock {
+  transition:
+    translate var(--history-reveal-duration) var(--motion-ease-out),
+    scale var(--history-reveal-duration) var(--motion-ease-out),
+    --history-reveal-radius var(--history-reveal-duration) var(--motion-ease-out);
+}
+
+.search-history-reveal-surface .app-shell {
+  transform-origin: left var(--history-reveal-origin, 0px);
+  border-radius: var(--history-reveal-radius, 0px);
+  /* Round the actual viewport, including the lower corners of a long, scrolled page. */
+  clip-path: inset(
+    var(--history-reveal-origin, 0px) 0
+      max(0px, calc(100% - var(--history-reveal-origin, 0px) - 100dvh)) 0 round
+      var(--history-reveal-radius, 0px)
+  );
+}
+
+.search-history-reveal-surface .app-bottom-dock {
+  transform-origin: left bottom;
+}
+
+.search-history-reveal .app-shell {
+  translate: var(--history-reveal-width) 4.5dvh;
+  scale: var(--history-reveal-scale);
+  --history-reveal-radius: 1.25rem;
+}
+
+.search-history-reveal .app-bottom-dock {
+  translate: var(--history-reveal-width) -4.5dvh;
+  scale: var(--history-reveal-scale);
+}
+
+.search-history-drawer-backdrop.search-history-drawer-backdrop--reveal {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+/* The shadow is outside the page's rounded clip and follows its viewport geometry. */
+.search-history-drawer-backdrop--reveal::before {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.25rem;
+  box-shadow: -0.375rem 0.75rem 2rem var(--history-reveal-shadow);
+  translate: var(--history-reveal-width) 4.5dvh;
+  scale: var(--history-reveal-scale);
+  transform-origin: left top;
+  pointer-events: none;
+  animation: history-reveal-shadow-in var(--history-reveal-duration) var(--motion-ease-out) both;
+  content: "";
+}
+
+.search-history-drawer-backdrop.search-history-drawer-backdrop--reveal.closing::before {
+  opacity: 0;
+  animation: history-reveal-shadow-out var(--history-reveal-duration) var(--motion-ease-out) both;
+}
+
+@keyframes history-reveal-shadow-in {
+  from {
+    translate: 0 0;
+    scale: 1;
+    border-radius: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes history-reveal-shadow-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    translate: 0 0;
+    scale: 1;
+    border-radius: 0;
+    opacity: 0;
+  }
+}
+
+.search-history-drawer-backdrop.search-history-drawer-backdrop--reveal.closing {
+  pointer-events: auto;
+  animation: none;
+}
+
+.search-history-drawer-backdrop.search-history-drawer-backdrop--reveal.closing
+  .search-history-panel--reveal {
+  animation-duration: var(--history-reveal-duration);
+}
+
+.search-history-drawer-backdrop--reveal .search-history-panel--reveal {
+  box-sizing: border-box;
+  width: var(--history-reveal-width);
+  border-radius: 0;
+  box-shadow: none;
+  animation-duration: var(--history-reveal-duration);
+  color: var(--history-reveal-ink);
+  background: transparent;
+  --theme-text: var(--history-reveal-ink);
+  --theme-text-muted: var(--history-reveal-muted);
+  --ink-faint: var(--history-reveal-muted);
+  --theme-link: var(--history-reveal-ink);
+  --theme-surface-raised: var(--history-reveal-row);
+  --theme-border: color-mix(in srgb, var(--history-reveal-ink) 20%, transparent);
+  --theme-hover-surface: color-mix(
+    in srgb,
+    var(--history-reveal-row) 75%,
+    var(--history-reveal-ink)
+  );
+}
+
+.search-history-panel--reveal .search-history-panel__list {
+  gap: 0.45rem;
+}
+
+.search-history-panel--reveal .search-history-panel__entry {
+  border-radius: 0.85rem;
+  overflow: clip;
+  min-height: 3.25rem;
+}
+
+.search-history-panel--reveal .search-history-panel-body,
+.search-history-panel--reveal .search-history-panel-footer {
+  position: relative;
+}
+
+.search-history-panel--reveal .search-history-panel__status {
+  background: transparent;
+}
+
+.search-history-panel--reveal .search-history-panel-body {
+  overscroll-behavior: contain;
+  padding-top: 0.75rem;
+  height: 100%;
+  box-sizing: border-box;
+  scrollbar-color: var(--history-reveal-muted) transparent;
+  scrollbar-width: thin;
+}
+
+.search-history-panel--reveal .search-history-panel-empty {
+  display: grid;
+  min-height: 100%;
+  box-sizing: border-box;
+  place-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-history-reveal-surface .app-shell,
+  .search-history-reveal-surface .app-bottom-dock {
+    transition: none;
+  }
+  .search-history-panel--reveal,
+  .search-history-drawer-backdrop--reveal::before,
+  .search-history-drawer-backdrop.search-history-drawer-backdrop--reveal.closing::before {
+    animation: none;
+  }
+}
+
+:root[data-motion="off"].search-history-reveal-surface .app-shell,
+:root[data-motion="off"].search-history-reveal-surface .app-bottom-dock {
+  transition: none;
+}
+
+:root[data-motion="off"] .search-history-drawer-backdrop--reveal::before,
+:root[data-motion="off"] .search-history-drawer-backdrop--reveal.closing::before {
+  animation: none;
+}
+
+.search-history-panel__scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  --theme-scrollbar-thumb: var(--history-reveal-muted);
+}
+
+.search-history-panel__scroll::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.75rem;
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--history-reveal-background) 78%, transparent)
+  );
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--motion-ease-out);
+  content: "";
+}
+
+.search-history-panel__scroll:has(.scroll-indicator__cue--shown)::after {
+  opacity: 1;
+}
+
+.search-history-panel__scroll-indicator .scroll-indicator__cue {
+  visibility: hidden;
+}
+
+.search-history-panel--reveal .search-history-panel-footer {
+  border: 0;
+  min-height: 2rem;
+  justify-content: flex-start;
+  color: var(--history-reveal-muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
+}

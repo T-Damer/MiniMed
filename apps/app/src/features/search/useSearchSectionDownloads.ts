@@ -84,15 +84,26 @@ export function useSearchSectionDownloads(open: Accessor<boolean>, connect: () =
       unsubscribeRuntime?.();
     });
     onCleanup(subscribeAppPreferences(() => setPreferenceRevision((value) => value + 1)));
-    window.addEventListener(CONTENT_CHANGED_EVENT, refresh);
-    onCleanup(() => window.removeEventListener(CONTENT_CHANGED_EVENT, refresh));
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleRefresh = (): void => {
+      if (refreshTimer !== undefined) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        if (!disposed) refresh();
+      }, 100);
+    };
+    window.addEventListener(CONTENT_CHANGED_EVENT, scheduleRefresh);
+    onCleanup(() => {
+      window.removeEventListener(CONTENT_CHANGED_EVENT, scheduleRefresh);
+      clearTimeout(refreshTimer);
+    });
     onCleanup(
       subscribeContentModuleRuntime((current) => {
         if (disposed) return;
         unsubscribeRuntime?.();
         setReady(false);
         setRuntime(current);
-        unsubscribeRuntime = current.subscribe(refresh);
+        unsubscribeRuntime = current.subscribe(scheduleRefresh);
         refresh();
         void current
           .whenLocalPackagedModulesReady()

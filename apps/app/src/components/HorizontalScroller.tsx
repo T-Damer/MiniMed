@@ -74,6 +74,12 @@ function enqueueLightMeasure(task: LightMeasureTask): void {
 }
 
 export function HorizontalScroller(props: HorizontalScrollerProps): JSX.Element {
+  // A hidden bar needs no JS scrollbar on touch screens. Native momentum scrolling also
+  // avoids OverlayScrollbars' deferred wrapping/measurement during the reader's first paint.
+  const nativeTouchScroll =
+    typeof window !== 'undefined' &&
+    (document.documentElement.classList.contains('platform-android') ||
+      window.matchMedia?.('(pointer: coarse)').matches);
   let scroller: OverlayScrollbarsComponentRef | undefined;
   let lastScrollLeft = 0;
   const [canScrollPrevious, setCanScrollPrevious] = createSignal(false);
@@ -115,6 +121,12 @@ export function HorizontalScroller(props: HorizontalScrollerProps): JSX.Element 
   const handleScroll = (): void => measureSoon(true);
   onMount(() => {
     const viewport = lightViewport;
+    if (viewport && !props.light && typeof ResizeObserver !== 'undefined') {
+      const sizes = new ResizeObserver(() => measureSoon(false));
+      sizes.observe(viewport);
+      for (const child of Array.from(viewport.children)) sizes.observe(child);
+      onCleanup(() => sizes.disconnect());
+    }
     if (!viewport || typeof IntersectionObserver === 'undefined') {
       if (viewport) measureSoon(false);
       return;
@@ -155,7 +167,7 @@ export function HorizontalScroller(props: HorizontalScrollerProps): JSX.Element 
         </button>
       </Show>
       <Show
-        when={!props.light}
+        when={!props.light && !(nativeTouchScroll && props.hideScrollbar !== false)}
         fallback={
           <div
             ref={(element) => {

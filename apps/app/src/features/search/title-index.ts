@@ -26,6 +26,12 @@ export interface TitleIndex {
     limit: number,
     accept?: (document: MedicalDocumentSummary) => boolean,
   ): readonly MedicalDocumentSummary[];
+  lookupSliced(
+    query: string,
+    limit: number,
+    accept: (document: MedicalDocumentSummary) => boolean,
+    signal: AbortSignal,
+  ): Promise<readonly MedicalDocumentSummary[]>;
   readonly stats: TitleIndexStats;
 }
 
@@ -61,7 +67,10 @@ export function buildTitleIndex(documents: readonly MedicalDocumentSummary[]): T
   titles.forEach((title, index) => {
     indexTitleWords(title, index, byWord);
   });
-  return finishTitleIndex(documents, titles, byWord, startedAt);
+  const steps = finishTitleIndexSteps(documents, titles, byWord, startedAt);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }
 
 /**
@@ -82,7 +91,14 @@ export async function buildTitleIndexSliced(
     const due = slice();
     if (due) await due;
   }
-  return finishTitleIndex(documents, titles, byWord, startedAt);
+  const steps = finishTitleIndexSteps(documents, titles, byWord, startedAt);
+  let step = steps.next();
+  while (!step.done) {
+    const due = slice();
+    if (due) await due;
+    step = steps.next();
+  }
+  return step.value;
 }
 
 function foldedTitle(document: MedicalDocumentSummary): string {
@@ -98,43 +114,150 @@ function indexTitleWords(title: string, index: number, byWord: Map<string, numbe
   }
 }
 
-function finishTitleIndex(
+/** Sort bounded runs, then merge them with a yield point for every word. */
+function* sortedWords(keys: Iterable<string>): Generator<undefined, string[], undefined> {
+  const runSize = 256;
+  let runs: string[][] = [];
+  let run: string[] = [];
+  for (const word of keys) {
+    run.push(word);
+    if (run.length === runSize) {
+      runs.push(run.sort());
+      run = [];
+    }
+    yield;
+  }
+  if (run.length) runs.push(run.sort());
+  while (runs.length > 1) {
+    const merged: string[][] = [];
+    for (let at = 0; at < runs.length; at += 2) {
+      const left = runs[at] ?? [];
+      const right = runs[at + 1] ?? [];
+      const next: string[] = [];
+      let i = 0;
+      let j = 0;
+      while (i < left.length || j < right.length) {
+        const a = left[i];
+        const b = right[j];
+        if (b === undefined || (a !== undefined && a <= b)) {
+          if (a !== undefined) next.push(a);
+          i++;
+        } else {
+          next.push(b);
+          j++;
+        }
+        yield;
+      }
+      merged.push(next);
+    }
+    runs = merged;
+  }
+  return runs[0] ?? [];
+}
+
+function* finishTitleIndexSteps(
   documents: readonly MedicalDocumentSummary[],
   titles: readonly string[],
   byWord: ReadonlyMap<string, number[]>,
   startedAt: number,
-): TitleIndex {
+): Generator<undefined, TitleIndex, undefined> {
   // A module pointer whose document is installed is the same answer twice: the document stays.
-  const ids = new Set(documents.map((document) => document.id));
-  const installedPointer = documents.map((document) => {
+  const ids = new Set<string>();
+  for (const document of documents) {
+    ids.add(document.id);
+    yield;
+  }
+  const installedPointer: boolean[] = [];
+  for (const document of documents) {
     const target = document.metadata?.['targetDocumentId'];
-    return typeof target === 'string' && ids.has(target);
-  });
-  const words = [...byWord.keys()].toSorted();
+    installedPointer.push(typeof target === 'string' && ids.has(target));
+    yield;
+  }
+  const words = yield* sortedWords(byWord.keys());
   const offsets = new Uint32Array(words.length + 1);
   let total = 0;
-  words.forEach((word, index) => {
+  let characters = 0;
+  for (const [index, word] of words.entries()) {
     offsets[index] = total;
     total += byWord.get(word)?.length ?? 0;
-  });
+    characters += word.length;
+    yield;
+  }
   offsets[words.length] = total;
   const postings = new Uint32Array(total);
-  words.forEach((word, index) => {
+  for (const [index, word] of words.entries()) {
     postings.set(byWord.get(word) ?? [], offsets[index] ?? 0);
-  });
-  let characters = 0;
-  for (const word of words) characters += word.length;
+    yield;
+  }
 
   /** Documents with a title word that starts with `prefix`. */
-  const matching = (prefix: string): Set<number> => {
+  function* matching(prefix: string): Generator<undefined, Set<number>, undefined> {
     const found = new Set<number>();
     for (let index = lowerBound(words, prefix); index < words.length; index += 1) {
       if (!(words[index] ?? '').startsWith(prefix)) break;
       const end = offsets[index + 1] ?? 0;
-      for (let at = offsets[index] ?? 0; at < end; at += 1) found.add(postings[at] ?? 0);
+      for (let at = offsets[index] ?? 0; at < end; at += 1) {
+        found.add(postings[at] ?? 0);
+        yield;
+      }
     }
     return found;
-  };
+  }
+
+  function* lookupSteps(
+    query: string,
+    limit: number,
+    accept?: (document: MedicalDocumentSummary) => boolean,
+  ): Generator<undefined, readonly MedicalDocumentSummary[], undefined> {
+    const queryWords = [...new Set(titleWords(query))];
+    if (
+      limit <= 0 ||
+      queryWords.length === 0 ||
+      queryWords.length > MAX_QUERY_WORDS ||
+      queryWords.some((word) => word.length < MIN_QUERY_WORD)
+    )
+      return [];
+    let candidates: Set<number> | undefined;
+    for (const word of queryWords.toSorted((left, right) => right.length - left.length)) {
+      const found = yield* matching(word);
+      if (candidates) {
+        for (const index of candidates) {
+          if (!found.has(index)) candidates.delete(index);
+          yield;
+        }
+      } else {
+        candidates = found;
+      }
+      if (candidates.size === 0) return [];
+    }
+    const phrase = queryWords.join(' ');
+    const rank = (index: number): number => {
+      const title = titles[index] ?? '';
+      const words: readonly string[] = title.match(WORD) ?? [];
+      if (words.join(' ') === phrase) return 0;
+      if (title.startsWith(phrase)) return 1;
+      if (queryWords.every((word) => words.includes(word))) return 2;
+      return 3;
+    };
+    // Only a handful of title hits are displayed. Keep the best ones instead of sorting every hit.
+    const best: { index: number; rank: number }[] = [];
+    for (const index of candidates ?? []) {
+      yield;
+      const document = documents[index];
+      if (!document || installedPointer[index] || (accept && !accept(document))) continue;
+      const candidate = { index, rank: rank(index) };
+      const at = best.findIndex(
+        (other) =>
+          (candidate.rank - other.rank ||
+            (titles[index]?.length ?? 0) - (titles[other.index]?.length ?? 0) ||
+            index - other.index) < 0,
+      );
+      if (at >= 0) best.splice(at, 0, candidate);
+      else if (best.length < limit) best.push(candidate);
+      if (best.length > limit) best.pop();
+    }
+    return best.map(({ index }) => documents[index] as MedicalDocumentSummary);
+  }
 
   return {
     stats: {
@@ -145,47 +268,22 @@ function finishTitleIndex(
       buildMs: Math.round(performance.now() - startedAt),
     },
     lookup(query, limit, accept) {
-      const queryWords = [...new Set(titleWords(query))];
-      if (
-        queryWords.length === 0 ||
-        queryWords.length > MAX_QUERY_WORDS ||
-        queryWords.some((word) => word.length < MIN_QUERY_WORD)
-      ) {
-        return [];
+      const steps = lookupSteps(query, limit, accept);
+      let step = steps.next();
+      while (!step.done) step = steps.next();
+      return step.value;
+    },
+    async lookupSliced(query, limit, accept, signal) {
+      const steps = lookupSteps(query, limit, accept);
+      const slice = createTimeSlicer();
+      let step = steps.next();
+      while (!step.done) {
+        if (signal.aborted) return [];
+        const due = slice();
+        if (due) await due;
+        step = steps.next();
       }
-      let candidates: Set<number> | undefined;
-      for (const word of queryWords.toSorted((left, right) => right.length - left.length)) {
-        const found = matching(word);
-        candidates = candidates
-          ? new Set([...candidates].filter((index) => found.has(index)))
-          : found;
-        if (candidates.size === 0) return [];
-      }
-      const phrase = queryWords.join(' ');
-      const rank = (index: number): number => {
-        const title = titles[index] ?? '';
-        const words: readonly string[] = title.match(WORD) ?? [];
-        if (words.join(' ') === phrase) return 0;
-        if (title.startsWith(phrase)) return 1;
-        if (queryWords.every((word) => words.includes(word))) return 2;
-        return 3;
-      };
-      return [...(candidates ?? [])]
-        .map((index) => ({ index, rank: rank(index) }))
-        .filter(({ index }) => {
-          const document = documents[index];
-          return (
-            document !== undefined && !installedPointer[index] && (!accept || accept(document))
-          );
-        })
-        .toSorted(
-          (left, right) =>
-            left.rank - right.rank ||
-            (titles[left.index]?.length ?? 0) - (titles[right.index]?.length ?? 0) ||
-            left.index - right.index,
-        )
-        .slice(0, limit)
-        .map(({ index }) => documents[index] as MedicalDocumentSummary);
+      return signal.aborted ? [] : step.value;
     },
   };
 }
@@ -201,8 +299,7 @@ export function prepareTitleIndex(documents: readonly MedicalDocumentSummary[]):
   if (!running) {
     running = buildTitleIndexSliced(documents, createTimeSlicer())
       .then((index) => {
-        // A query that needed the index meanwhile has built it in one piece.
-        if (!built.has(documents)) built.set(documents, index);
+        built.set(documents, index);
       })
       .finally(() => {
         building.delete(documents);
@@ -212,12 +309,9 @@ export function prepareTitleIndex(documents: readonly MedicalDocumentSummary[]):
   return running;
 }
 
-/** One index per document list: the search screens share it. */
-export function titleIndexFor(documents: readonly MedicalDocumentSummary[]): TitleIndex {
-  let index = built.get(documents);
-  if (!index) {
-    index = buildTitleIndex(documents);
-    built.set(documents, index);
-  }
-  return index;
+/** Never build a missing index synchronously in a reactive render. */
+export function readyTitleIndex(
+  documents: readonly MedicalDocumentSummary[],
+): TitleIndex | undefined {
+  return built.get(documents);
 }

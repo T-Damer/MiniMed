@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSourceCatalog,
   detectSourceNameIntent,
+  detectSourceNameIntentSliced,
   labelPhrases,
   type SourceCollection,
+  sourceCatalogOfSliced,
 } from '@/features/search/source-names';
 
 function descriptor(
@@ -81,6 +83,18 @@ describe('labelPhrases', () => {
 });
 
 describe('buildSourceCatalog', () => {
+  it('shares sliced preparation and preserves title exclusion and named-source matching', async () => {
+    const pending = sourceCatalogOfSliced(DOCUMENTS, COLLECTIONS);
+    expect(sourceCatalogOfSliced(DOCUMENTS, COLLECTIONS)).toBe(pending);
+    const catalog = await pending;
+    expect(catalog.sources).toEqual(CATALOG.sources);
+    for (const query of ['Аллмед', 'Красота и медицина', 'пневмония', 'МКБ-11']) {
+      expect(await detectSourceNameIntentSliced(query, catalog)).toEqual(
+        detectSourceNameIntent(query, CATALOG),
+      );
+    }
+  });
+
   it('lists sources by metadata and declared collections, without tiny or descriptive ones', () => {
     expect(CATALOG.sources.map((source) => source.label).toSorted()).toEqual([
       'Allmed',

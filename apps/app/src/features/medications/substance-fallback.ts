@@ -1,5 +1,5 @@
 import {
-  parseSubstanceFallbackAsset,
+  parseSubstanceFallbackAssetSliced,
   type SubstanceFallbackAsset,
 } from '@/features/medications/instruction-fallback';
 
@@ -13,7 +13,7 @@ let pending: Promise<SubstanceFallbackAsset> | undefined;
 
 export function loadSubstanceFallback(): Promise<SubstanceFallbackAsset> {
   pending ??= import('@/features/medications/substance-fallback.json')
-    .then((module) => parseSubstanceFallbackAsset(module.default))
+    .then((module) => parseSubstanceFallbackAssetSliced(module.default))
     .catch((error: unknown) => {
       pending = undefined;
       throw error;

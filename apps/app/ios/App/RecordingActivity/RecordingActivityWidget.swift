@@ -4,6 +4,13 @@ import SwiftUI
 import WidgetKit
 
 @main
+struct MiniMedActivityBundle: WidgetBundle {
+    var body: some Widget {
+        RecordingActivityWidget()
+        SignumSessionLiveActivity()
+    }
+}
+
 struct RecordingActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RecordingActivityAttributes.self) { context in

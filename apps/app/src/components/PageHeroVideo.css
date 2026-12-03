@@ -1,0 +1,10 @@
+/* Hallmark: one atmospheric artwork, the search actions remain the focal point. */
+.page-hero-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+  opacity: 0.92;
+  pointer-events: none;
+}

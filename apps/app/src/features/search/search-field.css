@@ -1,0 +1,8 @@
+/* Let the browser size the field during normal layout rather than forcing a layout per input. */
+@supports (field-sizing: content) {
+  .query-sheet__input {
+    field-sizing: content;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+}

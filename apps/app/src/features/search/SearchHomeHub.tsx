@@ -1,4 +1,4 @@
-import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import { batch, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
@@ -273,8 +273,10 @@ export function SearchHomeHub(props: {
   });
 
   const openGroup = (groupId: HomeHubGroupId): void => {
-    setDisplayedGroup(groupId);
-    setActiveGroup(groupId);
+    batch(() => {
+      setDisplayedGroup(groupId);
+      setActiveGroup(groupId);
+    });
   };
 
   const activateSheetItem = (item: HomeHubSheetItem): void => {

@@ -1,20 +1,23 @@
-import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import inkPoster from '@/assets/search-ink.jpg';
 import { AppGlyph } from '@/components/AppGlyph';
+import { ScrollIndicator } from '@/components/ScrollIndicator';
 import { searchGroupLabel } from '@/features/search/searchCatalog';
 import { hapticFeedback } from '@/state/haptics';
 import { createHorizontalGestureManager } from '@/state/horizontal-gesture';
+import { motionMs } from '@/state/motion';
 import {
-  clearSearchHistory,
   loadSearchHistory,
-  removeSearchHistoryEntry,
   SEARCH_HISTORY_EVENT,
   type SearchHistoryEntry,
 } from '@/state/search-history';
-import { GITHUB_REPOSITORY_URL, RELEASE_VERSION } from '../../../../../release';
+import { useHistoryLayer } from '@/state/use-history-layer';
+import { RELEASE_VERSION } from '../../../../../release';
+import '@/features/history/search-history-reveal.css';
 
 const HISTORY_LIMIT = 12;
-const CLOSE_DURATION_MS = 180;
+const CLOSE_DURATION_MS = 240;
 const HISTORY_EDGE_WIDTH_PX = 52;
 
 interface SearchHistoryPanelProps {
@@ -59,14 +62,14 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
   const [entries, setEntries] = createSignal<readonly SearchHistoryEntry[]>([]);
   const [open, setOpen] = createSignal(false);
   const [closing, setClosing] = createSignal(false);
-  // «Очистить историю?» replaces the footer row until the doctor confirms or cancels.
-  const [confirmClear, setConfirmClear] = createSignal(false);
   const swipe = createHorizontalGestureManager({
     thresholdPx: 64,
     axisLockPx: 9,
     velocityThresholdPxPerMs: 0.5,
   });
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  let trigger: HTMLButtonElement | undefined;
+  let scrollBody: HTMLDivElement | undefined;
   /** The press began on the backdrop (not a swipe out of the panel that ended there). */
   let pressedBackdrop = false;
   let swipeMode: 'open' | 'close' | undefined;
@@ -80,9 +83,38 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
     closeTimer = setTimeout(() => {
       setOpen(false);
       setClosing(false);
-      setConfirmClear(false);
-    }, CLOSE_DURATION_MS);
+    }, motionMs(CLOSE_DURATION_MS));
   };
+  useHistoryLayer(() => open() && !closing(), close);
+  // Scale the live screen rather than a screenshot; keep its scroll position and controls intact.
+  createEffect(() => {
+    const root = document.documentElement;
+    const expanded = open() && !closing();
+    if (expanded) root.style.setProperty('--history-reveal-origin', `${window.scrollY}px`);
+    if (open()) root.style.setProperty('--history-reveal-art', `url("${inkPoster}")`);
+    else root.style.removeProperty('--history-reveal-art');
+    root.classList.toggle('search-history-reveal', expanded);
+    root.classList.toggle('search-history-reveal-surface', open());
+    document.body.classList.toggle('search-history-reveal-surface', open());
+  });
+  createEffect(() => {
+    if (!open()) return;
+    const targets = [
+      document.querySelector<HTMLElement>('.app-shell'),
+      document.querySelector<HTMLElement>('.app-bottom-dock'),
+    ].filter((element): element is HTMLElement => element !== null);
+    const changed = targets.filter((element) => !element.inert);
+    for (const element of changed) element.inert = true;
+    queueMicrotask(() =>
+      document
+        .querySelector<HTMLElement>('.search-history-panel--reveal')
+        ?.focus({ preventScroll: true }),
+    );
+    onCleanup(() => {
+      for (const element of changed) element.inert = false;
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    });
+  });
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') close();
   };
@@ -138,12 +170,20 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
     window.removeEventListener('pointerup', clearSwipe);
     window.removeEventListener('pointercancel', clearSwipe);
     if (closeTimer) clearTimeout(closeTimer);
+    document.documentElement.classList.remove(
+      'search-history-reveal',
+      'search-history-reveal-surface',
+    );
+    document.documentElement.style.removeProperty('--history-reveal-origin');
+    document.documentElement.style.removeProperty('--history-reveal-art');
+    document.body.classList.remove('search-history-reveal-surface');
   });
 
   return (
     <>
       <button
         class="search-history-fab"
+        ref={trigger}
         type="button"
         data-search-back={props.back ? '' : undefined}
         aria-label={
@@ -173,9 +213,9 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
 
       <Show when={open()}>
         <Portal>
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: the dimmed area outside the drawer; Escape and «Закрыть историю» are the keyboard path. */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: the dimmed area outside the drawer; Escape and browser Back are the keyboard path. */}
           <div
-            class="search-history-drawer-backdrop"
+            class="search-history-drawer-backdrop search-history-drawer-backdrop--reveal"
             classList={{ closing: closing() }}
             role="presentation"
             // On click, not pointerdown: the closing backdrop stops catching pointers at once, so a
@@ -187,135 +227,52 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
               if (pressedBackdrop && event.target === event.currentTarget) close();
             }}
           >
-            <aside class="search-history-panel" aria-label="Недавние поисковые запросы">
-              {/* Under the status bar: the shell's dark bar, so its light icons stay readable. */}
+            <aside
+              class="search-history-panel search-history-panel--reveal"
+              aria-label="Недавние поисковые запросы"
+              tabIndex={-1}
+            >
               <div class="search-history-panel__status" aria-hidden="true" />
-              <header class="search-history-panel-header">
-                <div>
-                  <span>
-                    <AppGlyph name="history" />
-                    Недавние запросы
-                  </span>
-                  <small>{entries().length}</small>
+              <div class="search-history-panel__scroll">
+                <div class="search-history-panel-body" ref={scrollBody}>
+                  <Show
+                    when={entries().length > 0}
+                    fallback={<p class="search-history-panel-empty">Нет недавних запросов</p>}
+                  >
+                    <ol class="search-history-panel__list">
+                      <For each={entries()}>
+                        {(entry) => (
+                          <li class="search-history-panel__entry">
+                            <button
+                              class="search-history-panel-replay"
+                              type="button"
+                              title={entry.query}
+                              onClick={() => {
+                                props.onReplay(entry);
+                                close();
+                              }}
+                            >
+                              <strong class="search-history-panel-replay__query">
+                                {entry.query}
+                              </strong>
+                              <small class="search-history-panel-replay__meta">
+                                {entryMeta(entry)}
+                              </small>
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ol>
+                  </Show>
                 </div>
-                <button
-                  type="button"
-                  class="search-history-panel-header__close"
-                  aria-label="Закрыть историю"
-                  title="Закрыть историю"
-                  onClick={close}
-                >
-                  <AppGlyph name="close" class="search-history-panel-header__close-icon" />
-                </button>
-              </header>
 
-              <div class="search-history-panel-body">
-                <Show
-                  when={entries().length > 0}
-                  fallback={
-                    <p class="search-history-panel-empty">
-                      История появится после первого поиска и останется только на этом устройстве.
-                    </p>
-                  }
-                >
-                  <ol>
-                    <For each={entries()}>
-                      {(entry) => (
-                        <li>
-                          <button
-                            class="search-history-panel-replay"
-                            type="button"
-                            title={entry.query}
-                            onClick={() => {
-                              props.onReplay(entry);
-                              close();
-                            }}
-                          >
-                            <strong>{entry.query}</strong>
-                            <small class="search-history-panel-replay__meta">
-                              {entryMeta(entry)}
-                            </small>
-                          </button>
-                          <button
-                            class="search-history-panel-remove"
-                            type="button"
-                            aria-label={`Удалить запрос: ${entry.query}`}
-                            title="Удалить запрос"
-                            onClick={() =>
-                              setEntries(removeSearchHistoryEntry(entry.id).slice(0, HISTORY_LIMIT))
-                            }
-                          >
-                            <AppGlyph name="close" class="search-history-panel-remove__icon" />
-                          </button>
-                        </li>
-                      )}
-                    </For>
-                  </ol>
-                </Show>
+                <ScrollIndicator
+                  target={() => scrollBody}
+                  class="search-history-panel__scroll-indicator"
+                />
               </div>
-
-              <footer
-                class="search-history-panel-footer"
-                classList={{ 'search-history-panel-footer--confirm': confirmClear() }}
-              >
-                <Show
-                  when={confirmClear()}
-                  fallback={
-                    <>
-                      <p class="search-history-panel-footer__meta">
-                        <span class="search-history-panel-footer__version">v{RELEASE_VERSION}</span>
-                        <span aria-hidden="true">·</span>
-                        <a
-                          class="search-history-panel-footer__link"
-                          href={GITHUB_REPOSITORY_URL}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          GitHub
-                        </a>
-                      </p>
-                      <Show when={entries().length > 0}>
-                        <button
-                          type="button"
-                          class="search-history-panel-footer__button search-history-panel-footer__button--clear"
-                          aria-label="Очистить историю"
-                          title="Очистить историю"
-                          onClick={() => setConfirmClear(true)}
-                        >
-                          <AppGlyph name="trash" class="search-history-panel-footer__icon" />
-                        </button>
-                      </Show>
-                    </>
-                  }
-                >
-                  <p class="search-history-panel-footer__question" role="status">
-                    Очистить историю?
-                  </p>
-                  <div class="search-history-panel-footer__actions">
-                    <button
-                      type="button"
-                      class="search-history-panel-footer__button"
-                      aria-label="Не очищать"
-                      title="Не очищать"
-                      onClick={() => setConfirmClear(false)}
-                    >
-                      <AppGlyph name="close" class="search-history-panel-footer__icon" />
-                    </button>
-                    <button
-                      type="button"
-                      class="search-history-panel-footer__button search-history-panel-footer__button--confirm"
-                      aria-label="Да, очистить"
-                      title="Да, очистить"
-                      onClick={() => {
-                        clearSearchHistory();
-                        setEntries([]);
-                        setConfirmClear(false);
-                      }}
-                    >
-                      <AppGlyph name="check" class="search-history-panel-footer__icon" />
-                    </button>
-                  </div>
-                </Show>
+              <footer class="search-history-panel-footer">
+                <span class="search-history-panel-footer__version">v{RELEASE_VERSION}</span>
               </footer>
             </aside>
           </div>

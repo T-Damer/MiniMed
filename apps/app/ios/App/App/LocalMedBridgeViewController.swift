@@ -8,6 +8,7 @@ final class LocalMedBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(LocalMedHealthTelemetryPlugin())
         if #available(iOS 16.2, *) {
             bridge?.registerPluginInstance(LocalMedRecordingActivityPlugin())
+            bridge?.registerPluginInstance(LocalMedSignumWidgetPlugin())
         }
     }
 }

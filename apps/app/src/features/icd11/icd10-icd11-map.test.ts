@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { icd10ChapterOf } from '@/features/icd11/icd10-chapters';
 import {
@@ -6,7 +6,10 @@ import {
   type Icd10Icd11Ref,
   type Icd10Icd11TargetRow,
   icd10ToIcd11,
+  icd11ForIcd10,
+  icd11ForIcd10Codes,
   loadIcd10Icd11Data,
+  type MappingResponse,
   normalizeIcd10Code,
   parseIcd10Icd11Data,
 } from '@/features/icd11/icd10-icd11-map';
@@ -221,4 +224,35 @@ describe('bundled asset', () => {
     expect(result?.oneCategory?.code).toBe('8A6Z');
     expect(result?.oneCategory?.documentId).toBe('who.icd11.mms.1397288146.unspecified');
   });
+});
+
+it('routes concurrent normalized requests through one mapping worker', async () => {
+  const requests: { id: number; codes: readonly string[] }[] = [];
+  let receive: ((event: { data: MappingResponse }) => void) | undefined;
+  class MappingWorker {
+    set onmessage(handler: (event: { data: MappingResponse }) => void) {
+      receive = handler;
+    }
+    postMessage(request: { id: number; codes: readonly string[] }): void {
+      requests.push(request);
+    }
+  }
+  vi.stubGlobal('Worker', MappingWorker);
+  try {
+    const first = icd11ForIcd10Codes(['g40.9', 'G40.9', 'A00', 'bad']);
+    const second = icd11ForIcd10('J18.9');
+    expect(requests.map((request) => request.codes)).toEqual([['G40.9', 'A00'], ['J18.9']]);
+    for (const request of [...requests].reverse()) {
+      receive?.({
+        data: {
+          id: request.id,
+          results: request.codes.flatMap((code) => icd10ToIcd11(FIXTURE, code) ?? []),
+        },
+      });
+    }
+    expect(await first).toEqual([icd10ToIcd11(FIXTURE, 'G40.9'), icd10ToIcd11(FIXTURE, 'A00')]);
+    expect(await second).toEqual(icd10ToIcd11(FIXTURE, 'J18.9'));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -7,7 +7,7 @@ import type { PageHero } from '@/components/PageHero';
  * chrome.
  */
 export const PAGE_HEROES = {
-  search: { ambient: 'ecg' },
+  search: { ambient: 'ink' },
   news: { emblem: 'newspaper' },
   settings: { emblem: 'system' },
   assessments: { emblem: 'list-checks' },

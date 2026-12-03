@@ -134,6 +134,13 @@ export const PASSIVE_DAILY_RECORD_PREFIX = 'pd-';
 export const DIARY_PASSIVE_DAILY_RECORD = /^pd-(\d{12,15})$/u;
 export const MAX_PASSIVE_DAILY_SUMMARIES = 365;
 
+export const PASSIVE_INTRADAY_RECORD_PREFIX = 'pi-';
+/** `pi-<dayStartMs>`: Unix timestamp (ms) of local midnight for intraday 15-min vitals buckets. */
+export const DIARY_PASSIVE_INTRADAY_RECORD = /^pi-(\d{12,15})$/u;
+/** Retention window for E2EE intraday vitals shared with the clinician (last 14 days). */
+export const MAX_PASSIVE_INTRADAY_DAYS = 14;
+export const PASSIVE_INTRADAY_BUCKET_MINUTES = 15;
+
 const PASSIVE_MIN_UNIX_MS = 946_684_800_000; // 2000-01-01T00:00:00Z
 const PASSIVE_MAX_UNIX_MS = 4_102_444_800_000; // 2100-01-01T00:00:00Z
 const PASSIVE_MS_PER_DAY = 86_400_000;
@@ -243,6 +250,101 @@ export const PassiveDailySummarySchema = z
     }
   });
 export type PassiveDailySummary = z.infer<typeof PassiveDailySummarySchema>;
+
+/** One 15-minute heart-rate bucket anchored to absolute local wall-clock slots. */
+export const PassiveIntradayHrBucketSchema = z
+  .object({
+    bucketStartMs: z.number().int().min(PASSIVE_MIN_UNIX_MS).max(PASSIVE_MAX_UNIX_MS),
+    meanBpm: z.number().min(25).max(240),
+    minBpm: z.number().min(25).max(240),
+    maxBpm: z.number().min(25).max(240),
+    sampleCount: z.number().int().min(1).max(3600),
+    /** True when bucket overlaps a recorded workout/exercise session (excluded from dose stats). */
+    inWorkout: z.boolean().optional(),
+    /** True when bucket overlaps a sleep session. */
+    inSleep: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((bucket, ctx) => {
+    if (bucket.minBpm > bucket.meanBpm + 0.5 || bucket.maxBpm < bucket.meanBpm - 0.5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['meanBpm'],
+        message: 'meanBpm must lie within [minBpm, maxBpm]',
+      });
+    }
+  });
+export type PassiveIntradayHrBucket = z.infer<typeof PassiveIntradayHrBucketSchema>;
+
+/** One sparse blood-pressure reading (from HealthKit, Health Connect, or manual cuff). */
+export const PassiveBloodPressurePointSchema = z
+  .object({
+    atMs: z.number().int().min(PASSIVE_MIN_UNIX_MS).max(PASSIVE_MAX_UNIX_MS),
+    systolic: z.number().min(50).max(280),
+    diastolic: z.number().min(30).max(200),
+  })
+  .strict()
+  .superRefine((point, ctx) => {
+    if (point.diastolic >= point.systolic) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['diastolic'],
+        message: 'diastolic must be strictly lower than systolic',
+      });
+    }
+  });
+export type PassiveBloodPressurePoint = z.infer<typeof PassiveBloodPressurePointSchema>;
+
+/**
+ * Signed, E2EE intraday vitals day (15-min HR buckets + sparse BP points) shared ONLY when
+ * the patient enables the separate intraday opt-in consent. Bounded to the newest 14 days.
+ */
+export const PassiveIntradayDaySchema = z
+  .object({
+    kind: z.literal('passive_intraday'),
+    dayStartMs: z.number().int().min(PASSIVE_MIN_UNIX_MS).max(PASSIVE_MAX_UNIX_MS),
+    tzOffsetMin: z.number().int().min(-720).max(840),
+    source: TelemetrySourceSchema,
+    deviceLabel: z.string().trim().min(1).max(80).optional(),
+    bucketMinutes: z.literal(PASSIVE_INTRADAY_BUCKET_MINUTES),
+    hrBuckets: z.array(PassiveIntradayHrBucketSchema).max(96),
+    bpPoints: z.array(PassiveBloodPressurePointSchema).max(48).optional(),
+    restingHr: z.number().min(25).max(220).optional(),
+    capturedAtMs: z.number().int().min(PASSIVE_MIN_UNIX_MS).max(PASSIVE_MAX_UNIX_MS),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const shifted = value.dayStartMs + value.tzOffsetMin * PASSIVE_MS_PER_MIN;
+    if (((shifted % PASSIVE_MS_PER_DAY) + PASSIVE_MS_PER_DAY) % PASSIVE_MS_PER_DAY !== 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dayStartMs'],
+        message: 'dayStartMs must align to local midnight for tzOffsetMin',
+      });
+    }
+    const dayEndMs = value.dayStartMs + PASSIVE_MS_PER_DAY;
+    for (let i = 0; i < value.hrBuckets.length; i += 1) {
+      const b = value.hrBuckets[i];
+      if (b && (b.bucketStartMs < value.dayStartMs || b.bucketStartMs >= dayEndMs)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['hrBuckets', i, 'bucketStartMs'],
+          message: 'hrBucket must fall inside [dayStartMs, dayStartMs + 24h)',
+        });
+      }
+    }
+    for (let i = 0; i < (value.bpPoints?.length ?? 0); i += 1) {
+      const p = value.bpPoints?.[i];
+      if (p && (p.atMs < value.dayStartMs || p.atMs >= dayEndMs)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['bpPoints', i, 'atMs'],
+          message: 'bpPoint must fall inside [dayStartMs, dayStartMs + 24h)',
+        });
+      }
+    }
+  });
+export type PassiveIntradayDay = z.infer<typeof PassiveIntradayDaySchema>;
 
 export const DIARY_MEDIA_RECORD = /^media-(offer|answer|cancel)-([a-z0-9]{20})$/u;
 export const DiaryMediaSignalSchema = z.discriminatedUnion('kind', [

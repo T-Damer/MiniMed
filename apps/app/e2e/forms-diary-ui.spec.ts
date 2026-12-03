@@ -51,8 +51,34 @@ async function box(
 async function openExampleTemplate(page: Page): Promise<void> {
   await page.goto(`${E2E_ASSET_ORIGIN}/#/notes/templates`);
   await page.getByText('Осмотр на дому', { exact: true }).first().click();
-  await expect(page.locator('.user-document-reader__markdown')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.note-markdown-wysiwyg__surface')).toBeVisible({ timeout: 60_000 });
 }
+
+test('a plain-text note opens directly and flushes a pending change on browser back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  await page.goto(`${E2E_ASSET_ORIGIN}/#/modules/documents/user`);
+  const source = 'Первая строка. '.repeat(120);
+  await page.locator('.user-library-page__file-input').setInputFiles({
+    name: 'example-note.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(source),
+  });
+  await page.locator('.user-library-card').filter({ hasText: 'example-note' }).click();
+  const reader = page.locator('.user-document-reader');
+  const title = reader.getByRole('textbox', { name: 'Название записи' });
+  const body = reader.getByRole('textbox', { name: 'Текст черновика' });
+  await expect(body).toHaveValue(source);
+  await title.fill('Тестовая заметка');
+  await body.fill(source + '\nНовый текст');
+  await expect(reader.getByRole('button', { name: 'Сохранить черновик' })).toHaveCount(0);
+  await page.goBack();
+  await page.locator('.user-library-card').filter({ hasText: 'Тестовая заметка' }).click();
+  await expect(title).toHaveValue('Тестовая заметка');
+  await expect(body).toHaveValue(source + '\nНовый текст');
+});
 
 for (const viewport of VIEWPORTS) {
   test.describe(`at ${viewport.name} width`, () => {
@@ -62,42 +88,27 @@ for (const viewport of VIEWPORTS) {
       test.setTimeout(180_000);
       await mountBuiltApp(page, { skipLargeCompanionPacks: true });
       await openExampleTemplate(page);
-      await page.waitForTimeout(400);
-      await capture(page, viewport.name, 'template-view');
-
-      // 1. The text sits on paper: an opaque sheet with its own margins, not the desk.
-      const paper = page.locator('.user-document-reader__paper');
-      const sheet = await paper.evaluate((node) => {
-        const style = getComputedStyle(node);
-        return {
-          background: style.backgroundColor,
-          padding: Number.parseFloat(style.paddingLeft),
-        };
-      });
-      expect(sheet.background).not.toBe('rgba(0, 0, 0, 0)');
-      expect(sheet.padding).toBeGreaterThan(8);
-      // The title is shown once: the text opens with it as its own heading.
-      await expect(page.getByRole('heading', { name: 'Осмотр на дому', exact: true })).toHaveCount(
-        1,
-      );
-
-      // 2. Edit mode is a full page, not a box inside the card; the title is one heading.
-      await page.getByRole('button', { name: 'Редактировать', exact: true }).click();
       const editor = page.locator('.note-markdown-editor--fullscreen');
       await expect(editor).toBeVisible();
-      await page.waitForTimeout(500);
       await capture(page, viewport.name, 'template-edit');
+
+      // An editable template opens on paper immediately, without a separate read-only screen.
+      const paper = editor.locator('.document-overlay-paper');
+      const padding = await paper.evaluate((node) =>
+        Number.parseFloat(getComputedStyle(node).paddingLeft),
+      );
+      expect(padding).toBeGreaterThan(8);
       const page_ = await box(editor);
       expect(page_.width).toBeGreaterThanOrEqual(viewport.width - 1);
+      await expect(editor.getByRole('textbox', { name: 'Название записи' })).toHaveValue(
+        'Осмотр на дому',
+      );
       await expect(
         editor.getByRole('heading', { name: 'Осмотр на дому', exact: true }),
       ).toHaveCount(1);
-      // Headings and text start on the same line as the sheet's own margin.
       const firstHeading = await box(editor.locator('.note-markdown-wysiwyg__surface h1').first());
       const nextHeading = await box(editor.locator('.note-markdown-wysiwyg__surface h2').first());
-      const bar = await box(editor.locator('.user-document-reader__draft-bar'));
       expect(Math.abs(firstHeading.x - nextHeading.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(firstHeading.x - bar.x)).toBeLessThanOrEqual(1);
 
       // 3. The toolbar is pinned flush under the header, before and after the page scrolls.
       const header = editor.locator('.document-page__chrome');
@@ -110,17 +121,19 @@ for (const viewport of VIEWPORTS) {
       expect(await flush()).toBeLessThanOrEqual(1);
       await capture(page, viewport.name, 'template-edit-scrolled');
 
-      // ‹ closes the editor; with typed text it asks first, over the editor.
-      await editor.locator('.note-markdown-wysiwyg__surface').click();
+      // Rename inline, then leave immediately after typing: the pending text is flushed, not discarded.
+      const title = editor.getByRole('textbox', { name: 'Название записи' });
+      await title.fill('Осмотр — проверка');
+      const surface = editor.locator('.note-markdown-wysiwyg__surface');
+      await surface.click();
       await page.keyboard.type(' проверка');
-      await expect(page.getByText('Черновик · не сохранён')).toBeVisible();
-      await header.getByRole('button', { name: 'Закрыть редактор' }).click();
-      const ask = page.getByRole('dialog', { name: 'Несохранённый черновик' });
-      await expect(ask).toBeVisible();
-      await ask.getByRole('button', { name: 'Не сохранять' }).click();
+      await expect(editor.getByRole('button', { name: 'Сохранить черновик' })).toHaveCount(0);
+      await header.getByRole('button', { name: 'Назад', exact: true }).click();
       await expect(editor).toHaveCount(0);
-      await expect(page).not.toHaveURL(/fullscreen=1/u);
-      await expect(page.locator('.user-document-reader__markdown')).not.toContainText('проверка');
+      await expect(page.getByRole('dialog', { name: 'Несохранённый черновик' })).toHaveCount(0);
+      await page.getByText('Осмотр — проверка', { exact: true }).click();
+      await expect(title).toHaveValue('Осмотр — проверка');
+      await expect(surface).toContainText('проверка');
     });
 
     test('«Выдать дневник» is laid out as the numbered steps of «Новый пациент»', async ({

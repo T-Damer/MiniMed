@@ -52,6 +52,7 @@ describe('health-plugin web/PWA fallback', () => {
     expect(read).toEqual({
       status: 'pwa_fallback',
       summaries: [],
+      intradayDays: [],
     });
   });
 

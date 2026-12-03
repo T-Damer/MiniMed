@@ -1,7 +1,7 @@
 # Current state
 
 > Updated: 1 December 2026
-> Released version: `0.6.136` (public prerelease toward `1.0`)
+> Released version: `0.6.137` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -19,6 +19,63 @@ Detailed history, moved verbatim on 2026-09-24:
   baseline and runtime benchmark up to the 0.6.39 release.
 - [state/ecg-research-log.md](state/ecg-research-log.md) — ECG digitizer, rule layer and every
   measured or rejected model/engine candidate.
+
+## Search home artwork and history reveal — local candidate (2026-12-03)
+
+The search home uses the owner-supplied ink clip, transcoded from 46.4 MB to 241 KB
+(360×800, 15 fps, 30 s, silent H.264), with a local JPEG poster. Playback stops after
+three seconds, when hidden, or when motion is disabled; it does not loop. Opening the
+search history shifts and scales the live application and its bottom dock, rounds the
+visible viewport corners and reveals one continuous full-viewport static poster under both panes.
+A separate moving shadow outside the clipped page follows its rounded silhouette.
+The drawer no longer has a heading, decorative wordmark or per-entry delete/close crosses;
+replay and Back remain available. The footer shows only the version; the list uses the shared
+scroll indicator and overflow fade. Clear history moved to Settings → «Пациенты и данные».
+Settings release links are pill tags.
+Closing restores full-size square corners, focus and the same route; browser/Android
+Back closes the history layer. This is a working-tree UI change, not a published APK.
+
+## Local Android candidate 0.6.151 — 2026-12-03
+
+The 0.6.150 Xiaomi 14 performance trace prompted smaller search work slices, coalesced catalog
+refreshes and input measurements, deferred reader enrichment, native touch scrolling, and worker
+parsing of image manifests and ICD mappings (see the 0.6.151 changelog). Signed non-debuggable
+`ru.minimed.app` version code 167 was built from the current working tree, installed in place over
+0.6.150 on Xiaomi 14, and launched successfully. This is a local candidate, not a published release.
+Check/typecheck, 20,244 unit tests, 32 diary-server tests, native source checks, and seven Chromium
+search background-refresh/reader-open/table-scrolling scenarios passed. A matched physical-device
+performance trace after the change is still needed; no measured FPS or latency improvement is claimed.
+
+## Release 0.6.137 (iOS PWA worker memory ceiling & iOS 26/27 top haze) — 2026-12-01
+
+- **SQLite-WASM worker memory & bounded LRU eviction:** Lowered `SQLITE_WASM_INITIAL_MEMORY_BYTES`
+  from 64 MiB to 16 MiB (`packages/storage-sqlite/src/sqlite-medical-store.ts`, still grows on
+  demand via `ALLOW_MEMORY_GROWTH=1`), disabled eager background `warmModuleFiles()` in
+  `isConstrainedIosStandalone()` (`use-app-session.ts`), and added a `maxOpenStores: 2` + `20 s`
+  idle-close LRU worker budget in `DeferredModuleStore` (`deferred-module-store.ts`,
+  `browser-module-runtime.ts`) so searching across large OPFS packs (>32 MiB) never spawns 10+
+  simultaneous SQLite-WASM workers inside one iOS `com.apple.WebKit.WebContent` process.
+- **iOS 26/27 standalone PWA top scroll-edge haze:** Matched `html`/`body` `background-color` to
+  `--page-hero-band` (`#47453f`) on hero/search routes inside `@media (display-mode: standalone)`
+  (`compact-release.css`) and aligned initial light `<meta name="theme-color">` to `#47453f`
+  (`index.html`) so `SafariViewService`'s native top scroll-edge pocket blends into the dark hero
+  with light status-bar icons instead of tinting beige `--folder-light` over the header.
+
+## Signum vertical PK–vitals timeline, intraday opt-in & private widgets — 2026-12-01
+
+- **Clean-room PK engine & psychotropic PK schemas (`drug-pharmacology-schema.ts`, `psychotropic-pk-models.ts`, `pk-engine.ts`):**
+  - Added structured numeric `pkModel` (`halfLifeHours`, `tmaxHours`, `bioavailabilityPct`, active-moiety half-life, XR/IM/LAI depot overrides, food effect, and provenance refs from ГРЛС / FDA DailyMed SPL / Stahl 5e / Maudsley 14e) across all 42 curated psychotropic profiles.
+  - Implemented clean-room compartmental modeling (1-compartment Bateman with L'Hôpital guard, Newton–Raphson `ka` from `Tmax`, 3-stage flip-flop depot cascade, causal multi-dose superposition, `[t½_min, t½_max]` uncertainty envelope, and marker-only fallback for unmodeled drugs).
+- **Opt-in 15-min intraday vitals E2EE (`diary-sync.ts`, `passive-intraday.ts`, `patient-connection.ts`, `diary-replica.ts`, `PassiveTelemetrySheet.tsx`, `LocalMedHealthTelemetryPlugin.{swift,kt}`):**
+  - Added `PassiveIntradayDay` (`pi-<dayStartMs>`, 15-min absolute HR buckets with `inWorkout`/`inSleep` flags, sparse BP points, bounded to newest 14 days).
+  - Strictly gated behind a separate patient opt-in toggle (`meta.passiveIntraday`); without opt-in, intraday vitals stay local on the patient's device, and opting out retracts synced `pi-*` records while preserving local data.
+  - Extended HealthKit (`HKWorkout`, component `bloodPressureSystolic` + `bloodPressureDiastolic`) and Health Connect (`ExerciseSessionRecord`, `BloodPressureRecord`, manifest permissions) plugins.
+- **Clinician vertical timeline showcase, overlap advisories & exports (`PatientTimelineView.tsx`, `pk-vitals-correlation.ts`, `pk-timeline-interactions.ts`, `timeline-export.ts`, `DiaryPatientPage.tsx`, `DictatedPlanPage.tsx`, `diary-cohort-export.ts`):**
+  - Made the vertical PK–vitals timeline the default view of clinician «Мониторинг» with a segmented switch to «Календарь и сводка» (preserving the heatmap, overview, med history, and CBT tasks) and «Тренды».
+  - Overlaid gap-broken intraday HR (dimmed & excluded workouts, personal resting HR reference) and BP bars alongside interactive Y-axis scrubbing, descriptive phase–vitals window stats, overlap-aware PD advisories + readout-only CYP notes (also surfaced in dictated plan drafts), standalone SVG print/PDF & Markdown session exports, and the de-identified `Фазы и пульс` cohort `.xlsx` sheet.
+- **Privacy-first widgets & Live Activity (`signum-widget-bridge.ts`, `SignumSessionAttributes.swift`, `LocalMedSignumWidgetPlugin.{swift,kt}`, `SignumSessionLiveActivity.swift`):**
+  - Pushes strictly de-identified progress/check-in snapshots (`completedCount`, `totalCount`, `nextCheckInAtMs`, neutral observation timer) with zero drug names or clinical text on Lock Screen / home-screen widgets.
+- **Verified (2026-12-01):** `bun run typecheck` (13 packages), `bun run --filter @localmed/app build`, Biome check on all 34 touched files, `bun run secrets:check`, 65 diary & pharmacology Vitest suites (441 tests), and Android `:app:compileDebugKotlin` + `:app:compileDebugJavaWithJavac` (JDK 21). Not tested on physical iOS/Android devices, Xcode Swift build, or live HealthKit/Health Connect hardware streams.
 
 ## Release 0.6.136 (iOS Home-Screen PWA stability, unified drug screen & UX fixes) — 2026-12-01
 

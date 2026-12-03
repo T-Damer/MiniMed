@@ -42,10 +42,10 @@ import { refineResponseHighlights } from '@/features/search/search-highlight';
 import type { SearchScope } from '@/features/search/search-scopes';
 import { RESULT_TYPE_VISUALS } from '@/features/search/searchResultKindVisuals';
 import {
-  detectSourceNameIntent,
+  detectSourceNameIntentSliced,
   type SourceCollection,
   type SourceNameIntent,
-  sourceCatalogOf,
+  sourceCatalogOfSliced,
 } from '@/features/search/source-names';
 import { WorkerSearchMedicalCore } from '@/features/search/WorkerSearchMedicalCore';
 
@@ -862,9 +862,9 @@ export class ScopedMedicalCore implements MedicalCore {
   ): Promise<Result<SearchResponse, LocalMedError> | undefined> {
     if (request.sourceNames === false || request.analysisMode !== 'lookup') return undefined;
     if (SOURCE_NAME_EXCLUDED_SCOPES.has(this.scope)) return undefined;
-    const intent = detectSourceNameIntent(
+    const intent = await detectSourceNameIntentSliced(
       request.query,
-      sourceCatalogOf(documents, SOURCE_COLLECTIONS),
+      await sourceCatalogOfSliced(documents, SOURCE_COLLECTIONS),
     );
     if (!intent) return undefined;
     const inScope = new Set(

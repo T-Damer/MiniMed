@@ -17,6 +17,14 @@ import {
 } from '@/features/diary/telemetry/passive-daily';
 
 export const PASSIVE_TELEMETRY_CONSENT_VERSION = 'passive-2026-11-29';
+export const PASSIVE_INTRADAY_CONSENT_VERSION = 'passive-intraday-2026-12-01';
+
+export const PASSIVE_INTRADAY_CONSENT = {
+  version: PASSIVE_INTRADAY_CONSENT_VERSION,
+  title: 'Подробный пульс и АД по 15 минут',
+  summary:
+    'Отдельное согласие: врачу в зашифрованном виде (E2EE) передаются 15-минутные интервалы пульса и разовые замеры давления только за последние 14 дней для сопоставления со временем приёма лекарств. Интервалы тренировок помечаются отдельно. Без этого согласия подробный пульс остаётся только на вашем устройстве.',
+} as const;
 
 export interface PassiveTelemetrySetupGuide {
   readonly id: 'android' | 'ios' | 'pwa';

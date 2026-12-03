@@ -4,6 +4,7 @@ import {
   CUSTOM_CALCULATOR,
   CUSTOM_QUESTIONNAIRE,
   matchingCatalogTools,
+  matchingCatalogToolsSliced,
   queryAsksForTool,
   searchCatalogSections,
   searchCatalogSectionsSliced,
@@ -12,6 +13,20 @@ import {
 } from '@/features/search/searchCatalog';
 
 describe('official forms in a search (S2)', () => {
+  it('matches the same tools in slices, and abandons superseded queries', async () => {
+    const tools = searchCatalogTools();
+    const controller = new AbortController();
+    for (const query of ['070/у', 'шкала Апгар', '!!!', '']) {
+      expect(
+        await matchingCatalogToolsSliced(tools, 'all', undefined, query, controller.signal),
+      ).toEqual(matchingCatalogTools(tools, 'all', undefined, query));
+    }
+    controller.abort();
+    expect(
+      await matchingCatalogToolsSliced(tools, 'all', undefined, '070', controller.signal),
+    ).toEqual([]);
+  });
+
   it('finds a form by its number and opens the filling screen', () => {
     const tools = searchCatalogTools();
     for (const query of ['070/у', '070', 'форма 070/у', '070у']) {

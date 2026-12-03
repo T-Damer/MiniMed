@@ -1,3 +1,4 @@
+import { createTimeSlicer } from '@localmed/search-lexical';
 /**
  * Same-substance instruction fallback (ADR-0023), the app side.
  *
@@ -80,7 +81,7 @@ function parseGroup(value: unknown): FallbackGroup {
 }
 
 /** Checks the asset's shape once; a malformed asset is an error, never an empty fallback. */
-export function parseSubstanceFallbackAsset(value: unknown): SubstanceFallbackAsset {
+function* validateSubstanceFallbackAsset(value: unknown): Generator<void, SubstanceFallbackAsset> {
   if (!isRecord(value)) throw new Error('Substance fallback: not an object');
   if (value['schemaVersion'] !== FALLBACK_SCHEMA_VERSION) {
     throw new Error('Substance fallback: unsupported schema version');
@@ -89,7 +90,11 @@ export function parseSubstanceFallbackAsset(value: unknown): SubstanceFallbackAs
   if (!isRecord(basis)) throw new Error('Substance fallback: basis is missing');
   if (!Array.isArray(groups)) throw new Error('Substance fallback: groups are missing');
   if (!isRecord(registrations)) throw new Error('Substance fallback: registrations are missing');
-  const parsedGroups = (groups as readonly unknown[]).map(parseGroup);
+  const parsedGroups = [];
+  for (const group of groups as readonly unknown[]) {
+    parsedGroups.push(parseGroup(group));
+    yield;
+  }
   const entries = new Map<string, FallbackGroup>();
   for (const [registrationNumber, index] of Object.entries(registrations)) {
     const group = typeof index === 'number' ? parsedGroups[index] : undefined;
@@ -97,6 +102,7 @@ export function parseSubstanceFallbackAsset(value: unknown): SubstanceFallbackAs
       throw new Error(`Substance fallback: ${registrationNumber} points at an unknown group`);
     }
     entries.set(registrationNumber, group);
+    yield;
   }
   const edition = (key: string): string | null =>
     typeof basis[key] === 'string' ? basis[key] : null;
@@ -105,6 +111,27 @@ export function parseSubstanceFallbackAsset(value: unknown): SubstanceFallbackAs
     grlsRegistryEdition: edition('grlsRegistryEdition'),
     registrations: entries,
   };
+}
+
+export function parseSubstanceFallbackAsset(value: unknown): SubstanceFallbackAsset {
+  const steps = validateSubstanceFallbackAsset(value);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+export async function parseSubstanceFallbackAssetSliced(
+  value: unknown,
+): Promise<SubstanceFallbackAsset> {
+  const slice = createTimeSlicer();
+  const steps = validateSubstanceFallbackAsset(value);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    const pause = slice();
+    if (pause) await pause;
+  }
 }
 
 function normalizedKey(value: string): string {

@@ -5,6 +5,11 @@ import {
   type ResolvedReferenceImage,
 } from '@/features/library/reference-image-assets';
 
+import {
+  decodeReferenceImageManifest,
+  type ReferenceManifestResponse,
+} from '@/features/library/reference-image-manifest';
+
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes));
   return `sha256:${[...new Uint8Array(digest)]
@@ -58,6 +63,52 @@ afterEach(() => {
 });
 
 describe('ReferenceImageResolver', () => {
+  it('transfers verified manifest bytes to the parser worker and shares the result', async () => {
+    const fixture = await imageFixture();
+    vi.stubGlobal('window', {
+      location: { origin: 'http://localhost' },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    const terminate = vi.fn();
+    const transfer = vi.fn();
+    class ManifestWorker {
+      onmessage?: (event: { data: ReferenceManifestResponse }) => void;
+      terminate = terminate;
+      postMessage(bytes: ArrayBuffer, list: readonly ArrayBuffer[]): void {
+        transfer(bytes, list);
+        expect(list).toEqual([bytes]);
+        queueMicrotask(() => {
+          this.onmessage?.({ data: { images: [...decodeReferenceImageManifest(bytes).images] } });
+          this.onmessage?.({ data: { done: true } });
+        });
+      }
+    }
+    vi.stubGlobal('Worker', ManifestWorker);
+    const fetchValue = vi.fn(async (input: RequestInfo | URL) =>
+      fixtureResponse(
+        String(input).includes('/manifest.json?sha256=') ? fixture.manifest : fixture.image,
+      ),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:worker');
+    const resolver = new ReferenceImageResolver({
+      fetch: fetchValue,
+      baseUrl: 'http://localhost/content/reference-images/',
+      manifestSha256: await sha256(fixture.manifest),
+    });
+    const images = await Promise.all([
+      resolver.resolveFirst(fixture.documentId),
+      resolver.resolve(fixture.documentId, fixture.source),
+    ]);
+    expect(images).toEqual([
+      expect.objectContaining({ url: 'blob:worker' }),
+      expect.objectContaining({ url: 'blob:worker' }),
+    ]);
+    expect(transfer).toHaveBeenCalledTimes(1);
+    expect(terminate).toHaveBeenCalledTimes(1);
+    resolver.dispose();
+  });
+
   it('rejects corrupted image bytes and retries after a failed read', async () => {
     const fixture = await imageFixture();
     vi.stubGlobal('window', {

@@ -1,8 +1,8 @@
 import {
   type ComparisonIndex,
-  createComparisonIndex,
-  parseComparisonIndex,
-} from './comparison-index';
+  createComparisonIndexSliced,
+  parseComparisonIndexSliced,
+} from '@/features/drug-comparison/comparison-index';
 
 /**
  * Loader of the drug-comparison index. The JSON is its own chunk: it is fetched the first time the
@@ -13,13 +13,14 @@ import {
 let pending: Promise<ComparisonIndex> | undefined;
 
 export function loadComparisonIndex(): Promise<ComparisonIndex> {
-  // Three tasks, not one: the 2.4 MB chunk is evaluated, then checked, then indexed, and a tap gets
+  // The 2.4 MB chunk is evaluated separately, then checked and indexed in bounded slices. A tap gets
   // the thread between them (together they were a 1.2 s frame on a phone, inside the first search).
-  pending ??= import('./data/comparison-index.json')
+  pending ??= afterVisiblePaint()
+    .then(() => import('@/features/drug-comparison/data/comparison-index.json'))
     .then(inNextTask)
-    .then((module) => parseComparisonIndex(module.default as unknown))
+    .then((module) => parseComparisonIndexSliced(module.default as unknown))
     .then(inNextTask)
-    .then(createComparisonIndex)
+    .then(createComparisonIndexSliced)
     .catch((error: unknown) => {
       pending = undefined;
       throw error;
@@ -32,5 +33,18 @@ export function loadComparisonIndex(): Promise<ComparisonIndex> {
 function inNextTask<T>(value: T): Promise<T> {
   return new Promise((resolve) => {
     setTimeout(() => resolve(value), 0);
+  });
+}
+
+function afterVisiblePaint(): Promise<void> {
+  if (
+    typeof requestAnimationFrame === 'undefined' ||
+    typeof document === 'undefined' ||
+    document.visibilityState !== 'visible'
+  ) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => setTimeout(resolve, 0));
   });
 }

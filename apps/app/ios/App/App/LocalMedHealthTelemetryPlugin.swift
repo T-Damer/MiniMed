@@ -41,6 +41,14 @@ public final class LocalMedHealthTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
         if let restingHr = HKObjectType.quantityType(forIdentifier: .restingHeartRate) {
             types.insert(restingHr)
         }
+        // Blood pressure MUST be requested via its two component quantity types (never HKCorrelationType).
+        if let systolic = HKObjectType.quantityType(forIdentifier: .bloodPressureSystolic) {
+            types.insert(systolic)
+        }
+        if let diastolic = HKObjectType.quantityType(forIdentifier: .bloodPressureDiastolic) {
+            types.insert(diastolic)
+        }
+        types.insert(HKObjectType.workoutType())
         return types
     }
 
@@ -49,6 +57,8 @@ public final class LocalMedHealthTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
         "READ_STEPS",
         "READ_HEART_RATE",
         "READ_RESTING_HEART_RATE",
+        "READ_BLOOD_PRESSURE",
+        "READ_EXERCISE",
     ]
 
     @objc public func getStatus(_ call: CAPPluginCall) {
@@ -92,7 +102,7 @@ public final class LocalMedHealthTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc public func requestPermissions(_ call: CAPPluginCall) {
+    @objc public override func requestPermissions(_ call: CAPPluginCall) {
         guard let store = healthStore else {
             call.resolve([
                 "status": "unsupported",
@@ -158,6 +168,8 @@ public final class LocalMedHealthTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
         var sleepSessions: [[String: Any]] = []
         var stepIntervals: [[String: Any]] = []
         var heartRateSamples: [[String: Any]] = []
+        var workouts: [[String: Any]] = []
+        var bloodPressureSamples: [[String: Any]] = []
 
         if let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) {
             group.enter()
@@ -321,6 +333,82 @@ public final class LocalMedHealthTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
             store.execute(query)
         }
 
+        // Read workout intervals solely to mark exercise HR segments so they are not conflated with dose responses.
+        do {
+            group.enter()
+            let predicate = HKQuery.predicateForSamples(
+                withStart: startDate,
+                end: endDate,
+                options: .strictStartDate
+            )
+            let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
+            let query = HKSampleQuery(
+                sampleType: HKObjectType.workoutType(),
+                predicate: predicate,
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: [sort]
+            ) { _, samples, _ in
+                defer { group.leave() }
+                guard let list = samples else { return }
+                var mapped: [[String: Any]] = []
+                for sample in list {
+                    let sMs = Int64((sample.startDate.timeIntervalSince1970 * 1000.0).rounded())
+                    let eMs = Int64((sample.endDate.timeIntervalSince1970 * 1000.0).rounded())
+                    guard eMs > sMs else { continue }
+                    mapped.append([
+                        "startMs": sMs,
+                        "endMs": eMs,
+                        "sourceApp": sample.sourceRevision.source.bundleIdentifier,
+                    ])
+                }
+                lock.lock()
+                workouts.append(contentsOf: mapped)
+                lock.unlock()
+            }
+            store.execute(query)
+        }
+
+        if let bpCorrelation = HKObjectType.correlationType(forIdentifier: .bloodPressure),
+           let sysType = HKObjectType.quantityType(forIdentifier: .bloodPressureSystolic),
+           let diaType = HKObjectType.quantityType(forIdentifier: .bloodPressureDiastolic) {
+            group.enter()
+            let predicate = HKQuery.predicateForSamples(
+                withStart: startDate,
+                end: endDate,
+                options: .strictStartDate
+            )
+            let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
+            let mmHg = HKUnit.millimeterOfMercury()
+            let query = HKSampleQuery(
+                sampleType: bpCorrelation,
+                predicate: predicate,
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: [sort]
+            ) { _, samples, _ in
+                defer { group.leave() }
+                guard let correlations = samples as? [HKCorrelation] else { return }
+                var mapped: [[String: Any]] = []
+                for item in correlations {
+                    guard
+                        let sys = (item.objects(for: sysType).first as? HKQuantitySample)?.quantity.doubleValue(for: mmHg),
+                        let dia = (item.objects(for: diaType).first as? HKQuantitySample)?.quantity.doubleValue(for: mmHg),
+                        sys >= 50, sys <= 280, dia >= 30, dia < sys
+                    else { continue }
+                    let atMs = Int64((item.startDate.timeIntervalSince1970 * 1000.0).rounded())
+                    mapped.append([
+                        "atMs": atMs,
+                        "systolic": Int(sys.rounded()),
+                        "diastolic": Int(dia.rounded()),
+                        "sourceApp": item.sourceRevision.source.bundleIdentifier,
+                    ])
+                }
+                lock.lock()
+                bloodPressureSamples.append(contentsOf: mapped)
+                lock.unlock()
+            }
+            store.execute(query)
+        }
+
         group.notify(queue: .main) {
             call.resolve([
                 "status": "available",
@@ -328,6 +416,8 @@ public final class LocalMedHealthTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
                 "sleepSessions": sleepSessions,
                 "stepIntervals": stepIntervals,
                 "heartRateSamples": heartRateSamples,
+                "workouts": workouts,
+                "bloodPressureSamples": bloodPressureSamples,
             ])
         }
     }

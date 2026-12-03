@@ -76,6 +76,8 @@ export interface DiaryPrintOptions {
   readonly medHistory?: readonly PastMedication[];
   /** The patient as the doctor names them (the doctor's print); the patient's own has none. */
   readonly patient?: string | undefined;
+  /** Optional pre-rendered SVG timeline & phase–vitals table HTML fragment. */
+  readonly timelineHtml?: string | undefined;
 }
 
 /**
@@ -140,6 +142,9 @@ export function diaryPrintHtml(
     .history-table th:first-child, .history-table td:first-child { width: auto; }
     .history-table td small { display: block; color: #405b4e; font-size: 7.5pt; }
     .history-table tr.concern td { background: #fbeeec; }
+    .timeline-print { margin: 4mm 0; break-inside: avoid; }
+    .timeline-print__chart svg { width: 100%; height: auto; display: block; border: 0.3mm solid #d8d0c2; border-radius: 2mm; }
+    .timeline-print__note { margin: 2mm 0 0; font-size: 7.5pt; color: #524d43; }
   </style>
 </head>
 <body>
@@ -148,6 +153,7 @@ export function diaryPrintHtml(
   ${invitation.doctor ? `<p class="meta">Врач: ${escapeHtml(invitation.doctor)}</p>` : ''}
   ${invitation.note ? `<p class="meta">${escapeHtml(invitation.note)}</p>` : ''}
   ${plan}
+  ${options.timelineHtml ?? ''}
   ${medHistoryPrintHtml(options.medHistory ?? [])}
   <table>
     <thead><tr><th>Дата и время</th>${header}<th>Комментарий</th></tr></thead>

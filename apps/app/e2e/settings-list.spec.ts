@@ -144,6 +144,36 @@ test.describe('settings list on a phone', () => {
     await expect(page).toHaveURL(/#\/settings\/images$/u);
   });
 
+  test('project links use compact keyboard-accessible tags in both themes', async ({ page }) => {
+    await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+    await openSettings(page);
+    await openSettingsPage(page, 'Основные');
+    const links = page.getByRole('navigation', { name: 'Ссылки приложения' });
+    await expect(links).toBeVisible();
+    await expect(links.getByRole('link').last()).toHaveAttribute('href', /github\.com/u);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await links.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          links
+            .getByRole('link')
+            .first()
+            .evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius)),
+        )
+        .toBeGreaterThan(20);
+      await expect
+        .poll(() =>
+          links
+            .getByRole('link')
+            .first()
+            .evaluate((el) => getComputedStyle(el).textDecorationLine),
+        )
+        .toBe('none');
+      await page.screenshot({ path: `playwright/settings-link-tags-${scheme}.png` });
+    }
+  });
+
   test('a direct link opens the sub-page', async ({ page }) => {
     await mountBuiltApp(page);
     await page.evaluate(() => {

@@ -1,10 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createTimeSlicer } from './time-slice';
+import { createTimeSlicer, DEFAULT_SLICE_MS } from './time-slice';
 import { buildNameVocabulary, buildNameVocabularySliced } from './word-typo';
 
 describe('createTimeSlicer', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('yields at the five millisecond default budget', async () => {
+    expect(DEFAULT_SLICE_MS).toBe(5);
+    const now = vi.spyOn(performance, 'now').mockReturnValue(100);
+    const slice = createTimeSlicer();
+    now.mockReturnValue(104.9);
+    expect(slice()).toBeUndefined();
+    now.mockReturnValue(105);
+    const due = slice();
+    expect(due).toBeInstanceOf(Promise);
+    await due;
+  });
 
   it('does not wait while the piece is within its budget', () => {
     vi.spyOn(performance, 'now').mockReturnValue(100);

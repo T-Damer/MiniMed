@@ -13,6 +13,7 @@ import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import type { HeaderAction } from '@/components/HeaderActions';
+import type { HelpSource } from '@/components/HelpSources';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { DiaryHeatmap, heatmapRange } from '@/diary/DiaryHeatmap';
 import { pluralize } from '@/diary/diary-format';
@@ -80,6 +81,7 @@ import {
   writeDismissed,
 } from '@/features/diary/med-history/plan-removals';
 import { planEditDays } from '@/features/diary/plan-history';
+import { PatientTimelineView } from '@/features/diary/timeline/PatientTimelineView';
 import type { DiarySub } from '@/features/notes/notes-routing';
 import { crossesLimit } from '@/state/assessment-limits';
 
@@ -109,6 +111,32 @@ function download(blob: Blob, name: string): void {
 const MEASURED_VITALS = ['systolic', 'diastolic', 'pulse', 'spo2', 'weight'] as const;
 const MEASURED_SCORES = ['wellbeing', 'mood', 'craving'] as const;
 
+const TIMELINE_HELP_SOURCES: readonly HelpSource[] = [
+  {
+    title: "Stahl's Essential Psychopharmacology (5th ed.)",
+    publisher: 'Cambridge University Press',
+    year: '2021',
+  },
+  {
+    title: 'The Maudsley Prescribing Guidelines in Psychiatry (14th ed.)',
+    publisher: 'Wiley-Blackwell',
+    year: '2021',
+  },
+  {
+    title: 'FDA DailyMed Structured Product Labeling (Clinical Pharmacology)',
+    publisher: 'NIH / NLM',
+    year: '2025',
+    url: 'https://dailymed.nlm.nih.gov',
+  },
+  {
+    title: 'Государственный реестр лекарственных средств (ГРЛС / ЕСКЛП)',
+    publisher: 'Минздрав РФ',
+    year: '2026',
+  },
+];
+
+type MonitoringMode = 'timeline' | 'calendar';
+
 /**
  * One connected patient for the doctor: the month calendar, adherence, charts of wellbeing, pressure,
  * pulse and saturation, questionnaire totals with their bands, and the day's entries to correct.
@@ -130,6 +158,8 @@ export function DiaryPatientPage(props: {
     props.initialDay ? 'day' : undefined,
   );
   const [day, setDay] = createSignal(props.initialDay ?? dayKey(new Date()));
+  const [monitoringMode, setMonitoringMode] = createSignal<MonitoringMode>('timeline');
+  const [timelineDay, setTimelineDay] = createSignal<string | undefined>(props.initialDay);
   const [mediaRequest, setMediaRequest] = createSignal<number>();
   /** An alert's «open the day»: the day's sheet in place of the alert's. */
   const openDay = (next: string): void => {
@@ -486,18 +516,24 @@ export function DiaryPatientPage(props: {
         })()}
         headerActions={actions()}
         helpPriority={2}
+        helpSources={props.monitoring ? TIMELINE_HELP_SOURCES : undefined}
         help={
           props.monitoring ? (
             <>
               <p>
-                В чате появляются сообщения, отметки и отчёты пациента. «Мониторинг» открывает
-                графики и календарь. Нажмите на день, чтобы посмотреть записи и выполнение плана.
-                Жёлтая точка обозначает изменение плана.
+                Вертикальный таймлайн совмещает фактическое время приёма, оценочный относительный
+                профиль препарата (однокомпартментная кривая Бейтмана с полосой разброса t½ и Tmax),
+                15-минутный пульс и АД (при наличии согласия пациента), а также заметки и отметки
+                самочувствия.
               </p>
               <p>
-                Карандаш сверху — «Редактировать»: экран пациента, назначения и подсказки. Изменения
-                придут на его телефон сами. Если коллега правил план в это же время, правки
-                объединятся. Ошибочную запись можно исправить, пациент увидит отметку.
+                Кривые отражают только популяционную форму экспозиции (0–100%), а не абсолютную
+                концентрацию в крови. Сегменты тренировок выделены пунктиром и исключаются из
+                средних по фазам. CYP-заметки носят справочный характер и не пересчитывают кривую.
+              </p>
+              <p>
+                Переключатель сверху открывает «Календарь и сводку» (тепловая карта, история
+                препаратов, задания) и «Тренды» (многодневные графики).
               </p>
             </>
           ) : undefined
@@ -565,84 +601,147 @@ export function DiaryPatientPage(props: {
       <Show when={props.monitoring ? results() : undefined}>
         {(current) => (
           <>
-            <MedHistoryCard
-              items={current().medHistory ?? []}
-              canEdit={canEdit()}
-              offers={historyOffers()}
-              onDismiss={(removal) => {
-                const next = new Set(dismissed());
-                next.add(removal.item.id);
-                writeDismissed(props.patient.summary.id, next);
-                setDismissed(next);
-              }}
-              onSave={(item) => props.workspace.savePastMed(props.patient.summary.id, item)}
-              onDelete={(id) => props.workspace.deletePastMed(props.patient.summary.id, id)}
-            />
+            <div class="monitoring-mode-bar" role="tablist" aria-label="Режим мониторинга">
+              <div class="monitoring-mode-bar__tabs">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={monitoringMode() === 'timeline'}
+                  class="monitoring-mode-bar__tab"
+                  classList={{
+                    'monitoring-mode-bar__tab--active': monitoringMode() === 'timeline',
+                  }}
+                  data-testid="monitoring-tab-timeline"
+                  onClick={() => setMonitoringMode('timeline')}
+                >
+                  <AppGlyph name="clock" class="monitoring-mode-bar__glyph" />
+                  <span>Таймлайн</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={monitoringMode() === 'calendar'}
+                  class="monitoring-mode-bar__tab"
+                  classList={{
+                    'monitoring-mode-bar__tab--active': monitoringMode() === 'calendar',
+                  }}
+                  data-testid="monitoring-tab-calendar"
+                  onClick={() => setMonitoringMode('calendar')}
+                >
+                  <AppGlyph name="calendar" class="monitoring-mode-bar__glyph" />
+                  <span>Календарь и сводка</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={false}
+                  class="monitoring-mode-bar__tab"
+                  data-testid="monitoring-tab-trends"
+                  onClick={() => props.onOpen('charts')}
+                >
+                  <AppGlyph name="chart-line" class="monitoring-mode-bar__glyph" />
+                  <span>Тренды</span>
+                </button>
+              </div>
+            </div>
 
-            <PatientOverview
-              signals={signals()}
-              onOpen={(target) =>
-                'pair' in target ? setDialog('pair') : props.onOpen(`charts/${target.chart}`)
-              }
-              onAll={() => props.onOpen('charts')}
-            />
-
-            <DiaryHeatmap
-              days={heat()}
-              selected={day()}
-              today={dayKey(new Date())}
-              onSelect={(next) => {
-                // A day opens as a sheet over the page; the full day screen is one tap further.
-                setDay(next);
-                setDialog('day');
-              }}
-              since={diaryStarted(current().invitation, current().entries)}
-              parts={heatParts(current().invitation)}
-              include={include()}
-              onInclude={setInclude}
-              symptomDays={symptomDays()}
-              changedDays={new Set(edits().keys())}
-            />
-
-            <Show when={current().invitation.assignments?.length}>
-              <section class="worksheet-tasks" aria-labelledby="patient-tasks">
-                <h2 class="worksheet-tasks__title" id="patient-tasks">
-                  Задания
-                </h2>
-                <ul class="worksheet-tasks__list">
-                  <For
-                    each={(current().invitation.assignments ?? []).toSorted(
-                      (left, right) => Number(left.ended ?? false) - Number(right.ended ?? false),
-                    )}
-                  >
-                    {(assignment) => {
-                      const count = (): number =>
-                        current().entries.filter((entry) => entry.assignment === assignment.id)
-                          .length;
-                      return (
-                        <li class="worksheet-tasks__item">
-                          <button
-                            type="button"
-                            class="worksheet-tasks__open"
-                            classList={{
-                              'worksheet-tasks__open--ended': assignment.ended === true,
-                            }}
-                            onClick={() => props.onOpen(`task/${assignment.id}`)}
-                          >
-                            <AppGlyph name="note-pencil" class="worksheet-tasks__glyph" />
-                            <span class="worksheet-tasks__name">{assignment.worksheet.title}</span>
-                            <span class="worksheet-tasks__count">
-                              {assignment.ended
-                                ? 'завершено'
-                                : `${count()} ${pluralize(count(), 'запись', 'записи', 'записей')}`}
-                            </span>
-                          </button>
-                        </li>
-                      );
+            <Show
+              when={monitoringMode() === 'timeline'}
+              fallback={
+                <>
+                  <MedHistoryCard
+                    items={current().medHistory ?? []}
+                    canEdit={canEdit()}
+                    offers={historyOffers()}
+                    onDismiss={(removal) => {
+                      const next = new Set(dismissed());
+                      next.add(removal.item.id);
+                      writeDismissed(props.patient.summary.id, next);
+                      setDismissed(next);
                     }}
-                  </For>
-                </ul>
-              </section>
+                    onSave={(item) => props.workspace.savePastMed(props.patient.summary.id, item)}
+                    onDelete={(id) => props.workspace.deletePastMed(props.patient.summary.id, id)}
+                  />
+
+                  <PatientOverview
+                    signals={signals()}
+                    onOpen={(target) =>
+                      'pair' in target ? setDialog('pair') : props.onOpen(`charts/${target.chart}`)
+                    }
+                    onAll={() => props.onOpen('charts')}
+                  />
+
+                  <DiaryHeatmap
+                    days={heat()}
+                    selected={day()}
+                    today={dayKey(new Date())}
+                    onSelect={(next) => {
+                      setDay(next);
+                      setDialog('day');
+                    }}
+                    since={diaryStarted(current().invitation, current().entries)}
+                    parts={heatParts(current().invitation)}
+                    include={include()}
+                    onInclude={setInclude}
+                    symptomDays={symptomDays()}
+                    changedDays={new Set(edits().keys())}
+                  />
+
+                  <Show when={current().invitation.assignments?.length}>
+                    <section class="worksheet-tasks" aria-labelledby="patient-tasks">
+                      <h2 class="worksheet-tasks__title" id="patient-tasks">
+                        Задания
+                      </h2>
+                      <ul class="worksheet-tasks__list">
+                        <For
+                          each={(current().invitation.assignments ?? []).toSorted(
+                            (left, right) =>
+                              Number(left.ended ?? false) - Number(right.ended ?? false),
+                          )}
+                        >
+                          {(assignment) => {
+                            const count = (): number =>
+                              current().entries.filter(
+                                (entry) => entry.assignment === assignment.id,
+                              ).length;
+                            return (
+                              <li class="worksheet-tasks__item">
+                                <button
+                                  type="button"
+                                  class="worksheet-tasks__open"
+                                  classList={{
+                                    'worksheet-tasks__open--ended': assignment.ended === true,
+                                  }}
+                                  onClick={() => props.onOpen(`task/${assignment.id}`)}
+                                >
+                                  <AppGlyph name="note-pencil" class="worksheet-tasks__glyph" />
+                                  <span class="worksheet-tasks__name">
+                                    {assignment.worksheet.title}
+                                  </span>
+                                  <span class="worksheet-tasks__count">
+                                    {assignment.ended
+                                      ? 'завершено'
+                                      : `${count()} ${pluralize(count(), 'запись', 'записи', 'записей')}`}
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          }}
+                        </For>
+                      </ul>
+                    </section>
+                  </Show>
+                </>
+              }
+            >
+              <PatientTimelineView
+                results={current()}
+                patientLabel={props.patient.replica.profile?.label}
+                initialDay={timelineDay()}
+                canEdit={canEdit()}
+                onCorrectEntry={(entry) => setDialog({ correct: entry })}
+                onEditDay={(targetDay) => props.onOpen(`day/${targetDay}`)}
+              />
             </Show>
           </>
         )}
@@ -670,6 +769,20 @@ export function DiaryPatientPage(props: {
                 onCorrect={(entry) => setDialog({ correct: entry })}
                 onFill={() => props.onOpen(`day/${day()}`)}
               />
+              <Show when={props.monitoring}>
+                <div class="diary-dash-form__actions">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setTimelineDay(day());
+                      setMonitoringMode('timeline');
+                      setDialog(undefined);
+                    }}
+                  >
+                    Открыть этот день на таймлайне
+                  </Button>
+                </div>
+              </Show>
             </OverlayDialog>
           )}
         </Match>

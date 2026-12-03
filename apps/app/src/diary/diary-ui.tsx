@@ -4,6 +4,7 @@ import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import type { HeaderAction, HeaderActionPriority } from '@/components/HeaderActions';
+import type { HelpSource } from '@/components/HelpSources';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
 import type { PageHero } from '@/components/PageHero';
@@ -25,6 +26,7 @@ export function ScreenHeader(props: {
   readonly onBack?: (() => void) | undefined;
   readonly headerActions?: readonly HeaderAction[] | undefined;
   readonly help?: JSX.Element;
+  readonly helpSources?: readonly HelpSource[] | undefined;
   readonly helpPriority?: HeaderActionPriority | undefined;
   readonly helpTitle?: string;
   /** The screen's band (`PAGE_HEROES`); inner screens get the plain band. */
@@ -50,6 +52,7 @@ export function ScreenHeader(props: {
       description={props.subtitle}
       headerActions={props.headerActions}
       help={props.help}
+      helpSources={props.helpSources}
       {...(props.helpPriority === undefined ? {} : { helpPriority: props.helpPriority })}
       {...(props.helpTitle ? { helpTitle: props.helpTitle } : {})}
     />

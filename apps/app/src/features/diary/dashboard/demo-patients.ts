@@ -49,6 +49,7 @@ import { loadDiaryQuestionnaire } from '@/features/diary/diary-questionnaires';
 import { createDiaryStore } from '@/features/diary/diary-storage';
 import {
   type DemoTelemetryPattern,
+  generateDemoIntradayTelemetry,
   generateDemoPassiveTelemetry,
 } from '@/features/diary/telemetry/demo-telemetry';
 import type { UserWorksheet } from '@/state/user-worksheet-format';
@@ -675,6 +676,9 @@ async function seedOne(
           seed: BASE_SEED + index * 104729,
         })
       : [];
+    const passiveIntraday = passiveDaily.length
+      ? generateDemoIntradayTelemetry(passiveDaily, BASE_SEED + index * 1299709, now)
+      : [];
     store.save({
       v: DIARY_FORMAT_VERSION,
       invitation: results.invitation,
@@ -683,6 +687,7 @@ async function seedOne(
       ),
       ...(fromPhone.length ? { medHistory: fromPhone } : {}),
       ...(passiveDaily.length ? { passiveDaily } : {}),
+      ...(passiveIntraday.length ? { passiveIntraday } : {}),
     });
     store.setMeta(id, {
       consentAt: diary.consentAt,
@@ -693,6 +698,9 @@ async function seedOne(
       })),
       ...(passiveDaily.length
         ? { passiveTelemetry: { enabled: true, atMs: Date.parse(diary.consentAt) } }
+        : {}),
+      ...(passiveIntraday.length
+        ? { passiveIntraday: { enabled: true, atMs: Date.parse(diary.consentAt) } }
         : {}),
     });
     const status = await connection.sync();

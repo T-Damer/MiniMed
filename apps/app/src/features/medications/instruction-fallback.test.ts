@@ -12,6 +12,7 @@ import {
   fallbackNotice,
   fallbackWarnings,
   parseSubstanceFallbackAsset,
+  parseSubstanceFallbackAssetSliced,
   productWithInstructionFallback,
   resolveInstructionFallback,
   type SubstanceFallbackAsset,
@@ -157,6 +158,7 @@ describe('parseSubstanceFallbackAsset', () => {
   it('accepts the real generated asset', async () => {
     const real = await import('./substance-fallback.json');
     const parsed = parseSubstanceFallbackAsset(real.default);
+    expect(await parseSubstanceFallbackAssetSliced(real.default)).toEqual(parsed);
     expect(parsed.registrations.size).toBeGreaterThan(1000);
   });
 });

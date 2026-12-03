@@ -17,6 +17,7 @@ import type {
   PassiveActivitySummary,
   PassiveCardioSummary,
   PassiveDailySummary,
+  PassiveIntradayDay,
   PassiveSleepSummary,
 } from '@localmed/contracts';
 
@@ -27,6 +28,7 @@ import {
   mergePassiveDailySummaries,
   parsePassiveDailySummary,
 } from './passive-daily';
+import { aggregateRawTelemetryToIntradayDays } from './passive-intraday';
 
 export type TelemetryPlatformStatus =
   | 'available'
@@ -110,11 +112,26 @@ export interface RawHeartRateSample {
   readonly deviceLabel?: string;
 }
 
+export interface RawWorkoutInterval {
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly sourceApp?: string;
+}
+
+export interface RawBloodPressureSample {
+  readonly atMs: number;
+  readonly systolic: number;
+  readonly diastolic: number;
+  readonly sourceApp?: string;
+}
+
 export interface RawHealthReadResult {
   readonly source: 'health_connect' | 'apple_health' | 'phone_steps';
   readonly sleepSessions: readonly RawSleepSession[];
   readonly stepIntervals: readonly RawStepInterval[];
   readonly heartRateSamples: readonly RawHeartRateSample[];
+  readonly workouts?: readonly RawWorkoutInterval[];
+  readonly bloodPressureSamples?: readonly RawBloodPressureSample[];
 }
 
 export interface CachedRawTelemetryResult extends Partial<RawHealthReadResult> {
@@ -304,12 +321,13 @@ export async function readPassiveDailyTelemetry(
 ): Promise<{
   readonly status: TelemetryPlatformStatus;
   readonly summaries: readonly PassiveDailySummary[];
+  readonly intradayDays: readonly PassiveIntradayDay[];
 }> {
   const plugin = options.plugin ?? LocalMedHealthTelemetry;
   const nowMs = options.nowMs ?? Date.now();
   const statusResult = await getHealthTelemetryStatus(plugin);
   if (statusResult.status !== 'available') {
-    return { status: statusResult.status, summaries: [] };
+    return { status: statusResult.status, summaries: [], intradayDays: [] };
   }
   try {
     const raw = await plugin.readRawTelemetry({
@@ -317,7 +335,7 @@ export async function readPassiveDailyTelemetry(
       toMs: options.toMs,
     });
     if (raw.status && raw.status !== 'available') {
-      return { status: raw.status, summaries: [] };
+      return { status: raw.status, summaries: [], intradayDays: [] };
     }
     const summaries = aggregateRawHealthToDailySummaries({
       raw,
@@ -326,9 +344,18 @@ export async function readPassiveDailyTelemetry(
       tzOffsetMin: options.tzOffsetMin,
       nowMs,
     });
-    return { status: 'available', summaries };
+    const intradayDays = aggregateRawTelemetryToIntradayDays({
+      source: raw.source,
+      heartRateSamples: raw.heartRateSamples,
+      workouts: raw.workouts,
+      sleepSessions: raw.sleepSessions,
+      bloodPressureSamples: raw.bloodPressureSamples,
+      tzOffsetMin: options.tzOffsetMin,
+      capturedAtMs: nowMs,
+    });
+    return { status: 'available', summaries, intradayDays };
   } catch {
-    return { status: fallbackStatusForError().status, summaries: [] };
+    return { status: fallbackStatusForError().status, summaries: [], intradayDays: [] };
   }
 }
 

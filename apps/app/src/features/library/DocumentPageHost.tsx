@@ -1268,6 +1268,12 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       showText(result.value);
       loadedOfficialRequestId = documentId;
       if (result.value.metadata['contentMode'] === 'esklp-mnn') {
+        if (globalThis.document.visibilityState === 'visible') {
+          await new Promise<void>((resolve) => {
+            requestAnimationFrame(() => window.setTimeout(resolve, 0));
+          });
+          if (!current()) return;
+        }
         const nextClinicalLinks = selectedMedicationProduct?.mnnDocumentId
           ? parseClinicalMedicationLinks(listed, selectedMedicationProduct.mnnDocumentId)
           : [];

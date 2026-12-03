@@ -1,5 +1,9 @@
 import type { SearchDocumentDescriptor } from '@localmed/contracts';
-import { normalizeSurfaceText, transliterateLatinName } from '@localmed/search-lexical';
+import {
+  createTimeSlicer,
+  normalizeSurfaceText,
+  transliterateLatinName,
+} from '@localmed/search-lexical';
 
 /**
  * Source names a doctor types («Красота и медицина», «Аллмед», «Минздрав», «МКБ-11», «клинические
@@ -31,9 +35,10 @@ export interface SourceCatalog {
   readonly sources: readonly SourceName[];
   /**
    * True when the normalized words (joined by a space) are the title of a document: a typed title
-   * is never a source name. The titles are normalized on the first call only.
+   * is never a source name. The titles are normalized only if the query matches a source.
    */
   readonly isTitle: (words: string) => boolean;
+  readonly isTitleSliced: (words: string) => Promise<boolean>;
 }
 
 /** A query read as «a source name» plus the text to look for inside that source. */
@@ -172,6 +177,16 @@ export function buildSourceCatalog(
   documents: readonly SearchDocumentDescriptor[],
   collections: readonly SourceCollection[] = [],
 ): SourceCatalog {
+  const steps = sourceCatalogSteps(documents, collections);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+function* sourceCatalogSteps(
+  documents: readonly SearchDocumentDescriptor[],
+  collections: readonly SourceCollection[],
+): Generator<undefined, SourceCatalog, undefined> {
   const members = new Map<string, { label: string; ids: string[] }>();
   const add = (id: string, label: string, documentId: string): void => {
     const entry = members.get(id) ?? { label, ids: [] };
@@ -196,9 +211,11 @@ export function buildSourceCatalog(
         add(`collection:${collection.id}`, collection.label, document.id);
       }
     }
+    yield;
   }
   const sources: SourceName[] = [];
   for (const [id, entry] of members) {
+    yield;
     if (entry.ids.length < MIN_SOURCE_DOCUMENTS) continue;
     if (trimTail(wordsOf(entry.label.replace(/\([^)]*\)/gu, ' '))).length > MAX_LABEL_WORDS) {
       continue;
@@ -207,16 +224,43 @@ export function buildSourceCatalog(
     if (phrases.length === 0) continue;
     sources.push({ id, label: displayLabel(entry.label), phrases, documentIds: entry.ids });
   }
-  let titles: ReadonlySet<string> | undefined;
+  let titles: Set<string> | undefined;
+  let preparingTitles: Promise<Set<string>> | undefined;
+  function* titleSteps(): Generator<undefined, Set<string>, undefined> {
+    const index = new Set<string>();
+    for (const document of documents) {
+      index.add(wordsOf(document.title).join(' '));
+      if (document.shortTitle) index.add(wordsOf(document.shortTitle).join(' '));
+      yield;
+    }
+    return index;
+  }
   return {
     sources,
     isTitle: (words) => {
-      titles ??= new Set(
-        documents.flatMap((document) => [
-          wordsOf(document.title).join(' '),
-          ...(document.shortTitle ? [wordsOf(document.shortTitle).join(' ')] : []),
-        ]),
-      );
+      if (!titles) {
+        const steps = titleSteps();
+        let step = steps.next();
+        while (!step.done) step = steps.next();
+        titles = step.value;
+      }
+      return titles.has(words);
+    },
+    isTitleSliced: async (words) => {
+      if (!titles) {
+        preparingTitles ??= (async () => {
+          const steps = titleSteps();
+          const slice = createTimeSlicer();
+          let step = steps.next();
+          while (!step.done) {
+            const due = slice();
+            if (due) await due;
+            step = steps.next();
+          }
+          return step.value;
+        })();
+        titles = await preparingTitles;
+      }
       return titles.has(words);
     },
   };
@@ -243,6 +287,22 @@ function trimmedRange(tokens: readonly QueryToken[]): readonly [number, number] 
  * reference) are searched together. A query that is a document's title is not read as a source.
  */
 export function detectSourceNameIntent(
+  query: string,
+  catalog: SourceCatalog,
+): SourceNameIntent | undefined {
+  const intent = matchSourceNameIntent(query, catalog);
+  return intent && !catalog.isTitle(wordsOf(query).join(' ')) ? intent : undefined;
+}
+
+export async function detectSourceNameIntentSliced(
+  query: string,
+  catalog: SourceCatalog,
+): Promise<SourceNameIntent | undefined> {
+  const intent = matchSourceNameIntent(query, catalog);
+  return intent && !(await catalog.isTitleSliced(wordsOf(query).join(' '))) ? intent : undefined;
+}
+
+function matchSourceNameIntent(
   query: string,
   catalog: SourceCatalog,
 ): SourceNameIntent | undefined {
@@ -286,7 +346,7 @@ export function detectSourceNameIntent(
   const [best] = found.toSorted(
     (left, right) => right.length - left.length || left.rank - right.rank,
   );
-  if (!best || catalog.isTitle(typed.join(' '))) return undefined;
+  if (!best) return undefined;
   const atBest = found.filter((entry) => entry.length === best.length && entry.at === best.at);
   const sources = [...new Set(atBest.map((entry) => entry.source))];
   const [first] = sources;
@@ -317,25 +377,56 @@ export function detectSourceNameIntent(
 }
 
 let latest: { readonly signature: string; readonly catalog: SourceCatalog } | undefined;
+let latestSliced:
+  | { readonly signature: string; readonly catalog: Promise<SourceCatalog> }
+  | undefined;
 
-/**
- * The catalog of a document list. The core hands out a fresh array on every call, so the catalog
- * is kept for the last list seen and rebuilt when the list's size or its first, middle or last
- * document changes (installed content changed).
- */
-export function sourceCatalogOf(
+function sourceCatalogSignature(
   documents: readonly SearchDocumentDescriptor[],
   collections: readonly SourceCollection[],
-): SourceCatalog {
-  const signature = [
+): string {
+  return [
     documents.length,
     documents[0]?.id,
     documents[documents.length >> 1]?.id,
     documents.at(-1)?.id,
     collections.map((collection) => collection.id).join(),
   ].join('|');
+}
+
+/** Synchronous builder for non-interactive callers such as the search benchmark. */
+export function sourceCatalogOf(
+  documents: readonly SearchDocumentDescriptor[],
+  collections: readonly SourceCollection[],
+): SourceCatalog {
+  const signature = sourceCatalogSignature(documents, collections);
   if (latest?.signature !== signature) {
     latest = { signature, catalog: buildSourceCatalog(documents, collections) };
   }
   return latest.catalog;
+}
+
+/** A fresh document list is prepared once in paint-yielding slices, shared across searches. */
+export function sourceCatalogOfSliced(
+  documents: readonly SearchDocumentDescriptor[],
+  collections: readonly SourceCollection[],
+): Promise<SourceCatalog> {
+  const signature = sourceCatalogSignature(documents, collections);
+  if (latestSliced?.signature !== signature) {
+    latestSliced = {
+      signature,
+      catalog: (async () => {
+        const slice = createTimeSlicer();
+        const steps = sourceCatalogSteps(documents, collections);
+        let step = steps.next();
+        while (!step.done) {
+          const due = slice();
+          if (due) await due;
+          step = steps.next();
+        }
+        return step.value;
+      })(),
+    };
+  }
+  return latestSliced.catalog;
 }

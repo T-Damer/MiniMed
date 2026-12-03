@@ -2,6 +2,7 @@ import { createEffect, type JSX, onCleanup, onMount, Show } from 'solid-js';
 
 import type { AppGlyphName } from '@/components/AppGlyph';
 import { PageHeroSky } from '@/components/PageHeroSky';
+import { PageHeroVideo } from '@/components/PageHeroVideo';
 import '@/components/PageHero.css';
 import { PULSE_RATE, useFrameHealth } from '@/state/frame-health';
 import { motionRate } from '@/state/motion';
@@ -17,7 +18,7 @@ export interface PageHero {
   /** The route's icon, large and faint at the band's right edge (`Page` draws it in the row). */
   readonly emblem?: AppGlyphName;
   /** Decorative motion that settles while the page is idle. */
-  readonly ambient?: 'ecg' | 'clouds';
+  readonly ambient?: 'ecg' | 'clouds' | 'ink';
 }
 
 /** One heartbeat on a 120-unit period; four across a strip twice the band's width, so sliding it
@@ -167,6 +168,9 @@ export function PageHeroBand(props: {
         </Show>
         <Show when={props.hero.ambient === 'clouds'}>
           <PageHeroSky />
+        </Show>
+        <Show when={props.hero.ambient === 'ink'}>
+          <PageHeroVideo />
         </Show>
       </div>
     </div>

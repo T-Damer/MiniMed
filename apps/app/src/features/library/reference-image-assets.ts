@@ -1,36 +1,24 @@
 import type { DownloadContext } from '@/features/downloads/download-queue';
 import { getDownloadQueue } from '@/features/downloads/download-service';
+import {
+  decodeReferenceImageManifest,
+  isReferenceImageDocumentId,
+  type ManifestImageRecord,
+  type ParsedImageManifest,
+  type ReferenceManifestResponse,
+  sourceUrl,
+} from '@/features/library/reference-image-manifest';
 import { downloadWithRetry } from '@/features/network/download-retry';
 
+export { isReferenceImageDocumentId } from '@/features/library/reference-image-manifest';
+
 export const REFERENCE_IMAGES_DOWNLOAD_ID = 'images:reference';
-const SOURCE_ORIGIN = 'https://www.krasotaimedicina.ru';
 const STATIC_ASSET_ROOT = './content/reference-images/';
 const IMAGE_MIRROR =
   'https://raw.githubusercontent.com/T-Damer/MiniMed/datasets/content-2026-09-06/';
 // Updated by the static reference-image build. A mismatched manifest is never trusted.
 export const REFERENCE_IMAGE_MANIFEST_SHA256 =
   'sha256:2c94aa201d6313a621a4e3a361264b035d01935a291b20aace5212936820b42e';
-const DOCUMENT_ID = /^krasotaimedicina\.disease\.[a-f0-9]{16}$/u;
-/** True for the ids of the documents the reference-image set illustrates. */
-export function isReferenceImageDocumentId(value: unknown): value is string {
-  return typeof value === 'string' && DOCUMENT_ID.test(value);
-}
-const ASSET_PATH = /^assets\/[a-f0-9]{64}\.(?:jpg|jpeg|png|gif|webp|bmp)$/iu;
-const CONTENT_TYPE = /^image\/(?:bmp|gif|jpeg|png|webp)$/u;
-
-interface ManifestImageRecord {
-  readonly alt: string;
-  readonly contentType: string;
-  readonly path: string;
-  readonly sha256: string;
-  readonly size: number;
-  readonly sourceUrl: string;
-}
-
-interface ParsedImageManifest {
-  readonly images: ReadonlyMap<string, readonly ManifestImageRecord[]>;
-}
-
 export interface ResolvedReferenceImage {
   readonly alt: string;
   readonly contentType: string;
@@ -42,76 +30,6 @@ export interface ReferenceImageResolverOptions {
   readonly fetch?: typeof globalThis.fetch;
   readonly baseUrl?: string;
   readonly manifestSha256?: string;
-}
-
-function recordValue(value: unknown): Readonly<Record<string, unknown>> | null {
-  return typeof value === 'object' && value !== null
-    ? (value as Readonly<Record<string, unknown>>)
-    : null;
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
-function sourceUrl(value: string): string | null {
-  try {
-    const url = new URL(value);
-    return url.origin === SOURCE_ORIGIN &&
-      url.pathname.startsWith('/upload/') &&
-      !url.search &&
-      !url.hash
-      ? url.href
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function manifestRecord(value: unknown): ManifestImageRecord | null {
-  const record = recordValue(value);
-  const alt = stringValue(record?.['alt']);
-  const contentType = stringValue(record?.['contentType']);
-  const path = stringValue(record?.['path']);
-  const sha256 = stringValue(record?.['sha256']);
-  const size = record?.['size'];
-  const source = stringValue(record?.['sourceUrl']);
-  const pathHash = path?.match(/^assets\/([a-f0-9]{64})\./iu)?.[1];
-  if (
-    !alt ||
-    !contentType ||
-    !CONTENT_TYPE.test(contentType) ||
-    !path ||
-    !ASSET_PATH.test(path) ||
-    !sha256 ||
-    !/^sha256:[a-f0-9]{64}$/u.test(sha256) ||
-    sha256.slice('sha256:'.length) !== pathHash ||
-    typeof size !== 'number' ||
-    !Number.isSafeInteger(size) ||
-    size < 1 ||
-    !source ||
-    sourceUrl(source) === null
-  ) {
-    return null;
-  }
-  return { alt, contentType, path, sha256, size, sourceUrl: source };
-}
-
-function parseManifest(value: unknown): ParsedImageManifest | null {
-  const manifest = recordValue(value);
-  if (manifest?.['schemaVersion'] !== 1 || manifest?.['sourceUrl'] !== SOURCE_ORIGIN) return null;
-  const images = recordValue(manifest?.['images']);
-  if (!images) return null;
-  const result = new Map<string, readonly ManifestImageRecord[]>();
-  for (const [documentId, valueForDocument] of Object.entries(images)) {
-    if (!DOCUMENT_ID.test(documentId) || !Array.isArray(valueForDocument)) continue;
-    const records = valueForDocument.flatMap((value) => {
-      const record = manifestRecord(value);
-      return record ? [record] : [];
-    });
-    if (records.length > 0) result.set(documentId, records);
-  }
-  return { images: result };
 }
 
 async function digest(bytes: ArrayBuffer): Promise<string> {
@@ -185,15 +103,32 @@ export class ReferenceImageResolver {
     if ((await digest(bytes)) !== this.manifestSha256) {
       throw new Error('Манифест иллюстраций не прошёл проверку контрольной суммы.');
     }
-    let manifest: unknown;
-    try {
-      manifest = JSON.parse(new TextDecoder().decode(bytes));
-    } catch {
-      throw new Error('Манифест иллюстраций повреждён.');
-    }
-    const parsed = parseManifest(manifest);
-    if (!parsed) throw new Error('Манифест иллюстраций имеет неподдерживаемый формат.');
-    return parsed;
+    if (typeof Worker === 'undefined') return decodeReferenceImageManifest(bytes);
+    return new Promise<ParsedImageManifest>((resolve, reject) => {
+      const worker = new Worker(new URL('./reference-image-manifest.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      const images = new Map<string, readonly ManifestImageRecord[]>();
+      worker.onmessage = ({ data }: MessageEvent<ReferenceManifestResponse>) => {
+        if ('images' in data) {
+          for (const [id, records] of data.images) images.set(id, records);
+          return;
+        }
+        worker.terminate();
+        if ('error' in data) reject(new Error(data.error));
+        else resolve({ images });
+      };
+      worker.onerror = worker.onmessageerror = () => {
+        worker.terminate();
+        reject(new Error('Не удалось разобрать манифест иллюстраций.'));
+      };
+      try {
+        worker.postMessage(bytes, [bytes]);
+      } catch (cause) {
+        worker.terminate();
+        reject(cause);
+      }
+    });
   }
 
   private manifest(): Promise<ParsedImageManifest | null> {
@@ -441,10 +376,7 @@ export class ReferenceImageResolver {
     documentIdValue: unknown,
     sourceValue: unknown,
   ): Promise<ResolvedReferenceImage | null> {
-    const documentId =
-      typeof documentIdValue === 'string' && DOCUMENT_ID.test(documentIdValue)
-        ? documentIdValue
-        : null;
+    const documentId = isReferenceImageDocumentId(documentIdValue) ? documentIdValue : null;
     const source = typeof sourceValue === 'string' ? sourceUrl(sourceValue) : null;
     if (!documentId || !source) return Promise.resolve(null);
     const key = `${documentId}\u001f${source}`;
@@ -460,10 +392,7 @@ export class ReferenceImageResolver {
   }
 
   public async resolveFirst(documentIdValue: unknown): Promise<ResolvedReferenceImage | null> {
-    const documentId =
-      typeof documentIdValue === 'string' && DOCUMENT_ID.test(documentIdValue)
-        ? documentIdValue
-        : null;
+    const documentId = isReferenceImageDocumentId(documentIdValue) ? documentIdValue : null;
     if (!documentId) return null;
     const parsed = await this.manifest();
     const source = parsed?.images.get(documentId)?.[0]?.sourceUrl;

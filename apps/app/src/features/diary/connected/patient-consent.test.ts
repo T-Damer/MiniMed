@@ -382,4 +382,58 @@ describe('passive telemetry consent gate', () => {
     await connection.sync();
     expect(pushed[3]).toEqual([]);
   });
+
+  it('keeps intraday 15-min vitals strictly local until separate intraday opt-in is enabled and retracts on opt-out', async () => {
+    const { store, connection } = await pairedPhone();
+    const consents = joiningDocuments(true).map((document) => ({
+      document: document.id,
+      version: document.version,
+      at: AT,
+    }));
+    store.setMeta(ID, {
+      consentAt: AT,
+      consents,
+      passiveTelemetry: { enabled: true, atMs: day1StartMs + 22 * 3_600_000 },
+    });
+    const initial = store.read(ID);
+    if (!initial) throw new Error('no diary');
+    const intradayDay = {
+      kind: 'passive_intraday' as const,
+      dayStartMs: day1StartMs,
+      tzOffsetMin: 180,
+      source: 'apple_health' as const,
+      bucketMinutes: 15 as const,
+      hrBuckets: [
+        {
+          bucketStartMs: day1StartMs + 9 * 3_600_000,
+          meanBpm: 74,
+          minBpm: 70,
+          maxBpm: 78,
+          sampleCount: 3,
+        },
+      ],
+      capturedAtMs: day1StartMs + 22 * 3_600_000,
+    };
+    store.save({ ...initial, passiveDaily: [day1], passiveIntraday: [intradayDay] });
+
+    // Daily opt-in alone NEVER sends pi- intraday records.
+    await connection.sync();
+    expect(pushed[0]?.some((item) => item.id.startsWith('pd-'))).toBe(true);
+    expect(pushed[0]?.some((item) => item.id.startsWith('pi-'))).toBe(false);
+
+    // Enabling separate intraday opt-in sends pi-<day1StartMs>.
+    store.setMeta(ID, {
+      passiveIntraday: { enabled: true, atMs: day1StartMs + 22 * 3_600_000 + 60_000 },
+    });
+    await connection.sync();
+    expect(pushed[1]?.map((item) => item.id)).toEqual([`pi-${day1StartMs}`]);
+
+    // Revoking intraday opt-in sends a deletion tombstone while preserving local intraday data.
+    store.setMeta(ID, {
+      passiveIntraday: { enabled: false, atMs: day2StartMs + 9 * 3_600_000 },
+    });
+    await connection.sync();
+    expect(pushed[2]?.map((item) => item.id)).toEqual([`pi-${day1StartMs}`]);
+    expect(store.read(ID)?.passiveIntraday).toHaveLength(1);
+  });
 });

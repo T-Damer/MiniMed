@@ -1,3 +1,4 @@
+import { createTimeSlicer } from '@localmed/search-lexical';
 import {
   MFG_BASES,
   type MfgBasis,
@@ -22,7 +23,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Checks the asset's shape once; a malformed chunk is an error, not an empty catalog. */
-export function parseMfgCountryCatalog(value: unknown): MfgCountryCatalog {
+function* validateMfgCountryCatalog(value: unknown): Generator<void, MfgCountryCatalog> {
   if (!isRecord(value)) throw new Error('Manufacturing countries: not an object');
   const { source, sourceEdition, countries, registrations } = value;
   if (typeof source !== 'string' || typeof sourceEdition !== 'string') {
@@ -48,6 +49,7 @@ export function parseMfgCountryCatalog(value: unknown): MfgCountryCatalog {
         throw new Error(`Manufacturing countries: ${key} points at an unknown country`);
       }
       keys.add(key);
+      yield;
     }
     groups.unshift({ basis, registrations: group });
   }
@@ -67,9 +69,28 @@ export function parseMfgCountryCatalog(value: unknown): MfgCountryCatalog {
   return { source, sourceEdition, entries };
 }
 
+export function parseMfgCountryCatalog(value: unknown): MfgCountryCatalog {
+  const steps = validateMfgCountryCatalog(value);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+async function parseMfgCountryCatalogSliced(value: unknown): Promise<MfgCountryCatalog> {
+  const slice = createTimeSlicer();
+  const steps = validateMfgCountryCatalog(value);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    const pause = slice();
+    if (pause) await pause;
+  }
+}
+
 export function loadMfgCountries(): Promise<MfgCountryCatalog> {
   pending ??= import('@/features/medications/mfg-countries.json')
-    .then((module) => parseMfgCountryCatalog(module.default))
+    .then((module) => parseMfgCountryCatalogSliced(module.default))
     .catch((error: unknown) => {
       pending = undefined;
       throw error;

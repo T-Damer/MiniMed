@@ -4,6 +4,18 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.152] - 2026-12-03
+
+- Search home: silent, compact ink video with a static fallback; history opens by reducing the live page into rounded corners over one continuous wallpaper with a moving shadow. The drawer shows recent queries and the version only, with an overflow fade and themed scrollbar; clear history remains available in Settings.
+- Settings: app variant and repository links are compact pill tags, usable in both themes.
+- Signum: opt-in intraday aggregate vitals, the clinician timeline and exports, and privacy-filtered widget snapshots and iOS Live Activities. HealthKit, Health Connect and the existing encrypted diary sync remain the data paths.
+- Includes the search/reader responsiveness improvements prepared for local candidate 0.6.151.
+
+## [0.6.151] - 2026-12-03
+
+- **Search UI LoAF & forced-layout elimination (from 0.6.150 Xiaomi 14 trace):** Lower default lexical time-slice budget to 5 ms and time-slice title indexing/lookup, source-catalog construction, tool matching, and download-block preparation; coalesce `minimed:content-changed` refreshes in `SearchHome` behind the existing search debounce so background module installs no longer block typing; adopt CSS `field-sizing` on supported WebViews with coalesced fallback measurements, batch `SearchHomeHub` state updates, and reuse `ResizeObserver` measurements in `AppBottomTray`.
+- **Reader open, scrollbars, image manifest & ICD-10/11 worker offloading (from 0.6.150 Xiaomi 14 trace):** Use native horizontal scrolling on touch devices and thin themed native outline scrollbars on Android instead of heavy `OverlayScrollbars` DOM wrapping during document open; defer link enrichment, `ReaderSectionPath` measurements, and secondary medication catalog hydration (`mfg-countries`, `substance-fallback`, `instruction-fallback`, `comparison-index`) past initial paint with time-sliced validation/indexing; offload 4.2 MB `reference-image-manifest` parsing (with transferable buffer & checksum enforcement) and `icd10-icd11-map` parsing/lookups to dedicated Web Workers.
+
 ## [0.6.150] - 2026-12-03
 
 - **HyperOS 120 Hz compatibility (`MainActivity.java`):** Remove explicit `WindowManager.LayoutParams.preferredDisplayModeId` and `preferredRefreshRate` overrides in `MainActivity.applyPreferredRefreshRate()` (retaining Android 15+ `setFrameRatePowerSavingsBalanced(false)` and `REQUESTED_FRAME_RATE_CATEGORY_HIGH`) so Xiaomi HyperOS no longer locks `ru.minimed.app` to «Based on app settings» / 60 Hz; update `RefreshRateTest.java`.

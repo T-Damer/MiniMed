@@ -63,6 +63,7 @@ import {
   withEntry,
   withoutEntry,
   withPassiveDaily,
+  withPassiveIntraday,
 } from '@/features/diary/diary-storage';
 import { parsePassiveTelemetryFile } from '@/features/diary/telemetry/gadgetbridge-import';
 import {
@@ -78,6 +79,10 @@ import {
   type TelemetryPlatformStatus,
 } from '@/features/diary/telemetry/health-plugin';
 import { MS_PER_DAY } from '@/features/diary/telemetry/passive-daily';
+import {
+  buildPrivateSignumWidgetSnapshot,
+  pushPrivateSignumWidgetSnapshot,
+} from '@/features/diary/telemetry/signum-widget-bridge';
 
 const SYNC_DELAY_MS = 800;
 const SYNC_INTERVAL_MS = 60_000;
@@ -341,8 +346,12 @@ export function DiaryView(props: {
       if (read.status !== current.status) {
         setHealthStatus({ ...current, status: read.status });
       }
-      if (read.summaries.length > 0) {
-        const merged = withPassiveDaily(results(), read.summaries);
+      if (read.summaries.length > 0 || read.intradayDays.length > 0) {
+        let merged =
+          read.summaries.length > 0 ? withPassiveDaily(results(), read.summaries) : results();
+        if (read.intradayDays.length > 0) {
+          merged = withPassiveIntraday(merged, read.intradayDays);
+        }
         props.store.save(merged);
         setResults(merged);
         scheduleSync();
@@ -397,6 +406,16 @@ export function DiaryView(props: {
       void clearBackgroundHealthUpload();
     }
   };
+  const togglePassiveIntraday = (enabled: boolean): void => {
+    props.store.setMeta(invitation().id, {
+      passiveIntraday: { enabled, atMs: Date.now() },
+    });
+    setMeta(props.store.meta(invitation().id));
+    if (enabled) {
+      void syncPassiveTelemetry(true);
+    }
+    scheduleSync();
+  };
   const dismissWearableNudge = (): void => {
     writeWearableNudgeDismissed(invitation().id);
     setWearableNudgeDismissed(true);
@@ -418,6 +437,13 @@ export function DiaryView(props: {
     const count = imported.summaries.length;
     return `Загружено ${count} ${pluralize(count, 'день', 'дня', 'дней')} (локально, без облака).`;
   };
+  createEffect(() => {
+    if (carer()) return;
+    const current = results();
+    const snapshot = buildPrivateSignumWidgetSnapshot(current.invitation, current.entries);
+    void pushPrivateSignumWidgetSnapshot(snapshot);
+  });
+
   onMount(() => {
     void consumeCachedAndMaybeRefreshTelemetry(true);
     if (!isConnectedDiary(window.localStorage, props.initial.invitation.id)) return;
@@ -827,11 +853,15 @@ export function DiaryView(props: {
               ? {
                   enabled: meta().passiveTelemetry?.enabled === true,
                   enabledAtMs: meta().passiveTelemetry?.atMs,
+                  intradayEnabled: meta().passiveIntraday?.enabled === true,
+                  intradayEnabledAtMs: meta().passiveIntraday?.atMs,
                   summaries: results().passiveDaily ?? [],
+                  intradayDays: results().passiveIntraday ?? [],
                   platformStatus: telemetryStatus(),
                   healthStatus: healthStatus(),
                   syncing: telemetrySyncing(),
                   onToggle: togglePassiveTelemetry,
+                  onToggleIntraday: togglePassiveIntraday,
                   onSyncNow: () => void syncPassiveTelemetry(),
                   onRequestBackgroundPermission: () => void syncPassiveTelemetry(true),
                   onImportFile: importPassiveTelemetryFile,
@@ -1144,11 +1174,15 @@ export function DiaryView(props: {
           <PassiveTelemetrySheet
             enabled={meta().passiveTelemetry?.enabled === true}
             enabledAtMs={meta().passiveTelemetry?.atMs}
+            intradayEnabled={meta().passiveIntraday?.enabled === true}
+            intradayEnabledAtMs={meta().passiveIntraday?.atMs}
             summaries={results().passiveDaily ?? []}
+            intradayDays={results().passiveIntraday ?? []}
             platformStatus={telemetryStatus()}
             healthStatus={healthStatus()}
             syncing={telemetrySyncing()}
             onToggle={togglePassiveTelemetry}
+            onToggleIntraday={togglePassiveIntraday}
             onSyncNow={() => void syncPassiveTelemetry()}
             onRequestBackgroundPermission={() => void syncPassiveTelemetry(true)}
             onImportFile={importPassiveTelemetryFile}

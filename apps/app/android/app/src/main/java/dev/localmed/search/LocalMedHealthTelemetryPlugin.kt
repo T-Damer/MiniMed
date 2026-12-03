@@ -8,6 +8,8 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -48,6 +50,8 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
             HealthPermission.getReadPermission(StepsRecord::class),
             HealthPermission.getReadPermission(HeartRateRecord::class),
             HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+            HealthPermission.getReadPermission(BloodPressureRecord::class),
+            HealthPermission.getReadPermission(ExerciseSessionRecord::class),
         )
     }
 
@@ -536,12 +540,57 @@ class LocalMedHealthTelemetryPlugin : Plugin() {
                 }
             }
 
+            val workouts = JSArray()
+            val exercisePerm = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+            if (exercisePerm in granted) {
+                readAllPages(
+                    client = client,
+                    recordType = ExerciseSessionRecord::class,
+                    range = TimeRangeFilter.between(startInstant, endInstant),
+                ) { record ->
+                    val sMs = record.startTime.toEpochMilli()
+                    val eMs = record.endTime.toEpochMilli()
+                    if (eMs > sMs) {
+                        workouts.put(
+                            JSObject()
+                                .put("startMs", sMs)
+                                .put("endMs", eMs)
+                                .put("sourceApp", record.metadata.dataOrigin.packageName),
+                        )
+                    }
+                }
+            }
+
+            val bloodPressureSamples = JSArray()
+            val bpPerm = HealthPermission.getReadPermission(BloodPressureRecord::class)
+            if (bpPerm in granted) {
+                readAllPages(
+                    client = client,
+                    recordType = BloodPressureRecord::class,
+                    range = TimeRangeFilter.between(startInstant, endInstant),
+                ) { record ->
+                    val sys = record.systolic.inMillimetersOfMercury
+                    val dia = record.diastolic.inMillimetersOfMercury
+                    if (sys in 50.0..280.0 && dia in 30.0..200.0 && dia < sys) {
+                        bloodPressureSamples.put(
+                            JSObject()
+                                .put("atMs", record.time.toEpochMilli())
+                                .put("systolic", sys.toInt())
+                                .put("diastolic", dia.toInt())
+                                .put("sourceApp", record.metadata.dataOrigin.packageName),
+                        )
+                    }
+                }
+            }
+
             return JSObject()
                 .put("status", "available")
                 .put("source", "health_connect")
                 .put("sleepSessions", sleepSessions)
                 .put("stepIntervals", stepIntervals)
                 .put("heartRateSamples", heartRateSamples)
+                .put("workouts", workouts)
+                .put("bloodPressureSamples", bloodPressureSamples)
         }
 
         private suspend fun <T : androidx.health.connect.client.records.Record> readAllPages(

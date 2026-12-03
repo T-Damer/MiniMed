@@ -11,7 +11,7 @@ export type TimeSlicer = () => Promise<void> | undefined;
  * A pending tap or frame gets the thread within this many milliseconds.
  * Kept below the 8.33 ms budget of 120 Hz displays so main-thread slices leave room for paint.
  */
-export const DEFAULT_SLICE_MS = 6;
+export const DEFAULT_SLICE_MS = 5;
 
 function yieldMacrotask(): Promise<void> {
   return new Promise((resolve) => {
