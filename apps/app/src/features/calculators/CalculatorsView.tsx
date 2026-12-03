@@ -1,4 +1,8 @@
-import type { CalculatorSchema, ContentModuleCatalogEntry } from '@localmed/contracts';
+import type {
+  CalculatorSchema,
+  ContentModuleCatalogEntry,
+  ContentModuleDownloadTask,
+} from '@localmed/contracts';
 import {
   createEffect,
   createMemo,
@@ -18,6 +22,7 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { DateField } from '@/components/DateField';
+import { DownloadProgressMark } from '@/components/DownloadProgressMark';
 import { HelpSources } from '@/components/HelpSources';
 import { ListGroup, ListRow } from '@/components/ListRow';
 import { NavBack } from '@/components/NavBack';
@@ -68,10 +73,12 @@ import {
   shareCalculationRecord,
 } from '@/features/calculators/calculator-print';
 import {
+  aggregateModuleDownloadView,
   calculatorQueryRank,
   clearDownloadedCalculators,
   findCalculator,
   getCalculatorRegistry,
+  isCalculatorCatalogItem,
   isStreamedCalculator,
   registerDownloadedCalculator,
   searchCalculators,
@@ -116,6 +123,14 @@ import {
   userCalculatorNewPath,
   userCalculatorsPath,
 } from '@/features/calculators/user-calculator/user-calculator-routing';
+import type { DownloadTask } from '@/features/downloads/download-queue';
+import { getDownloadQueue } from '@/features/downloads/download-service';
+import {
+  IDLE_MODULE_DOWNLOAD,
+  isModuleDownloadBusy,
+  type ModuleDownloadView,
+  moduleDownloadStatusLabel,
+} from '@/features/downloads/module-download-view';
 import { FormFillFromConversation } from '@/features/form-fill/FormFillFromConversation';
 import { calculatorConversationBinding } from '@/features/form-fill/form-fill-bindings';
 import {
@@ -125,6 +140,7 @@ import {
 import { MODULE_CATALOG, moduleForTool } from '@/features/modules/module-catalog';
 import { formatModuleBytes } from '@/features/modules/module-display';
 import { getContentModuleRuntime } from '@/features/modules/module-runtime-service';
+import { listPendingModuleInstalls } from '@/features/modules/pending-module-installs';
 import {
   attachedResultNoteTitle,
   snapshotCalculationForNote,
@@ -170,6 +186,46 @@ import {
   type UserCalculator,
 } from '@/state/user-calculators';
 
+import './calculator-download-progress.css';
+
+function readPendingModuleIds(): ReadonlySet<string> {
+  try {
+    return new Set(listPendingModuleInstalls().map((pending) => pending.moduleId));
+  } catch {
+    return new Set();
+  }
+}
+
+function downloadMarkState(view: ModuleDownloadView): 'queued' | 'running' {
+  return view.phase === 'queued' || view.phase === 'paused' ? 'queued' : 'running';
+}
+
+function CalculatorDownloadBar(props: {
+  readonly view: ModuleDownloadView;
+  readonly label: string;
+  readonly class?: string;
+}): JSX.Element {
+  const determinate = () => props.view.fraction !== null;
+  const scaleX = () => Math.max(0.02, Math.min(1, props.view.fraction ?? 0));
+  return (
+    <div
+      class={`calculator-download-bar${props.class ? ` ${props.class}` : ''}`}
+      role="progressbar"
+      aria-label={props.label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={props.view.percent ?? undefined}
+      data-testid="calculator-download-progress-bar"
+    >
+      <span
+        class="calculator-download-bar__fill"
+        classList={{ 'calculator-download-bar__fill--indeterminate': !determinate() }}
+        style={determinate() ? { transform: `scaleX(${scaleX()})` } : undefined}
+      />
+    </div>
+  );
+}
+
 /** The calculator address without the values a link carries after `?` (`calculator-link.ts`). */
 function currentRoute(): string {
   return window.location.hash.replace(/^#\/?/u, '').split('?')[0] ?? '';
@@ -206,11 +262,14 @@ function maxSchemaStep(schema: CalculatorSchema): number {
 function CalculatorCard(props: {
   readonly definition: CalculatorDefinition;
   readonly installed: boolean;
+  readonly downloadView: ModuleDownloadView;
   readonly onOpen: (definition: AvailableCalculatorDefinition) => void;
   readonly onInstall: (definition: AvailableCalculatorDefinition) => void;
 }): JSX.Element {
   const definition = props.definition;
   const disabled = (): boolean => definition.state !== 'available' || !props.installed;
+  const busy = (): boolean => !props.installed && isModuleDownloadBusy(props.downloadView);
+  const statusLabel = (): string => moduleDownloadStatusLabel(props.downloadView);
   const availableDefinition = (): AvailableCalculatorDefinition | undefined =>
     definition.state === 'available' ? definition : undefined;
   return (
@@ -229,7 +288,9 @@ function CalculatorCard(props: {
             ? 'В плане'
             : props.installed
               ? 'На устройстве'
-              : 'После скачивания'}
+              : busy()
+                ? statusLabel()
+                : 'После скачивания'}
         </span>
       </div>
       <h2 classList={{ 'calculator-card__muted': disabled() }}>{definition.title}</h2>
@@ -253,20 +314,52 @@ function CalculatorCard(props: {
       </Show>
       {definition.state === 'available' ? (
         !props.installed ? (
-          <div class="calculator-card__actions">
-            <Button
-              type="button"
-              variant="icon"
-              class="calculator-card__download"
-              aria-label={`Скачать «${definition.title}»${downloadSizeSuffix(definition)}`}
-              title={`Скачать «${definition.title}»${downloadSizeSuffix(definition)}`}
-              onClick={() => {
-                const available = availableDefinition();
-                if (available) props.onInstall(available);
-              }}
-              icon={<AppGlyph class="calculator-card__download-icon" name="download" />}
-            />
-          </div>
+          <>
+            <Show when={busy()}>
+              <div class="calculator-card__progress" role="status">
+                <span class="calculator-card__progress-label">{statusLabel()}</span>
+                <CalculatorDownloadBar
+                  view={props.downloadView}
+                  label={`Загрузка «${definition.title}»`}
+                />
+              </div>
+            </Show>
+            <div class="calculator-card__actions">
+              <Button
+                type="button"
+                variant="icon"
+                class="calculator-card__download"
+                classList={{ 'calculator-card__download--busy': busy() }}
+                disabled={busy()}
+                aria-label={
+                  busy()
+                    ? `${statusLabel()} — ${definition.title}`
+                    : `Скачать «${definition.title}»${downloadSizeSuffix(definition)}`
+                }
+                title={
+                  busy()
+                    ? statusLabel()
+                    : `Скачать «${definition.title}»${downloadSizeSuffix(definition)}`
+                }
+                onClick={() => {
+                  const available = availableDefinition();
+                  if (available && !busy()) props.onInstall(available);
+                }}
+                icon={
+                  <Show
+                    when={busy()}
+                    fallback={<AppGlyph class="calculator-card__download-icon" name="download" />}
+                  >
+                    <DownloadProgressMark
+                      state={downloadMarkState(props.downloadView)}
+                      progress={props.downloadView.fraction}
+                      busy={props.downloadView.fraction === null}
+                    />
+                  </Show>
+                }
+              />
+            </div>
+          </>
         ) : null
       ) : (
         <small class="calculator-card__muted">{definition.sourceRequirement}</small>
@@ -302,6 +395,7 @@ function CalculatorSectionCard(props: {
   readonly definitions: readonly CalculatorDefinition[];
   readonly downloadableModules: readonly ContentModuleCatalogEntry[];
   readonly downloadLabel: string;
+  readonly downloadView: ModuleDownloadView;
   /** While a search is on: the titles of the tools in this section that match it. */
   readonly matchedTitles?: readonly string[] | undefined;
   readonly onOpenSection: (sectionId: CalculatorSectionId) => void;
@@ -322,17 +416,26 @@ function CalculatorSectionCard(props: {
   const bundled = () =>
     core() || isCalculatorSectionFromDatabase(props.section.id, props.definitions);
   const hasDownloads = () => props.downloadableModules.length > 0;
-  const removable = () => !hasDownloads() && !bundled() && complete();
+  const busy = () => isModuleDownloadBusy(props.downloadView);
+  const statusLabel = () => moduleDownloadStatusLabel(props.downloadView);
+  const removable = () => !busy() && !hasDownloads() && !bundled() && complete();
 
-  /** A short value at the row's end: what a download adds, or how much already works offline. */
-  const value = (): string | undefined =>
-    hasDownloads()
-      ? downloadSize(props.downloadableModules)
-      : availableCount() === 0
-        ? 'Скоро'
-        : bundled()
-          ? undefined
-          : `${installedCount()} из ${availableCount()}`;
+  /** A short value at the row's end: live progress while downloading, download size, or offline count. */
+  const value = (): JSX.Element | undefined =>
+    busy() ? (
+      <span
+        class="calculator-download-status"
+        data-testid={`calculator-section-status-${props.section.id}`}
+      >
+        {statusLabel()}
+      </span>
+    ) : hasDownloads() ? (
+      downloadSize(props.downloadableModules)
+    ) : availableCount() === 0 ? (
+      'Скоро'
+    ) : bundled() ? undefined : (
+      `${installedCount()} из ${availableCount()}`
+    );
 
   return (
     <ListRow
@@ -355,23 +458,48 @@ function CalculatorSectionCard(props: {
       value={value()}
       onClick={() => props.onOpenSection(props.section.id)}
       action={
-        hasDownloads() || (availableCount() > 0 && !bundled()) ? (
+        busy() || hasDownloads() || (availableCount() > 0 && !bundled()) ? (
           <button
             type="button"
             class="list-action"
-            classList={{ 'list-action--remove': removable() }}
+            classList={{ 'list-action--remove': removable(), 'list-action--busy': busy() }}
+            disabled={busy()}
             aria-label={
-              removable()
-                ? `Удалить раздел «${props.section.title}»`
-                : `${props.downloadLabel} — ${props.section.title}`
+              busy()
+                ? `${statusLabel()} — ${props.section.title}`
+                : removable()
+                  ? `Удалить раздел «${props.section.title}»`
+                  : `${props.downloadLabel} — ${props.section.title}`
             }
-            title={removable() ? 'Удалить раздел' : props.downloadLabel}
-            onClick={() =>
-              removable() ? props.onRemove(props.section.id) : props.onInstall(props.section.id)
-            }
+            title={busy() ? statusLabel() : removable() ? 'Удалить раздел' : props.downloadLabel}
+            onClick={() => {
+              if (busy()) return;
+              if (removable()) props.onRemove(props.section.id);
+              else props.onInstall(props.section.id);
+            }}
           >
-            <AppGlyph class="list-action__icon" name={removable() ? 'trash' : 'download'} />
+            <Show
+              when={busy()}
+              fallback={
+                <AppGlyph class="list-action__icon" name={removable() ? 'trash' : 'download'} />
+              }
+            >
+              <DownloadProgressMark
+                state={downloadMarkState(props.downloadView)}
+                progress={props.downloadView.fraction}
+                busy={props.downloadView.fraction === null}
+              />
+            </Show>
           </button>
+        ) : undefined
+      }
+      details={
+        busy() ? (
+          <CalculatorDownloadBar
+            class="calculator-download-bar--row"
+            view={props.downloadView}
+            label={`Загрузка раздела «${props.section.title}»`}
+          />
         ) : undefined
       }
     />
@@ -384,6 +512,8 @@ function CalculatorSectionPage(props: {
   readonly definitions: readonly CalculatorDefinition[];
   readonly downloadableModules: readonly ContentModuleCatalogEntry[];
   readonly downloadLabel: string;
+  readonly downloadView: ModuleDownloadView;
+  readonly calculatorDownloadView: (definition: CalculatorDefinition) => ModuleDownloadView;
   readonly ageFilter: ToolAgeFilter;
   readonly onAgeFilter: (filter: ToolAgeFilter) => void;
   readonly onOpen: (definition: AvailableCalculatorDefinition) => void;
@@ -402,7 +532,9 @@ function CalculatorSectionPage(props: {
   const bundled = () =>
     core() || isCalculatorSectionFromDatabase(props.section.id, props.definitions);
   const hasDownloads = () => props.downloadableModules.length > 0;
-  const removable = () => !hasDownloads() && !bundled() && complete();
+  const busy = () => isModuleDownloadBusy(props.downloadView);
+  const statusLabel = () => moduleDownloadStatusLabel(props.downloadView);
+  const removable = () => !busy() && !hasDownloads() && !bundled() && complete();
 
   return (
     <section class="calculator-section-page">
@@ -420,35 +552,72 @@ function CalculatorSectionPage(props: {
         title={<Heading depth={2}>{props.section.title}</Heading>}
         description={props.section.description}
         actions={
-          <Show when={hasDownloads() || (!bundled() && availableCount() > 0)}>
+          <Show when={busy() || hasDownloads() || (!bundled() && availableCount() > 0)}>
             <Button
               type="button"
               variant="icon"
               class="calculator-section-action"
-              classList={{ 'calculator-section-remove': removable() }}
+              classList={{
+                'calculator-section-remove': removable(),
+                'calculator-section-action--busy': busy(),
+              }}
+              disabled={busy()}
               aria-label={
-                removable()
-                  ? `Удалить раздел «${props.section.title}»`
-                  : `${props.downloadLabel} — ${props.section.title}`
+                busy()
+                  ? `${statusLabel()} — ${props.section.title}`
+                  : removable()
+                    ? `Удалить раздел «${props.section.title}»`
+                    : `${props.downloadLabel} — ${props.section.title}`
               }
-              title={removable() ? 'Удалить раздел' : props.downloadLabel}
-              onClick={() =>
-                removable() ? props.onRemove(props.section.id) : props.onInstall(props.section.id)
-              }
+              title={busy() ? statusLabel() : removable() ? 'Удалить раздел' : props.downloadLabel}
+              onClick={() => {
+                if (busy()) return;
+                if (removable()) props.onRemove(props.section.id);
+                else props.onInstall(props.section.id);
+              }}
               icon={
-                <AppGlyph
-                  class="calculator-section-action-icon"
-                  name={removable() ? 'trash' : 'download'}
-                />
+                <Show
+                  when={busy()}
+                  fallback={
+                    <AppGlyph
+                      class="calculator-section-action-icon"
+                      name={removable() ? 'trash' : 'download'}
+                    />
+                  }
+                >
+                  <DownloadProgressMark
+                    state={downloadMarkState(props.downloadView)}
+                    progress={props.downloadView.fraction}
+                    busy={props.downloadView.fraction === null}
+                  />
+                </Show>
               }
             />
           </Show>
         }
       />
-      <Show when={hasDownloads()}>
-        <p class="calculator-section-page__status" role="status">
-          {props.downloadLabel} · {downloadSize(props.downloadableModules)}
-        </p>
+      <Show when={busy() || hasDownloads()}>
+        <div class="calculator-section-page__status" role="status">
+          <Show
+            when={busy()}
+            fallback={`${props.downloadLabel} · ${downloadSize(props.downloadableModules)}`}
+          >
+            <div class="calculator-download-inline">
+              <div class="calculator-download-inline__head">
+                <DownloadProgressMark
+                  state={downloadMarkState(props.downloadView)}
+                  progress={props.downloadView.fraction}
+                  busy={props.downloadView.fraction === null}
+                />
+                <span class="calculator-download-inline__label">{statusLabel()}</span>
+              </div>
+              <CalculatorDownloadBar
+                view={props.downloadView}
+                label={`Загрузка раздела «${props.section.title}»`}
+              />
+            </div>
+          </Show>
+        </div>
       </Show>
       <Show when={availableCount() === 0}>
         <p class="calculator-section-page__status" role="status">
@@ -488,6 +657,7 @@ function CalculatorSectionPage(props: {
             <CalculatorCard
               definition={definition}
               installed={props.installation.installedIds.has(definition.id)}
+              downloadView={props.calculatorDownloadView(definition)}
               onOpen={props.onOpen}
               onInstall={props.onInstallCalculator}
             />
@@ -1561,7 +1731,28 @@ export function CalculatorsView(): JSX.Element {
       });
     return downloadedToolsRefresh;
   };
+  const downloadQueue = getDownloadQueue();
+  const [queueTasks, setQueueTasks] = createSignal<readonly DownloadTask[]>(downloadQueue.list());
+  const [pendingModuleIds, setPendingModuleIds] = createSignal<ReadonlySet<string>>(
+    readPendingModuleIds(),
+  );
+  const [runtimeTasks, setRuntimeTasks] = createSignal<readonly ContentModuleDownloadTask[]>(
+    getContentModuleRuntime(MODULE_CATALOG).listTasks(),
+  );
+  const [startingModuleIds, setStartingModuleIds] = createSignal<ReadonlySet<string>>(new Set());
+  const markModulesStarting = (moduleIds: readonly string[], active: boolean): void => {
+    if (moduleIds.length === 0) return;
+    setStartingModuleIds((previous) => {
+      const next = new Set(previous);
+      for (const moduleId of moduleIds) {
+        if (active) next.add(moduleId);
+        else next.delete(moduleId);
+      }
+      return next;
+    });
+  };
   let unsubscribeToolTasks: (() => void) | undefined;
+  let unsubscribeDownloadQueue: (() => void) | undefined;
   let unsubscribeAppPreferences: (() => void) | undefined;
   const handleStorage = (event: StorageEvent): void => {
     if (!event.key || event.key === 'minimed.calculator-packs.v1') refreshInstallation();
@@ -1575,7 +1766,16 @@ export function CalculatorsView(): JSX.Element {
     window.addEventListener(CALCULATOR_PACKS_EVENT, refreshInstallation);
     window.addEventListener(USER_CALCULATORS_EVENT, refreshUserCalculators);
     window.addEventListener(PATIENT_VAULT_LOCK_EVENT, clearProtectedResult);
-    unsubscribeToolTasks = getContentModuleRuntime(MODULE_CATALOG).subscribe((task) => {
+    const syncQueue = (): void => {
+      setQueueTasks(downloadQueue.list());
+      setPendingModuleIds(readPendingModuleIds());
+    };
+    syncQueue();
+    unsubscribeDownloadQueue = downloadQueue.subscribe(syncQueue);
+    const runtime = getContentModuleRuntime(MODULE_CATALOG);
+    setRuntimeTasks(runtime.listTasks());
+    unsubscribeToolTasks = runtime.subscribe((task) => {
+      setRuntimeTasks(runtime.listTasks());
       if (task.state === 'completed')
         void refreshDownloadedTools().catch((cause: unknown) => notify(String(cause)));
     });
@@ -1590,6 +1790,7 @@ export function CalculatorsView(): JSX.Element {
   onCleanup(() => window.removeEventListener(USER_CALCULATORS_EVENT, refreshUserCalculators));
   onCleanup(() => window.removeEventListener(PATIENT_VAULT_LOCK_EVENT, clearProtectedResult));
   onCleanup(() => unsubscribeToolTasks?.());
+  onCleanup(() => unsubscribeDownloadQueue?.());
   onCleanup(() => unsubscribeAppPreferences?.());
   const notify = (text: string): void => {
     toast(text, { duration: 3200 });
@@ -1702,16 +1903,17 @@ export function CalculatorsView(): JSX.Element {
   const [ageFilter, setAgeFilter] = createToolAgeFilter();
   const [recentIds, setRecentIds] = createSignal(loadRecentCalculatorIds());
   // A calculator counts as used once its workspace opens, from the list, a search card or a link.
+  // Dedicated non-calculator surfaces (e.g. ECG photo editor) stay out of the calculators list.
   createEffect(
-    on(
-      () => selected()?.id,
-      (id) => {
-        if (id) setRecentIds(rememberRecentCalculator(id));
-      },
-    ),
+    on(selected, (definition) => {
+      if (definition && isCalculatorCatalogItem(definition)) {
+        setRecentIds(rememberRecentCalculator(definition.id));
+      }
+    }),
   );
+  const catalogDefinitions = createMemo(() => calculatorRegistry().filter(isCalculatorCatalogItem));
   const recentCalculators = createMemo(() => {
-    const registry = calculatorRegistry();
+    const registry = catalogDefinitions();
     const installed = installation().installedIds;
     return filterByAge(
       recentIds().flatMap((id) => {
@@ -1725,7 +1927,7 @@ export function CalculatorsView(): JSX.Element {
   });
   const searched = createMemo(() => {
     calculatorRegistry();
-    return searchCalculators(query());
+    return searchCalculators(query()).filter(isCalculatorCatalogItem);
   });
   const filtered = createMemo(() => filterByAge(searched(), ageFilter()));
   /** The tools of a section that the search matches, closest first. */
@@ -1752,14 +1954,17 @@ export function CalculatorsView(): JSX.Element {
         .map((module) => [module.moduleId, module] as const),
     );
   });
+  const installedModuleIds = createMemo<ReadonlySet<string>>(
+    () => new Set(installedModules().keys()),
+  );
   const downloadableModulesForSection = (
     sectionId: CalculatorSectionId,
   ): readonly ContentModuleCatalogEntry[] => {
     experimentalModulesEnabled();
     const moduleIds = moduleIdsForCalculatorSection(sectionId, MODULE_CATALOG.modules);
     const sectionAlreadyAvailable =
-      isCalculatorSectionCore(sectionId, calculatorRegistry()) ||
-      isCalculatorSectionFromDatabase(sectionId, calculatorRegistry());
+      isCalculatorSectionCore(sectionId, catalogDefinitions()) ||
+      isCalculatorSectionFromDatabase(sectionId, catalogDefinitions());
     const candidateIds = sectionAlreadyAvailable
       ? moduleIds.filter((moduleId) => moduleId !== moduleIdForCalculatorSection(sectionId))
       : moduleIds;
@@ -1773,10 +1978,40 @@ export function CalculatorsView(): JSX.Element {
       );
   };
 
+  const sectionDownloadView = (sectionId: CalculatorSectionId): ModuleDownloadView => {
+    const moduleIds = downloadableModulesForSection(sectionId).map((module) => module.id);
+    if (moduleIds.length === 0) return IDLE_MODULE_DOWNLOAD;
+    return aggregateModuleDownloadView({
+      moduleIds,
+      installedIds: installedModuleIds(),
+      queueTasks: queueTasks(),
+      runtimeTasks: runtimeTasks(),
+      pendingModuleIds: pendingModuleIds(),
+      startingModuleIds: startingModuleIds(),
+    });
+  };
+
+  const calculatorDownloadView = (definition: CalculatorDefinition): ModuleDownloadView => {
+    if (definition.state !== 'available' || installation().installedIds.has(definition.id)) {
+      return IDLE_MODULE_DOWNLOAD;
+    }
+    const moduleId =
+      moduleForTool(definition.id)?.id ?? moduleIdForCalculatorSection(definition.category);
+    if (!moduleId) return IDLE_MODULE_DOWNLOAD;
+    return aggregateModuleDownloadView({
+      moduleIds: [moduleId],
+      installedIds: installedModuleIds(),
+      queueTasks: queueTasks(),
+      runtimeTasks: runtimeTasks(),
+      pendingModuleIds: pendingModuleIds(),
+      startingModuleIds: startingModuleIds(),
+    });
+  };
+
   const sectionDownloadLabel = (sectionId: CalculatorSectionId): string => {
     const modules = downloadableModulesForSection(sectionId);
     if (modules.some((module) => installedModules().has(module.id))) return 'Есть обновление';
-    return isCalculatorSectionComplete(sectionId, installation(), calculatorRegistry())
+    return isCalculatorSectionComplete(sectionId, installation(), catalogDefinitions())
       ? 'Скачать дополнения'
       : 'Скачать раздел';
   };
@@ -1827,11 +2062,14 @@ export function CalculatorsView(): JSX.Element {
   };
 
   const installSection = (sectionId: CalculatorSectionId): void => {
+    if (isModuleDownloadBusy(sectionDownloadView(sectionId))) return;
     const modules = downloadableModulesForSection(sectionId);
-    const hasBundledCalculator = calculatorsInSection(sectionId, calculatorRegistry()).some(
+    const hasBundledCalculator = calculatorsInSection(sectionId, catalogDefinitions()).some(
       (definition) => definition.state === 'available',
     );
     if (modules.length === 0 && !hasBundledCalculator) return;
+    const moduleIds = modules.map((module) => module.id);
+    markModulesStarting(moduleIds, true);
     void (async () => {
       // One notice that turns from «Скачиваем…» into the result the moment the download is done;
       // connecting the tools afterwards runs in the background and never keeps the notice up.
@@ -1852,17 +2090,20 @@ export function CalculatorsView(): JSX.Element {
         toast.error(cause instanceof Error ? cause.message : 'Не удалось скачать раздел.', {
           id: notice,
         });
+      } finally {
+        markModulesStarting(moduleIds, false);
       }
     })();
   };
   const requestInstallCalculator = (definition: AvailableCalculatorDefinition): void => {
+    if (isModuleDownloadBusy(calculatorDownloadView(definition))) return;
+    const moduleId =
+      moduleForTool(definition.id)?.id ?? moduleIdForCalculatorSection(definition.category);
+    if (moduleId) markModulesStarting([moduleId], true);
     void (async () => {
       const notice = toast.loading('Скачиваем модуль…');
       try {
-        await installToolModule(
-          moduleForTool(definition.id)?.id ?? moduleIdForCalculatorSection(definition.category),
-          false,
-        );
+        await installToolModule(moduleId, false);
         notifyWithOpen(
           `«${definition.title}» скачан. Инструмент доступен офлайн.`,
           () => openCalculator(definition),
@@ -1876,6 +2117,8 @@ export function CalculatorsView(): JSX.Element {
         toast.error(cause instanceof Error ? cause.message : 'Не удалось скачать инструмент.', {
           id: notice,
         });
+      } finally {
+        if (moduleId) markModulesStarting([moduleId], false);
       }
     })();
   };
@@ -2009,9 +2252,10 @@ export function CalculatorsView(): JSX.Element {
                                       : sectionMatches(section.id).map((tool) => tool.title)
                                   }
                                   installation={installation()}
-                                  definitions={calculatorRegistry()}
+                                  definitions={catalogDefinitions()}
                                   downloadableModules={downloadableModulesForSection(section.id)}
                                   downloadLabel={sectionDownloadLabel(section.id)}
+                                  downloadView={sectionDownloadView(section.id)}
                                   onOpenSection={openSection}
                                   onInstall={installSection}
                                   onRemove={removeSection}
@@ -2061,6 +2305,8 @@ export function CalculatorsView(): JSX.Element {
                       const section = CALCULATOR_SECTIONS.find(
                         (candidate) => candidate.id === definition().category,
                       );
+                      const downloadView = () => sectionDownloadView(definition().category);
+                      const busy = () => isModuleDownloadBusy(downloadView());
                       return (
                         <section class="calculator-pack-required">
                           <Page
@@ -2101,13 +2347,32 @@ export function CalculatorsView(): JSX.Element {
                               <Button
                                 class="calculator-pack-required__download"
                                 variant="primary"
-                                icon={<AppGlyph name="download" />}
+                                disabled={busy()}
+                                icon={
+                                  <Show when={busy()} fallback={<AppGlyph name="download" />}>
+                                    <DownloadProgressMark
+                                      state={downloadMarkState(downloadView())}
+                                      progress={downloadView().fraction}
+                                      busy={downloadView().fraction === null}
+                                    />
+                                  </Show>
+                                }
                                 onClick={() => installSection(definition().category)}
                               >
-                                {downloadActionLabel(
-                                  downloadableModulesForSection(definition().category),
-                                )}
+                                {busy()
+                                  ? moduleDownloadStatusLabel(downloadView())
+                                  : downloadActionLabel(
+                                      downloadableModulesForSection(definition().category),
+                                    )}
                               </Button>
+                              <Show when={busy()}>
+                                <div class="calculator-pack-required__progress">
+                                  <CalculatorDownloadBar
+                                    view={downloadView()}
+                                    label={`Загрузка раздела «${section?.title ?? 'калькуляторов'}»`}
+                                  />
+                                </div>
+                              </Show>
                             </Show>
                           </div>
                         </section>
@@ -2120,9 +2385,11 @@ export function CalculatorsView(): JSX.Element {
                   <CalculatorSectionPage
                     section={section()}
                     installation={installation()}
-                    definitions={calculatorRegistry()}
+                    definitions={catalogDefinitions()}
                     downloadableModules={downloadableModulesForSection(section().id)}
                     downloadLabel={sectionDownloadLabel(section().id)}
+                    downloadView={sectionDownloadView(section().id)}
+                    calculatorDownloadView={calculatorDownloadView}
                     ageFilter={ageFilter()}
                     onAgeFilter={setAgeFilter}
                     onOpen={openCalculator}

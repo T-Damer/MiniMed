@@ -12,6 +12,12 @@ export { SkeletonLines } from '@/components/SkeletonLines';
 
 export type PageSkeletonVariant = 'page' | 'reader';
 
+const PAGE_ROW_WIDTHS: readonly { readonly title: number; readonly meta: number }[] = [
+  { title: 54, meta: 36 },
+  { title: 68, meta: 44 },
+  { title: 48, meta: 32 },
+];
+
 const OUTLINE_ITEM_WIDTHS: readonly { readonly width: number; readonly nested?: boolean }[] = [
   { width: 72 },
   { width: 88, nested: true },
@@ -120,29 +126,43 @@ export function PageSkeleton(props: {
           aria-busy="true"
           aria-label="Загрузка страницы"
         >
-          <header class="page-skeleton__header">
-            <NavBack
-              class="page-skeleton__back"
-              aria-label="Назад"
-              onClick={() => navigateBack(props.fallbackHash ?? '#/search')}
-              icon={<AppGlyph name="arrow-left" class="page-skeleton__back-icon" />}
-            />
-            <span class="page-skeleton__bar page-skeleton__bar--heading" aria-hidden="true" />
+          <header class="page-skeleton__page-header">
+            <div class="page-skeleton__header">
+              <NavBack
+                class="page-skeleton__page-back"
+                aria-label="Назад"
+                onClick={() => navigateBack(props.fallbackHash ?? '#/search')}
+              />
+              <span class="page-skeleton__bar page-skeleton__bar--heading" aria-hidden="true" />
+            </div>
+            <Show when={props.notice}>
+              <div class="page-skeleton__notice">{props.notice}</div>
+            </Show>
           </header>
           <div class="page-skeleton__surface" aria-hidden="true" data-testid="page-skeleton-body">
-            {props.notice ? <div class="page-skeleton__notice">{props.notice}</div> : null}
-            <div class="page-skeleton__card">
-              <span class="page-skeleton__bar page-skeleton__bar--card-title" />
-              <div class="page-skeleton__lines">
-                <For each={LINE_WIDTHS.slice(0, 4)}>
-                  {(width) => <span class="page-skeleton__bar" style={{ width: `${width}%` }} />}
-                </For>
-              </div>
+            <div class="page-skeleton__card page-skeleton__card--rows">
+              <For each={PAGE_ROW_WIDTHS}>
+                {(row) => (
+                  <div class="page-skeleton__row">
+                    <span class="page-skeleton__avatar" />
+                    <div class="page-skeleton__row-lines">
+                      <span
+                        class="page-skeleton__bar page-skeleton__bar--row-title"
+                        style={{ width: `${row.title}%` }}
+                      />
+                      <span
+                        class="page-skeleton__bar page-skeleton__bar--row-meta"
+                        style={{ width: `${row.meta}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </For>
             </div>
             <div class="page-skeleton__card">
               <span class="page-skeleton__bar page-skeleton__bar--card-title" />
               <div class="page-skeleton__lines">
-                <For each={LINE_WIDTHS.slice(2, 5)}>
+                <For each={LINE_WIDTHS.slice(0, 3)}>
                   {(width) => <span class="page-skeleton__bar" style={{ width: `${width}%` }} />}
                 </For>
               </div>

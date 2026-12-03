@@ -31,6 +31,7 @@ export interface BottomTrayStatusPill {
   readonly markState: DownloadProgressMarkState | 'paused' | 'download';
   readonly progress: number | null;
   readonly label: string;
+  readonly badgeCount?: number;
   readonly ariaLabel: string;
   readonly tone: 'neutral' | 'attention';
   readonly action: BottomTrayStatusAction;
@@ -97,12 +98,13 @@ export function resolveBottomTrayStatus(options: {
       };
     }
     if (dl.attention > 0) {
-      const label = dl.attention > 1 ? `Ошибки · ${dl.attention}` : 'Ошибка загрузки';
+      const detail = dl.attention > 1 ? `Ошибки загрузки · ${dl.attention}` : 'Ошибка загрузки';
       return {
         markState: 'failed',
         progress: 1,
-        label,
-        ariaLabel: `${label}. Открыть очередь загрузок`,
+        label: '',
+        ...(dl.attention > 1 ? { badgeCount: dl.attention } : {}),
+        ariaLabel: `${detail}. Открыть очередь загрузок`,
         tone: 'attention',
         action: 'downloads',
       };
@@ -203,7 +205,7 @@ export function resolveBottomTrayStatus(options: {
       return {
         markState: 'failed',
         progress: 1,
-        label: 'Повторить базу',
+        label: '',
         ariaLabel: 'Основная база не открылась. Нажмите, чтобы повторить',
         tone: 'attention',
         action: 'retry-core',

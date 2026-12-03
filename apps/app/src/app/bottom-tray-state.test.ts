@@ -60,15 +60,38 @@ describe('bottom-tray-state', () => {
     });
   });
 
-  it('surfaces failed downloads with attention tone', () => {
-    const downloads = summarizeDownloadQueueTasks(
+  it('surfaces failed downloads as an icon-only attention button with full ariaLabel', () => {
+    const single = summarizeDownloadQueueTasks(
       [makeTask({ id: 'a', state: 'failed', downloadedBytes: 0, totalBytes: 100 })],
       true,
     );
-    const pill = resolveBottomTrayStatus({ downloads });
-    expect(pill?.tone).toBe('attention');
-    expect(pill?.action).toBe('downloads');
-    expect(pill?.label).toBe('Ошибка загрузки');
+    const pill = resolveBottomTrayStatus({ downloads: single });
+    expect(pill).toEqual({
+      markState: 'failed',
+      progress: 1,
+      label: '',
+      ariaLabel: 'Ошибка загрузки. Открыть очередь загрузок',
+      tone: 'attention',
+      action: 'downloads',
+    });
+
+    const multiple = summarizeDownloadQueueTasks(
+      [
+        makeTask({ id: 'a', state: 'failed', downloadedBytes: 0, totalBytes: 100 }),
+        makeTask({ id: 'b', state: 'interrupted', downloadedBytes: 0, totalBytes: 100 }),
+      ],
+      true,
+    );
+    const multiPill = resolveBottomTrayStatus({ downloads: multiple });
+    expect(multiPill).toEqual({
+      markState: 'failed',
+      progress: 1,
+      label: '',
+      badgeCount: 2,
+      ariaLabel: 'Ошибки загрузки · 2. Открыть очередь загрузок',
+      tone: 'attention',
+      action: 'downloads',
+    });
   });
 
   it('shows local pack connection progress when no downloads are active', () => {
@@ -96,8 +119,14 @@ describe('bottom-tray-state', () => {
     const failed = resolveBottomTrayStatus({
       coreStatus: { kind: 'error', message: 'fail' },
     });
-    expect(failed?.action).toBe('retry-core');
-    expect(failed?.tone).toBe('attention');
+    expect(failed).toEqual({
+      markState: 'failed',
+      progress: 1,
+      label: '',
+      ariaLabel: 'Основная база не открылась. Нажмите, чтобы повторить',
+      tone: 'attention',
+      action: 'retry-core',
+    });
   });
 
   it('loads bottom-tray.css after bottom-nav.css and compact-release.css with higher specificity', () => {

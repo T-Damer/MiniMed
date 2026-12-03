@@ -1,0 +1,103 @@
+/* Live download progress inside calculator section rows, section headers, and cards. */
+
+.calculator-download-status {
+  color: var(--theme-accent);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.calculator-download-bar {
+  position: relative;
+  width: 100%;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-accent) 18%, transparent);
+}
+
+.calculator-download-bar--row {
+  width: auto;
+  margin: 0 0.875rem 0.5rem var(--list-row-inset, 3.875rem);
+}
+
+.calculator-download-bar__fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--theme-accent);
+  transform-origin: left center;
+  transition: transform var(--motion-fast) var(--motion-ease-out);
+}
+
+.calculator-download-bar__fill--indeterminate {
+  width: 42%;
+  animation: calculator-download-indeterminate 1.2s var(--motion-ease) infinite;
+}
+
+.calculator-download-inline {
+  display: grid;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.calculator-download-inline__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.calculator-download-inline__label {
+  color: var(--theme-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-card__progress {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.calculator-card__progress-label {
+  color: var(--theme-accent);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-pack-required__progress {
+  width: 100%;
+}
+
+.list-action--busy,
+.calculator-section-action--busy,
+.calculator-card__download--busy {
+  cursor: progress;
+  opacity: 0.92;
+}
+
+@keyframes calculator-download-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calculator-download-bar__fill {
+    transition: none;
+  }
+
+  .calculator-download-bar__fill--indeterminate {
+    width: 100%;
+    opacity: 0.55;
+    animation: none;
+  }
+}

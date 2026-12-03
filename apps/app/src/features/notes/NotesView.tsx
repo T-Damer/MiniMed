@@ -59,6 +59,11 @@ import { NoteTemplatesCatalog } from '@/features/notes/NoteTemplatesCatalog';
 import { isNoteDrawingFile, isNoteDrawingMime } from '@/features/notes/note-drawing';
 import { flushNoteEditors } from '@/features/notes/note-editor-flush';
 import {
+  extractReminderDirective,
+  formatDraftReminderLabel,
+  reminderPreset,
+} from '@/features/notes/note-reminder-markdown';
+import {
   diariesPath,
   diaryNewPatientPath,
   notesFormsPath,
@@ -393,20 +398,16 @@ function ReminderFields(props: {
   readonly onTimeChange: (value: string) => void;
 }): JSX.Element {
   return (
-    <div class="note-reminder-fields">
-      <span>Напомнить</span>
-      <DateField
-        label="Дата напоминания"
-        hideLabel
-        value={props.date}
-        onChange={props.onDateChange}
-      />
-      <TimeField
-        label="Время напоминания"
-        hideLabel
-        value={props.time}
-        onChange={props.onTimeChange}
-      />
+    <div class="note-reminder-dialog__fields">
+      <div class="note-reminder-fields__inputs">
+        <DateField label="Дата напоминания" value={props.date} onChange={props.onDateChange} />
+        <TimeField
+          label="Время напоминания"
+          value={props.time}
+          reportIncomplete
+          onChange={props.onTimeChange}
+        />
+      </div>
       <Show when={props.notificationMessage}>
         <small class="note-notification-message">{props.notificationMessage}</small>
       </Show>
@@ -491,20 +492,19 @@ export function NotesView(props: {
   const [snapshot, setSnapshot] = createSignal<PatientNotesSnapshot>({ cards: [], notes: [] });
   const [documents, setDocuments] = createSignal<readonly MedicalDocumentSummary[]>([]);
   let cardTitleValue = '';
-  let recordTitleValue = '';
   const notesRoute = useNotesRoute({
     onHashChange: () => {
       // The editor reports typed text after a short pause: ask for it before the note is saved.
       flushNoteEditors();
       commitEditor();
       setEditingCardTitle(false);
+      setReminderOpen(false);
       setReminderNoteId(null);
       setPendingImages([]);
       setImageError('');
       setDraftRecovered(false);
       setShowPreviousRevision(false);
       setRelatedDocumentsLoading(false);
-      setEditingRecordTitle(false);
     },
   });
   const route = notesRoute.route;
@@ -690,13 +690,16 @@ export function NotesView(props: {
   const [editingCardTitle, setEditingCardTitle] = createSignal(false);
   const [notesSearchQuery, setNotesSearchQuery] = createSignal('');
   const [recordTitleDraft, setRecordTitleDraft] = createSignal('');
-  const [recordTitleEditInitial, setRecordTitleEditInitial] = createSignal('');
-  const [editingRecordTitle, setEditingRecordTitle] = createSignal(false);
   const [noteDraft, setNoteDraft] = createSignal('');
   const [noteCategories, setNoteCategories] = createSignal<readonly string[]>([]);
   const [noteCategoryInput, setNoteCategoryInput] = createSignal('');
   const [reminderDate, setReminderDate] = createSignal('');
   const [reminderTime, setReminderTime] = createSignal('');
+  const [reminderNoteText, setReminderNoteText] = createSignal('');
+  const [reminderNotificationGranted, setReminderNotificationGranted] = createSignal(false);
+  const [modalReminderDate, setModalReminderDate] = createSignal('');
+  const [modalReminderTime, setModalReminderTime] = createSignal('');
+  const [modalReminderNote, setModalReminderNote] = createSignal('');
   const [notificationMessage, setNotificationMessage] = createSignal('');
   const [noteImages, setNoteImages] = createSignal<readonly NoteImage[]>([]);
   const [recordImages, setRecordImages] = createSignal<ReadonlyMap<string, readonly NoteImage[]>>(
@@ -1090,36 +1093,14 @@ export function NotesView(props: {
       cancelCardTitleEdit();
     }
   };
-  const startRecordTitleEdit = (): void => {
-    const title = activeNote()?.title ?? recordTitleDraft();
-    setRecordTitleEditInitial(title);
-    setRecordTitleDraft(title);
-    recordTitleValue = title;
-    setEditingRecordTitle(true);
-  };
-  const cancelRecordTitleEdit = (): void => {
-    setRecordTitleDraft(recordTitleEditInitial());
-    recordTitleValue = recordTitleEditInitial();
-    setEditingRecordTitle(false);
-  };
-  const saveRecordTitle = (): void => {
-    const title = recordTitleValue.trim();
+  const commitRecordTitle = (): void => {
+    const title = recordTitleDraft().trim();
     const current = route();
     if (current.kind === 'record') {
       const note = activeNote();
-      if (note) updatePatientNoteTitle(note.id, title);
+      if (note && note.title !== title) updatePatientNoteTitle(note.id, title);
     }
     setRecordTitleDraft(title);
-    setEditingRecordTitle(false);
-  };
-  const handleRecordTitleKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      saveRecordTitle();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      cancelRecordTitleEdit();
-    }
   };
   const openReminder = (note: PatientNote): void => {
     setReminderNoteId(note.id);
@@ -1135,18 +1116,89 @@ export function NotesView(props: {
       return false;
     }
   };
-  const reminderValue = (): { dueAt: string; allDay: boolean } | null => {
-    const value = composeDueAt(reminderDate(), reminderTime());
+  const evaluateReminder = (
+    dateValue: string,
+    timeValue: string,
+  ): {
+    readonly value: { readonly dueAt: string; readonly allDay: boolean } | null;
+    readonly error: string | null;
+  } => {
+    if (!dateValue) return { value: null, error: null };
+    const composed = composeDueAt(dateValue, timeValue);
+    if (!composed) {
+      return {
+        value: null,
+        error: 'Выберите будущую дату или укажите время позже текущего.',
+      };
+    }
     const existing = activeNote()?.reminder;
     if (
-      !value ||
-      (existing &&
-        existing.completedAt === null &&
-        new Date(value.dueAt).getTime() < new Date(existing.dueAt).getTime())
+      existing &&
+      existing.completedAt === null &&
+      new Date(composed.dueAt).getTime() < new Date(existing.dueAt).getTime()
     ) {
-      return null;
+      return {
+        value: null,
+        error: 'Активное напоминание можно перенести только на более поздний срок.',
+      };
     }
-    return value;
+    return { value: composed, error: null };
+  };
+  const reminderValue = (): { readonly dueAt: string; readonly allDay: boolean } | null =>
+    evaluateReminder(reminderDate(), reminderTime()).value;
+  const modalReminderEvaluation = createMemo(() =>
+    evaluateReminder(modalReminderDate(), modalReminderTime()),
+  );
+  const hasActiveReminder = (): boolean => {
+    const persisted = activeNote()?.reminder;
+    return Boolean(
+      (persisted && persisted.completedAt === null) ||
+        (persisted && persisted.completedAt !== null) ||
+        reminderDate(),
+    );
+  };
+  const openReminderModal = (): void => {
+    setModalReminderDate(reminderDate());
+    setModalReminderTime(reminderTime());
+    setModalReminderNote(reminderNoteText());
+    setNotificationMessage('');
+    setReminderOpen(true);
+  };
+  const removeEditorReminder = (): void => {
+    const currentNote = activeNote();
+    if (currentNote?.reminder && currentNote.reminder.completedAt === null) {
+      completeNoteReminder(currentNote.id, '');
+    }
+    setReminderDate('');
+    setReminderTime('');
+    setReminderNoteText('');
+    setReminderNotificationGranted(false);
+    setModalReminderDate('');
+    setModalReminderTime('');
+    setModalReminderNote('');
+    setReminderOpen(false);
+  };
+  const handleNoteDraftChange = (markdown: string): void => {
+    const extracted = extractReminderDirective(markdown);
+    if (extracted.reminder) {
+      const { date, time, note: directiveNote } = extracted.reminder;
+      setReminderDate(date);
+      setReminderTime(time);
+      if (directiveNote) setReminderNoteText(directiveNote);
+      const currentNote = activeNote();
+      const evaluated = evaluateReminder(date, time).value;
+      if (currentNote && evaluated) {
+        setNoteReminder(
+          currentNote.id,
+          evaluated.dueAt,
+          evaluated.allDay,
+          currentNote.reminder?.notificationEnabled,
+        );
+      }
+      setNoteDraft(extracted.cleanedMarkdown);
+      return;
+    }
+    setNoteDraft(markdown);
   };
 
   const persistEditorImages = (noteId: string, files: readonly File[]): void => {
@@ -1175,7 +1227,7 @@ export function NotesView(props: {
     const current = route();
     if (current.kind !== 'new-record' && current.kind !== 'record') return;
     const card = activeCard();
-    const title = (editingRecordTitle() ? recordTitleValue : recordTitleDraft()).trim();
+    const title = recordTitleDraft().trim();
     const text = noteDraft().trim();
     const reminder = reminderValue();
     const files = pendingImages();
@@ -1212,15 +1264,18 @@ export function NotesView(props: {
       return;
     }
 
-    if (!text) return;
+    const bodyText = text || reminderNoteText().trim() || title;
+    if (!bodyText && !reminder) return;
     const categories = noteCategoriesValue();
-    const next = addPatientNote(card.id, text, null, {
+    const next = addPatientNote(card.id, bodyText || 'Напоминание', null, {
       title,
       ...(categories.length > 0 ? { categories } : {}),
     });
     const created = next.notes.at(-1);
     if (!created) return;
-    if (reminder) setNoteReminder(created.id, reminder.dueAt, reminder.allDay);
+    if (reminder) {
+      setNoteReminder(created.id, reminder.dueAt, reminder.allDay, reminderNotificationGranted());
+    }
     removePatientNoteDraft(`new:${card.id}`);
     setPendingImages([]);
     persistEditorImages(created.id, files);
@@ -1257,6 +1312,8 @@ export function NotesView(props: {
       setNoteCategoriesDraft(useDraft && draft ? (draft.categories ?? '') : '');
       setReminderDate(useDraft && draft ? draft.reminderDate : '');
       setReminderTime(useDraft && draft ? draft.reminderTime : '');
+      setReminderNoteText('');
+      setReminderNotificationGranted(false);
       setNotificationMessage('');
       setNoteImages([]);
       setPendingImages([]);
@@ -1289,6 +1346,8 @@ export function NotesView(props: {
       );
       setReminderDate(useDraft && draft ? draft.reminderDate : reminder.date);
       setReminderTime(useDraft && draft ? draft.reminderTime : reminder.time);
+      setReminderNoteText('');
+      setReminderNotificationGranted(Boolean(note.reminder?.notificationEnabled));
       setNotificationMessage('');
       setPendingImages([]);
       setDraftRecovered(useDraft);
@@ -1375,14 +1434,7 @@ export function NotesView(props: {
       </Show>
       <Show when={props.active && diariesRoute()}>
         {(current) => (
-          <Suspense
-            fallback={
-              <PageSkeleton
-                fallbackHash={notesPath()}
-                notice={<p class="vax-loading">Открываем дневники пациентов…</p>}
-              />
-            }
-          >
+          <Suspense fallback={<PageSkeleton fallbackHash={notesPath()} />}>
             <DiaryDashboard
               patientId={current().patientId}
               view={current().view}
@@ -1402,14 +1454,7 @@ export function NotesView(props: {
       </Show>
       <Show when={props.active && vaccinationRoute()}>
         {(current) => (
-          <Suspense
-            fallback={
-              <PageSkeleton
-                fallbackHash={notesPath()}
-                notice={<p class="vax-loading">Открываем календарь прививок…</p>}
-              />
-            }
-          >
+          <Suspense fallback={<PageSkeleton fallbackHash={notesPath()} />}>
             <VaccinationWorkspace
               initialPart={current().part}
               onBack={() => navigateBack(notesPath())}
@@ -1419,14 +1464,7 @@ export function NotesView(props: {
       </Show>
       <Show when={props.active && drugComparisonRoute()}>
         {(current) => (
-          <Suspense
-            fallback={
-              <PageSkeleton
-                fallbackHash={notesPath()}
-                notice={<p class="vax-loading">Открываем «Сравнение препаратов»…</p>}
-              />
-            }
-          >
+          <Suspense fallback={<PageSkeleton fallbackHash={notesPath()} />}>
             <DrugComparisonWorkspace
               core={props.core}
               {...(props.onContentChanged ? { onContentChanged: props.onContentChanged } : {})}
@@ -1439,14 +1477,7 @@ export function NotesView(props: {
       </Show>
       <Show when={props.active && psyStatusRoute()}>
         {(current) => (
-          <Suspense
-            fallback={
-              <PageSkeleton
-                fallbackHash={notesPath()}
-                notice={<p class="vax-loading">Открываем «Психический статус»…</p>}
-              />
-            }
-          >
+          <Suspense fallback={<PageSkeleton fallbackHash={notesPath()} />}>
             <PsyStatusWorkspace
               recordingId={current().recordingId}
               onBack={() => navigateBack(notesPath())}
@@ -1455,27 +1486,13 @@ export function NotesView(props: {
         )}
       </Show>
       <Show when={props.active && skinPhotoRoute()}>
-        <Suspense
-          fallback={
-            <PageSkeleton
-              fallbackHash={notesPath()}
-              notice={<p class="vax-loading">Открываем «Кожа по фото»…</p>}
-            />
-          }
-        >
+        <Suspense fallback={<PageSkeleton fallbackHash={notesPath()} />}>
           <SkinPhotoWorkspace core={props.core} onBack={() => navigateBack(notesPath())} />
         </Suspense>
       </Show>
       <Show when={props.active && prescriptionRoute()}>
         {(current) => (
-          <Suspense
-            fallback={
-              <PageSkeleton
-                fallbackHash={notesPath()}
-                notice={<p class="vax-loading">Открываем «Назначение»…</p>}
-              />
-            }
-          >
+          <Suspense fallback={<PageSkeleton fallbackHash={notesPath()} />}>
             <PrescriptionWorkspace
               core={props.core}
               {...(props.onContentChanged ? { onContentChanged: props.onContentChanged } : {})}
@@ -1501,14 +1518,7 @@ export function NotesView(props: {
       </Show>
       <Show when={props.active && drugInteractionsRoute()}>
         {(current) => (
-          <Suspense
-            fallback={
-              <PageSkeleton
-                fallbackHash={notesPath()}
-                notice={<p class="vax-loading">Открываем «Взаимодействие препаратов»…</p>}
-              />
-            }
-          >
+          <Suspense fallback={<PageSkeleton fallbackHash={notesPath()} />}>
             <DrugInteractionWorkspace
               core={props.core}
               {...(props.onContentChanged ? { onContentChanged: props.onContentChanged } : {})}
@@ -1986,154 +1996,105 @@ export function NotesView(props: {
           {(card) => {
             const editing = () => route().kind === 'record';
             const note = activeNote;
+            const recordActions = (): JSX.Element => (
+              <Show when={note()}>
+                {(currentNote) => (
+                  <>
+                    <button
+                      class="notes-route-heading__previous patient-card-icon-action"
+                      classList={{
+                        'notes-route-heading__previous--active': viewingPreviousRevision(),
+                      }}
+                      type="button"
+                      aria-label={
+                        viewingPreviousRevision()
+                          ? 'Скрыть предыдущую редакцию'
+                          : 'Показать предыдущую редакцию'
+                      }
+                      aria-expanded={viewingPreviousRevision()}
+                      title={
+                        viewingPreviousRevision()
+                          ? 'Скрыть предыдущую редакцию'
+                          : 'Предыдущая редакция'
+                      }
+                      disabled={!previousRevisionDiffers()}
+                      onClick={() => setShowPreviousRevision((visible) => !visible)}
+                    >
+                      <AppGlyph name="share-fat" class="notes-route-heading__previous-icon" />
+                    </button>
+                    <ItemBookmarkMenu
+                      item={{
+                        kind: 'note',
+                        id: currentNote().id,
+                        parentId: card().id,
+                        title:
+                          currentNote().title || currentNote().text.slice(0, 80) || 'Без названия',
+                      }}
+                    />
+                    <button
+                      class="notes-route-heading__delete patient-record-delete patient-card-icon-action danger"
+                      type="button"
+                      aria-label="Удалить запись"
+                      title="Удалить запись"
+                      disabled={viewingPreviousRevision()}
+                      onClick={() =>
+                        setDeleteTarget({
+                          kind: 'note',
+                          id: currentNote().id,
+                          title:
+                            currentNote().title ||
+                            currentNote().text.slice(0, 80) ||
+                            'Без названия',
+                          returnPath: notesPath(card().id),
+                        })
+                      }
+                    >
+                      <AppGlyph name="trash" class="patient-card-icon-action__icon" />
+                    </button>
+                  </>
+                )}
+              </Show>
+            );
             const recordHeading = (): JSX.Element => (
               <Page
-                hero={editorFullscreen() ? undefined : PAGE_HEROES.notes}
-                class={
-                  editorFullscreen()
-                    ? 'notes-route-heading notes-route-heading--fullscreen'
-                    : 'notes-route-heading'
-                }
+                hero={PAGE_HEROES.notes}
+                class="notes-route-heading"
                 navigation={
-                  // The full-screen editor draws its own «Назад к записям» on top.
-                  <Show when={!editorFullscreen()}>
-                    <button
-                      class="notes-route-heading__back knowledge-back-button"
-                      type="button"
-                      aria-label="Назад к записям"
-                      disabled={viewingPreviousRevision()}
-                      onClick={() => navigate(notesPath(card().id))}
-                    >
-                      <AppGlyph name="arrow-left" />
-                    </button>
-                  </Show>
+                  <button
+                    class="notes-route-heading__back knowledge-back-button"
+                    type="button"
+                    aria-label="Назад к записям"
+                    disabled={viewingPreviousRevision()}
+                    onClick={() => navigate(notesPath(card().id))}
+                  >
+                    <AppGlyph name="arrow-left" />
+                  </button>
                 }
-                breadcrumbs={
-                  <AppBreadcrumbs
-                    items={[
-                      {
-                        label: props.backToFiles ? 'Мои файлы' : 'Заметки',
-                        href: props.backToFiles ? USER_LIBRARY_CATALOG_HASH : notesPath(),
-                      },
-                      { label: card().title, href: notesPath(card().id) },
-                      {
-                        label: recordTitleDraft().trim() || 'Новая запись',
-                        ...(editingRecordTitle()
-                          ? {
-                              currentContent: (
-                                // biome-ignore lint/a11y/useSemanticElements: contenteditable keeps the breadcrumb title inline.
-                                <span
-                                  class="notes-route-heading__breadcrumb-editor"
-                                  contentEditable
-                                  role="textbox"
-                                  aria-label="Название записи"
-                                  aria-multiline="false"
-                                  tabIndex={0}
-                                  data-placeholder="Название записи"
-                                  ref={(element) => {
-                                    queueMicrotask(() => element.focus());
-                                  }}
-                                  onInput={(event) => {
-                                    recordTitleValue = event.currentTarget.textContent ?? '';
-                                  }}
-                                  onBlur={saveRecordTitle}
-                                  onKeyDown={handleRecordTitleKeyDown}
-                                >
-                                  {recordTitleDraft()}
-                                </span>
-                              ),
-                            }
-                          : viewingPreviousRevision()
-                            ? {}
-                            : {
-                                onCurrentClick: startRecordTitleEdit,
-                                currentAriaLabel: recordTitleDraft().trim()
-                                  ? `Изменить название записи «${recordTitleDraft().trim()}»`
-                                  : 'Добавить название записи',
-                              }),
-                      },
-                    ]}
-                    onNavigate={(href) => {
-                      window.location.hash = href;
+                parent={{ label: card().title, href: notesPath(card().id) }}
+                title={
+                  <input
+                    type="text"
+                    class="notes-route-heading__title-input"
+                    value={recordTitleDraft()}
+                    placeholder="Новая запись"
+                    aria-label="Название записи"
+                    disabled={viewingPreviousRevision()}
+                    onInput={(event) => setRecordTitleDraft(event.currentTarget.value)}
+                    onBlur={commitRecordTitle}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commitRecordTitle();
+                        event.currentTarget.blur();
+                      }
                     }}
                   />
                 }
-                actions={
-                  <>
-                    <button
-                      class="notes-route-heading__edit patient-card-icon-action"
-                      type="button"
-                      aria-label="Изменить название записи"
-                      title="Изменить название записи"
-                      disabled={viewingPreviousRevision() || editingRecordTitle()}
-                      onClick={startRecordTitleEdit}
-                    >
-                      <AppGlyph name="edit" class="patient-card-icon-action__icon" />
-                    </button>
-                    <Show when={note()}>
-                      {(currentNote) => (
-                        <>
-                          <button
-                            class="notes-route-heading__previous patient-card-icon-action"
-                            classList={{
-                              'notes-route-heading__previous--active': viewingPreviousRevision(),
-                            }}
-                            type="button"
-                            aria-label={
-                              viewingPreviousRevision()
-                                ? 'Скрыть предыдущую редакцию'
-                                : 'Показать предыдущую редакцию'
-                            }
-                            aria-expanded={viewingPreviousRevision()}
-                            title={
-                              viewingPreviousRevision()
-                                ? 'Скрыть предыдущую редакцию'
-                                : 'Предыдущая редакция'
-                            }
-                            disabled={!previousRevisionDiffers()}
-                            onClick={() => setShowPreviousRevision((visible) => !visible)}
-                          >
-                            <AppGlyph name="share-fat" class="notes-route-heading__previous-icon" />
-                          </button>
-                          <ItemBookmarkMenu
-                            item={{
-                              kind: 'note',
-                              id: currentNote().id,
-                              parentId: card().id,
-                              title:
-                                currentNote().title ||
-                                currentNote().text.slice(0, 80) ||
-                                'Без названия',
-                            }}
-                          />
-                          <button
-                            class="notes-route-heading__delete patient-record-delete patient-card-icon-action danger"
-                            type="button"
-                            aria-label="Удалить запись"
-                            title="Удалить запись"
-                            disabled={viewingPreviousRevision()}
-                            onClick={() =>
-                              setDeleteTarget({
-                                kind: 'note',
-                                id: currentNote().id,
-                                title:
-                                  currentNote().title ||
-                                  currentNote().text.slice(0, 80) ||
-                                  'Без названия',
-                                returnPath: notesPath(card().id),
-                              })
-                            }
-                          >
-                            <AppGlyph name="trash" class="patient-card-icon-action__icon" />
-                          </button>
-                        </>
-                      )}
-                    </Show>
-                  </>
-                }
+                titleFill
+                actions={recordActions()}
               />
             );
-            // Tags, pictures and the reminder belong to the record, not to one editor mode.
+            // Tags, reminder chip and attachments belong to the record, not to one editor mode.
             const recordTags = (): JSX.Element => (
               <>
                 <div class="patient-note-form__categories">
@@ -2193,27 +2154,74 @@ export function NotesView(props: {
                 </div>
               </>
             );
-            const recordExtras = (): JSX.Element => (
-              <>
-                <NoteImagePicker
-                  files={pendingImages()}
-                  images={noteImages()}
-                  savedFiles={recordFilesForActive()}
-                  error={imageError()}
-                  onFilesChange={setPendingImages}
-                  onError={setImageError}
-                  disabled={viewingPreviousRevision()}
-                />
-                <Show when={!editing()}>
-                  <ReminderFields
-                    date={reminderDate()}
-                    time={reminderTime()}
-                    notificationMessage={notificationMessage()}
-                    onDateChange={setReminderDate}
-                    onTimeChange={setReminderTime}
-                  />
+            const recordReminderChip = (): JSX.Element => {
+              const persisted = () => activeNote()?.reminder;
+              const chipDateLabel = (): string => {
+                const draftLabel = formatDraftReminderLabel(reminderDate(), reminderTime());
+                if (draftLabel) return draftLabel;
+                const saved = persisted();
+                return saved ? formatReminderDate(saved) : '';
+              };
+              const due = (): boolean => {
+                const saved = persisted();
+                return Boolean(saved && isReminderDue(saved));
+              };
+              const done = (): boolean => {
+                const saved = persisted();
+                return Boolean(saved && saved.completedAt !== null && !reminderDate());
+              };
+              const visible = (): boolean => Boolean(chipDateLabel());
+              return (
+                <Show when={visible()}>
+                  <div
+                    class="note-reminder-chip"
+                    classList={{
+                      'note-reminder-chip--due': due(),
+                      'note-reminder-chip--done': done(),
+                    }}
+                  >
+                    <button
+                      type="button"
+                      class="note-reminder-chip__main"
+                      disabled={viewingPreviousRevision()}
+                      aria-label={`Изменить напоминание: ${chipDateLabel()}`}
+                      onClick={openReminderModal}
+                    >
+                      <AppGlyph name="clock" class="note-reminder-chip__icon" />
+                      <span class="note-reminder-chip__text">
+                        Напоминание: {chipDateLabel()}
+                        <Show when={reminderNoteText().trim()}>
+                          {' · '}
+                          {reminderNoteText().trim()}
+                        </Show>
+                        <Show when={done()}> · выполнено</Show>
+                      </span>
+                    </button>
+                    <Show when={!done() && !viewingPreviousRevision()}>
+                      <button
+                        type="button"
+                        class="note-reminder-chip__remove"
+                        aria-label="Убрать напоминание"
+                        title="Убрать напоминание"
+                        onClick={removeEditorReminder}
+                      >
+                        <AppGlyph name="close" class="note-reminder-chip__remove-icon" />
+                      </button>
+                    </Show>
+                  </div>
                 </Show>
-              </>
+              );
+            };
+            const recordExtras = (): JSX.Element => (
+              <NoteImagePicker
+                files={pendingImages()}
+                images={noteImages()}
+                savedFiles={recordFilesForActive()}
+                error={imageError()}
+                onFilesChange={setPendingImages}
+                onError={setImageError}
+                disabled={viewingPreviousRevision()}
+              />
             );
             return (
               <>
@@ -2235,7 +2243,10 @@ export function NotesView(props: {
                       Черновик восстановлен
                     </p>
                   </Show>
-                  <Show when={!editorFullscreen()}>{recordTags()}</Show>
+                  <Show when={!editorFullscreen()}>
+                    {recordTags()}
+                    {recordReminderChip()}
+                  </Show>
                   <Show when={note()}>
                     {(currentNote) => (
                       <NoteAttachedResults
@@ -2247,10 +2258,15 @@ export function NotesView(props: {
                   <NoteMarkdownEditor
                     onExitFullscreen={() => navigate(notesPath(card().id))}
                     onFullscreenChange={setEditorFullscreen}
+                    titleValue={recordTitleDraft()}
+                    titlePlaceholder="Новая запись"
+                    onTitleChange={setRecordTitleDraft}
+                    onTitleCommit={commitRecordTitle}
+                    fullscreenChromeActions={recordActions}
                     fullscreenHeader={() => (
                       <>
-                        {recordHeading()}
                         {recordTags()}
+                        {recordReminderChip()}
                       </>
                     )}
                     fullscreenFooter={recordExtras}
@@ -2271,7 +2287,7 @@ export function NotesView(props: {
                         ? (previousRevision()?.text ?? noteDraft())
                         : noteDraft()
                     }
-                    onChange={setNoteDraft}
+                    onChange={handleNoteDraftChange}
                     documents={documents()}
                     priorityDocumentIds={note()?.relatedDocumentIds ?? []}
                     onSaveDrawing={(file, previous) => {
@@ -2314,7 +2330,8 @@ export function NotesView(props: {
                         ?.click()
                     }
                     fileAttachments={editorFileAttachments()}
-                    onOpenReminders={() => setReminderOpen(true)}
+                    hasReminder={hasActiveReminder()}
+                    onOpenReminders={openReminderModal}
                     onRecordAudio={(file, ownerId) => {
                       const noteId = ownerId.startsWith('note:')
                         ? ownerId.slice('note:'.length)
@@ -2418,57 +2435,129 @@ export function NotesView(props: {
                   class="note-reminder-dialog"
                   onClose={() => setReminderOpen(false)}
                 >
-                  <Show when={note()}>
-                    {(currentNote) => (
-                      <div class="record-reminder-editor note-reminder-dialog__body">
-                        <Show when={currentNote().reminder}>
-                          {(reminder) => (
-                            <button
-                              type="button"
-                              class="note-reminder-link"
-                              classList={{
-                                due: isReminderDue(reminder()),
-                                done: reminder().completedAt !== null,
-                              }}
-                              onClick={() => openReminder(currentNote())}
-                            >
-                              {formatReminderDate(reminder())}
-                              <Show when={reminder().notificationEnabled}> · уведомление</Show>
-                              <Show when={reminder().completedAt !== null}> · выполнено</Show>
-                            </button>
-                          )}
-                        </Show>
-                        <ReminderFields
-                          date={reminderDate()}
-                          time={reminderTime()}
-                          notificationMessage={notificationMessage()}
-                          onDateChange={setReminderDate}
-                          onTimeChange={setReminderTime}
-                        />
+                  <div class="note-reminder-dialog__body">
+                    <Show when={note()?.reminder}>
+                      {(reminder) => {
+                        const currentNote = note();
+                        return (
+                          <Show when={currentNote}>
+                            {(savedNote) => (
+                              <button
+                                type="button"
+                                class="note-reminder-link"
+                                classList={{
+                                  due: isReminderDue(reminder()),
+                                  done: reminder().completedAt !== null,
+                                }}
+                                onClick={() => {
+                                  setReminderOpen(false);
+                                  openReminder(savedNote());
+                                }}
+                              >
+                                {formatReminderDate(reminder())}
+                                <Show when={reminder().notificationEnabled}> · уведомление</Show>
+                                <Show when={reminder().completedAt !== null}> · выполнено</Show>
+                              </button>
+                            )}
+                          </Show>
+                        );
+                      }}
+                    </Show>
+                    <fieldset class="note-reminder-dialog__presets" aria-label="Быстрый выбор даты">
+                      <For
+                        each={
+                          [
+                            { label: 'Через 1 день', days: 1 },
+                            { label: 'Через 3 дня', days: 3 },
+                            { label: 'Через 1 неделю', days: 7 },
+                          ] as const
+                        }
+                      >
+                        {(preset) => (
+                          <button
+                            type="button"
+                            class="note-reminder-dialog__preset"
+                            onClick={() => {
+                              const next = reminderPreset(preset.days);
+                              setModalReminderDate(next.date);
+                              setModalReminderTime(next.time);
+                            }}
+                          >
+                            {preset.label}
+                          </button>
+                        )}
+                      </For>
+                    </fieldset>
+                    <ReminderFields
+                      date={modalReminderDate()}
+                      time={modalReminderTime()}
+                      notificationMessage={notificationMessage()}
+                      onDateChange={setModalReminderDate}
+                      onTimeChange={setModalReminderTime}
+                    />
+                    <UiTextField
+                      name="reminder-note"
+                      label="Комментарий к напоминанию"
+                      placeholder="Например: контроль анализов"
+                      value={modalReminderNote()}
+                      onInput={(event) => setModalReminderNote(event.currentTarget.value)}
+                    />
+                    <Show when={modalReminderEvaluation().error}>
+                      {(message) => (
+                        <p class="note-reminder-dialog__error" role="alert">
+                          {message()}
+                        </p>
+                      )}
+                    </Show>
+                    <div class="note-reminder-dialog__actions">
+                      <Show
+                        when={
+                          Boolean(reminderDate()) ||
+                          Boolean(note()?.reminder && note()?.reminder?.completedAt === null)
+                        }
+                      >
                         <Button
-                          class="patient-note-action patient-note-action--primary"
+                          class="note-reminder-dialog__remove"
                           type="button"
-                          variant="primary"
-                          disabled={reminderValue() === null}
-                          onClick={() => {
-                            const reminder = reminderValue();
-                            if (!reminder) return;
-                            void enableReminderNotification().then((notificationGranted) => {
+                          variant="danger"
+                          onClick={removeEditorReminder}
+                        >
+                          Удалить
+                        </Button>
+                      </Show>
+                      <Button
+                        class="patient-note-action patient-note-action--primary"
+                        type="button"
+                        variant="primary"
+                        disabled={modalReminderEvaluation().value === null}
+                        onClick={() => {
+                          const evaluated = modalReminderEvaluation().value;
+                          if (!evaluated) return;
+                          const nextDate = modalReminderDate();
+                          const nextTime = modalReminderTime();
+                          const nextNote = modalReminderNote().trim();
+                          setReminderDate(nextDate);
+                          setReminderTime(nextTime);
+                          setReminderNoteText(nextNote);
+                          const currentNote = note();
+                          void enableReminderNotification().then((notificationGranted) => {
+                            setReminderNotificationGranted(notificationGranted);
+                            if (currentNote) {
                               setNoteReminder(
-                                currentNote().id,
-                                reminder.dueAt,
-                                reminder.allDay,
+                                currentNote.id,
+                                evaluated.dueAt,
+                                evaluated.allDay,
                                 notificationGranted,
                               );
-                              setReminderOpen(false);
-                            });
-                          }}
-                        >
-                          {currentNote().reminder ? 'Сохранить' : 'Установить'}
-                        </Button>
-                      </div>
-                    )}
-                  </Show>
+                            }
+                            setReminderOpen(false);
+                          });
+                        }}
+                      >
+                        {note()?.reminder || reminderDate() ? 'Сохранить' : 'Установить'}
+                      </Button>
+                    </div>
+                  </div>
                 </OverlayDialog>
               </>
             );

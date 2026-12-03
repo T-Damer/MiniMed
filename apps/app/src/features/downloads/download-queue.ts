@@ -159,6 +159,53 @@ export function downloadDisplayTitle(value: unknown): string | null {
 export function isDownloadActive(task: Pick<DownloadTask, 'state'>): boolean {
   return !TERMINAL.has(task.state);
 }
+export function isDownloadDismissible(task: Pick<DownloadTask, 'state'>): boolean {
+  return TERMINAL.has(task.state);
+}
+
+function parseSemver(value: string): readonly [number, number, number] | null {
+  const match = /\bv?(\d+)\.(\d+)\.(\d+)\b/u.exec(value);
+  if (!match) return null;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (
+    !Number.isSafeInteger(major) ||
+    !Number.isSafeInteger(minor) ||
+    !Number.isSafeInteger(patch)
+  ) {
+    return null;
+  }
+  return [major, minor, patch];
+}
+
+function compareSemver(
+  left: readonly [number, number, number],
+  right: readonly [number, number, number],
+): number {
+  for (let index = 0; index < 3; index += 1) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+/**
+ * True when a failed or interrupted app-update task targets a version already installed (or older),
+ * so an upgrade never leaves a stale previous-version update failure stuck in the queue.
+ */
+export function isStaleAppUpdateTask(
+  task: Pick<DownloadTask, 'id' | 'kind' | 'title' | 'state'>,
+  currentAppVersion?: string,
+): boolean {
+  if (task.kind !== 'app') return false;
+  if (task.state !== 'failed' && task.state !== 'interrupted') return false;
+  if (!currentAppVersion) return false;
+  const current = parseSemver(currentAppVersion);
+  if (!current) return false;
+  const target = parseSemver(task.id) ?? parseSemver(task.title);
+  return target !== null && compareSemver(target, current) <= 0;
+}
 export function downloadTaskFraction(task: DownloadTask): number | null {
   if (task.state === 'completed') return 1;
   const fraction =
@@ -223,6 +270,7 @@ export class DownloadQueue {
   public constructor(
     private readonly limit = 3,
     private readonly persistence?: Persistence,
+    private readonly currentAppVersion?: string,
   ) {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Invalid download concurrency.');
     this.restore();
@@ -707,6 +755,49 @@ export class DownloadQueue {
         'Некоторые загрузки не завершены.',
       );
   }
+  public dismiss(id: string): boolean {
+    const entry = this.entries.get(id);
+    if (!entry || entry.promise || entry.cancellation || !TERMINAL.has(entry.view.state)) {
+      return false;
+    }
+    this.entries.delete(id);
+    this.emit(true);
+    return true;
+  }
+  public clearAttention(): number {
+    let removed = 0;
+    for (const [id, entry] of this.entries) {
+      if (
+        (entry.view.state === 'failed' || entry.view.state === 'interrupted') &&
+        !entry.promise &&
+        !entry.cancellation
+      ) {
+        this.entries.delete(id);
+        removed += 1;
+      }
+    }
+    if (removed > 0) this.emit(true);
+    return removed;
+  }
+  public pruneStaleFailures(currentAppVersion = this.currentAppVersion): number {
+    let removed = 0;
+    for (const [id, entry] of this.entries) {
+      if (entry.promise || entry.cancellation) continue;
+      const view = entry.view;
+      const staleApp =
+        isStaleAppUpdateTask(view, currentAppVersion) ||
+        (view.kind === 'app' &&
+          (view.state === 'failed' || view.state === 'interrupted') &&
+          !entry.controls.retry &&
+          !view.resume);
+      if (staleApp) {
+        this.entries.delete(id);
+        removed += 1;
+      }
+    }
+    if (removed > 0) this.emit(true);
+    return removed;
+  }
   public clearFinished(): void {
     for (const [id, entry] of this.entries)
       if (
@@ -781,12 +872,14 @@ export class DownloadQueue {
       )
         throw new Error('Invalid journal.');
       this.paused = 'paused' in value && value.paused === true;
+      let pruned = false;
       for (const item of value.tasks.slice(0, MAX_RESTORED_TASKS)) {
+        const displayTitle = downloadDisplayTitle(item?.title);
         if (
           !item ||
           typeof item !== 'object' ||
           !safeText(item.id, 512) ||
-          downloadDisplayTitle(item.title) === null ||
+          displayTitle === null ||
           !KINDS.has(item.kind) ||
           !PHASES.has(item.state)
         )
@@ -808,6 +901,20 @@ export class DownloadQueue {
             ? { kind: resume.kind, id: resume.id, version: resume.version }
             : undefined;
         const state: DownloadPhase = TERMINAL.has(item.state) ? item.state : 'interrupted';
+        // Drop stale app-update failures/interruptions (previous/current version or unretryable
+        // after restart) and any restored `failed` task without a `resume` recipe, which has no
+        // automatic recovery path after a reload.
+        if (
+          isStaleAppUpdateTask(
+            { id: item.id, kind: item.kind, title: displayTitle, state },
+            this.currentAppVersion,
+          ) ||
+          (item.kind === 'app' && (state === 'failed' || state === 'interrupted') && !safeResume) ||
+          (state === 'failed' && !safeResume)
+        ) {
+          pruned = true;
+          continue;
+        }
         const descriptor: DownloadDescriptor = {
           id: item.id,
           kind: item.kind,
@@ -828,6 +935,18 @@ export class DownloadQueue {
           errorMessage:
             state === 'interrupted' ? 'Восстанавливаем состояние после перезапуска.' : null,
         };
+      }
+      if (pruned) {
+        if (this.paused && !this.hasHoldableWork()) this.paused = false;
+        try {
+          this.persistence.save(
+            JSON.stringify({ version: 1, paused: this.paused, tasks: this.list() }),
+          );
+          this.lastSaved = Date.now();
+        } catch {
+          this.persistenceError =
+            'Очередь работает, но её состояние не удалось сохранить для следующего запуска.';
+        }
       }
     } catch {
       this.persistenceError =

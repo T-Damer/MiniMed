@@ -93,12 +93,9 @@ test('keeps patient note records local, editable in nested routes, and findable 
     .getByRole('button')
     .first()
     .click({ position: { x: 8, y: 8 } });
-  await expect(page.locator('.notes-route-heading .page__header')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Изменить название записи', exact: true }).click();
   const recordTitle = page.getByRole('textbox', { name: 'Название записи' });
   await recordTitle.fill('Контрольный осмотр');
   await recordTitle.press('Enter');
-  await page.getByRole('button', { name: 'Изменить название записи «Контрольный осмотр»' }).click();
   await recordTitle.fill('Первичный осмотр');
   await recordTitle.press('Enter');
   await expect(page.getByLabel('Текст записи')).toContainText(/Назначен цефтриаксон/u);
@@ -217,7 +214,10 @@ test('a reminder can be attached while writing a note', async ({ page }) => {
   await page.getByLabel('Название заметки').fill('Сидорова А.');
   await page.getByRole('button', { name: 'Создать', exact: true }).click();
   await page.getByLabel('Новая заметка для Сидорова А.').fill('Повторный осмотр');
+  await page.getByRole('button', { name: 'Напоминание' }).click();
   await setReminderDate(page);
+  await page.getByRole('button', { name: 'Установить' }).click();
+  await expect(page.locator('.note-reminder-chip')).toBeVisible();
   await expect(page.getByText('Системное уведомление', { exact: true })).toHaveCount(0);
   await page.getByLabel('Назад к записям').click();
 

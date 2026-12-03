@@ -31,14 +31,16 @@ export function VoiceRecordingButton(props: {
       type="button"
       class={`note-markdown-editor__tool note-voice-button${recording() ? ' note-voice-button--recording' : ''}`}
       data-note-voice-button="true"
-      aria-label={recording() ? `Остановить запись (${durationLabel()})` : 'Записать голос'}
-      title={recording() ? `Остановить запись · ${durationLabel()}` : 'Голосовая заметка'}
+      aria-label={
+        recording() ? `Остановить аудиозапись (${durationLabel()})` : 'Записать аудиозаметку'
+      }
+      title={recording() ? `Остановить аудиозапись · ${durationLabel()}` : 'Аудиозаметка'}
       disabled={props.disabled}
       onClick={() => void (recording() ? stop() : start())}
     >
       <Show
         when={recording()}
-        fallback={<AppGlyph name="microphone" class="note-markdown-editor__tool-icon" />}
+        fallback={<AppGlyph name="waveform" class="note-markdown-editor__tool-icon" />}
       >
         <span
           class="note-voice-button__halo"

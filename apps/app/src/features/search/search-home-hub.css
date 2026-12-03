@@ -32,9 +32,26 @@
 }
 
 .search-home-hub__card--group {
+  position: relative;
   grid-column: 1 / -1;
   min-height: 0;
-  cursor: default;
+  cursor: pointer;
+}
+
+.search-home-hub__card-trigger {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.search-home-hub__card-trigger:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: -2px;
 }
 
 .search-home-hub__card--span-mobile {
@@ -50,6 +67,8 @@
 }
 
 .search-home-hub__chip {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -179,7 +198,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .search-home-hub__card:not(.search-home-hub__card--group):hover {
+  .search-home-hub__card:hover {
     background: var(--theme-hover-surface);
     border-color: color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
   }

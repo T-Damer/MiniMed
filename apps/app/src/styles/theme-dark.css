@@ -148,7 +148,6 @@
 
   .tool-page-title .app-glyph,
   .tool-page-title svg,
-  .knowledge-back-button .app-glyph,
   .subpage-heading .app-glyph,
   .assessments-heading .app-glyph,
   .calculators-heading .app-glyph {
@@ -532,6 +531,15 @@
   .patient-note-categories span {
     color: #f7f4ea;
     background: #506957;
+  }
+
+  .note-reminder-link.due,
+  .reminder-dialog-due.due {
+    color: var(--theme-danger);
+  }
+
+  .patient-card.has-due-reminder {
+    border-left-color: var(--theme-danger);
   }
 
   .overlay-backdrop {

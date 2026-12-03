@@ -216,6 +216,35 @@ export function AssessmentSpecialtyIndexPage(props: {
         fallback={<QueryEmptyState />}
       >
         <Show when={!props.mineOnly}>
+          <Show when={!hasQuery() || visibleUserQuestionnaires().length > 0}>
+            <div class="assessment-user-bar" data-testid="assessment-user-bar">
+              <button
+                type="button"
+                class="assessment-user-entry assessment-user-bar__entry paper-card"
+                data-testid="assessment-user-entry"
+                onClick={props.onOpenUserQuestionnaires}
+              >
+                <AppGlyph name="notepad" class="assessment-user-entry__icon" />
+                <span class="assessment-user-entry__title">Мои опросники</span>
+                <Show when={visibleUserQuestionnaires().length > 0}>
+                  <span class="assessment-user-entry__count">
+                    {visibleUserQuestionnaires().length}
+                  </span>
+                </Show>
+                <AppGlyph name="caret-right" class="assessment-user-entry__caret" />
+              </button>
+              <Button
+                type="button"
+                variant="primary"
+                class="assessment-user-bar__create"
+                data-testid="assessment-user-create"
+                icon={<AppGlyph name="plus" />}
+                onClick={props.onCreateUserQuestionnaire}
+              >
+                Свой опросник
+              </Button>
+            </div>
+          </Show>
           <div class="assessment-specialty-grid">
             <For each={visibleSpecialties()}>
               {(specialty) => {
@@ -256,74 +285,14 @@ export function AssessmentSpecialtyIndexPage(props: {
               }}
             </For>
           </div>
-          <Show when={!hasQuery()}>
-            <button
-              type="button"
-              class="assessment-user-entry paper-card"
-              data-testid="assessment-user-entry"
-              onClick={props.onOpenUserQuestionnaires}
-            >
-              <AppGlyph name="notepad" class="assessment-user-entry__icon" />
-              <span class="assessment-user-entry__title">Мои опросники</span>
-              <AppGlyph name="caret-right" class="assessment-user-entry__caret" />
-            </button>
-          </Show>
         </Show>
       </Show>
 
-      <Show when={props.mineOnly && props.onOpenWorksheets && !hasQuery()}>
-        <button
-          type="button"
-          class="assessment-user-entry paper-card"
-          data-testid="assessment-worksheets-entry"
-          onClick={() => props.onOpenWorksheets?.()}
-        >
-          <AppGlyph name="note-pencil" class="assessment-user-entry__icon" />
-          <span class="assessment-user-entry__title">Дневники и задания</span>
-          <AppGlyph name="caret-right" class="assessment-user-entry__caret" />
-        </button>
-      </Show>
-
-      <Show when={props.mineOnly && props.builtInScales && props.builtInScales.length > 0}>
-        <section class="assessment-user-questionnaires" data-testid="assessment-built-in-scales">
-          <h2 class="assessment-user-questionnaires__heading">Готовые опросники</h2>
-          <div class="assessment-user-questionnaires__grid">
-            <For each={props.builtInScales}>
-              {(card) => (
-                <article class="assessment-user-questionnaire paper-card">
-                  <div class="assessment-user-questionnaire__topline">
-                    <span class="assessment-user-questionnaire__file">
-                      {scaleAboutLabel(card.scale)}
-                    </span>
-                  </div>
-                  <h3 class="assessment-user-questionnaire__title">{card.entry.title}</h3>
-                  <p class="assessment-user-questionnaire__description assessment-user-questionnaire__description--clamped">
-                    {card.entry.description}
-                  </p>
-                  <small class="assessment-user-questionnaire__meta">
-                    {card.entry.estimatedMinutes} мин
-                  </small>
-                  <ToolAgeBadge scope={card.entry.ageScope} />
-                  <Button
-                    type="button"
-                    class="assessment-user-questionnaire__open"
-                    aria-label={`Открыть «${card.entry.title}»`}
-                    onClick={() => props.onOpenBuiltInScale(card)}
-                    icon={
-                      <AppGlyph name="list-checks" class="assessment-user-questionnaire__icon" />
-                    }
-                  >
-                    Открыть
-                  </Button>
-                </article>
-              )}
-            </For>
-          </div>
-        </section>
-      </Show>
-
       <Show when={props.mineOnly}>
-        <section class="assessment-user-questionnaires">
+        <section
+          class="assessment-user-questionnaires"
+          data-testid="assessment-user-questionnaires"
+        >
           <Show when={props.builtInScales}>
             <h2 class="assessment-user-questionnaires__heading">Мои опросники</h2>
           </Show>
@@ -466,6 +435,57 @@ export function AssessmentSpecialtyIndexPage(props: {
                   </article>
                 );
               }}
+            </For>
+          </div>
+        </section>
+      </Show>
+
+      <Show when={props.mineOnly && props.onOpenWorksheets && !hasQuery()}>
+        <button
+          type="button"
+          class="assessment-user-entry paper-card"
+          data-testid="assessment-worksheets-entry"
+          onClick={() => props.onOpenWorksheets?.()}
+        >
+          <AppGlyph name="note-pencil" class="assessment-user-entry__icon" />
+          <span class="assessment-user-entry__title">Дневники и задания</span>
+          <AppGlyph name="caret-right" class="assessment-user-entry__caret" />
+        </button>
+      </Show>
+
+      <Show when={props.mineOnly && props.builtInScales && props.builtInScales.length > 0}>
+        <section class="assessment-user-questionnaires" data-testid="assessment-built-in-scales">
+          <h2 class="assessment-user-questionnaires__heading">Готовые опросники</h2>
+          <div class="assessment-user-questionnaires__grid">
+            <For each={props.builtInScales}>
+              {(card) => (
+                <article class="assessment-user-questionnaire paper-card">
+                  <div class="assessment-user-questionnaire__topline">
+                    <span class="assessment-user-questionnaire__file">
+                      {scaleAboutLabel(card.scale)}
+                    </span>
+                  </div>
+                  <h3 class="assessment-user-questionnaire__title">{card.entry.title}</h3>
+                  <p class="assessment-user-questionnaire__description assessment-user-questionnaire__description--clamped">
+                    {card.entry.description}
+                  </p>
+                  <small class="assessment-user-questionnaire__meta">
+                    {card.entry.estimatedMinutes} мин
+                  </small>
+                  <ToolAgeBadge scope={card.entry.ageScope} />
+                  <Button
+                    type="button"
+                    class="assessment-user-questionnaire__open"
+                    aria-label={`Открыть «${card.entry.title}»`}
+                    onClick={() => props.onOpenBuiltInScale(card)}
+                    icon={
+                      <AppGlyph name="list-checks" class="assessment-user-questionnaire__icon" />
+                    }
+                  >
+                    Открыть
+                  </Button>
+                </article>
+              )}
             </For>
           </div>
         </section>

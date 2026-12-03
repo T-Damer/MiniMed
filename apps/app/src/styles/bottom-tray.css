@@ -124,6 +124,7 @@
 }
 
 .app-bottom-tray__btn--icon {
+  position: relative;
   width: 2.2rem;
   padding: 0;
 }
@@ -180,6 +181,29 @@
   flex: none;
 }
 
+.app-bottom-tray__progress--icon {
+  --download-progress-mark-size: 1.25rem;
+}
+
+.app-bottom-tray__badge {
+  position: absolute;
+  top: -0.15rem;
+  right: -0.15rem;
+  display: inline-grid;
+  min-width: 1rem;
+  height: 1rem;
+  place-items: center;
+  padding-inline: 0.22rem;
+  border: 1.5px solid var(--theme-surface-raised, #f6f0e4);
+  border-radius: 999px;
+  color: var(--theme-accent-contrast);
+  background: var(--theme-danger);
+  font-size: 0.625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
 .app-bottom-tray__btn:focus-visible {
   outline: 2px solid var(--theme-accent-text, var(--theme-accent));
   outline-offset: 2px;
@@ -193,6 +217,11 @@
 
   .app-bottom-tray__btn--recording:hover:not(:disabled) {
     background: rgb(200 64 46 / 20%);
+  }
+
+  .app-bottom-tray__btn--attention:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--theme-danger) 64%, transparent);
+    background: color-mix(in srgb, var(--theme-danger) 22%, transparent);
   }
 }
 
@@ -308,6 +337,15 @@ html.app-keyboard-open .app-bottom-nav.app-bottom-dock__nav {
     background: rgb(255 255 255 / 14%);
   }
 
+  .app-bottom-tray__btn--attention {
+    border-color: color-mix(in srgb, var(--theme-danger) 56%, transparent);
+    background: color-mix(in srgb, var(--theme-danger) 22%, transparent);
+  }
+
+  .app-bottom-tray__badge {
+    border-color: rgb(68 64 57);
+  }
+
   .clinical-tabs-drop--tray {
     border-color: rgb(255 255 255 / 12%);
     background: rgb(255 255 255 / 8%);
@@ -322,6 +360,11 @@ html.app-keyboard-open .app-bottom-nav.app-bottom-dock__nav {
 
     .app-bottom-tray__btn--recording:hover:not(:disabled) {
       background: rgb(200 64 46 / 34%);
+    }
+
+    .app-bottom-tray__btn--attention:hover:not(:disabled) {
+      border-color: color-mix(in srgb, var(--theme-danger) 72%, transparent);
+      background: color-mix(in srgb, var(--theme-danger) 30%, transparent);
     }
   }
 }

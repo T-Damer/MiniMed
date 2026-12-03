@@ -100,13 +100,18 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
     if (running().length > 0) return 'running';
     if (held().length > 0) return undefined;
     if (waiting().length > 0) return 'queued';
+    if (attention().length > 0) return 'failed';
     return undefined;
   };
   const overviewTitle = (): string => {
     if (running().length > 0) return 'Идёт загрузка';
     if (held().length > 0) return 'Загрузки на паузе';
     if (waiting().length > 0) return online() ? 'Ожидают своей очереди' : 'Ждём сеть';
-    if (attention().length > 0) return 'Нужна повторная попытка';
+    if (attention().length > 0) {
+      return attention().some((task) => task.canRetry)
+        ? 'Нужна повторная попытка'
+        : 'Ошибка загрузки';
+    }
     return 'Все загрузки завершены';
   };
   const overviewMeta = (): string => {
@@ -137,6 +142,16 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
   };
   const cancel = (task: DownloadTask): void => act(() => queue.cancel(task.id));
   const retry = (task: DownloadTask): void => act(() => queue.retry(task.id));
+  const dismiss = (task: DownloadTask): void => {
+    setError('');
+    queue.dismiss(task.id);
+    update();
+  };
+  const clearErrors = (): void => {
+    setError('');
+    queue.clearAttention();
+    update();
+  };
   return (
     <section
       class="content-download-status"
@@ -151,7 +166,8 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
             <section
               class="downloads-overview paper-card"
               classList={{
-                'downloads-overview--attention': attention().length > 0 && !overviewMark(),
+                'downloads-overview--attention':
+                  attention().length > 0 && (!overviewMark() || overviewMark() === 'failed'),
               }}
               aria-live="polite"
             >
@@ -185,7 +201,7 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
               <Show when={pause.available()}>
                 <DownloadsPauseButton pause={pause} class="downloads-overview__pause" />
               </Show>
-              <Show when={attention().some((task) => task.canRetry) || canCancelAny()}>
+              <Show when={attention().length > 0 || canCancelAny()}>
                 <div class="downloads-overview__actions">
                   <Show when={attention().some((task) => task.canRetry)}>
                     <Button
@@ -194,6 +210,16 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
                       onClick={() => act(() => queue.retryFailed())}
                     >
                       Повторить ошибки
+                    </Button>
+                  </Show>
+                  <Show when={attention().length > 0}>
+                    <Button
+                      variant="quiet"
+                      data-testid="downloads-clear-errors"
+                      icon={<AppGlyph name="close" class="downloads-glyph" />}
+                      onClick={clearErrors}
+                    >
+                      Очистить ошибки
                     </Button>
                   </Show>
                   <Show when={canCancelAny()}>
@@ -245,6 +271,7 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
                     tasks={finished()}
                     onCancel={cancel}
                     onRetry={retry}
+                    onDismiss={dismiss}
                     limit={20}
                   />
                 </Show>
@@ -265,7 +292,12 @@ export function ContentDownloadStatus(props: { readonly compact?: boolean } = {}
                         {group.label}
                         <span class="downloads-group__count">{group.tasks.length}</span>
                       </h3>
-                      <DownloadTaskList tasks={group.tasks} onCancel={cancel} onRetry={retry} />
+                      <DownloadTaskList
+                        tasks={group.tasks}
+                        onCancel={cancel}
+                        onRetry={retry}
+                        onDismiss={dismiss}
+                      />
                     </section>
                   )}
                 </For>

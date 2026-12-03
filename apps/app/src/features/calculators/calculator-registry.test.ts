@@ -1,15 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
 import {
   AVAILABLE_CALCULATORS,
+  aggregateModuleDownloadView,
   CALCULATOR_REGISTRY,
+  ECG_PHOTO_CALIPER_ID,
   findCalculator,
   getCalculatorRegistry,
+  isCalculatorCatalogItem,
   registerDownloadedCalculator,
   searchCalculators,
 } from '@/features/calculators/calculator-registry';
 import type { AvailableCalculatorDefinition } from '@/features/calculators/calculator-types';
 import { loadToolModuleRecords } from '@/features/calculators/tool-module-test-helpers';
+import type { DownloadTask } from '@/features/downloads/download-queue';
 
 function isAvailableClinicalCalculator(
   calculator: ReturnType<typeof getCalculatorRegistry>[number],
@@ -84,5 +89,80 @@ describe('calculator registry', () => {
     expect(findCalculator('pediatric-feeding-plan', localRegistry)?.title).toBe(
       'Рацион и прикорм до 3 лет',
     );
+  });
+
+  it('keeps ECG photo route directly resolvable while excluding it from the calculators catalog', () => {
+    const byShortSlug = findCalculator('ecg');
+    const byFullSlug = findCalculator(ECG_PHOTO_CALIPER_ID);
+    expect(byShortSlug?.id).toBe(ECG_PHOTO_CALIPER_ID);
+    expect(byFullSlug?.id).toBe(ECG_PHOTO_CALIPER_ID);
+    if (!byFullSlug) throw new Error('Expected ECG photo caliper in registry.');
+    expect(isCalculatorCatalogItem(byFullSlug)).toBe(false);
+
+    const unitConversion = findCalculator('unit-conversion');
+    if (!unitConversion) throw new Error('Expected unit-conversion in registry.');
+    expect(isCalculatorCatalogItem(unitConversion)).toBe(true);
+  });
+
+  it('aggregates live download progress for single and multi-module calculator sections', () => {
+    const makeQueueTask = (
+      moduleId: string,
+      state: DownloadTask['state'],
+      downloadedBytes: number,
+      totalBytes: number | null,
+    ): DownloadTask => ({
+      id: `module:${moduleId}@1.0.0`,
+      kind: 'module',
+      title: moduleId,
+      state,
+      downloadedBytes,
+      totalBytes,
+      completedFiles: null,
+      totalFiles: null,
+      attempt: 1,
+      retryAt: null,
+      errorMessage: null,
+      canCancel: true,
+      canRetry: false,
+      updatedAt: 1,
+    });
+
+    const singleDownloading = aggregateModuleDownloadView({
+      moduleIds: ['minimed.tools.cardiology.ru'],
+      installedIds: new Set(),
+      queueTasks: [makeQueueTask('minimed.tools.cardiology.ru', 'downloading', 420, 1000)],
+      runtimeTasks: [],
+      pendingModuleIds: new Set(),
+      startingModuleIds: new Set(),
+    });
+    expect(singleDownloading).toEqual({ phase: 'downloading', fraction: 0.42, percent: 42 });
+
+    const multiDownloading = aggregateModuleDownloadView({
+      moduleIds: ['minimed.tools.core-clinical.ru', 'minimed.tools.pediatrics-growth.ru'],
+      installedIds: new Set(['minimed.tools.core-clinical.ru']),
+      queueTasks: [makeQueueTask('minimed.tools.pediatrics-growth.ru', 'downloading', 500, 1000)],
+      runtimeTasks: [],
+      pendingModuleIds: new Set(),
+      startingModuleIds: new Set(),
+    });
+    expect(multiDownloading).toEqual({ phase: 'downloading', fraction: 0.75, percent: 75 });
+
+    const starting = aggregateModuleDownloadView({
+      moduleIds: ['minimed.tools.emergency.ru'],
+      installedIds: new Set(),
+      queueTasks: [],
+      runtimeTasks: [],
+      pendingModuleIds: new Set(),
+      startingModuleIds: new Set(['minimed.tools.emergency.ru']),
+    });
+    expect(starting).toEqual({ phase: 'connecting', fraction: null, percent: null });
+  });
+
+  it('omits the clock glyph from RecentCalculatorsRow', () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'apps/app/src/features/calculators/RecentCalculatorsRow.tsx'),
+      'utf8',
+    );
+    expect(source).not.toContain('name="clock"');
   });
 });

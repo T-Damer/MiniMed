@@ -1,0 +1,52 @@
+/*
+ * Shared back button across route headers (components/NavBack.tsx): matches `.ui-button--icon` and
+ * `HeaderActions` — rounded-square raised paper face (`0.65rem`), tactile ledge shadow, crisp ink
+ * glyph — so left and right header controls share one consistent geometry across every screen.
+ * Reader chrome buttons (`.document-page__back`, `.page-skeleton__back`) keep their own compact
+ * chrome look inside sticky reader toolbars.
+ */
+.ui-button.ui-button--icon.ui-nav-back:not(.document-page__back, .page-skeleton__back) {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--ui-icon-button-size, 2.75rem);
+  height: var(--ui-icon-button-size, 2.75rem);
+  min-width: var(--ui-icon-button-size, 2.75rem);
+  min-height: var(--ui-icon-button-size, 2.75rem);
+  padding: 0;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.65rem;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  box-shadow:
+    inset 0 0.05rem 0 0 rgb(255 255 255 / 10%),
+    0 0.14rem 0 0 color-mix(in srgb, currentColor 28%, transparent),
+    0 0.25rem 0.5rem rgb(0 0 0 / 22%);
+}
+
+.ui-button.ui-button--icon.ui-nav-back:not(.document-page__back, .page-skeleton__back):is(
+  :active,
+  [data-pressed]
+):not(:disabled) {
+  box-shadow: inset 0 0.05rem 0.15rem 0 rgb(0 0 0 / 18%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button.ui-button--icon.ui-nav-back:not(.document-page__back, .page-skeleton__back):hover:not(
+    :disabled
+  ) {
+    border-color: color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border));
+    background: var(--theme-hover-surface);
+  }
+}
+
+.ui-nav-back__icon.app-glyph {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+@media print {
+  .ui-button.ui-button--icon.ui-nav-back {
+    display: none;
+  }
+}

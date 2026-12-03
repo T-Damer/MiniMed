@@ -9,6 +9,7 @@ import {
   type DownloadTask,
   downloadTaskFraction,
   isDownloadActive,
+  isDownloadDismissible,
 } from '@/features/downloads/download-queue';
 import { getDownloadQueue } from '@/features/downloads/download-service';
 import { formatCount } from '@/i18n/format-count';
@@ -77,11 +78,12 @@ function settledGlyph(state: DownloadPhase): AppGlyphName {
   return 'close';
 }
 
-/** One queue entry: status mark, title, phase and size, and its own cancel/retry actions. */
+/** One queue entry: status mark, title, phase and size, and its own cancel/retry/dismiss actions. */
 export function DownloadTaskRow(props: {
   readonly task: DownloadTask;
   readonly onCancel: (task: DownloadTask) => void;
   readonly onRetry: (task: DownloadTask) => void;
+  readonly onDismiss?: (task: DownloadTask) => void;
 }): JSX.Element {
   const fraction = () => downloadTaskFraction(props.task);
   const running = () => RUNNING_PHASES.has(props.task.state);
@@ -124,6 +126,9 @@ export function DownloadTaskRow(props: {
           </Match>
           <Match when={waiting()}>
             <DownloadProgressMark state="queued" progress={null} />
+          </Match>
+          <Match when={props.task.state === 'failed'}>
+            <DownloadProgressMark state="failed" progress={1} />
           </Match>
         </Switch>
       </span>
@@ -194,6 +199,21 @@ export function DownloadTaskRow(props: {
             title="Отменить"
             icon={<AppGlyph name="close" class="download-task__glyph" />}
             onClick={() => props.onCancel(props.task)}
+          />
+        </Show>
+        <Show when={!props.task.canCancel && isDownloadDismissible(props.task)}>
+          <Button
+            class="download-task__action"
+            variant="icon"
+            aria-label="Скрыть"
+            title="Скрыть"
+            data-testid="download-task-dismiss"
+            icon={<AppGlyph name="close" class="download-task__glyph" />}
+            onClick={() =>
+              props.onDismiss
+                ? props.onDismiss(props.task)
+                : getDownloadQueue().dismiss(props.task.id)
+            }
           />
         </Show>
       </div>

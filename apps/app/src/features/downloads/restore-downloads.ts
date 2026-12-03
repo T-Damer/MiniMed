@@ -1,5 +1,6 @@
 import { clearResumableDownloadsByPrefix } from '@/features/network/resumable-download';
 
+import { RELEASE_VERSION } from '../../../../../release';
 import { getDownloadQueue } from './download-service';
 
 /** Revalidate durable logical intentions against compiled catalogs; never replay stored URLs. */
@@ -15,6 +16,7 @@ export async function restoreDownloadIntents(): Promise<void> {
   }
 
   const queue = getDownloadQueue();
+  queue.pruneStaleFailures(RELEASE_VERSION);
   const tasks = queue
     .list()
     .filter((task) => task.resume && ['interrupted', 'failed', 'cancelled'].includes(task.state));
@@ -92,7 +94,8 @@ export async function restoreDownloadIntents(): Promise<void> {
       }
     }
     if (!restore) {
-      queue.rejectRestoration(task.id);
+      if (task.state === 'failed') queue.dismiss(task.id);
+      else queue.rejectRestoration(task.id);
       continue;
     }
     queue.setRestorer(task.id, restore);

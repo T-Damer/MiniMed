@@ -19,6 +19,10 @@
 
 .download-progress-mark--failed {
   --download-progress-mark-fill: var(--theme-danger);
+  border-color: var(--theme-danger);
+  color: var(--theme-accent-contrast);
+  background: var(--theme-danger);
+  background-image: none;
 }
 
 .download-progress-mark--queued {

@@ -7,6 +7,8 @@ import {
   DownloadQueue,
   downloadDisplayTitle,
   downloadTaskFraction,
+  isDownloadDismissible,
+  isStaleAppUpdateTask,
 } from './download-queue';
 
 function gate() {
@@ -616,5 +618,201 @@ describe('pause and resume of module downloads', () => {
     queue.observe(descriptor('m'), { state: 'completed' }, {});
     expect(queue.isPaused()).toBe(false);
     expect(queue.canPause()).toBe(false);
+  });
+});
+
+describe('dismissing errors and pruning stale restored failures', () => {
+  it('identifies stale app-update failures for older or current app versions', () => {
+    expect(
+      isStaleAppUpdateTask(
+        {
+          id: 'app:sha256:abc',
+          kind: 'app',
+          title: 'Обновление MiniMed 0.6.80',
+          state: 'failed',
+        },
+        '0.6.82',
+      ),
+    ).toBe(true);
+    expect(
+      isStaleAppUpdateTask(
+        {
+          id: 'app:0.6.82',
+          kind: 'app',
+          title: 'Обновление MiniMed',
+          state: 'interrupted',
+        },
+        '0.6.82',
+      ),
+    ).toBe(true);
+    expect(
+      isStaleAppUpdateTask(
+        {
+          id: 'app:0.6.83',
+          kind: 'app',
+          title: 'Обновление MiniMed 0.6.83',
+          state: 'failed',
+        },
+        '0.6.82',
+      ),
+    ).toBe(false);
+    expect(
+      isStaleAppUpdateTask(
+        {
+          id: 'app:0.6.80',
+          kind: 'app',
+          title: 'Обновление MiniMed 0.6.80',
+          state: 'completed',
+        },
+        '0.6.82',
+      ),
+    ).toBe(false);
+  });
+
+  it('auto-prunes stale app-update failures and unretryable failed tasks on restore', () => {
+    let saved: string | null = null;
+    const journal = JSON.stringify({
+      version: 1,
+      tasks: [
+        {
+          id: 'app:sha256:old-apk',
+          kind: 'app',
+          title: 'Обновление MiniMed 0.6.79',
+          state: 'failed',
+          downloadedBytes: 0,
+          totalBytes: 50_000_000,
+        },
+        {
+          id: 'app:sha256:interrupted-apk',
+          kind: 'app',
+          title: 'Обновление MiniMed 0.6.81',
+          state: 'downloading',
+          downloadedBytes: 1_000,
+          totalBytes: 50_000_000,
+        },
+        {
+          id: 'module:old@1',
+          kind: 'module',
+          title: 'Старый модуль',
+          state: 'failed',
+          downloadedBytes: 0,
+          totalBytes: 100,
+        },
+        {
+          id: 'ecg-resumable',
+          kind: 'ecg',
+          title: 'ЭКГ',
+          state: 'failed',
+          downloadedBytes: 0,
+          totalBytes: 100,
+          resume: { kind: 'ecg-package', id: 'ecg-resumable', version: 'v1' },
+        },
+        {
+          id: 'module:active@1',
+          kind: 'module',
+          title: 'Прерванный модуль',
+          state: 'downloading',
+          downloadedBytes: 25,
+          totalBytes: 100,
+        },
+        {
+          id: 'done-1',
+          kind: 'module',
+          title: 'Готовый модуль',
+          state: 'completed',
+          downloadedBytes: 100,
+          totalBytes: 100,
+        },
+      ],
+    });
+    const queue = new DownloadQueue(
+      3,
+      {
+        load: () => journal,
+        save: (value) => {
+          saved = value;
+        },
+      },
+      '0.6.82',
+    );
+    expect(queue.list().map((task) => task.id)).toEqual([
+      'ecg-resumable',
+      'module:active@1',
+      'done-1',
+    ]);
+    expect(saved).not.toBeNull();
+    expect(JSON.parse(saved ?? '{}').tasks.map((task: { id: string }) => task.id)).toEqual([
+      'ecg-resumable',
+      'module:active@1',
+      'done-1',
+    ]);
+  });
+
+  it('allows dismissing failed, interrupted, completed and cancelled tasks, but not active ones', async () => {
+    const queue = new DownloadQueue(3);
+    const activeGate = gate();
+    const activeJob = queue.run(descriptor('running'), (ctx) =>
+      queue.transfer(ctx.id, ctx.id, ctx.signal, () => activeGate.promise),
+    );
+    await flush();
+    await expect(
+      queue.run(descriptor('failed-task', 'app'), async () => {
+        throw new Error('network');
+      }),
+    ).rejects.toThrow('network');
+    queue.observe(descriptor('done-task'), { state: 'completed' }, {});
+    queue.observe(descriptor('cancelled-task'), { state: 'cancelled' }, {});
+
+    const running = queue.get('running');
+    const failed = queue.get('failed-task');
+    expect(running && isDownloadDismissible(running)).toBe(false);
+    expect(failed && isDownloadDismissible(failed)).toBe(true);
+
+    expect(queue.dismiss('running')).toBe(false);
+    expect(queue.get('running')).toBeDefined();
+
+    expect(queue.dismiss('failed-task')).toBe(true);
+    expect(queue.get('failed-task')).toBeUndefined();
+    expect(queue.dismiss('done-task')).toBe(true);
+    expect(queue.dismiss('cancelled-task')).toBe(true);
+    expect(queue.list().map((task) => task.id)).toEqual(['running']);
+
+    activeGate.resolve();
+    await activeJob;
+  });
+
+  it('clears all attention (failed + interrupted) tasks in one call while keeping active and completed work', async () => {
+    const queue = new DownloadQueue(3);
+    const activeGate = gate();
+    const activeJob = queue.run(descriptor('running'), (ctx) =>
+      queue.transfer(ctx.id, ctx.id, ctx.signal, () => activeGate.promise),
+    );
+    await flush();
+    queue.observe(descriptor('fail-1', 'app'), { state: 'failed' }, {});
+    queue.observe(descriptor('interrupted-1'), { state: 'interrupted' }, {});
+    queue.observe(descriptor('done-1'), { state: 'completed' }, {});
+
+    expect(queue.clearAttention()).toBe(2);
+    expect(queue.list().map((task) => task.id)).toEqual(['running', 'done-1']);
+    expect(queue.clearAttention()).toBe(0);
+
+    activeGate.resolve();
+    await activeJob;
+  });
+
+  it('pruneStaleFailures removes unretryable or older-version app update failures', () => {
+    const queue = new DownloadQueue(3);
+    queue.observe(
+      { id: 'app:0.6.80', kind: 'app', title: 'Обновление MiniMed 0.6.80' },
+      { state: 'failed' },
+      {},
+    );
+    queue.observe(
+      { id: 'app:0.6.85', kind: 'app', title: 'Обновление MiniMed 0.6.85' },
+      { state: 'failed' },
+      { retry: async () => undefined },
+    );
+    expect(queue.pruneStaleFailures('0.6.82')).toBe(1);
+    expect(queue.list().map((task) => task.id)).toEqual(['app:0.6.85']);
   });
 });

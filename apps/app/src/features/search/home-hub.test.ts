@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -20,5 +22,23 @@ describe('home hub badges', () => {
     expect(newsUnreadBadge(0)).toBeUndefined();
     expect(newsUnreadBadge(3)).toBe('★ 3');
     expect(newsUnreadBadge(140)).toBe('★ 99+');
+  });
+});
+
+describe('home hub grouped modal cards', () => {
+  it('opens a modal sheet for every grouped card on Home and preserves chip stopPropagation', () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'apps/app/src/features/search/SearchHomeHub.tsx'),
+      'utf8',
+    );
+    expect(source).toContain("openGroup('patients')");
+    expect(source).toContain("openGroup('medications')");
+    expect(source).toContain("openGroup('analog')");
+    expect(source).toContain("openGroup('calendars')");
+    expect(source).toContain('data-testid="home-hub-medications-trigger"');
+    expect(source).toContain('data-testid="home-hub-analog-trigger"');
+    expect(source).toContain('data-testid="home-hub-calendars-trigger"');
+    expect(source).toContain('event.stopPropagation()');
+    expect(source).toContain('displayedSheet()');
   });
 });

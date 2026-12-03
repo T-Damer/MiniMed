@@ -941,7 +941,22 @@ export function DiaryDashboard(props: {
             <Show
               when={restored()}
               fallback={
-                <PatientRowsSkeleton label="Загружаем дневники" testId="patient-list-skeleton" />
+                <>
+                  <Page
+                    class="diary-dash__loading-header"
+                    navigation={
+                      activeProfile() ? undefined : (
+                        <NavBack
+                          class="knowledge-back-button"
+                          aria-label="Назад"
+                          onClick={props.onBack}
+                        />
+                      )
+                    }
+                    title={<Heading depth={1}>Дневники пациентов</Heading>}
+                  />
+                  <PatientRowsSkeleton label="Загружаем дневники" testId="patient-list-skeleton" />
+                </>
               }
             >
               <DoctorSignIn

@@ -858,7 +858,7 @@ function PatientList(props: {
         class="patient-workspace__page"
         navigation={
           <NavBack
-            class="patient-workspace__back-button"
+            class="knowledge-back-button patient-workspace__back-button"
             aria-label={props.backLabel ?? 'Назад к заметкам'}
             onClick={() => navigateBack(notesPath())}
           />

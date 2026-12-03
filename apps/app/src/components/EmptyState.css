@@ -38,9 +38,11 @@
   width: 4.5rem;
   height: 4.5rem;
   margin-bottom: 0.25rem;
+  border: 1px solid var(--theme-border);
   border-radius: 50%;
-  color: var(--theme-accent);
-  background: var(--theme-accent-soft);
+  color: var(--theme-accent-text, var(--theme-accent));
+  background: var(--theme-surface-raised);
+  box-shadow: 0 0.25rem 0.75rem rgb(34 31 25 / 12%);
 }
 
 .ui-empty-state__glyph {

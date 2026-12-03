@@ -1,6 +1,5 @@
 import { createSignal, For, type JSX, Show } from 'solid-js';
 
-import { AppGlyph } from '@/components/AppGlyph';
 import { ScrollStripArrows } from '@/components/ScrollStripArrows';
 import type { AvailableCalculatorDefinition } from '@/features/calculators/calculator-types';
 
@@ -17,7 +16,6 @@ export function RecentCalculatorsRow(props: {
         aria-label="Недавние калькуляторы"
         data-testid="recent-calculators"
       >
-        <AppGlyph name="clock" class="recent-calculators__icon" />
         <div class="scroll-strip">
           <ul ref={setStrip} class="recent-calculators__list">
             <For each={props.calculators}>

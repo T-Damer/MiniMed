@@ -106,6 +106,7 @@ import notchesBold from '@phosphor-icons/core/assets/bold/notches-bold.svg?raw';
 import noteBold from '@phosphor-icons/core/assets/bold/note-bold.svg?raw';
 import notePencilBold from '@phosphor-icons/core/assets/bold/note-pencil-bold.svg?raw';
 import notepadBold from '@phosphor-icons/core/assets/bold/notepad-bold.svg?raw';
+import paintBrushBold from '@phosphor-icons/core/assets/bold/paint-brush-bold.svg?raw';
 import paletteBold from '@phosphor-icons/core/assets/bold/palette-bold.svg?raw';
 import pauseBold from '@phosphor-icons/core/assets/bold/pause-bold.svg?raw';
 import pencilSimpleBold from '@phosphor-icons/core/assets/bold/pencil-simple-bold.svg?raw';
@@ -290,6 +291,7 @@ export type AppGlyphName =
   | 'lifebuoy'
   | 'warning'
   | 'note-pencil'
+  | 'paint-brush'
   | 'smiley'
   | 'palette'
   | 'text-columns'
@@ -531,6 +533,7 @@ const glyphBodies: Record<AppGlyphName, string> = {
   lifebuoy: svgBody(lifebuoyBold),
   warning: svgBody(warningBold),
   'note-pencil': svgBody(notePencilBold),
+  'paint-brush': svgBody(paintBrushBold),
   smiley: svgBody(smileyBold),
   palette: svgBody(paletteBold),
   'text-columns': svgBody(textColumnsBold),

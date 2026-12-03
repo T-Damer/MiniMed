@@ -17,6 +17,7 @@ export function DownloadTaskList(props: {
   readonly tasks: readonly DownloadTask[];
   readonly onCancel: (task: DownloadTask) => void;
   readonly onRetry: (task: DownloadTask) => void;
+  readonly onDismiss?: (task: DownloadTask) => void;
   readonly limit?: number;
 }): JSX.Element {
   const [expanded, setExpanded] = createSignal(false);
@@ -29,7 +30,12 @@ export function DownloadTaskList(props: {
     <ul class="downloads-group__list paper-card">
       <For each={visible()}>
         {(task) => (
-          <DownloadTaskRow task={task} onCancel={props.onCancel} onRetry={props.onRetry} />
+          <DownloadTaskRow
+            task={task}
+            onCancel={props.onCancel}
+            onRetry={props.onRetry}
+            {...(props.onDismiss ? { onDismiss: props.onDismiss } : {})}
+          />
         )}
       </For>
       <Show when={folded()}>

@@ -101,6 +101,14 @@ interface NoteMarkdownEditorProps {
   ) => string | undefined | Promise<string | undefined>;
   readonly onRemoveRecording?: (file: File, ownerId: string, persistedFileId?: string) => void;
   readonly onOpenReminders?: () => void;
+  readonly hasReminder?: boolean;
+  /** Editable note title rendered directly in the fullscreen header bar. */
+  readonly titleValue?: string;
+  readonly titlePlaceholder?: string;
+  readonly onTitleChange?: (value: string) => void;
+  readonly onTitleCommit?: () => void;
+  /** Extra icon actions rendered beside search in the fullscreen header bar. */
+  readonly fullscreenChromeActions?: () => JSX.Element;
   /** Where «Назад» leads from the full-screen editor; without it, back only leaves full screen. */
   readonly onExitFullscreen?: () => void;
   /**
@@ -156,7 +164,7 @@ const SLASH_COMMANDS: readonly SlashCommand[] = [
     label: 'Голос',
     hint: 'Записать голосовую заметку',
     aliases: ['voice', 'голос', 'аудио'],
-    icon: 'microphone',
+    icon: 'waveform',
   },
   {
     id: 'attachment',
@@ -177,7 +185,7 @@ const SLASH_COMMANDS: readonly SlashCommand[] = [
     label: 'Схема',
     hint: 'Нарисовать и сохранить редактируемую схему',
     aliases: ['drawing', 'draw', 'схема', 'рисунок', 'чертёж', 'чертеж'],
-    icon: 'edit',
+    icon: 'paint-brush',
   },
 ];
 
@@ -195,7 +203,7 @@ const FILE_BLOCK_GLYPHS: Record<EditorFileAttachment['kind'], AppGlyphName> = {
   pdf: 'file-text',
   text: 'file-text',
   download: 'file-plus',
-  drawing: 'edit',
+  drawing: 'paint-brush',
 };
 
 function formatFileSize(bytes: number): string {
@@ -425,7 +433,8 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
     if (!fullscreen()) return;
     scheduleTocRefresh();
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       event.preventDefault();
       setMentionOpen(false);
       setSlashOpen(false);
@@ -1038,11 +1047,11 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
               class="note-markdown-editor__tool"
               type="button"
               aria-label="Добавить схему"
-              title="Схема"
+              title="Холст и схема"
               disabled={props.disabled}
               onClick={openNewDrawing}
             >
-              <AppGlyph name="edit" class="note-markdown-editor__tool-icon" />
+              <AppGlyph name="paint-brush" class="note-markdown-editor__tool-icon" />
             </button>
           </Show>
         </fieldset>
@@ -1050,6 +1059,7 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
           <Show when={props.onOpenReminders}>
             <button
               class="note-markdown-editor__tool"
+              classList={{ 'note-markdown-editor__tool--active': Boolean(props.hasReminder) }}
               type="button"
               aria-label="Напоминание"
               title="Напоминание"
@@ -1123,6 +1133,9 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
           <button
             type="button"
             class="note-markdown-editor__print-button"
+            classList={{
+              'note-markdown-editor__print-button--fullscreen': variant === 'fullscreen',
+            }}
             aria-label="Распечатать заметку"
             title="Печать"
             onClick={handlePrint}
@@ -1371,12 +1384,39 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
         setSearchOpen(false);
         return true;
       }}
-      breadcrumbs={<AppBreadcrumbs items={[{ label: fullscreenTitle() ?? 'Новая запись' }]} />}
+      breadcrumbs={
+        props.onTitleChange ? (
+          <input
+            type="text"
+            class="note-markdown-editor__title-input"
+            value={props.titleValue ?? ''}
+            placeholder={props.titlePlaceholder ?? 'Новая запись'}
+            aria-label="Название записи"
+            disabled={props.disabled}
+            onInput={(event) => props.onTitleChange?.(event.currentTarget.value)}
+            onBlur={() => props.onTitleCommit?.()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                props.onTitleCommit?.();
+                wysiwyg?.focus();
+              }
+            }}
+          />
+        ) : (
+          <AppBreadcrumbs items={[{ label: fullscreenTitle() ?? 'Новая запись' }]} />
+        )
+      }
       headerSearchSlot={
         <div class="note-markdown-editor__header-actions">
           <Show
             when={searchOpen()}
-            fallback={<NoteSearchToggle onToggle={() => setSearchOpen(true)} />}
+            fallback={
+              <>
+                {props.fullscreenChromeActions?.()}
+                <NoteSearchToggle onToggle={() => setSearchOpen(true)} />
+              </>
+            }
           >
             <NoteTextSearch
               surface={() =>
@@ -1433,7 +1473,7 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
       }
       content={
         <article ref={chrome.setPaper} class="document-overlay-paper">
-          <Show when={fullscreenPageTitle()}>
+          <Show when={!props.onTitleChange ? fullscreenPageTitle() : null}>
             {(title) => <h1 class="document-overlay-paper__title">{title()}</h1>}
           </Show>
           {props.fullscreenHeader?.()}

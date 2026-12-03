@@ -4,6 +4,13 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.143] - 2026-12-03
+
+- **Home hub modals, Calculators & Assessments polish:** Open list modal sheets for all grouped Home cards (`Календари и нормы`, `Препараты`, `Аналоговое`, `Пациенты`) with flicker-free exit; remove misplaced clock icon and «Фото ЭКГ» card from the Calculators list (keeping direct `#/calculators/ecg` routing); display live in-block download progress bars/badges during calculator module downloads; move «Мои опросники» / «+ Свой опросник» to the top of Assessments.
+- **Note editor header, toolbar, insertable reminders & dark contrast:** Edit note title inline right in the note header (removing duplicate title in body); switch canvas/drawing button to `paint-brush`, differentiate audio-note (`waveform`) from voice dictation (`microphone`), and fix squished print circle (`32×32`); remove always-visible bottom reminder footer in favor of an insertable reminder chip & custom `[reminder: YYYY-MM-DD HH:MM | text]` Markdown syntax; fix empty «Напоминание» modal when creating new records; fix dark-burgundy note breadcrumbs on dark hero header (`--theme-kicker`).
+- **Bottom bar error icon & dismissible stale download failures:** Replace truncated `[● Ошиб...]` pill in the bottom dock with a compact circular `!` icon (with numeric badge if >1); auto-prune stale/previous-version app-update failures on startup and add per-task «Скрыть» + 1-tap «Очистить ошибки» in the download queue modal.
+- **Unified headers, skeletons & empty-state contrast:** Harmonize `NavBack` across all routes (`.ui-nav-back`), redesign `PageSkeleton` (`variant="page"`) to match `Page` header alignment and warm parchment surfaces without stark white blocks, add a proper `<Page>` loading header to Patient Diaries (`DiaryDashboard`), and raise `EmptyState` icon contrast (`8.3–13:1` light, `5.85:1` dark).
+
 ## [0.6.142] - 2026-12-03
 
 - **КР briefings & Drug Codebook refresh (zero truncations, 763/763 КР, bidirectional therapy lines):** Eliminate all `5 815` ellipsis/soft-hyphen truncations across `kr-briefings.json` and `627` records in `kr.jsonl`, complete `763 / 763` active Minzdrav КР with structured treatment lines (`5 665` lines, `3 316` with УУР/УДД), render КР briefings as compact toggleable tabs above full text, and cross-link `1 228` drugs (`+45%`) to `7 653` КР references (`3 151` with explicit therapy lines).

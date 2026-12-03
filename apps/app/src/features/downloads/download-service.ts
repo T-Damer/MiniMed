@@ -1,3 +1,4 @@
+import { RELEASE_VERSION } from '../../../../../release';
 import { DownloadQueue } from './download-queue';
 
 const STORAGE_KEY = 'minimed.download-queue.v1';
@@ -15,6 +16,7 @@ export function getDownloadQueue(): DownloadQueue {
           load: () => window.localStorage.getItem(STORAGE_KEY),
           save: (value) => window.localStorage.setItem(STORAGE_KEY, value),
         },
+    RELEASE_VERSION,
   );
   shared = queue;
   if (typeof window !== 'undefined') {

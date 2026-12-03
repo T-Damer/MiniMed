@@ -418,10 +418,56 @@ body:has(.note-markdown-editor--fullscreen) {
   max-width: 100%;
 }
 
+.note-markdown-editor__title-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  color: var(--theme-text);
+  background: transparent;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+  transition:
+    border-color var(--motion-fast, 140ms) var(--motion-ease, ease),
+    background-color var(--motion-fast, 140ms) var(--motion-ease, ease);
+}
+
+.note-markdown-editor__title-input::placeholder {
+  color: var(--theme-placeholder);
+  font-weight: 500;
+}
+
+.note-markdown-editor__title-input:focus,
+.note-markdown-editor__title-input:focus-visible {
+  border-color: var(--theme-accent);
+  background: var(--theme-surface-raised);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--theme-accent-soft);
+}
+
+.note-markdown-editor__title-input:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-markdown-editor__title-input:hover:not(:disabled):not(:focus) {
+    border-color: var(--theme-border);
+    background: color-mix(in srgb, var(--theme-surface-raised) 65%, transparent);
+  }
+}
+
 .note-markdown-editor__print-button {
   display: grid;
+  flex: 0 0 auto;
   width: 2rem;
   height: 2rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  aspect-ratio: 1;
   place-items: center;
   padding: 0;
   border: 1px solid var(--paper-line);
@@ -430,6 +476,10 @@ body:has(.note-markdown-editor--fullscreen) {
   background: transparent;
   box-shadow: none;
   cursor: pointer;
+}
+
+.note-markdown-editor__print-button--fullscreen {
+  margin-inline-start: 0.35rem;
 }
 
 .note-markdown-editor__print-icon.app-glyph {

@@ -27,12 +27,15 @@ import { experimentalModulesEnabled } from '@/state/experimental-modules';
 
 import './search-home-hub.css';
 
-interface PatientHubAction {
+export type HomeHubGroupId = 'patients' | 'medications' | 'analog' | 'calendars';
+
+export interface HomeHubSheetItem {
   readonly id: string;
-  readonly icon: 'users' | 'heartbeat' | 'notepad' | 'file-text';
+  readonly icon: AppGlyphName;
   readonly title: string;
   readonly description: string;
-  readonly href: string;
+  readonly href?: string;
+  readonly run?: () => void;
 }
 
 interface HomeCardChip {
@@ -43,7 +46,13 @@ interface HomeCardChip {
   readonly run?: () => void;
 }
 
-const PATIENT_HUB_ACTIONS: readonly PatientHubAction[] = [
+export interface HomeHubGroupSheet {
+  readonly id: HomeHubGroupId;
+  readonly title: string;
+  readonly items: readonly HomeHubSheetItem[];
+}
+
+const PATIENT_HUB_ACTIONS: readonly HomeHubSheetItem[] = [
   {
     id: 'patients',
     icon: 'users',
@@ -86,20 +95,147 @@ function HomeHubChip(props: { readonly chip: HomeCardChip }): JSX.Element {
     <Show
       when={props.chip.href}
       fallback={
-        <button type="button" class="search-home-hub__chip" onClick={() => props.chip.run?.()}>
+        <button
+          type="button"
+          class="search-home-hub__chip"
+          onClick={(event) => {
+            event.stopPropagation();
+            props.chip.run?.();
+          }}
+        >
           <AppGlyph name={props.chip.icon} class="search-home-hub__chip-icon" />
           <span class="search-home-hub__chip-label">{props.chip.label}</span>
         </button>
       }
     >
       {(href) => (
-        <a class="search-home-hub__chip" href={href()}>
+        <a
+          class="search-home-hub__chip"
+          href={href()}
+          onClick={(event) => {
+            event.stopPropagation();
+          }}
+        >
           <AppGlyph name={props.chip.icon} class="search-home-hub__chip-icon" />
           <span class="search-home-hub__chip-label">{props.chip.label}</span>
         </a>
       )}
     </Show>
   );
+}
+
+/** Builds the modal sheet definition (title + items) for each grouped card on the Home screen. */
+export function buildHomeHubGroupSheet(
+  groupId: HomeHubGroupId,
+  options: {
+    readonly experimentalEnabled: boolean;
+    readonly onSelectSection: (scope: SearchScope) => void;
+    readonly onStartConversation: () => void;
+  },
+): HomeHubGroupSheet {
+  switch (groupId) {
+    case 'patients':
+      return {
+        id: 'patients',
+        title: 'Пациенты и формы',
+        items: PATIENT_HUB_ACTIONS,
+      };
+    case 'medications':
+      return {
+        id: 'medications',
+        title: 'Препараты',
+        items: [
+          {
+            id: 'prescription',
+            icon: 'prescription',
+            title: 'Дозы и рецепт',
+            description: 'Расчёт доз, курсов и выписка рецепта',
+            href: PRESCRIPTION_TOOL.href,
+          },
+          {
+            id: 'comparison',
+            icon: 'scales',
+            title: 'Сравнение препаратов',
+            description: 'Сопоставление состава, доз и показаний',
+            href: DRUG_COMPARISON_TOOL.href,
+          },
+          {
+            id: 'interactions',
+            icon: 'warning',
+            title: 'Взаимодействие',
+            description: 'Проверка совместимости назначенных препаратов',
+            href: DRUG_INTERACTION_TOOL.href,
+          },
+          {
+            id: 'atc',
+            icon: 'list-bullets',
+            title: 'Классификация АТХ',
+            description: 'Дерево групп и препаратов по коду АТХ',
+            href: MEDICATION_ATC_HASH,
+          },
+        ],
+      };
+    case 'analog':
+      return {
+        id: 'analog',
+        title: 'Аналоговое',
+        items: [
+          {
+            id: 'conversation',
+            icon: 'microphone',
+            title: 'Запись беседы',
+            description: 'Диктофон приёма, расшифровка и подстановка в формы',
+            run: options.onStartConversation,
+          },
+          {
+            id: 'ecg-photo',
+            icon: 'heartbeat',
+            title: 'ЭКГ по фото',
+            description: 'Интервалы RR, PR, QRS, QT и QTc по снимку',
+            href: `#/calculators/${ECG_PHOTO_CALIPER_ID}`,
+          },
+          ...(options.experimentalEnabled
+            ? [
+                {
+                  id: 'skin-photo',
+                  icon: 'camera' as const,
+                  title: 'Анализ по фото',
+                  description: 'Оценка снимков кожи на устройстве',
+                  href: SKIN_PHOTO_TOOL.href,
+                },
+              ]
+            : []),
+        ],
+      };
+    case 'calendars':
+      return {
+        id: 'calendars',
+        title: 'Календари и нормы',
+        items: [
+          {
+            id: 'vaccination',
+            icon: 'calendar-check',
+            title: 'Календарь прививок',
+            description: 'Национальный календарь и график вакцинации',
+            href: VACCINATION_TOOL.href,
+          },
+          {
+            id: 'unit-conversion',
+            icon: 'sliders-horizontal',
+            title: 'Единицы и нормы',
+            description: 'Перевод единиц массы, длины и объёма',
+            href: `#/calculators/${encodeURIComponent(UNIT_CONVERSION_SCHEMA.slug)}`,
+          },
+          {
+            id: 'legal',
+            icon: 'books',
+            title: 'Приказы Минздрава',
+            description: 'Порядки, стандарты и действующие приказы',
+            run: () => options.onSelectSection('legal'),
+          },
+        ],
+      };
+  }
 }
 
 /**
@@ -119,7 +255,9 @@ export function SearchHomeHub(props: {
   readonly onStartConversation: () => void;
 }): JSX.Element {
   const [knowledgeOpen, setKnowledgeOpen] = createSignal(false);
-  const [patientsOpen, setPatientsOpen] = createSignal(false);
+  const [activeGroup, setActiveGroup] = createSignal<HomeHubGroupId | null>(null);
+  // Keeps the dialog title and items stable while OverlayDialog plays its exit animation.
+  const [displayedGroup, setDisplayedGroup] = createSignal<HomeHubGroupId>('patients');
   const [unreadNews, setUnreadNews] = createSignal(readStoredUnreadCount());
 
   onMount(() => {
@@ -134,10 +272,26 @@ export function SearchHomeHub(props: {
     });
   });
 
-  const navigateHash = (href: string): void => {
-    setPatientsOpen(false);
-    window.location.hash = href;
+  const openGroup = (groupId: HomeHubGroupId): void => {
+    setDisplayedGroup(groupId);
+    setActiveGroup(groupId);
   };
+
+  const activateSheetItem = (item: HomeHubSheetItem): void => {
+    setActiveGroup(null);
+    if (item.href) {
+      window.location.hash = item.href;
+      return;
+    }
+    item.run?.();
+  };
+
+  const displayedSheet = (): HomeHubGroupSheet =>
+    buildHomeHubGroupSheet(displayedGroup(), {
+      experimentalEnabled: experimentalModulesEnabled(),
+      onSelectSection: props.onSelectSection,
+      onStartConversation: props.onStartConversation,
+    });
 
   const unreadBadge = () => newsUnreadBadge(unreadNews());
 
@@ -224,7 +378,7 @@ export function SearchHomeHub(props: {
           type="button"
           class="search-home-hub__card"
           data-testid="home-hub-patients"
-          onClick={() => setPatientsOpen(true)}
+          onClick={() => openGroup('patients')}
         >
           <span class="search-home-hub__top">
             <span class="search-home-hub__icon-frame" aria-hidden="true">
@@ -291,6 +445,13 @@ export function SearchHomeHub(props: {
           class="search-home-hub__card search-home-hub__card--group"
           data-testid="home-hub-medications"
         >
+          <button
+            type="button"
+            class="search-home-hub__card-trigger"
+            aria-label="Открыть «Препараты»"
+            data-testid="home-hub-medications-trigger"
+            onClick={() => openGroup('medications')}
+          />
           <div class="search-home-hub__top">
             <span class="search-home-hub__icon-frame" aria-hidden="true">
               <AppGlyph name="pill" class="search-home-hub__icon" />
@@ -307,6 +468,13 @@ export function SearchHomeHub(props: {
           class="search-home-hub__card search-home-hub__card--group"
           data-testid="home-hub-analog"
         >
+          <button
+            type="button"
+            class="search-home-hub__card-trigger"
+            aria-label="Открыть «Аналоговое»"
+            data-testid="home-hub-analog-trigger"
+            onClick={() => openGroup('analog')}
+          />
           <div class="search-home-hub__top">
             <span class="search-home-hub__icon-frame" aria-hidden="true">
               <AppGlyph name="waveform" class="search-home-hub__icon" />
@@ -354,6 +522,13 @@ export function SearchHomeHub(props: {
           class="search-home-hub__card search-home-hub__card--group"
           data-testid="home-hub-calendars"
         >
+          <button
+            type="button"
+            class="search-home-hub__card-trigger"
+            aria-label="Открыть «Календари и нормы»"
+            data-testid="home-hub-calendars-trigger"
+            onClick={() => openGroup('calendars')}
+          />
           <div class="search-home-hub__top">
             <span class="search-home-hub__icon-frame" aria-hidden="true">
               <AppGlyph name="calendar-check" class="search-home-hub__icon" />
@@ -386,26 +561,27 @@ export function SearchHomeHub(props: {
       </OverlayDialog>
 
       <OverlayDialog
-        open={patientsOpen()}
-        title="Пациенты и формы"
+        open={activeGroup() !== null}
+        title={displayedSheet().title}
         class="search-home-hub-dialog"
-        onClose={() => setPatientsOpen(false)}
+        onClose={() => setActiveGroup(null)}
       >
-        <ul class="search-home-hub-sheet__list">
-          <For each={PATIENT_HUB_ACTIONS}>
-            {(action) => (
+        <ul class="search-home-hub-sheet__list" data-testid="home-hub-group-sheet-list">
+          <For each={displayedSheet().items}>
+            {(item) => (
               <li class="search-home-hub-sheet__item">
                 <button
                   type="button"
                   class="search-home-hub-sheet__row"
-                  onClick={() => navigateHash(action.href)}
+                  data-testid={`home-hub-sheet-item-${item.id}`}
+                  onClick={() => activateSheetItem(item)}
                 >
                   <span class="search-home-hub-sheet__icon-frame" aria-hidden="true">
-                    <AppGlyph name={action.icon} class="search-home-hub-sheet__icon" />
+                    <AppGlyph name={item.icon} class="search-home-hub-sheet__icon" />
                   </span>
                   <span class="search-home-hub-sheet__copy">
-                    <span class="search-home-hub-sheet__title">{action.title}</span>
-                    <span class="search-home-hub-sheet__desc">{action.description}</span>
+                    <span class="search-home-hub-sheet__title">{item.title}</span>
+                    <span class="search-home-hub-sheet__desc">{item.description}</span>
                   </span>
                   <AppGlyph name="caret-right" class="search-home-hub-sheet__caret" />
                 </button>

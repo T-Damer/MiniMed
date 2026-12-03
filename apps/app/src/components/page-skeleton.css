@@ -2,8 +2,9 @@
  * Loading placeholder of a screen or of a document:
  * - `.page-skeleton--reader` uses the reader's full-bleed layout (desktop TOC sidebar + sticky
  *   chrome + lined paper) so the real reader replaces it without shifting.
- * - `.page-skeleton--page` fits seamlessly inside a regular padded route surface (clean back button
- *   + heading bar + quiet content cards, with no floating reader chrome or notebook lines).
+ * - `.page-skeleton--page` mirrors `Page` inside a regular `.page-surface` route (exact top
+ *   alignment, shared `NavBack` button, inline heading bar, quiet subtitle notice, and soft warm
+ *   translucent cards that blend with the sand/dark desk rather than stark white slabs).
  */
 .page-skeleton {
   display: flex;
@@ -12,23 +13,50 @@
 }
 
 .page-skeleton--page {
+  --page-skeleton-card-bg: color-mix(in srgb, var(--theme-surface) 58%, transparent);
+  --page-skeleton-card-border: color-mix(in srgb, var(--theme-border) 68%, transparent);
+  --page-skeleton-row-divider: color-mix(in srgb, var(--theme-border) 48%, transparent);
   min-height: 0;
-  gap: 1rem;
-  padding-top: calc(0.5rem + var(--safe-top, 0px));
-  padding-bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 1rem);
+  gap: var(--theme-space-4, 1rem);
+  padding: 0;
+}
+
+.page-skeleton__page-header {
+  display: grid;
+  gap: var(--theme-space-2, 0.5rem);
+  min-width: 0;
 }
 
 .page-skeleton__header {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--theme-space-2, 0.5rem);
   min-height: 2.75rem;
+}
+
+.page-skeleton__page-back {
+  flex: 0 0 auto;
+}
+
+.page-skeleton__notice {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.page-skeleton__notice .vax-loading {
+  margin: 0;
+}
+
+.page-skeleton__paper .page-skeleton__notice {
+  margin-bottom: 1.25rem;
 }
 
 .page-skeleton__surface {
   display: grid;
-  gap: 0.875rem;
-  animation: page-skeleton-reveal var(--motion-base, 180ms) var(--motion-ease-out, ease-out) 240ms
+  gap: 0.75rem;
+  animation: page-skeleton-reveal var(--motion-base, 180ms) var(--motion-ease-out, ease-out) 180ms
     both;
   pointer-events: none;
 }
@@ -36,10 +64,41 @@
 .page-skeleton__card {
   display: grid;
   gap: 0.75rem;
-  padding: 1rem 1.125rem;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--theme-radius-panel, 0.875rem);
-  background: var(--theme-surface-raised);
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--page-skeleton-card-border);
+  border-radius: var(--theme-radius-panel, 0.75rem);
+  background: var(--page-skeleton-card-bg);
+}
+
+.page-skeleton__card--rows {
+  gap: 0;
+  padding: 0.25rem 1rem;
+}
+
+.page-skeleton__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+}
+
+.page-skeleton__row + .page-skeleton__row {
+  border-top: 1px solid var(--page-skeleton-row-divider);
+}
+
+.page-skeleton__avatar {
+  flex: none;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--theme-text-faint) 18%, transparent);
+}
+
+.page-skeleton__row-lines {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.45rem;
 }
 
 .page-skeleton--reader {
@@ -104,10 +163,6 @@
   }
 }
 
-.page-skeleton__notice {
-  margin-bottom: 1.25rem;
-}
-
 .page-skeleton__paper {
   flex: 1 0 auto;
   /* After a short pause: a quick load shows no lines at all, and the reader's controls (asked back
@@ -118,11 +173,11 @@
 }
 
 .page-skeleton__bar {
-  --skeleton-bar: color-mix(in srgb, var(--theme-text-faint) 24%, transparent);
-  --skeleton-sweep: color-mix(in srgb, var(--paper-light) 70%, transparent);
+  --skeleton-bar: color-mix(in srgb, var(--theme-text-faint) 18%, transparent);
+  --skeleton-sweep: color-mix(in srgb, var(--paper-light) 48%, transparent);
   position: relative;
   display: block;
-  height: 0.875rem;
+  height: 0.8125rem;
   overflow: hidden;
   border-radius: 0.4375rem;
   background: var(--skeleton-bar);
@@ -144,8 +199,17 @@
 }
 
 .page-skeleton__bar--heading {
-  width: min(14rem, 58%);
-  height: 1.25rem;
+  width: min(13rem, 54%);
+  height: 1.35rem;
+}
+
+.page-skeleton__bar--row-title {
+  height: 0.875rem;
+}
+
+.page-skeleton__bar--row-meta {
+  height: 0.6875rem;
+  opacity: 0.78;
 }
 
 .page-skeleton__bar--title {
@@ -161,13 +225,13 @@
 }
 
 .page-skeleton__bar--card-title {
-  width: min(38%, 11rem);
+  width: min(36%, 10rem);
   height: 0.75rem;
 }
 
 .page-skeleton__lines {
   display: grid;
-  gap: 0.9375rem;
+  gap: 0.75rem;
 }
 
 /* Text still loading inside a page that shows (`SkeletonLines`): the same bars, no title. */
@@ -180,6 +244,18 @@
   animation: page-skeleton-reveal var(--motion-base, 180ms) var(--motion-ease-out, ease-out) 240ms
     both;
   pointer-events: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .page-skeleton--page {
+    --page-skeleton-card-bg: color-mix(in srgb, var(--theme-surface-raised) 72%, transparent);
+    --page-skeleton-card-border: color-mix(in srgb, var(--theme-border) 62%, transparent);
+    --page-skeleton-row-divider: color-mix(in srgb, var(--theme-border) 42%, transparent);
+  }
+
+  .page-skeleton__bar {
+    --skeleton-sweep: color-mix(in srgb, var(--theme-text) 12%, transparent);
+  }
 }
 
 @keyframes page-skeleton-reveal {
@@ -204,4 +280,8 @@
   .page-skeleton__bar::after {
     animation: none;
   }
+}
+
+:root[data-motion="off"] .page-skeleton__bar::after {
+  animation: none;
 }

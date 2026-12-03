@@ -1,6 +1,7 @@
 import {
   anyAgeScope,
   type CalculatorToolPreview,
+  type ContentModuleDownloadTask,
   type ToolAgeScope,
   type ToolDefinitionRecord,
   type ToolSourceLink,
@@ -28,6 +29,12 @@ import {
   userCalculatorBlockingError,
   userCalculatorToSchema,
 } from '@/features/calculators/user-calculator/user-calculator-schema';
+import type { DownloadTask } from '@/features/downloads/download-queue';
+import {
+  IDLE_MODULE_DOWNLOAD,
+  type ModuleDownloadView,
+  moduleDownloadView,
+} from '@/features/downloads/module-download-view';
 import { TOOL_CATALOG } from '@/features/modules/module-catalog-shell';
 import { toolAgeBadge } from '@/features/tools/tool-age-scope';
 import {
@@ -334,10 +341,11 @@ export function findCalculator(
   idOrSlug: string,
   registry: readonly CalculatorDefinition[] = getCalculatorRegistry(),
 ): CalculatorDefinition | undefined {
+  const normalized = idOrSlug === 'ecg' ? ECG_PHOTO_CALIPER_ID : idOrSlug;
   return registry.find(
     (calculator) =>
-      calculator.id === idOrSlug ||
-      (calculator.state === 'available' && calculator.slug === idOrSlug),
+      calculator.id === normalized ||
+      (calculator.state === 'available' && calculator.slug === normalized),
   );
 }
 
@@ -372,4 +380,73 @@ export function calculatorQueryRank(calculator: CalculatorDefinition, query: str
   const title = calculator.title.toLocaleLowerCase('ru-RU').replaceAll('ё', 'е');
   if (title.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(needle))) return 0;
   return title.includes(needle) ? 1 : 2;
+}
+
+/** Dedicated non-calculator surfaces (e.g. ECG photo editor) live under «Аналоговое», not the calculators list. */
+export function isCalculatorCatalogItem(definition: CalculatorDefinition): boolean {
+  return definition.state !== 'available' || definition.surface !== 'ecg-photo';
+}
+
+/**
+ * Combines live download state across one or more tool modules for a calculator section or card.
+ * Keeps percentages monotonic across multi-module sections while preserving exact single-module `%`.
+ */
+export function aggregateModuleDownloadView(input: {
+  readonly moduleIds: readonly string[];
+  readonly installedIds: ReadonlySet<string>;
+  readonly queueTasks: readonly DownloadTask[];
+  readonly runtimeTasks: readonly ContentModuleDownloadTask[];
+  readonly pendingModuleIds: ReadonlySet<string>;
+  readonly startingModuleIds: ReadonlySet<string>;
+}): ModuleDownloadView {
+  if (input.moduleIds.length === 0) return IDLE_MODULE_DOWNLOAD;
+  const views = input.moduleIds.map((moduleId) =>
+    moduleDownloadView({
+      moduleId,
+      installed: input.installedIds.has(moduleId),
+      queueTasks: input.queueTasks,
+      runtimeTasks: input.runtimeTasks,
+      pendingModuleIds: input.pendingModuleIds,
+      starting: input.startingModuleIds.has(moduleId),
+    }),
+  );
+  if (views.length === 1) return views[0] ?? IDLE_MODULE_DOWNLOAD;
+
+  const downloading = views.filter((view) => view.phase === 'downloading');
+  if (downloading.length > 0) {
+    const knownFractions = downloading.every((view) => view.fraction !== null);
+    if (!knownFractions) {
+      return { phase: 'downloading', fraction: null, percent: null };
+    }
+    const sum = views.reduce(
+      (total, view) =>
+        total +
+        (view.phase === 'installed' ? 1 : view.phase === 'downloading' ? (view.fraction ?? 0) : 0),
+      0,
+    );
+    const fraction = Math.max(0, Math.min(1, sum / views.length));
+    const percent = Math.min(99, Math.max(1, Math.floor(fraction * 100)));
+    return { phase: 'downloading', fraction, percent };
+  }
+  if (views.some((view) => view.phase === 'installing')) {
+    return { phase: 'installing', fraction: null, percent: null };
+  }
+  if (views.some((view) => view.phase === 'connecting')) {
+    return { phase: 'connecting', fraction: null, percent: null };
+  }
+  if (views.some((view) => view.phase === 'resuming')) {
+    return { phase: 'resuming', fraction: null, percent: null };
+  }
+  if (views.some((view) => view.phase === 'queued')) {
+    return { phase: 'queued', fraction: null, percent: null };
+  }
+  const paused = views.find((view) => view.phase === 'paused');
+  if (paused) return paused;
+  if (views.some((view) => view.phase === 'failed')) {
+    return { phase: 'failed', fraction: null, percent: null };
+  }
+  if (views.every((view) => view.phase === 'installed')) {
+    return { phase: 'installed', fraction: 1, percent: null };
+  }
+  return IDLE_MODULE_DOWNLOAD;
 }

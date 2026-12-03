@@ -142,7 +142,7 @@ export function AssessmentsView(props: { readonly active: boolean }): JSX.Elemen
   const [ageFilter, setAgeFilter] = createToolAgeFilter();
   /** The catalog without the tools the «Дети / Взрослые / Все» choice hides. */
   const ageFilteredCatalog = createMemo(() => filterByAge(assessmentCatalog(), ageFilter()));
-  /** The built-in scales a narrowed profile lists above the user's own; null in the full app. */
+  /** The built-in scales a narrowed profile lists below the user's own; null in the full app. */
   const profileScales = (): readonly DiaryQuestionnaireOption[] | null =>
     activeProfile()?.builtInScales ?? null;
   const builtInScales = createMemo(() => {
