@@ -1546,7 +1546,8 @@
   min-width: 0;
 }
 
-.note-voice-bubble__transcribe {
+.note-voice-bubble__transcribe,
+.note-voice-bubble__details {
   display: grid;
   width: 1.7rem;
   height: 1.7rem;
@@ -1564,7 +1565,8 @@
   opacity: 0.5;
 }
 
-.note-voice-bubble__transcribe-icon.app-glyph {
+.note-voice-bubble__transcribe-icon.app-glyph,
+.note-voice-bubble__details-icon.app-glyph {
   width: 0.85rem;
   height: 0.85rem;
 }
@@ -1589,6 +1591,11 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .note-voice-bubble__transcribe:not(:disabled):hover,
+  .note-voice-bubble__details:hover {
+    background: var(--theme-accent-soft);
+  }
+
   .note-voice-bubble__remove:hover {
     color: #b3402f;
     box-shadow: none;

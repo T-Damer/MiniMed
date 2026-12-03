@@ -6,9 +6,11 @@ import type {
 } from '@localmed/contracts';
 import { createTimeSlicer } from '@localmed/search-lexical';
 import {
+  type CodebookWorkerRequest,
   type CodebookWorkerResponse,
   fetchDrugCodebookPack,
 } from '@/features/medications/codebook/drug-codebook.worker';
+import { scheduleMacrotask } from '@/state/yield-task';
 
 export interface DecodedTerm {
   readonly code: string;
@@ -74,26 +76,39 @@ export function normalizeLookupKey(value: string): string {
     .trim();
 }
 
+function createDrugIndexes() {
+  return {
+    bySlug: new Map<string, CompiledDrugRecord>(),
+    byInn: new Map<string, CompiledDrugRecord>(),
+    byTradeName: new Map<string, CompiledDrugRecord>(),
+    byDocId: new Map<string, CompiledDrugRecord>(),
+  };
+}
+
+function indexDrug(
+  { bySlug, byInn, byTradeName, byDocId }: ReturnType<typeof createDrugIndexes>,
+  drug: CompiledDrugRecord,
+): void {
+  bySlug.set(normalizeLookupKey(drug.slug), drug);
+  byInn.set(normalizeLookupKey(drug.inn), drug);
+  for (const tn of drug.tradeNames) {
+    const k = normalizeLookupKey(tn);
+    if (k && !byTradeName.has(k)) byTradeName.set(k, drug);
+  }
+  for (const docId of drug.sourceDocIds) {
+    if (!byDocId.has(docId)) byDocId.set(docId, drug);
+  }
+}
+
 async function indexPack(pack: CompiledDrugCodebookPack): Promise<LoadedDrugCodebook> {
-  const bySlug = new Map<string, CompiledDrugRecord>();
-  const byInn = new Map<string, CompiledDrugRecord>();
-  const byTradeName = new Map<string, CompiledDrugRecord>();
-  const byDocId = new Map<string, CompiledDrugRecord>();
+  const indexes = createDrugIndexes();
   const slice = createTimeSlicer(4);
   for (const drug of pack.drugs) {
-    bySlug.set(normalizeLookupKey(drug.slug), drug);
-    byInn.set(normalizeLookupKey(drug.inn), drug);
-    for (const tn of drug.tradeNames) {
-      const k = normalizeLookupKey(tn);
-      if (k && !byTradeName.has(k)) byTradeName.set(k, drug);
-    }
-    for (const docId of drug.sourceDocIds) {
-      if (!byDocId.has(docId)) byDocId.set(docId, drug);
-    }
+    indexDrug(indexes, drug);
     const due = slice();
     if (due) await due;
   }
-  return { pack, bySlug, byInn, byTradeName, byDocId };
+  return { pack, ...indexes };
 }
 
 let cachedPromise: Promise<LoadedDrugCodebook | null> | null = null;
@@ -104,38 +119,96 @@ export function peekDrugCodebook(): LoadedDrugCodebook | null {
   return cachedValue;
 }
 
-function fetchPackInWorker(urls: readonly string[]): Promise<CompiledDrugCodebookPack | null> {
-  if (typeof Worker === 'undefined') return fetchDrugCodebookPack(urls);
-  return new Promise<CompiledDrugCodebookPack | null>((resolve, reject) => {
+function loadPackInWorker(urls: readonly string[]): Promise<LoadedDrugCodebook | null> {
+  return new Promise<LoadedDrugCodebook | null>((resolve, reject) => {
+    // Relative content URLs must resolve against the page, not the worker script.
+    const resolvedUrls =
+      typeof document === 'undefined'
+        ? urls
+        : urls.map((url) => new URL(url, document.baseURI).href);
     const worker = new Worker(new URL('./drug-codebook.worker.ts', import.meta.url), {
       type: 'module',
     });
+    const drugs: CompiledDrugRecord[] = [];
+    const indexes = createDrugIndexes();
+    let loaded: LoadedDrugCodebook | null = null;
+    let settled = false;
     const fail = (): void => {
+      if (settled) return;
+      settled = true;
       worker.terminate();
       reject(new Error('Drug codebook worker unavailable.'));
     };
-    worker.onmessage = (event: MessageEvent<CodebookWorkerResponse>) => {
-      if ('error' in event.data) {
+    const send = (request: CodebookWorkerRequest): void => {
+      if (settled) return;
+      try {
+        worker.postMessage(request);
+      } catch {
         fail();
-        return;
       }
-      worker.terminate();
-      resolve(event.data.pack);
+    };
+    worker.onmessage = (event: MessageEvent<CodebookWorkerResponse>) => {
+      if (settled) return;
+      const message = event.data;
+      try {
+        switch (message.type) {
+          case 'header':
+            if (loaded || message.header.schemaVersion !== 1) throw new Error('Invalid header');
+            loaded = { pack: { ...message.header, drugs }, ...indexes };
+            break;
+          case 'dictionary':
+            if (!loaded || !Object.hasOwn(loaded.pack.dict, message.key)) {
+              throw new Error('Invalid dictionary chunk');
+            }
+            for (const [key, value] of message.entries) {
+              Object.defineProperty(loaded.pack.dict[message.key], key, {
+                value,
+                enumerable: true,
+                configurable: true,
+                writable: true,
+              });
+            }
+            break;
+          case 'drugs':
+            if (!loaded) throw new Error('Missing codebook header');
+            for (const drug of message.drugs) {
+              drugs.push(drug);
+              indexDrug(indexes, drug);
+            }
+            break;
+          case 'done':
+            settled = true;
+            worker.terminate();
+            resolve(loaded);
+            return;
+          case 'error':
+            fail();
+            return;
+          default:
+            throw new Error('Invalid codebook worker message');
+        }
+        // Acknowledge in a separate task so the next clone cannot pile into this frame.
+        scheduleMacrotask(() => send('next'));
+      } catch {
+        fail();
+      }
     };
     worker.onerror = fail;
     worker.onmessageerror = fail;
+    send(resolvedUrls);
+  });
+}
+
+async function loadPack(urls: readonly string[]): Promise<LoadedDrugCodebook | null> {
+  if (typeof Worker !== 'undefined') {
     try {
-      // Relative content URLs must resolve against the page, not the worker script.
-      worker.postMessage(
-        typeof document === 'undefined'
-          ? urls
-          : urls.map((url) => new URL(url, document.baseURI).href),
-      );
-    } catch (cause) {
-      worker.terminate();
-      reject(cause);
+      return await loadPackInWorker(urls);
+    } catch {
+      // A failed or partially transferred pack must be discarded before the local fallback.
     }
-  }).catch(() => fetchDrugCodebookPack(urls));
+  }
+  const pack = await fetchDrugCodebookPack(urls);
+  return pack?.schemaVersion === 1 && Array.isArray(pack.drugs) ? indexPack(pack) : null;
 }
 
 function resolveContentUrl(filename: string): string {
@@ -152,12 +225,10 @@ export function loadDrugCodebook(): Promise<LoadedDrugCodebook | null> {
   if (cachedPromise) return cachedPromise;
   cachedPromise = (async () => {
     try {
-      const pack = await fetchPackInWorker([
+      cachedValue = await loadPack([
         resolveContentUrl('drug-codebook.json.gz'),
         resolveContentUrl('drug-codebook.json'),
       ]);
-      if (pack?.schemaVersion !== 1 || !Array.isArray(pack.drugs)) return null;
-      cachedValue = await indexPack(pack);
       return cachedValue;
     } catch (cause: unknown) {
       console.warn('Drug codebook pack unavailable; falling back to instruction text only.', cause);

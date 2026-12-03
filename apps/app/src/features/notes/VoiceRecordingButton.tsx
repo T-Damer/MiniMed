@@ -40,7 +40,7 @@ export function VoiceRecordingButton(props: {
     >
       <Show
         when={recording()}
-        fallback={<AppGlyph name="waveform" class="note-markdown-editor__tool-icon" />}
+        fallback={<AppGlyph name="microphone" class="note-markdown-editor__tool-icon" />}
       >
         <span
           class="note-voice-button__halo"

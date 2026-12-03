@@ -1,13 +1,17 @@
 import { gzipSync } from 'node:zlib';
 import type { CompiledDrugCodebookPack } from '@localmed/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  CodebookWorkerRequest,
+  CodebookWorkerResponse,
+} from '@/features/medications/codebook/drug-codebook.worker';
 import {
   decodeEffects,
   decodeTermRef,
   decodeTextbookGroups,
   normalizeLookupKey,
   routeLabelRu,
-} from './drug-codebook-load';
+} from '@/features/medications/codebook/drug-codebook-load';
 
 const SAMPLE_PACK: CompiledDrugCodebookPack = {
   schemaVersion: 1,
@@ -121,33 +125,150 @@ describe('drug-codebook-load decoders', () => {
 
 describe('drug-codebook loading', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.resetModules();
   });
 
-  it('uses the worker result once for concurrent requests', async () => {
-    const terminate = vi.fn();
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
-    vi.stubGlobal(
-      'Worker',
-      class {
-        terminate = terminate;
-        onmessage: ((event: MessageEvent) => void) | undefined;
-        postMessage = vi.fn(() =>
-          this.onmessage?.({ data: { pack: SAMPLE_PACK } } as MessageEvent),
-        );
+  it('streams the actual worker in ack-paced chunks and matches the fallback indexes', async () => {
+    const sample = SAMPLE_PACK.drugs[0];
+    if (!sample) throw new Error('Missing sample drug');
+    const pack: CompiledDrugCodebookPack = {
+      ...SAMPLE_PACK,
+      dict: {
+        ...SAMPLE_PACK.dict,
+        icd10: Object.fromEntries(Array.from({ length: 401 }, (_, i) => [`C${i}`, `Title ${i}`])),
+        cond: Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`C${i}`, { ru: `${i}` }])),
+        ant: { A1: { ru: 'Test antidote' } },
       },
+      drugs: Array.from({ length: 101 }, (_, i) => ({
+        ...sample,
+        slug: `drug-${i}`,
+        inn: `INN ${i}`,
+        tradeNames: ['Shared®', `Trade ${i}`],
+        sourceDocIds: ['shared-doc', `doc-${i}`],
+      })),
+    };
+    vi.stubGlobal('Worker', undefined);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(pack)));
+    const fallback = await import('@/features/medications/codebook/drug-codebook-load');
+    const expected = await fallback.loadDrugCodebook();
+    expect(expected?.pack).toEqual(pack);
+    vi.resetModules();
+
+    const pending: CodebookWorkerResponse[] = [];
+    const scope = {
+      onmessage: null as ((event: MessageEvent<CodebookWorkerRequest>) => void) | null,
+      postMessage: vi.fn((message: CodebookWorkerResponse) =>
+        pending.push(structuredClone(message)),
+      ),
+    };
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(Uint8Array.from(gzipSync(JSON.stringify(pack))), {
+        headers: { 'content-type': 'application/gzip' },
+      }),
     );
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('self', scope);
+    await import('@/features/medications/codebook/drug-codebook.worker');
+    vi.stubGlobal('MessageChannel', undefined);
+    const terminate = vi.fn();
+    let worker: MockWorker | undefined;
+    class MockWorker {
+      constructor() {
+        worker = this;
+      }
+      terminate = terminate;
+      onmessage: ((event: MessageEvent<CodebookWorkerResponse>) => void) | undefined;
+      postMessage = vi.fn((data: CodebookWorkerRequest) =>
+        scope.onmessage?.(new MessageEvent('message', { data })),
+      );
+    }
+    vi.stubGlobal('Worker', MockWorker);
     const { loadDrugCodebook, peekDrugCodebook } = await import(
       '@/features/medications/codebook/drug-codebook-load'
     );
     const first = loadDrugCodebook();
     expect(loadDrugCodebook()).toBe(first);
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0]).toEqual({
+      type: 'header',
+      header: {
+        schemaVersion: pack.schemaVersion,
+        builtAt: pack.builtAt,
+        stats: pack.stats,
+        dict: Object.fromEntries(Object.keys(pack.dict).map((key) => [key, {}])),
+      },
+    });
+    if (!worker) throw new Error('Worker was not created');
+    vi.useFakeTimers();
+    const dictionarySizes: number[] = [];
+    const drugSizes: number[] = [];
+    for (;;) {
+      const message = pending.shift();
+      if (!message) throw new Error('Expected exactly one worker message per ack');
+      if (message.type === 'dictionary') dictionarySizes.push(message.entries.length);
+      if (message.type === 'drugs') drugSizes.push(message.drugs.length);
+      const acknowledgements = worker.postMessage.mock.calls.length;
+      worker.onmessage?.(new MessageEvent('message', { data: message }));
+      expect(peekDrugCodebook()).toBeNull();
+      expect(worker.postMessage).toHaveBeenCalledTimes(acknowledgements);
+      expect(pending).toHaveLength(0);
+      if (message.type === 'done') break;
+      await vi.runOnlyPendingTimersAsync();
+      expect(worker.postMessage).toHaveBeenCalledTimes(acknowledgements + 1);
+      expect(worker.postMessage).toHaveBeenLastCalledWith('next');
+      expect(pending).toHaveLength(1);
+    }
     const loaded = await first;
-    expect(loaded?.byDocId.get('drug.rf.1')).toEqual(SAMPLE_PACK.drugs[0]);
+    expect(dictionarySizes).toEqual([200, 200, 1, 2, 2, 200, 1, 2, 2, 1, 1, 1, 1]);
+    expect(drugSizes).toEqual([50, 50, 1]);
+    expect(loaded).toEqual(expected);
+    expect(loaded?.byTradeName.get('shared')).toBe(loaded?.pack.drugs[0]);
+    expect(loaded?.byDocId.get('shared-doc')).toBe(loaded?.pack.drugs[0]);
+    expect(loaded?.bySlug.get('drug-100')).toBe(loaded?.pack.drugs[100]);
+    expect(loaded?.byInn.get('inn 100')).toBe(loaded?.pack.drugs[100]);
     expect(peekDrugCodebook()).toBe(loaded);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(terminate).toHaveBeenCalledOnce();
+  });
+
+  it('discards partially indexed worker data when a later chunk fails', async () => {
+    const { drugs, ...header } = SAMPLE_PACK;
+    const sample = drugs[0];
+    if (!sample) throw new Error('Missing sample drug');
+    const responses: CodebookWorkerResponse[] = [
+      { type: 'header', header },
+      { type: 'drugs', drugs: [{ ...sample, slug: 'partial-drug' }] },
+      { type: 'error' },
+    ];
+    const terminate = vi.fn();
+    vi.stubGlobal('MessageChannel', undefined);
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminate = terminate;
+        onmessage: ((event: MessageEvent<CodebookWorkerResponse>) => void) | undefined;
+        postMessage = vi.fn(() => {
+          const data = responses.shift();
+          if (!data) throw new Error('Unexpected acknowledgement');
+          this.onmessage?.(new MessageEvent('message', { data }));
+        });
+      },
+    );
+    const fetch = vi.fn().mockResolvedValue(Response.json(SAMPLE_PACK));
+    vi.stubGlobal('fetch', fetch);
+    const { loadDrugCodebook, peekDrugCodebook } = await import(
+      '@/features/medications/codebook/drug-codebook-load'
+    );
+    const loading = loadDrugCodebook();
+    expect(peekDrugCodebook()).toBeNull();
+    const loaded = await loading;
+    expect(loaded?.pack).toEqual(SAMPLE_PACK);
+    expect(loaded?.bySlug.has('partial-drug')).toBe(false);
+    expect(loaded?.bySlug.get(sample.slug)).toBe(loaded?.pack.drugs[0]);
+    expect(peekDrugCodebook()).toBe(loaded);
+    expect(fetch).toHaveBeenCalledOnce();
     expect(terminate).toHaveBeenCalledOnce();
   });
 

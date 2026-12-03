@@ -4,6 +4,12 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.150] - 2026-12-03
+
+- **HyperOS 120 Hz compatibility (`MainActivity.java`):** Remove explicit `WindowManager.LayoutParams.preferredDisplayModeId` and `preferredRefreshRate` overrides in `MainActivity.applyPreferredRefreshRate()` (retaining Android 15+ `setFrameRatePowerSavingsBalanced(false)` and `REQUESTED_FRAME_RATE_CATEGORY_HIGH`) so Xiaomi HyperOS no longer locks `ru.minimed.app` to «Based on app settings» / 60 Hz; update `RefreshRateTest.java`.
+- **Ack-paced Drug Codebook worker streaming:** Stream parsed `drug-codebook.json.gz` from `drug-codebook.worker.ts` to `drug-codebook-load.ts` in small metadata, dictionary (200-entry), and drug (50-record) batches with browser paint yields between acknowledgements, eliminating the 246 ms `Worker.onmessage` Long Animation Frame from Xiaomi 14 trace `0.6.149`.
+- **Single note voice button, unified waveform bubbles & in-modal speech model install:** Keep a single microphone button in `NoteMarkdownEditor` (`VoiceRecordingButton` with `microphone` glyph when `onRecordAudio` is available; `DictationButton` only as fallback), render persisted audio attachments consistently as compact `AudioWaveformPlayer` bubbles with transcribe/view controls, and embed `<AsrModelCard>` directly inside the «Нужна модель расшифровки» dialog (and remove the Settings redirect from `NoteTranscriptPanel`) so users download the model in place and auto-transcribe on completion.
+
 ## [0.6.149] - 2026-12-03
 
 - **Direct auto-saving note editor, inline title rename & MiniMed A4 note print:** Open editable Markdown and plain-text notes in `UserDocumentReader` directly in the editor (skipping the separate read-only text screen), replace manual «Сохранить черновик» / discard dialogs with silent 450 ms debounced auto-save (flushed on exit, print, and share), support inline title editing persisted across note-mirror refreshes, and restyle `buildNotePrintHtml` in MiniMed's editorial A4 typography with restrained heading sizes (`21px` document title, `17px / 15px / 13.5px / 13px` content headings), clean tables/blockquotes/code blocks, and page-break rules (keeping `templatePrint` chrome-free with 10 mm margins).

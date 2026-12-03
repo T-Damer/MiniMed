@@ -1,8 +1,58 @@
-import type { CompiledDrugCodebookPack } from '@localmed/contracts';
+import type {
+  CompiledDrugCodebookPack,
+  CompiledDrugRecord,
+  DrugCodebookDictionary,
+} from '@localmed/contracts';
 
+type DictionaryKey = keyof DrugCodebookDictionary;
+type DictionaryValue = DrugCodebookDictionary[DictionaryKey][string];
+type CodebookHeader = Omit<CompiledDrugCodebookPack, 'drugs'>;
+export type CodebookWorkerRequest = readonly string[] | 'next';
 export type CodebookWorkerResponse =
-  | { readonly pack: CompiledDrugCodebookPack | null }
-  | { readonly error: true };
+  | { readonly type: 'header'; readonly header: CodebookHeader }
+  | {
+      readonly type: 'dictionary';
+      readonly key: DictionaryKey;
+      readonly entries: readonly [string, DictionaryValue][];
+    }
+  | { readonly type: 'drugs'; readonly drugs: readonly CompiledDrugRecord[] }
+  | { readonly type: 'done' }
+  | { readonly type: 'error' };
+
+const DICTIONARY_BATCH_SIZE = 200;
+const DRUG_BATCH_SIZE = 50;
+
+function* streamPack(pack: CompiledDrugCodebookPack | null): Generator<CodebookWorkerResponse> {
+  if (pack?.schemaVersion === 1 && Array.isArray(pack.drugs)) {
+    const { dict, drugs, ...metadata } = pack;
+    const header: CodebookHeader = {
+      ...metadata,
+      dict: {
+        icd10: {},
+        icd11: {},
+        icd10To11: {},
+        cond: {},
+        eff: {},
+        rec: {},
+        mon: {},
+        ant: {},
+        grp: {},
+        formDesc: {},
+      },
+    };
+    yield { type: 'header', header };
+    for (const key of Object.keys(header.dict) as DictionaryKey[]) {
+      const entries: [string, DictionaryValue][] = Object.entries(dict[key]);
+      for (let i = 0; i < entries.length; i += DICTIONARY_BATCH_SIZE) {
+        yield { type: 'dictionary', key, entries: entries.slice(i, i + DICTIONARY_BATCH_SIZE) };
+      }
+    }
+    for (let i = 0; i < drugs.length; i += DRUG_BATCH_SIZE) {
+      yield { type: 'drugs', drugs: drugs.slice(i, i + DRUG_BATCH_SIZE) };
+    }
+  }
+  yield { type: 'done' };
+}
 
 async function fetchGzipJson(url: string): Promise<CompiledDrugCodebookPack | null> {
   const response = await fetch(url);
@@ -36,10 +86,27 @@ if (
   typeof self !== 'undefined' &&
   typeof self.postMessage === 'function'
 ) {
-  self.onmessage = (event: MessageEvent<readonly string[]>) => {
-    void fetchDrugCodebookPack(event.data).then(
-      (pack) => self.postMessage({ pack } satisfies CodebookWorkerResponse),
-      () => self.postMessage({ error: true } satisfies CodebookWorkerResponse),
-    );
+  let chunks: Generator<CodebookWorkerResponse> | undefined;
+  const fail = (): void => {
+    chunks = undefined;
+    self.postMessage({ type: 'error' } satisfies CodebookWorkerResponse);
+  };
+  const sendNext = (): void => {
+    try {
+      const next = chunks?.next();
+      if (next && !next.done) self.postMessage(next.value);
+    } catch {
+      fail();
+    }
+  };
+  self.onmessage = (event: MessageEvent<CodebookWorkerRequest>) => {
+    if (event.data === 'next') {
+      sendNext();
+      return;
+    }
+    void fetchDrugCodebookPack(event.data).then((pack) => {
+      chunks = streamPack(pack);
+      sendNext();
+    }, fail);
   };
 }

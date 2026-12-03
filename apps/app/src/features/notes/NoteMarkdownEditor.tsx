@@ -17,7 +17,10 @@ import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { AudioWaveformPlayer } from '@/components/AudioWaveformPlayer';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { DictationButton } from '@/components/DictationButton';
+import { OverlayDialog } from '@/components/OverlayDialog';
 import { ScrollStripArrows } from '@/components/ScrollStripArrows';
+import { AsrModelCard } from '@/features/asr/AsrModelCard';
+import { asrInstall } from '@/features/asr/asr-model-install';
 import { isAsrReady, transcribeBlob } from '@/features/asr/asr-models';
 import { toastMicrophoneError } from '@/features/conversations/microphone-toast';
 import { documentSectionHeadingTag } from '@/features/library/document-display';
@@ -343,7 +346,10 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
   const [pendingRecordings, setPendingRecordings] = createSignal<readonly PendingRecording[]>([]);
   const [searchOpen, setSearchOpen] = createSignal(false);
   const [deleteTarget, setDeleteTarget] = createSignal<PendingRecording | null>(null);
-  const [asrPromptOpen, setAsrPromptOpen] = createSignal(false);
+  const [asrTarget, setAsrTarget] = createSignal<{
+    readonly key: string;
+    readonly blob: Blob;
+  } | null>(null);
   const [transcribingKey, setTranscribingKey] = createSignal<string | null>(null);
   const [mentionActive, setMentionActive] = createSignal(0);
   const [fileViewer, setFileViewer] = createSignal<ViewerState | null>(null);
@@ -758,7 +764,7 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
         .map((recording) => recording.persistedFileId)
         .filter((id): id is string => Boolean(id)),
     );
-    return attachments.filter((file) => !pendingIds.has(file.key));
+    return attachments.filter((file) => !pendingIds.has(file.key.replace(/^file:/u, '')));
   });
 
   const handleRecordingComplete = (file: File): void => {
@@ -785,14 +791,15 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
     props.onRemoveRecording?.(recording.file, recording.ownerId, recording.persistedFileId);
   };
 
-  const handleTranscribe = async (recording: PendingRecording): Promise<void> => {
+  const handleTranscribe = async (key: string, blob: Blob): Promise<void> => {
+    if (transcribingKey() !== null) return;
     if (!isAsrReady()) {
-      setAsrPromptOpen(true);
+      setAsrTarget({ key, blob });
       return;
     }
-    setTranscribingKey(recording.url);
+    setTranscribingKey(key);
     try {
-      const output = await transcribeBlob(recording.file);
+      const output = await transcribeBlob(blob);
       const text = output.text.trim();
       if (!text) {
         toast.error('Речь не распознана.');
@@ -806,11 +813,52 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
     }
   };
 
+  createEffect(() => {
+    const target = asrTarget();
+    if (!target || asrInstall.phase() !== 'ready' || !isAsrReady()) return;
+    setAsrTarget(null);
+    void handleTranscribe(target.key, target.blob);
+  });
+
   onCleanup(() => {
     for (const recording of pendingRecordings()) URL.revokeObjectURL(recording.url);
   });
 
+  const transcribeButton = (key: string, name: string, blob: Blob): JSX.Element => (
+    <button
+      type="button"
+      class="note-voice-bubble__transcribe"
+      aria-label={`Расшифровать запись «${name}»`}
+      title="Расшифровать речь"
+      disabled={Boolean(props.disabled) || transcribingKey() !== null}
+      aria-busy={transcribingKey() === key}
+      onClick={() => void handleTranscribe(key, blob)}
+    >
+      <AppGlyph name="text-aa" class="note-voice-bubble__transcribe-icon" />
+    </button>
+  );
+
   const renderFileAttachment = (file: EditorFileAttachment): JSX.Element => {
+    const viewer = file.viewer;
+    if (file.kind === 'audio' && viewer.kind === 'audio') {
+      return (
+        <div class="note-voice-bubble">
+          <AudioWaveformPlayer src={viewer.src} label={file.name} compact />
+          <Show when={viewer.record?.blob}>
+            {(blob) => transcribeButton(file.key, file.name, blob())}
+          </Show>
+          <button
+            type="button"
+            class="note-voice-bubble__details"
+            aria-label={`Открыть «${file.name}»`}
+            title={file.name}
+            onClick={() => setFileViewer(viewer)}
+          >
+            <AppGlyph name="dots-three" class="note-voice-bubble__details-icon" />
+          </button>
+        </div>
+      );
+    }
     const drawing = file.drawing;
     if (file.kind === 'drawing' && drawing) {
       return (
@@ -1071,19 +1119,23 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
               <AppGlyph name="clock" class="note-markdown-editor__tool-icon" />
             </button>
           </Show>
-          <DictationButton
-            compact
-            class="note-markdown-editor__tool"
-            label="Надиктовать в заметку"
-            disabled={Boolean(props.disabled)}
-            onText={(spoken) => {
-              const text = spoken.trim();
-              if (!text) return;
-              wysiwyg?.insert(`${text} `);
-            }}
-            onError={(message) => toast.error(message)}
-          />
-          <Show when={props.onRecordAudio}>
+          <Show
+            when={props.onRecordAudio}
+            fallback={
+              <DictationButton
+                compact
+                class="note-markdown-editor__tool"
+                label="Надиктовать в заметку"
+                disabled={Boolean(props.disabled)}
+                onText={(spoken) => {
+                  const text = spoken.trim();
+                  if (!text) return;
+                  wysiwyg?.insert(`${text} `);
+                }}
+                onError={(message) => toast.error(message)}
+              />
+            }
+          >
             <VoiceRecordingButton
               disabled={Boolean(props.disabled)}
               onComplete={handleRecordingComplete}
@@ -1297,16 +1349,7 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
             {(recording) => (
               <div class="note-voice-bubble">
                 <AudioWaveformPlayer src={recording.url} label={recording.file.name} compact />
-                <button
-                  type="button"
-                  class="note-voice-bubble__transcribe"
-                  aria-label={`Расшифровать запись «${recording.file.name}»`}
-                  title="Расшифровать речь"
-                  disabled={transcribingKey() === recording.url}
-                  onClick={() => void handleTranscribe(recording)}
-                >
-                  <AppGlyph name="text-aa" class="note-voice-bubble__transcribe-icon" />
-                </button>
+                {transcribeButton(recording.url, recording.file.name, recording.file)}
                 <button
                   type="button"
                   class="note-voice-bubble__remove"
@@ -1349,17 +1392,13 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
           if (!open) setDeleteTarget(null);
         }}
       />
-      <ConfirmationDialog
-        open={asrPromptOpen()}
+      <OverlayDialog
+        open={asrTarget() !== null}
         title="Нужна модель расшифровки"
-        description="Скачайте модель распознавания речи в настройках, чтобы расшифровывать голосовые записи на устройстве."
-        confirmLabel="Перейти в настройки"
-        onConfirm={() => {
-          setAsrPromptOpen(false);
-          window.location.hash = '#/settings';
-        }}
-        onOpenChange={setAsrPromptOpen}
-      />
+        onClose={() => setAsrTarget(null)}
+      >
+        <AsrModelCard compact />
+      </OverlayDialog>
     </div>
   );
 

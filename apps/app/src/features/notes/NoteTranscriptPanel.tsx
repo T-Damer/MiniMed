@@ -1,10 +1,21 @@
-import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import { toast } from 'solid-sonner';
 
 import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { TextArea } from '@/components/TextArea';
 import { TextField } from '@/components/TextField';
+import { AsrModelCard } from '@/features/asr/AsrModelCard';
+import { asrInstall } from '@/features/asr/asr-model-install';
 import { isAsrReady } from '@/features/asr/asr-models';
 import { transcriptTextMatchesSegments } from '@/features/notes/transcript-edit-alignment';
 import { saveBlobAsFile } from '@/state/native-share';
@@ -50,6 +61,7 @@ export function NoteTranscriptPanel(props: {
   const [saving, setSaving] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = createSignal(false);
+  const [asrPromptOpen, setAsrPromptOpen] = createSignal(false);
 
   const refresh = async (): Promise<void> => {
     try {
@@ -135,6 +147,12 @@ export function NoteTranscriptPanel(props: {
     });
     void refresh();
   };
+
+  createEffect(() => {
+    if (!asrPromptOpen() || asrInstall.phase() !== 'ready' || !isAsrReady()) return;
+    setAsrPromptOpen(false);
+    start(true);
+  });
 
   const copy = async (value: string): Promise<void> => {
     try {
@@ -248,15 +266,16 @@ export function NoteTranscriptPanel(props: {
         <Show
           when={isAsrReady()}
           fallback={
-            <>
-              <p class="note-transcript__hint">
-                Сначала активируйте Whisper Base или Whisper Small в настройках. После первой
-                загрузки модель работает офлайн.
-              </p>
-              <Button type="button" onClick={() => (window.location.hash = '#/settings')}>
-                Открыть настройки
-              </Button>
-            </>
+            <Show
+              when={asrPromptOpen()}
+              fallback={
+                <Button type="button" variant="primary" onClick={() => setAsrPromptOpen(true)}>
+                  Включить модель
+                </Button>
+              }
+            >
+              <AsrModelCard compact />
+            </Show>
           }
         >
           <p class="note-transcript__hint">Модель уже активна — запись можно отправить повторно.</p>

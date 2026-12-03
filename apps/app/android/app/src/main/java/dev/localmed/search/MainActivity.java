@@ -9,9 +9,7 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.view.Display;
 import android.view.View;
-import android.view.WindowManager;
 import android.view.animation.PathInterpolator;
 import android.webkit.WebView;
 import androidx.core.content.ContextCompat;
@@ -40,56 +38,14 @@ public class MainActivity extends BridgeActivity {
         webBootReady = true;
     }
 
-    /** The fastest mode with the current physical resolution, so the resolution never changes. */
-    static Display.Mode fastestModeAtCurrentResolution(Display display) {
-        Display.Mode current = display.getMode();
-        Display.Mode fastest = current;
-        for (Display.Mode mode : display.getSupportedModes()) {
-            if (mode.getPhysicalWidth() == current.getPhysicalWidth()
-                    && mode.getPhysicalHeight() == current.getPhysicalHeight()
-                    && mode.getRefreshRate() > fastest.getRefreshRate()) {
-                fastest = mode;
-            }
-        }
-        return fastest;
-    }
-
-    /** The active display for this activity, preferring the API 30+ Context#getDisplay() path. */
-    private Display currentDisplay() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Display display = getDisplay();
-            if (display != null) return display;
-        }
-        return getWindowManager().getDefaultDisplay();
-    }
-
     /**
-     * Requests the fastest refresh rate supported at the current resolution across the Window,
-     * DecorView and WebView hierarchy. Called from onCreate, onResume and onWindowFocusChanged
-     * because Android 15/16 ARR and HyperOS can step a WebView back down to 60 Hz after splash,
-     * IME or system-sheet focus transitions.
+     * Requests high refresh without locking a display mode, leaving HyperOS's per-app refresh
+     * setting available to the user. Reapply after splash, resume or focus transitions.
      */
     private void applyPreferredRefreshRate() {
-        Display display = currentDisplay();
-        if (display == null) return;
-        Display.Mode fastest = fastestModeAtCurrentResolution(display);
-        float targetRate = fastest.getRefreshRate();
-        // Preferences only: Android keeps battery, thermal and user-policy limits. Some vendor
-        // policies (observed on HyperOS) ignore preferredRefreshRate but honour an explicit mode.
-        WindowManager.LayoutParams attributes = getWindow().getAttributes();
-        if (attributes.preferredRefreshRate != targetRate
-                || attributes.preferredDisplayModeId != fastest.getModeId()) {
-            attributes.preferredRefreshRate = targetRate;
-            attributes.preferredDisplayModeId = fastest.getModeId();
-            getWindow().setAttributes(attributes);
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            // Android 15/16 Adaptive Refresh Rate: opt out of power-saving lowering and vote with
-            // the explicit display refresh rate (e.g. 120f) rather than only CATEGORY_HIGH, which
-            // ARR/HyperOS frequently maps to 60 Hz for WebView surfaces without native OverScroller.
             getWindow().setFrameRatePowerSavingsBalanced(false);
-            float viewVote =
-                    targetRate > 60f ? targetRate : View.REQUESTED_FRAME_RATE_CATEGORY_HIGH;
+            float viewVote = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH;
             View decor = getWindow().peekDecorView();
             if (decor != null) {
                 decor.setRequestedFrameRate(viewVote);
