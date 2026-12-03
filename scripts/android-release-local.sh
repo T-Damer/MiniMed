@@ -96,7 +96,7 @@ fi
 
 RELEASE_VERSION="$(bun -p "require('./release.json').version")"
 RELEASE_TAG="v${RELEASE_VERSION}"
-APK_NAME="MiniMed-${RELEASE_VERSION}-android-debug.apk"
+APK_NAME="MiniMed-${RELEASE_VERSION}-android.apk"
 APK_LATEST_NAME="MiniMed-android.apk"
 CORE_DATABASE_NAME="MiniMed-${RELEASE_VERSION}-core.db"
 SOURCE_SHA="$(git rev-parse HEAD)"
@@ -119,14 +119,14 @@ env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run native:sync:an
 echo "==> Assembling signed APK..."
 (
   cd "$ROOT/apps/app/android"
-  ./gradlew --no-daemon assembleDebug \
+  ./gradlew --no-daemon assembleRelease \
     -Porg.gradle.java.installations.paths="${JAVA_HOME}"
 )
 
 rm -rf "$ROOT/release-output"
 mkdir -p "$ROOT/release-output"
 
-apk_source="apps/app/android/app/build/outputs/apk/debug/app-debug.apk"
+apk_source="apps/app/android/app/build/outputs/apk/release/app-release.apk"
 apk="release-output/${APK_NAME}"
 apk_latest="release-output/${APK_LATEST_NAME}"
 original_db="apps/app/public/content/core.db"
@@ -161,6 +161,10 @@ if [ -n "$embedded_path" ]; then
 fi
 
 "$BUILD_TOOLS_DIR/aapt" dump badging "$apk" > release-output/APK-BADGING.txt
+if grep -qx 'application-debuggable' release-output/APK-BADGING.txt; then
+  echo "Prerelease APK must not be debuggable." >&2
+  exit 1
+fi
 "$BUILD_TOOLS_DIR/aapt" dump permissions "$apk" > release-output/APK-PERMISSIONS.txt
 "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$apk" > release-output/APK-SIGNATURE.txt
 

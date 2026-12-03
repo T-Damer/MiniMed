@@ -31,7 +31,7 @@ import java.io.File
  * The log is turned on per device, not for everyone (owner 2026-11-14 «метку именно на мой
  * телефон»): once, over adb,
  *
- *   adb shell am start -S -n org.med.web/dev.localmed.search.MainActivity --ez minimed.perfLog true
+ *   adb shell am start -S -n ru.minimed.app/dev.localmed.search.MainActivity --ez minimed.perfLog true
  *
  * stores the moment in this app's preferences (`false` clears it). `window.MiniMedPerfFlag` lets the
  * page read and change it synchronously at start-up (`perf-log.ts`); it is only a timestamp.

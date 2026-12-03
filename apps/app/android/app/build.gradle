@@ -16,12 +16,11 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     ndkVersion "27.3.13750724"
     defaultConfig {
-        // HyperOS remembers a 60 Hz cap per package: dev.localmed.search is capped on the owner's
-        // phone while the same app as org.med.web runs at 120 Hz (docs/research/native-vs-webview-
-        // 2026-10-01.md). The owner asked for the 120 Hz id (2026-10-20, sole user, data loss
-        // accepted). The Java namespace stays dev.localmed.search; -PlocalmedApplicationId=… still
-        // installs a measurement build beside it.
-        applicationId findProperty('localmedApplicationId') ?: "org.med.web"
+        // 2026-12-03: switch from debuggable org.med.web to signed, non-debuggable ru.minimed.app
+        // releases to avoid HyperOS 60 Hz throttling of debuggable and org/web package names.
+        // The Java namespace stays dev.localmed.search; -PlocalmedApplicationId=… still installs
+        // a measurement build beside it.
+        applicationId findProperty('localmedApplicationId') ?: "ru.minimed.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode ((findProperty('localmedVersionCode') ?: releaseMetadata.androidVersionCode).toString().toInteger())
@@ -43,8 +42,8 @@ android {
             }
         }
     }
-    // Prereleases are debug builds signed with one persistent key, so each APK installs over the
-    // previous one. Without these variables (local builds) the default debug keystore is used.
+    // Prereleases are release builds signed with one persistent key for updates within the same
+    // applicationId. Without these variables, local debug builds use the default debug keystore.
     def prereleaseKeystore = System.getenv('MINIMED_ANDROID_KEYSTORE_FILE')
     signingConfigs {
         if (prereleaseKeystore) {

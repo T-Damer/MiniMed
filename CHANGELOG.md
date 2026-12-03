@@ -4,6 +4,10 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.148] - 2026-12-03
+
+- **Non-debuggable Android Release APK & `ru.minimed.app` package ID:** Switch Android prereleases from `assembleDebug` (`android:debuggable="true"`) to signed R8-optimized `assembleRelease` (`MiniMed-0.6.148-android.apk`, hard-asserting `application-debuggable` is absent via `aapt`), and change the default Android `applicationId` from `org.med.web` to `ru.minimed.app` to avoid Xiaomi HyperOS 60 Hz throttling on debuggable / `org`/`web` packages.
+
 ## [0.6.147] - 2026-12-03
 
 - **Search page anti-flicker rendering & sequential staggered reveal:** Exclude the search input (`.query-sheet`), sticky top tools, and pinned strip (`.search-tool-strip`) from `animatePageEnter` / `animatePageLeave` via `data-no-page-enter="true"`, remove the delayed rAF re-animation flash, stabilize `catalogView` / `intro` / `SearchHomeHub` ownership across reactive status updates, and reveal Quick Notes, Hub cards, Intro, and newly mounted search results sequentially on the compositor (`220 ms`, `32 ms` stagger, respecting reduced-motion / animation-off settings).

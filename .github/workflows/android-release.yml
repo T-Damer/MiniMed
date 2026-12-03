@@ -13,7 +13,7 @@ concurrency:
 env:
   BUILD_TOOLS_VERSION: 36.0.0
   # Certificate of the persistent prerelease key (secrets MINIMED_ANDROID_*). Every APK must carry
-  # it so that a new release installs over the previous one and keeps the user's local data.
+  # it so that releases with the same application ID install over one another and keep local data.
   PRERELEASE_CERT_SHA256: 7749bab3dbe763d9a3c2092ded6e2700f48c3dd86dc9ba780394c1d3684d0b16
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
           version="$(bun -p "require('./release.json').version")"
           echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
-          echo "APK_NAME=MiniMed-$version-android-debug.apk" >> "$GITHUB_ENV"
+          echo "APK_NAME=MiniMed-$version-android.apk" >> "$GITHUB_ENV"
           echo "APK_LATEST_NAME=MiniMed-android.apk" >> "$GITHUB_ENV"
           echo "CORE_DATABASE_NAME=MiniMed-$version-core.db" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v7
@@ -86,14 +86,14 @@ jobs:
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/minimed-prerelease.p12"
 
-      - name: Assemble debug APK signed with the prerelease key
+      - name: Assemble release APK signed with the prerelease key
         working-directory: apps/app/android
         env:
           MINIMED_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MINIMED_ANDROID_KEYSTORE_PASSWORD }}
           MINIMED_ANDROID_KEY_ALIAS: ${{ secrets.MINIMED_ANDROID_KEY_ALIAS }}
         run: |
           MINIMED_ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/minimed-prerelease.p12" \
-            ./gradlew --no-daemon --stacktrace assembleDebug
+            ./gradlew --no-daemon --stacktrace assembleRelease
           rm -f "$RUNNER_TEMP/minimed-prerelease.p12"
 
       - name: Verify APK, signature and downloadable source-linked corpus
@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-output
-          apk_source="apps/app/android/app/build/outputs/apk/debug/app-debug.apk"
+          apk_source="apps/app/android/app/build/outputs/apk/release/app-release.apk"
           apk="release-output/${APK_NAME}"
           apk_latest="release-output/${APK_LATEST_NAME}"
           original_db="apps/app/public/content/core.db"
@@ -138,6 +138,10 @@ jobs:
           aapt="${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}/aapt"
           apksigner="${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}/apksigner"
           "$aapt" dump badging "$apk" | tee release-output/APK-BADGING.txt
+          if grep -qx 'application-debuggable' release-output/APK-BADGING.txt; then
+            echo "Prerelease APK must not be debuggable." >&2
+            exit 1
+          fi
           "$aapt" dump permissions "$apk" | tee release-output/APK-PERMISSIONS.txt
           "$apksigner" verify --verbose --print-certs "$apk" | tee release-output/APK-SIGNATURE.txt
           if ! grep -q "Signer #1 certificate SHA-256 digest: ${PRERELEASE_CERT_SHA256}$" \
@@ -264,7 +268,7 @@ jobs:
           example_ct="release-output/example-ct.dcm"
           example_mri="release-output/example-mri.nii"
           notes=$(cat <<EOF
-          MiniMed ${RELEASE_VERSION} is a debug-signed engineering prerelease of the offline-first medical reference.
+          MiniMed ${RELEASE_VERSION} is a signed, non-debuggable engineering prerelease of the offline-first medical reference.
 
           Changes:
           - downloadable reference modules: krasotaimedicina.ru disease articles and the RLS MKB-10 reference (experimental);
@@ -272,7 +276,7 @@ jobs:
           - fixed the speech-model download and an out-of-memory crash on broad searches;
           - collections and bookmarks for documents, medications and notes; reader actions menu;
           - calmer start-up, patients open without a flashing dialog, new home layout;
-          - installs over 0.6.43 (same signing key).
+          - new application ID: ru.minimed.app; installs separately from org.med.web (local data is not migrated).
 
           Catalog packs are downloaded separately, with their preview/review status preserved.
           The browser application is under /app/. The local/GitHub download switch is DEV-only.

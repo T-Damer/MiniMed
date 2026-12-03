@@ -24,7 +24,7 @@ import { basename, resolve } from 'node:path';
 import { loopedWer } from '../apps/app/e2e/word-error-rate';
 
 const SERIAL = process.env['ANDROID_SERIAL'] ?? '';
-const PACKAGE = process.env['REC_QUALITY_PACKAGE'] ?? 'org.med.web';
+const PACKAGE = process.env['REC_QUALITY_PACKAGE'] ?? 'ru.minimed.app';
 const WAV = process.env['REC_QUALITY_WAV'] ?? '';
 const SCRIPT = process.env['REC_QUALITY_SCRIPT'] ?? '';
 const SECONDS = Number(process.env['REC_QUALITY_SECONDS'] ?? '130');
