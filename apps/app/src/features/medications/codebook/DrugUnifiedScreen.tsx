@@ -5,10 +5,20 @@ import type {
   DrugCodebookDictionary,
   MedicalDocument,
 } from '@localmed/contracts';
-import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  Show,
+} from 'solid-js';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { loadAtcDirectoryEntries } from '@/features/drug-comparison/comparison-atc-directory';
 import { jumpReaderTo } from '@/features/library/document-reader-scroll';
 import { formatCompactMinAgeYears } from '@/features/medication-safety/age-limits';
 import {
@@ -26,18 +36,28 @@ import {
   LEVEL_LABELS,
 } from '@/features/medication-safety/drug-conditions';
 import { lookupPediatricOffLabel } from '@/features/medication-safety/pediatric-off-label';
+import { AtcCodeSheet } from '@/features/medications/AtcCodeSheet';
+import { loadAtcNames } from '@/features/medications/atc-names';
+import { atcCodeFromText } from '@/features/medications/atc-text-links';
 import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
+import { ConditionTermPopover } from '@/features/medications/codebook/ConditionTermPopover';
 import { DrugFormModal } from '@/features/medications/codebook/DrugFormModal';
 import {
   type DecodedTerm,
   decodeEffects,
   decodeTermRef,
+  peekDrugCodebook,
   routeLabelRu,
 } from '@/features/medications/codebook/drug-codebook-load';
 import {
+  type AvoidCombinationClass,
+  type AvoidCombinationDrug,
   buildTradeNameItems,
+  type ChipRowClampResult,
   type ClinicalSectionItem,
+  type ConditionTermContextKind,
   cleanAndDedupeCodebookTerms,
+  computeChipRowClamp,
   conditionLevelToSeverity,
   type DrugTradeNameItem,
   describeConditionContext,
@@ -53,10 +73,14 @@ import {
   type MatchedKrRef,
   matchKrLinksForIndication,
   mergeConditionLevels,
+  normalizeDrugNameKey,
   type OrganSeverity,
+  type ResolvedAvoidCombination,
+  resolveAvoidCombinations,
   safetyLevelFromCodebook,
 } from '@/features/medications/codebook/drug-unified-model';
-import type { DrugRelatedProduct } from '@/features/medications/drug-screen';
+import type { DrugAtcCode, DrugRelatedProduct } from '@/features/medications/drug-screen';
+import { openMedicationCatalogSearch } from '@/features/medications/medication-navigation';
 import {
   type ResolvedMedicationPackagingImage,
   resolveMedicationPackagingImage,
@@ -82,6 +106,8 @@ import {
 } from '@/features/medications/pharmacology/drug-pharmacology-schema';
 import { lookupDrugPharmacology } from '@/features/medications/pharmacology/psychotropic-pharmacology';
 import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor-encyclopedia';
+import { pluralRu } from '@/i18n/labels';
+import { openDocumentOverlay } from '@/state/document-navigation';
 import { buildOfficialDocumentHash } from '@/state/document-route';
 import { afterLayersClosed } from '@/state/history-layer';
 
@@ -224,6 +250,8 @@ const CLINICAL_ITEM_CLAMP_CHARS = 240;
 function ClinicalItemsBlock(props: {
   readonly kind: 'indications' | 'contraindications';
   readonly items: readonly ClinicalSectionItem[];
+  readonly drugName: string;
+  readonly dict?: DrugCodebookDictionary | null | undefined;
   readonly documentId?: string | undefined;
   readonly clinicalLinks?: readonly ClinicalMedicationLink[] | undefined;
   readonly compiledSchemas?: readonly CompiledDrugRecord['schemas'][number][] | undefined;
@@ -322,19 +350,27 @@ function ClinicalItemsBlock(props: {
                     </For>
                     <Show when={icdCode()}>
                       {(code) => (
-                        <button
-                          type="button"
-                          class="drug-uni-clinical-link drug-uni-clinical-link--icd"
-                          title={[
+                        <ConditionTermPopover
+                          term={{
+                            code: code(),
+                            label: item.text,
+                            icd10: item.icd10,
+                            icd11: item.icd11,
+                          }}
+                          dict={props.dict}
+                          drugName={props.drugName}
+                          contextKind={props.kind}
+                          triggerClass="drug-uni-clinical-link drug-uni-clinical-link--icd"
+                          triggerTitle={[
                             item.icd10 ? `МКБ-10: ${item.icd10}` : null,
                             item.icd11?.[0] ? `МКБ-11: ${item.icd11[0]}` : null,
                           ]
                             .filter(Boolean)
                             .join(' · ')}
-                          onClick={() => props.onOpenIcd?.(code())}
+                          onOpenIcd={props.onOpenIcd}
                         >
                           {code()}
-                        </button>
+                        </ConditionTermPopover>
                       )}
                     </Show>
                   </div>
@@ -350,6 +386,9 @@ function ClinicalItemsBlock(props: {
 
 function DecodedTermsBlock(props: {
   readonly items: readonly DecodedTerm[];
+  readonly drugName: string;
+  readonly dict?: DrugCodebookDictionary | null | undefined;
+  readonly contextKind: ConditionTermContextKind;
   readonly onOpenIcd?: ((code: string) => void) | undefined;
 }): JSX.Element {
   return (
@@ -369,16 +408,285 @@ function DecodedTermsBlock(props: {
                 when={targetCode()}
                 fallback={<span class="drug-uni-terms__text">{item.label}</span>}
               >
-                {(code) => (
-                  <button
-                    type="button"
-                    class="drug-uni-terms__link"
-                    title={tooltip()}
-                    onClick={() => props.onOpenIcd?.(code())}
-                  >
-                    {item.label}
-                  </button>
-                )}
+                <ConditionTermPopover
+                  term={item}
+                  dict={props.dict}
+                  drugName={props.drugName}
+                  contextKind={props.contextKind}
+                  triggerClass="drug-uni-terms__link"
+                  triggerTitle={tooltip()}
+                  onOpenIcd={props.onOpenIcd}
+                >
+                  {item.label}
+                </ConditionTermPopover>
+              </Show>
+            </li>
+          );
+        }}
+      </For>
+    </ul>
+  );
+}
+
+const AVOID_CLASS_DRUG_FOLD_LIMIT = 6;
+const AVOID_CLASS_DRUG_MIN_HIDDEN = 3;
+
+function mergeUniqueDrugs(
+  primary: readonly AvoidCombinationDrug[],
+  secondary: readonly AvoidCombinationDrug[],
+): readonly AvoidCombinationDrug[] {
+  const byKey = new Map<string, AvoidCombinationDrug>();
+  for (const drug of primary) byKey.set(normalizeDrugNameKey(drug.inn), drug);
+  for (const drug of secondary) {
+    const k = normalizeDrugNameKey(drug.inn);
+    if (!byKey.has(k)) byKey.set(k, drug);
+  }
+  return [...byKey.values()];
+}
+
+function AvoidClassDrugList(props: {
+  readonly drugs: readonly AvoidCombinationDrug[];
+  readonly unmatchedMentions?: readonly string[] | undefined;
+  readonly onOpenDrug: (drug: AvoidCombinationDrug) => void;
+}): JSX.Element {
+  const [expanded, setExpanded] = createSignal(false);
+  const totalCount = () => props.drugs.length + (props.unmatchedMentions?.length ?? 0);
+  const canFold = () =>
+    props.drugs.length - AVOID_CLASS_DRUG_FOLD_LIMIT >= AVOID_CLASS_DRUG_MIN_HIDDEN;
+  const shownDrugs = () =>
+    canFold() && !expanded() ? props.drugs.slice(0, AVOID_CLASS_DRUG_FOLD_LIMIT) : props.drugs;
+  const hiddenCount = () => Math.max(0, props.drugs.length - shownDrugs().length);
+
+  return (
+    <Show when={totalCount() > 0}>
+      <div class="drug-uni-avoid__drugs">
+        <For each={shownDrugs()}>
+          {(drug) => (
+            <button
+              type="button"
+              class="drug-uni-avoid-drug"
+              data-testid={`drug-avoid-drug-${drug.slug}`}
+              onClick={() => props.onOpenDrug(drug)}
+            >
+              <AppGlyph name="pill" class="drug-uni-avoid-drug__icon" />
+              <span class="drug-uni-avoid-drug__name">{drug.inn}</span>
+            </button>
+          )}
+        </For>
+        <For each={expanded() || !canFold() ? (props.unmatchedMentions ?? []) : []}>
+          {(label) => (
+            <span class="drug-uni-avoid-drug drug-uni-avoid-drug--plain">
+              <span class="drug-uni-avoid-drug__name">{label}</span>
+            </span>
+          )}
+        </For>
+        <Show when={canFold()}>
+          <button
+            type="button"
+            class="drug-uni-avoid__more"
+            aria-expanded={expanded()}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            <span>
+              {expanded()
+                ? 'Свернуть'
+                : `Показать ещё ${hiddenCount()} ${pluralRu(hiddenCount(), 'препарат', 'препарата', 'препаратов')}`}
+            </span>
+            <AppGlyph
+              name={expanded() ? 'caret-up' : 'caret-down'}
+              class="drug-uni-avoid__more-icon"
+            />
+          </button>
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
+function AvoidCombinationsBlock(props: {
+  readonly items: readonly ResolvedAvoidCombination[];
+  readonly drugName: string;
+  readonly dict?: DrugCodebookDictionary | null | undefined;
+  readonly onOpenAtcClass: (code: string) => void;
+  readonly onOpenDrug: (drug: AvoidCombinationDrug) => void;
+  readonly onOpenIcd?: ((code: string) => void) | undefined;
+}): JSX.Element {
+  const [expandedClasses, setExpandedClasses] = createSignal<ReadonlySet<string>>(new Set());
+  const toggleClass = (key: string): void => {
+    setExpandedClasses((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  return (
+    <ul class="drug-uni-avoid-list" data-testid="drug-uni-avoid-list">
+      <For each={props.items}>
+        {(item) => {
+          const isPureCondition = () =>
+            Boolean(
+              item.conditionTerm &&
+                item.classes.length === 0 &&
+                item.drugs.length === 0 &&
+                item.unmatchedMentions.length === 0,
+            );
+
+          const singleClass = (): AvoidCombinationClass | null =>
+            item.classes.length === 1 ? (item.classes[0] ?? null) : null;
+
+          const singleClassDrugs = createMemo(() => {
+            const cls = singleClass();
+            if (!cls) return [];
+            return mergeUniqueDrugs(item.drugs, cls.drugs);
+          });
+
+          return (
+            <li class="drug-uni-avoid-card" data-testid="drug-uni-avoid-item">
+              <Show
+                when={!isPureCondition()}
+                fallback={
+                  <Show when={item.conditionTerm}>
+                    {(cond) => (
+                      <div class="drug-uni-avoid-card__cond-row">
+                        <ConditionTermPopover
+                          term={cond()}
+                          dict={props.dict}
+                          drugName={props.drugName}
+                          contextKind="avoid"
+                          triggerClass="drug-uni-terms__link"
+                          onOpenIcd={props.onOpenIcd}
+                        >
+                          {cond().label}
+                        </ConditionTermPopover>
+                        <Show when={cond().icd10}>
+                          {(icd) => (
+                            <span class="drug-uni-avoid-card__icd-tag">МКБ-10: {icd()}</span>
+                          )}
+                        </Show>
+                      </div>
+                    )}
+                  </Show>
+                }
+              >
+                <div class="drug-uni-avoid-card__head">
+                  <span class="drug-uni-avoid-card__title">{item.title}</span>
+                  <Show when={item.conditionTerm}>
+                    {(cond) => (
+                      <ConditionTermPopover
+                        term={cond()}
+                        dict={props.dict}
+                        drugName={props.drugName}
+                        contextKind="avoid"
+                        triggerClass="drug-uni-clinical-link drug-uni-clinical-link--icd"
+                        onOpenIcd={props.onOpenIcd}
+                      >
+                        {cond().icd10 ?? cond().icd11?.[0] ?? cond().code}
+                      </ConditionTermPopover>
+                    )}
+                  </Show>
+                </div>
+
+                <Show when={item.note}>
+                  {(note) => <p class="drug-uni-avoid-card__note">{note()}</p>}
+                </Show>
+
+                {/* Single ATC class: clickable ATC sheet button + complete drug list directly visible */}
+                <Show when={singleClass()}>
+                  {(cls) => (
+                    <div class="drug-uni-avoid-card__group">
+                      <button
+                        type="button"
+                        class="drug-uni-avoid-class__btn"
+                        data-testid={`drug-avoid-atc-${cls().code}`}
+                        onClick={() => props.onOpenAtcClass(cls().code)}
+                      >
+                        <span class="drug-uni-avoid-class__code">{cls().code}</span>
+                        <span class="drug-uni-avoid-class__name">{cls().title}</span>
+                        <AppGlyph name="arrow-up-right" class="drug-uni-avoid-class__icon" />
+                      </button>
+                      <AvoidClassDrugList
+                        drugs={singleClassDrugs()}
+                        unmatchedMentions={item.unmatchedMentions}
+                        onOpenDrug={props.onOpenDrug}
+                      />
+                    </div>
+                  )}
+                </Show>
+
+                {/* Multiple ATC classes (e.g. CYP3A4 inhibitors): clickable ATC chips + per-class drug expanders + mentioned drugs */}
+                <Show when={item.classes.length > 1}>
+                  <div class="drug-uni-avoid-classes">
+                    <For each={item.classes}>
+                      {(cls) => {
+                        const expandKey = `${item.key}:${cls.code}`;
+                        const isOpen = () => expandedClasses().has(expandKey);
+                        return (
+                          <div class="drug-uni-avoid-class">
+                            <div class="drug-uni-avoid-class__row">
+                              <button
+                                type="button"
+                                class="drug-uni-avoid-class__btn"
+                                data-testid={`drug-avoid-atc-${cls.code}`}
+                                onClick={() => props.onOpenAtcClass(cls.code)}
+                              >
+                                <span class="drug-uni-avoid-class__code">{cls.code}</span>
+                                <span class="drug-uni-avoid-class__name">{cls.title}</span>
+                                <AppGlyph
+                                  name="arrow-up-right"
+                                  class="drug-uni-avoid-class__icon"
+                                />
+                              </button>
+                              <Show when={cls.drugs.length > 0}>
+                                <button
+                                  type="button"
+                                  class="drug-uni-avoid-class__toggle"
+                                  aria-expanded={isOpen()}
+                                  data-testid={`drug-avoid-atc-expand-${cls.code}`}
+                                  onClick={() => toggleClass(expandKey)}
+                                >
+                                  <span>
+                                    {cls.drugs.length}{' '}
+                                    {pluralRu(cls.drugs.length, 'преп.', 'преп.', 'преп.')}
+                                  </span>
+                                  <AppGlyph
+                                    name={isOpen() ? 'caret-up' : 'caret-down'}
+                                    class="drug-uni-avoid-class__toggle-icon"
+                                  />
+                                </button>
+                              </Show>
+                            </div>
+                            <Show when={isOpen() && cls.drugs.length > 0}>
+                              <AvoidClassDrugList drugs={cls.drugs} onOpenDrug={props.onOpenDrug} />
+                            </Show>
+                          </div>
+                        );
+                      }}
+                    </For>
+                  </div>
+                  <Show when={item.drugs.length > 0 || item.unmatchedMentions.length > 0}>
+                    <AvoidClassDrugList
+                      drugs={item.drugs}
+                      unmatchedMentions={item.unmatchedMentions}
+                      onOpenDrug={props.onOpenDrug}
+                    />
+                  </Show>
+                </Show>
+
+                {/* Individual drugs without an ATC class */}
+                <Show
+                  when={
+                    item.classes.length === 0 &&
+                    (item.drugs.length > 0 || item.unmatchedMentions.length > 0)
+                  }
+                >
+                  <AvoidClassDrugList
+                    drugs={item.drugs}
+                    unmatchedMentions={item.unmatchedMentions}
+                    onOpenDrug={props.onOpenDrug}
+                  />
+                </Show>
               </Show>
             </li>
           );
@@ -554,14 +862,34 @@ export function DrugUnifiedScreen(props: {
   readonly onJumpToAnchor?: ((anchor: string) => void) | undefined;
 }): JSX.Element {
   const [formsExpanded, setFormsExpanded] = createSignal(false);
+  const [formRowClamp, setFormRowClamp] = createSignal<ChipRowClampResult>({
+    rowCount: 0,
+    overflows: false,
+    cutoffHeight: null,
+    hiddenCount: 0,
+    hiddenIndices: new Set(),
+  });
+  const [formsMeasured, setFormsMeasured] = createSignal(false);
+  const [formsGroupsEl, setFormsGroupsEl] = createSignal<HTMLDivElement | undefined>();
   const [selectedForm, setSelectedForm] = createSignal<CompiledDrugForm | null>(null);
   const [selectedTradeName, setSelectedTradeName] = createSignal<DrugTradeNameItem | null>(null);
   const [allTradeNamesOpen, setAllTradeNamesOpen] = createSignal(false);
   const [openModal, setOpenModal] = createSignal<UnifiedModalId | null>(null);
+  const [activeAtcCode, setActiveAtcCode] = createSignal<DrugAtcCode | null>(null);
   const [indicationsTab, setIndicationsTab] = createSignal<'indications' | 'contraindications'>(
     'indications',
   );
   const [expandedReceptor, setExpandedReceptor] = createSignal<string | null>(null);
+
+  // Lazy ATC class names & ЕСКЛП drug directory for «Несовместимые комбинации»
+  const [atcNamesCatalog] = createResource(
+    () => (openModal() === 'monitoring' ? true : undefined),
+    loadAtcNames,
+  );
+  const [atcDirectory] = createResource(
+    () => (openModal() === 'monitoring' ? true : undefined),
+    loadAtcDirectoryEntries,
+  );
 
   // Full instruction safety & clinical extractions (only when full instruction is mounted)
   const instructionDoc = createMemo(() =>
@@ -604,16 +932,67 @@ export function DrugUnifiedScreen(props: {
     return null;
   });
 
-  // Grouped deduplicated dosage forms
+  // Grouped deduplicated dosage forms (collapsed to at most 2 visual rows by default)
   const formGroups = createMemo(() =>
     groupDrugForms(props.compiledDrug?.forms, props.fallbackForms),
-  );
-  const visibleFormGroups = createMemo(() =>
-    formsExpanded() || formGroups().length <= 2 ? formGroups() : formGroups().slice(0, 2),
   );
   const totalFormsCount = createMemo(() =>
     formGroups().reduce((sum, g) => sum + g.items.length, 0),
   );
+
+  // Reset collapse state when switching to a different drug card
+  createEffect(() => {
+    const _trackDrug = props.compiledDrug?.slug ?? props.drugName;
+    void _trackDrug;
+    setFormsExpanded(false);
+  });
+
+  // Measure rendered dosage-form chip rows to clamp strictly to ≤2 rows without ever cutting a chip
+  createEffect(() => {
+    const _groups = formGroups();
+    void _groups;
+    const container = formsGroupsEl();
+    if (!container) return;
+
+    const measure = (): void => {
+      if (!container.isConnected) return;
+      const baseTop = container.getBoundingClientRect().top;
+      const chips = container.querySelectorAll<HTMLElement>('[data-drug-form-chip]');
+      const rects = Array.from(chips, (el) => {
+        const box = el.getBoundingClientRect();
+        return { top: box.top - baseTop, bottom: box.bottom - baseTop };
+      });
+      setFormRowClamp(computeChipRowClamp(rects, 2));
+      setFormsMeasured(true);
+    };
+
+    let frame = requestAnimationFrame(measure);
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(measure);
+          });
+    observer?.observe(container);
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    });
+  });
+
+  const formsCanCollapse = () => formRowClamp().overflows;
+  const formsCollapsed = () =>
+    !formsExpanded() && (formsMeasured() ? formRowClamp().overflows : totalFormsCount() > 4);
+  const formIndexOffsetByGroup = createMemo<readonly number[]>(() => {
+    const offsets: number[] = [];
+    let running = 0;
+    for (const group of formGroups()) {
+      offsets.push(running);
+      running += group.items.length;
+    }
+    return offsets;
+  });
 
   // Trade names (INN-identical names filtered out!)
   const tradeNames = createMemo(() =>
@@ -643,7 +1022,48 @@ export function DrugUnifiedScreen(props: {
   const adverse = createMemo(() => decodeList(props.compiledDrug?.adverse));
   const redFlags = createMemo(() => decodeList(props.compiledDrug?.redFlags));
   const monitoring = createMemo(() => decodeList(props.compiledDrug?.monitoring));
-  const avoidWith = createMemo(() => decodeList(props.compiledDrug?.combinations.avoid));
+  // Decode raw avoid entries WITHOUT appending «…)» so resolveAvoidCombinations can recover
+  // complete ATC classes & drug INNs with zero truncation.
+  const rawAvoidWith = createMemo<readonly DecodedTerm[]>(() => {
+    const d = props.dict;
+    const refs = props.compiledDrug?.combinations.avoid;
+    if (!d || !refs) return [];
+    return refs.map((ref) => decodeTermRef(ref, d));
+  });
+  const avoidWith = createMemo<readonly ResolvedAvoidCombination[]>(() =>
+    resolveAvoidCombinations({
+      terms: rawAvoidWith(),
+      pack: peekDrugCodebook()?.pack ?? null,
+      atcNames: atcNamesCatalog()?.names ?? null,
+      atcDirectory: atcDirectory(),
+    }),
+  );
+
+  const openIcdFromModal = (code: string): void => {
+    if (!props.onOpenIcd) return;
+    setOpenModal(null);
+    afterLayersClosed(() => {
+      props.onOpenIcd?.(code);
+    });
+  };
+
+  const openCombinationDrug = (drug: AvoidCombinationDrug): void => {
+    setOpenModal(null);
+    afterLayersClosed(() => {
+      if (drug.documentId) {
+        openDocumentOverlay(drug.documentId, null, {
+          preferSummary: true,
+          title: drug.inn,
+        });
+      } else {
+        openMedicationCatalogSearch(drug.inn);
+      }
+    });
+  };
+
+  const openCombinationAtcClass = (code: string): void => {
+    setActiveAtcCode(atcCodeFromText(code, code));
+  };
 
   // Complete non-truncated indications & contraindications: prefer full text from the loaded
   // official instruction when available, falling back to cleaned deduplicated codebook entries.
@@ -1263,7 +1683,13 @@ export function DrugUnifiedScreen(props: {
         <Show when={(finding()?.mentions.length ?? 0) === 0 && matchedTerms().length > 0}>
           <section class="drug-uni-modal__section">
             <h3 class="drug-uni-modal__heading">Упоминания в кратком справочнике</h3>
-            <DecodedTermsBlock items={matchedTerms()} onOpenIcd={props.onOpenIcd} />
+            <DecodedTermsBlock
+              items={matchedTerms()}
+              drugName={props.drugName}
+              dict={props.dict}
+              contextKind="organ"
+              onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
+            />
           </section>
         </Show>
 
@@ -1423,7 +1849,13 @@ export function DrugUnifiedScreen(props: {
         <Show when={terms().length > 0}>
           <section class="drug-uni-modal__section">
             <h3 class="drug-uni-modal__heading">Отмеченные риски</h3>
-            <DecodedTermsBlock items={terms()} onOpenIcd={props.onOpenIcd} />
+            <DecodedTermsBlock
+              items={terms()}
+              drugName={props.drugName}
+              dict={props.dict}
+              contextKind="organ"
+              onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
+            />
           </section>
         </Show>
 
@@ -1479,19 +1911,29 @@ export function DrugUnifiedScreen(props: {
         aria-label="Основные сведения о препарате"
         data-testid="drug-unified-screen"
       >
-        {/* 4) Unified Expandable Forms grouped by dosage-form paragraphs */}
+        {/* 4) Unified Expandable Forms grouped by dosage-form paragraphs (collapsed to ≤2 visual rows) */}
         <Show when={formGroups().length > 0}>
           <div class="drug-uni-block" data-testid="drug-uni-forms">
             <div class="drug-uni-block__head">
               <span class="drug-uni-block__title">Формы выпуска</span>
-              <Show when={formGroups().length > 2}>
+              <Show when={formsCanCollapse()}>
                 <button
                   type="button"
                   class="drug-uni-block__toggle"
+                  data-testid="drug-uni-forms-toggle"
                   aria-expanded={formsExpanded()}
+                  aria-label={
+                    formsExpanded()
+                      ? 'Свернуть формы выпуска'
+                      : `Показать все формы выпуска (${totalFormsCount()})`
+                  }
                   onClick={() => setFormsExpanded((v) => !v)}
                 >
-                  {formsExpanded() ? 'Свернуть' : `Все формы (${totalFormsCount()})`}
+                  {formsExpanded()
+                    ? 'Свернуть'
+                    : formRowClamp().hiddenCount > 0
+                      ? `Ещё ${formRowClamp().hiddenCount}`
+                      : `Все формы (${totalFormsCount()})`}
                   <AppGlyph
                     name={formsExpanded() ? 'caret-up' : 'caret-down'}
                     class="drug-uni-block__toggle-icon"
@@ -1499,40 +1941,57 @@ export function DrugUnifiedScreen(props: {
                 </button>
               </Show>
             </div>
-            <div class="drug-uni-forms__groups">
-              <For each={visibleFormGroups()}>
-                {(group) => (
-                  <div class="drug-uni-forms__paragraph">
-                    <span class="drug-uni-forms__cat">{group.title}:</span>
-                    <div class="drug-uni-forms__chips">
+            <div
+              class="drug-uni-forms__viewport"
+              classList={{ 'drug-uni-forms__viewport--collapsed': formsCollapsed() }}
+              style={
+                formsCollapsed() && formRowClamp().cutoffHeight != null
+                  ? { 'max-height': `${formRowClamp().cutoffHeight}px` }
+                  : undefined
+              }
+            >
+              <div ref={setFormsGroupsEl} class="drug-uni-forms__groups">
+                <For each={formGroups()}>
+                  {(group, groupIndex) => (
+                    <div class="drug-uni-forms__paragraph">
+                      <span class="drug-uni-forms__cat">{group.title}:</span>
                       <For each={group.items}>
-                        {(item) => (
-                          <button
-                            type="button"
-                            class="drug-uni-form-chip"
-                            classList={{ 'drug-uni-form-chip--static': !item.compiled }}
-                            disabled={!item.compiled}
-                            onClick={() => {
-                              if (item.compiled) setSelectedForm(item.compiled);
-                            }}
-                          >
-                            <span class="drug-uni-form-chip__name">{item.label}</span>
-                            <Show when={item.variantTag}>
-                              {(tag) => <span class="drug-uni-form-chip__variant">{tag()}</span>}
-                            </Show>
-                            <Show when={item.strengths.length > 0}>
-                              <span class="drug-uni-form-chip__strength">
-                                {item.strengths.slice(0, 2).join(', ')}
-                                {item.strengths.length > 2 ? '…' : ''}
-                              </span>
-                            </Show>
-                          </button>
-                        )}
+                        {(item, itemIndex) => {
+                          const flatIndex = () =>
+                            (formIndexOffsetByGroup()[groupIndex()] ?? 0) + itemIndex();
+                          const isClipped = () =>
+                            formsCollapsed() && formRowClamp().hiddenIndices.has(flatIndex());
+                          return (
+                            <button
+                              type="button"
+                              data-drug-form-chip=""
+                              class="drug-uni-form-chip"
+                              classList={{ 'drug-uni-form-chip--static': !item.compiled }}
+                              disabled={!item.compiled}
+                              tabIndex={isClipped() ? -1 : undefined}
+                              aria-hidden={isClipped() ? 'true' : undefined}
+                              onClick={() => {
+                                if (item.compiled) setSelectedForm(item.compiled);
+                              }}
+                            >
+                              <span class="drug-uni-form-chip__name">{item.label}</span>
+                              <Show when={item.variantTag}>
+                                {(tag) => <span class="drug-uni-form-chip__variant">{tag()}</span>}
+                              </Show>
+                              <Show when={item.strengths.length > 0}>
+                                <span class="drug-uni-form-chip__strength">
+                                  {item.strengths.slice(0, 2).join(', ')}
+                                  {item.strengths.length > 2 ? '…' : ''}
+                                </span>
+                              </Show>
+                            </button>
+                          );
+                        }}
                       </For>
                     </div>
-                  </div>
-                )}
-              </For>
+                  )}
+                </For>
+              </div>
             </div>
           </div>
         </Show>
@@ -1748,11 +2207,13 @@ export function DrugUnifiedScreen(props: {
                   <ClinicalItemsBlock
                     kind="indications"
                     items={displayIndications()}
+                    drugName={props.drugName}
+                    dict={props.dict}
                     documentId={props.document?.id}
                     clinicalLinks={props.clinicalMedicationLinks}
                     compiledSchemas={props.compiledDrug?.schemas}
                     onJumpAnchor={jumpToAnchor}
-                    onOpenIcd={props.onOpenIcd}
+                    onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
                     onOpenKr={props.onOpenKr}
                     onOpenRecommendation={props.onOpenRecommendation}
                   />
@@ -1832,9 +2293,11 @@ export function DrugUnifiedScreen(props: {
                   <ClinicalItemsBlock
                     kind="contraindications"
                     items={displayContraindications()}
+                    drugName={props.drugName}
+                    dict={props.dict}
                     documentId={props.document?.id}
                     onJumpAnchor={jumpToAnchor}
-                    onOpenIcd={props.onOpenIcd}
+                    onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
                   />
                 </Show>
               </Show>
@@ -1962,7 +2425,13 @@ export function DrugUnifiedScreen(props: {
                   </p>
                 }
               >
-                <DecodedTermsBlock items={caution()} onOpenIcd={props.onOpenIcd} />
+                <DecodedTermsBlock
+                  items={caution()}
+                  drugName={props.drugName}
+                  dict={props.dict}
+                  contextKind="caution"
+                  onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
+                />
               </Show>
             </div>
           </Show>
@@ -2012,7 +2481,13 @@ export function DrugUnifiedScreen(props: {
               <Show when={adverse().length > 0}>
                 <section class="drug-uni-modal__section">
                   <h3 class="drug-uni-modal__heading">Частые и значимые побочные реакции</h3>
-                  <DecodedTermsBlock items={adverse()} onOpenIcd={props.onOpenIcd} />
+                  <DecodedTermsBlock
+                    items={adverse()}
+                    drugName={props.drugName}
+                    dict={props.dict}
+                    contextKind="adverse"
+                    onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
+                  />
                 </section>
               </Show>
               <Show when={adverseCount() === 0}>
@@ -2050,7 +2525,13 @@ export function DrugUnifiedScreen(props: {
                   </p>
                 }
               >
-                <DecodedTermsBlock items={redFlags()} onOpenIcd={props.onOpenIcd} />
+                <DecodedTermsBlock
+                  items={redFlags()}
+                  drugName={props.drugName}
+                  dict={props.dict}
+                  contextKind="redFlags"
+                  onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
+                />
               </Show>
             </div>
           </Show>
@@ -2061,13 +2542,26 @@ export function DrugUnifiedScreen(props: {
               <Show when={monitoring().length > 0}>
                 <section class="drug-uni-modal__section">
                   <h3 class="drug-uni-modal__heading">Лабораторный и клинический контроль</h3>
-                  <DecodedTermsBlock items={monitoring()} onOpenIcd={props.onOpenIcd} />
+                  <DecodedTermsBlock
+                    items={monitoring()}
+                    drugName={props.drugName}
+                    dict={props.dict}
+                    contextKind="monitoring"
+                    onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
+                  />
                 </section>
               </Show>
               <Show when={avoidWith().length > 0}>
                 <section class="drug-uni-modal__section">
                   <h3 class="drug-uni-modal__heading">Несовместимые комбинации</h3>
-                  <DecodedTermsBlock items={avoidWith()} onOpenIcd={props.onOpenIcd} />
+                  <AvoidCombinationsBlock
+                    items={avoidWith()}
+                    drugName={props.drugName}
+                    dict={props.dict}
+                    onOpenAtcClass={openCombinationAtcClass}
+                    onOpenDrug={openCombinationDrug}
+                    onOpenIcd={props.onOpenIcd ? openIcdFromModal : undefined}
+                  />
                 </section>
               </Show>
               <Show when={props.onInteractions || props.onCompare}>
@@ -2714,6 +3208,14 @@ export function DrugUnifiedScreen(props: {
             </div>
           </Show>
         </OverlayDialog>
+
+        {/* ATC Pharmacological Class Sheet (opened from «Несовместимые комбинации») */}
+        <AtcCodeSheet
+          code={activeAtcCode() ?? undefined}
+          origin="text"
+          open={activeAtcCode() !== null}
+          onClose={() => setActiveAtcCode(null)}
+        />
       </section>
     </Show>
   );

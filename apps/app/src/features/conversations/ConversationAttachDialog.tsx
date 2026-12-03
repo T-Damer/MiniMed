@@ -28,6 +28,7 @@ import {
   removeConversation,
   transcribeRecording,
 } from '@/features/conversations/conversation-session';
+import { enableEncryptedVault } from '@/features/conversations/conversation-transcript';
 import type { TranscriptSegment } from '@/features/conversations/live-transcription';
 import { PulseDots } from '@/features/conversations/PulseDots';
 import { patientName, usePatientSnapshot } from '@/features/conversations/use-patient-snapshot';
@@ -64,6 +65,8 @@ export function ConversationRecordingSheet(props: {
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal('');
   const [stored, setStored] = createSignal<readonly TranscriptSegment[]>([]);
+  const [transcriptLocked, setTranscriptLocked] = createSignal(false);
+  const [unlockingTranscript, setUnlockingTranscript] = createSignal(false);
   const [pickingForm, setPickingForm] = createSignal(false);
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [needsText, setNeedsText] = createSignal(false);
@@ -81,11 +84,28 @@ export function ConversationRecordingSheet(props: {
 
   const loadText = (): void => {
     void loadConversationSegments(props.recording)
-      .then((found) => setStored(found.segments))
+      .then((found) => {
+        setStored(found.segments);
+        setTranscriptLocked(found.locked);
+      })
       .catch(() => setError('Не удалось открыть текст беседы.'));
     void recordingNeedsTranscript(props.recording)
       .then(setNeedsText)
       .catch(() => setNeedsText(false));
+  };
+
+  const unlockTranscript = async (): Promise<void> => {
+    if (unlockingTranscript()) return;
+    setUnlockingTranscript(true);
+    setError('');
+    try {
+      await enableEncryptedVault();
+      loadText();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось открыть защищённое хранилище.');
+    } finally {
+      setUnlockingTranscript(false);
+    }
   };
 
   onMount(() => {
@@ -98,9 +118,10 @@ export function ConversationRecordingSheet(props: {
     const url = audioUrl();
     if (url) URL.revokeObjectURL(url);
   });
-  // A run that ends (live tail read, «Расшифровать» done) changes what is left to read.
+  // A run that ends (live tail read, «Расшифровать» done) or a newly unlocked vault reloads text.
   createEffect(() => {
-    if (!settling()) loadText();
+    const unlocked = patients.snapshot() !== null;
+    if (!settling() || unlocked) loadText();
   });
 
   const episodes = () =>
@@ -241,6 +262,17 @@ export function ConversationRecordingSheet(props: {
             <AsrModelCard compact engine={speech.offered} />
           </Show>
         </div>
+      </Show>
+
+      <Show when={!settling() && transcriptLocked() && lines().length === 0}>
+        <Button
+          variant="quiet"
+          icon={<AppGlyph name="lock" />}
+          disabled={unlockingTranscript()}
+          onClick={() => void unlockTranscript()}
+        >
+          {unlockingTranscript() ? 'Открываем хранилище…' : 'Открыть текст беседы'}
+        </Button>
       </Show>
 
       <Show when={lines().length > 0 && !settling()}>

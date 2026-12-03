@@ -48,6 +48,7 @@ export function DrugSlot(props: {
   /** The slot slides in (it appears after the previous one was filled). */
   readonly entering?: boolean;
   readonly focusOnMount?: boolean;
+  readonly onQueryChange?: (text: string) => void;
   readonly onPick: (suggestion: DrugSuggestion) => void;
   readonly onContentChanged: () => Promise<void>;
 }): JSX.Element {
@@ -81,10 +82,15 @@ export function DrugSlot(props: {
     onCleanup(() => clearTimeout(handle));
   });
 
+  const updateQuery = (text: string): void => {
+    setQuery(text);
+    props.onQueryChange?.(text);
+  };
   const clear = (): void => {
     setQuery('');
     setSuggestions([]);
     setSettledFor('');
+    props.onQueryChange?.('');
   };
   const nothingFound = (): boolean =>
     settledFor() !== '' && settledFor() === query().trim() && suggestions().length === 0;
@@ -103,7 +109,7 @@ export function DrugSlot(props: {
         inputRef={(element) => {
           input = element;
         }}
-        onInput={setQuery}
+        onInput={updateQuery}
         onClear={clear}
       />
       <Show when={suggestions().length > 0}>

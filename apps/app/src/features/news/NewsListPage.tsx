@@ -12,14 +12,21 @@ import { toast } from 'solid-sonner';
 import { PAGE_HEROES } from '@/app/page-heroes';
 
 import { AppGlyph } from '@/components/AppGlyph';
+import { CalmError } from '@/components/CalmError';
 import { Page } from '@/components/Page';
+import { SheetPopover } from '@/components/SheetPopover';
 import { NewsAvatar } from '@/features/news/NewsAvatar';
 import { NewsItemRow } from '@/features/news/NewsItemRow';
 import { NewsSourceGrid } from '@/features/news/NewsSourceGrid';
 import { NewsSourceRail } from '@/features/news/NewsSourceRail';
 import { NewsSourceSheet, type SourceTarget } from '@/features/news/NewsSourceSheet';
 import { avatarLookOf } from '@/features/news/news-avatar';
-import { failureLine, failureToast, subscriptionErrorState } from '@/features/news/news-failure';
+import {
+  failureProps,
+  failureToast,
+  subscriptionErrorState,
+  subscriptionFailure,
+} from '@/features/news/news-failure';
 import {
   createPassedObserver,
   createReadTracker,
@@ -71,6 +78,7 @@ export function NewsListPage(props: { readonly snapshot: Accessor<NewsSnapshot> 
   const online = useOnline();
   const now = useMinuteClock();
   const [sheetTarget, setSheetTarget] = createSignal<SourceTarget>();
+  const [errorsPopoverOpen, setErrorsPopoverOpen] = createSignal(false);
 
   const subscriptions = () => props.snapshot().subscriptions;
   // Feeds and saved PubMed searches both produce items.
@@ -84,6 +92,12 @@ export function NewsListPage(props: { readonly snapshot: Accessor<NewsSnapshot> 
   const visibleItems = createMemo(() => items().slice(0, renderLimit()));
   const refreshing = () => props.snapshot().refreshing.size > 0;
   const failing = createMemo(() => feeds().filter((entry) => entry.error));
+  /** Failing feeds that have no visible card in the feed right now (surfaced via a compact header icon). */
+  const unrepresentedFailing = createMemo(() => {
+    const shownFeedIds = new Set(visibleItems().map((item) => item.feedId));
+    return failing().filter((entry) => !shownFeedIds.has(entry.id));
+  });
+  const firstFailingError = () => failing()[0]?.error;
   const lastFetched = createMemo(() => {
     const times = feeds()
       .map((entry) => entry.fetchedAt)
@@ -213,6 +227,65 @@ export function NewsListPage(props: { readonly snapshot: Accessor<NewsSnapshot> 
                   />
                 </button>
               </Show>
+              <Show
+                when={online() && visibleItems().length > 0 && unrepresentedFailing().length > 0}
+              >
+                <SheetPopover
+                  open={errorsPopoverOpen()}
+                  onOpenChange={setErrorsPopoverOpen}
+                  title="Ошибки источников"
+                  placement="bottom-end"
+                  triggerClass="news-icon-button news-icon-button--warning"
+                  triggerLabel="Не удалось обновить часть источников"
+                  triggerTitle="Ошибки обновления источников"
+                  trigger={<AppGlyph name="warning" class="news-icon-button__icon" />}
+                  contentClass="news-error-popover"
+                >
+                  <div class="news-error-popover__body" data-testid="news-errors-popover">
+                    <For each={unrepresentedFailing()}>
+                      {(entry) => {
+                        const state = () =>
+                          entry.error ? subscriptionErrorState(entry.error) : undefined;
+                        return (
+                          <div class="news-error-popover__entry">
+                            <p class="news-error-popover__source">{entry.title}</p>
+                            <Show when={state()}>
+                              {(current) => (
+                                <>
+                                  <p class="news-error-popover__title">{current().title}</p>
+                                  <Show when={current().text}>
+                                    {(text) => <p class="news-error-popover__text">{text()}</p>}
+                                  </Show>
+                                </>
+                              )}
+                            </Show>
+                          </div>
+                        );
+                      }}
+                    </For>
+                    <div class="news-error-popover__actions">
+                      <button
+                        type="button"
+                        class="news-pill news-pill--primary"
+                        onClick={() => {
+                          setErrorsPopoverOpen(false);
+                          void refresh();
+                        }}
+                      >
+                        <AppGlyph name="refresh" class="news-pill__icon" />
+                        Повторить
+                      </button>
+                      <a
+                        class="news-pill"
+                        href={NEWS_SOURCES_HASH}
+                        onClick={() => setErrorsPopoverOpen(false)}
+                      >
+                        Источники
+                      </a>
+                    </div>
+                  </div>
+                </SheetPopover>
+              </Show>
               <a
                 class="news-icon-button"
                 href={NEWS_SOURCES_HASH}
@@ -231,28 +304,6 @@ export function NewsListPage(props: { readonly snapshot: Accessor<NewsSnapshot> 
             Нет сети. Показаны сохранённые записи; время последнего обновления —{' '}
             {fetchedAtLabel(lastFetched(), Date.now())}.
           </p>
-        </Show>
-        <Show when={online() && failing().length > 0}>
-          <div
-            class="news-page__banner news-page__banner--error"
-            role="status"
-            data-testid="news-errors"
-          >
-            <AppGlyph name="info" class="news-page__banner-icon" />
-            <div class="news-page__banner-copy">
-              <For each={failing()}>
-                {(entry) => (
-                  <p class="news-page__banner-line">
-                    <strong class="news-page__banner-source">{entry.title}:</strong>{' '}
-                    {entry.error ? failureLine(subscriptionErrorState(entry.error)) : ''}
-                  </p>
-                )}
-              </For>
-              <a class="news-page__banner-link" href={NEWS_SOURCES_HASH}>
-                Источники
-              </a>
-            </div>
-          </div>
         </Show>
 
         <Show when={feeds().length > 0}>
@@ -305,24 +356,47 @@ export function NewsListPage(props: { readonly snapshot: Accessor<NewsSnapshot> 
             <Show
               when={visibleItems().length > 0}
               fallback={
-                <p class="news-page__empty" role="status">
-                  {refreshing()
-                    ? 'Загружаем записи…'
-                    : 'Записей пока нет. Нажмите «Обновить», когда появится сеть.'}
-                </p>
+                <Show
+                  when={!refreshing() && online() && firstFailingError()}
+                  fallback={
+                    <p class="news-page__empty" role="status">
+                      {refreshing()
+                        ? 'Загружаем записи…'
+                        : 'Записей пока нет. Нажмите «Обновить», когда появится сеть.'}
+                    </p>
+                  }
+                >
+                  {(error) => (
+                    <div class="news-page__empty-error" data-testid="news-errors">
+                      <CalmError
+                        {...failureProps(subscriptionFailure(error()), {
+                          retry: () => void refresh(),
+                        })}
+                      />
+                      <a class="news-page__banner-link" href={NEWS_SOURCES_HASH}>
+                        Источники
+                      </a>
+                    </div>
+                  )}
+                </Show>
               }
             >
               <ul class="news-feed" data-testid="news-feed">
                 <For each={visibleItems()}>
-                  {(item) => (
-                    <NewsItemRow
-                      item={item}
-                      subscription={subscriptionById().get(item.feedId)}
-                      icons={icons()}
-                      now={now()}
-                      onUnreadRow={(element, id) => passed?.observe(element, id)}
-                    />
-                  )}
+                  {(item) => {
+                    const subscription = () => subscriptionById().get(item.feedId);
+                    return (
+                      <NewsItemRow
+                        item={item}
+                        subscription={subscription()}
+                        icons={icons()}
+                        now={now()}
+                        sourceError={online() ? subscription()?.error : undefined}
+                        onRetry={() => void refresh()}
+                        onUnreadRow={(element, id) => passed?.observe(element, id)}
+                      />
+                    );
+                  }}
                 </For>
               </ul>
               <Show when={renderLimit() < items().length}>

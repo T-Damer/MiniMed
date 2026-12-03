@@ -6,26 +6,52 @@ import { useFinePointer } from '@/components/fine-pointer';
 import {
   createUserLibraryDocuments,
   dragCarriesFiles,
+  findExampleStudy,
   importAndOpenImagingFiles,
   openImagingStudy,
   selectImagingStudies,
 } from '@/features/library/imaging-entry';
+import { USER_LIBRARY_CATALOG_HASH } from '@/features/library/user-library-routing';
 import { formatModuleBytes } from '@/features/modules/module-display';
-import { userLibraryFileAccept } from '@/state/user-library';
+import {
+  downloadUserLibraryExample,
+  USER_LIBRARY_EXAMPLE_SLOTS,
+  type UserLibraryExampleId,
+  type UserLibraryExampleSlot,
+  userLibraryFileAccept,
+} from '@/state/user-library';
 
 import './imaging-entry.css';
 
+function exampleFormatLabel(slot: UserLibraryExampleSlot): string {
+  return slot.id === 'ct' ? 'DICOM' : 'NIfTI';
+}
+
+function isBuiltInExampleDocument(document: {
+  readonly exampleId?: UserLibraryExampleId | undefined;
+  readonly fileName: string;
+}): boolean {
+  return USER_LIBRARY_EXAMPLE_SLOTS.some(
+    (slot) => document.exampleId === slot.id || document.fileName === slot.fileName,
+  );
+}
+
 /**
- * «Просмотр снимков» with nothing open: study list from «Мои файлы», a file picker that imports
- * through the library, and a drop target. Opening anything navigates to the viewer and closes this.
+ * «Просмотр снимков» entry modal: built-in CT/MRI examples, a local file picker & drop target,
+ * and the user's saved studies with a direct link to «Мои файлы».
  */
 export function ImagingViewerEntry(props: { readonly onOpened: () => void }): JSX.Element {
   const documents = createUserLibraryDocuments();
   // Dragging a file onto the page is a desktop gesture: a phone is told to pick one.
   const canDrop = useFinePointer();
   const list = () => selectImagingStudies(documents());
+  const userStudies = () => list().filter((study) => !isBuiltInExampleDocument(study));
   const [dragging, setDragging] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
+  const [loadingExample, setLoadingExample] = createSignal<{
+    readonly id: UserLibraryExampleId;
+    readonly progress: number;
+  } | null>(null);
   const [problem, setProblem] = createSignal<string>();
 
   const importFiles = async (files: readonly File[]): Promise<void> => {
@@ -37,8 +63,83 @@ export function ImagingViewerEntry(props: { readonly onOpened: () => void }): JS
     else props.onOpened();
   };
 
+  const openExample = async (slot: UserLibraryExampleSlot): Promise<void> => {
+    if (loadingExample() || busy()) return;
+    setProblem(undefined);
+    const existing = findExampleStudy(documents(), slot.id, slot.fileName);
+    if (existing) {
+      openImagingStudy(existing);
+      props.onOpened();
+      return;
+    }
+    setLoadingExample({ id: slot.id, progress: 0 });
+    try {
+      const saved = await downloadUserLibraryExample(slot, (progress) => {
+        setLoadingExample({ id: slot.id, progress });
+      });
+      setLoadingExample(null);
+      openImagingStudy(saved);
+      props.onOpened();
+    } catch (cause) {
+      setLoadingExample(null);
+      setProblem(cause instanceof Error ? cause.message : `Не удалось открыть «${slot.title}».`);
+    }
+  };
+
+  const myFilesLink = (label: string, testId?: string): JSX.Element => (
+    <a
+      class="imaging-entry__library-link"
+      href={USER_LIBRARY_CATALOG_HASH}
+      {...(testId ? { 'data-testid': testId } : {})}
+      onClick={() => props.onOpened()}
+    >
+      {label}
+    </a>
+  );
+
   return (
     <section class="imaging-entry" data-testid="imaging-entry">
+      <section class="imaging-entry__examples" aria-labelledby="imaging-entry-examples">
+        <h3 class="imaging-entry__heading" id="imaging-entry-examples">
+          Примеры снимков
+        </h3>
+        <ul class="imaging-entry__examples-list" data-testid="imaging-examples-list">
+          <For each={USER_LIBRARY_EXAMPLE_SLOTS}>
+            {(slot) => {
+              const saved = () => findExampleStudy(documents(), slot.id, slot.fileName);
+              const downloading = () => loadingExample()?.id === slot.id;
+              const progressPercent = () => Math.round((loadingExample()?.progress ?? 0) * 100);
+              return (
+                <li class="imaging-entry__example-item">
+                  <button
+                    type="button"
+                    class="imaging-entry__study imaging-entry__example"
+                    data-testid={`imaging-example-${slot.id}`}
+                    disabled={busy() || loadingExample() !== null}
+                    onClick={() => void openExample(slot)}
+                  >
+                    <AppGlyph name="image" class="imaging-entry__study-icon" />
+                    <span class="imaging-entry__study-copy">
+                      <span class="imaging-entry__study-title">{slot.title}</span>
+                      <span class="imaging-entry__study-meta">
+                        {exampleFormatLabel(slot)} ·{' '}
+                        {formatModuleBytes(saved()?.byteLength ?? slot.expectedBytes)}
+                      </span>
+                    </span>
+                    <span
+                      class="imaging-entry__example-status"
+                      classList={{ 'imaging-entry__example-status--ready': Boolean(saved()) }}
+                    >
+                      {downloading() ? `${progressPercent()} %` : saved() ? 'Открыть' : 'Скачать'}
+                    </span>
+                  </button>
+                </li>
+              );
+            }}
+          </For>
+        </ul>
+      </section>
+
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; «Открыть новый файл» is the keyboard path. */}
       <div
         class="imaging-entry__drop"
@@ -69,12 +170,12 @@ export function ImagingViewerEntry(props: { readonly onOpened: () => void }): JS
           {canDrop() ? 'Перетащите сюда снимок DICOM или NIfTI' : 'Выберите снимок DICOM или NIfTI'}
         </p>
         <p class="imaging-entry__hint">
-          Файл сохранится в «Мои файлы» → «Исследования» и откроется в просмотре.
+          Файл сохранится в {myFilesLink('«Моих файлах»')} → «Исследования» и откроется в просмотре.
         </p>
         <FileButton
           variant="primary"
           accept={userLibraryFileAccept()}
-          disabled={busy()}
+          disabled={busy() || loadingExample() !== null}
           data-testid="imaging-file-input"
           onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? []);
@@ -85,6 +186,7 @@ export function ImagingViewerEntry(props: { readonly onOpened: () => void }): JS
           {busy() ? 'Добавляем…' : 'Открыть новый файл'}
         </FileButton>
       </div>
+
       <Show when={problem()}>
         {(message) => (
           <p class="imaging-entry__problem" role="alert">
@@ -92,22 +194,27 @@ export function ImagingViewerEntry(props: { readonly onOpened: () => void }): JS
           </p>
         )}
       </Show>
+
       <section class="imaging-entry__studies" aria-labelledby="imaging-entry-studies">
-        <h3 class="imaging-entry__heading" id="imaging-entry-studies">
-          Открыть из моих файлов
-        </h3>
+        <div class="imaging-entry__studies-header">
+          <h3 class="imaging-entry__heading" id="imaging-entry-studies">
+            Открыть из моих файлов
+          </h3>
+          <Show when={userStudies().length > 0}>
+            {myFilesLink('Мои файлы', 'imaging-my-files-folder-link')}
+          </Show>
+        </div>
         <Show
-          when={list().length > 0}
+          when={userStudies().length > 0}
           fallback={
             <p class="imaging-entry__empty">
-              {canDrop()
-                ? 'В «Моих файлах» пока нет снимков. Откройте новый файл или перетащите его сюда.'
-                : 'В «Моих файлах» пока нет снимков.'}
+              В {myFilesLink('«Моих файлах»', 'imaging-my-files-link')} пока нет снимков.
+              {canDrop() ? ' Откройте новый файл или перетащите его сюда.' : ''}
             </p>
           }
         >
           <ul class="imaging-entry__list">
-            <For each={list()}>
+            <For each={userStudies()}>
               {(study) => (
                 <li class="imaging-entry__item">
                   <button

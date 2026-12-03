@@ -514,8 +514,8 @@ export function SearchHomeHub(props: {
             </span>
             <span class="search-home-hub__badge">DICOM / NIfTI</span>
           </span>
-          <span class="search-home-hub__title">Просмотр МРТ/КТ</span>
-          <span class="search-home-hub__desc">Срезы, 3D-вид и контраст на устройстве</span>
+          <span class="search-home-hub__title">Просмотр МРТ и КТ</span>
+          <span class="search-home-hub__desc">Примеры КТ и МРТ, свой файл и «Мои файлы»</span>
         </button>
 
         <article

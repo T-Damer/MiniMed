@@ -240,6 +240,10 @@ export const conversationSession = {
     await enableEncryptedVault();
     await run?.saver.retry();
   },
+  /** Retries saving an in-memory live transcript after the vault is unlocked via patient picker. */
+  retryTranscriptSave: async (): Promise<void> => {
+    await activeRun()?.saver.retry();
+  },
   /** The in-memory text of a recording made or read in this session, if its run is still held. */
   transcript: (recordingId: string): ConversationTranscript | undefined => runs.get(recordingId),
   openWindow: () => setWindowOpen(true),

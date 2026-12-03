@@ -12,6 +12,7 @@ import {
   unlockPatientVault,
 } from '@/state/patient-vault';
 import {
+  isNativePatientVaultAuthAvailable,
   isNativePatientVaultKeychainAvailable,
   isPatientVaultNativePlatform,
 } from '@/state/patient-vault-native';
@@ -110,14 +111,22 @@ let opening: Promise<VaultAccess> | undefined;
 async function openVault(): Promise<VaultAccess> {
   const mode = await patientVaultStorageMode();
   if (isEncryptedPatientVaultMode(mode)) {
-    if (!isPatientVaultUnlocked()) await unlockPatientVault();
+    if (isPatientVaultUnlocked()) return 'encrypted';
+    // Never trigger an OS biometric/PIN prompt automatically (owner 2026-12-03): only unlock
+    // silently when the vault is protected by a browser or non-auth device key.
+    if (mode === 'native-keychain' && (await isNativePatientVaultAuthAvailable())) {
+      return 'unavailable';
+    }
+    await unlockPatientVault();
     return 'encrypted';
   }
-  // First use on a phone: the device key is created silently, exactly as the patients screen does.
+  // First use on a phone without an auth-bound lock screen: the plain device key is created
+  // silently. On phones with biometric/PIN auth, defer vault creation until the doctor chooses.
   if (
     mode === undefined &&
     isPatientVaultNativePlatform() &&
-    (await isNativePatientVaultKeychainAvailable())
+    (await isNativePatientVaultKeychainAvailable()) &&
+    !(await isNativePatientVaultAuthAvailable())
   ) {
     await createPatientVault();
     return 'encrypted';
@@ -138,19 +147,23 @@ export function openEncryptedVault(): Promise<VaultAccess> {
   return opening;
 }
 
-/** What the recording window offers when the text cannot be saved. */
-export type VaultOffer = 'create' | 'encrypt';
+/** What the recording window offers when the text cannot be saved yet. */
+export type VaultOffer = 'create' | 'encrypt' | 'unlock';
 
-/** `create`: no vault exists yet; `encrypt`: a plaintext browser vault can be encrypted in place. */
+/**
+ * `create`: no vault exists yet; `encrypt`: a plaintext browser vault can be encrypted in place;
+ * `unlock`: an encrypted vault exists but is currently locked (never auto-unlocked on open).
+ */
 export async function vaultOffer(): Promise<VaultOffer | undefined> {
   const mode = await patientVaultStorageMode();
   if (mode === undefined) return 'create';
-  return mode === 'unencrypted' ? 'encrypt' : undefined;
+  if (mode === 'unencrypted') return 'encrypt';
+  return isEncryptedPatientVaultMode(mode) && !isPatientVaultUnlocked() ? 'unlock' : undefined;
 }
 
 /**
  * The doctor's tap on the offer: creates the encrypted vault (device key on a phone, browser key
- * elsewhere), encrypts an existing plaintext one in place, or just opens an encrypted one.
+ * elsewhere), encrypts an existing plaintext one in place, or opens a locked encrypted one.
  */
 export async function enableEncryptedVault(): Promise<void> {
   // A draft write that is opening the vault right now finishes first, so nothing is created twice.
@@ -163,25 +176,26 @@ export async function enableEncryptedVault(): Promise<void> {
 
 export type DraftSaveResult = 'saved' | 'unavailable';
 
-/** Writes the draft transcript of a recording that has no patient yet. */
+/**
+ * Writes the draft transcript of a recording that has no patient yet — opening a silent device/browser
+ * key vault if available, but never triggering an OS biometric/PIN authorization prompt. When the
+ * vault requires user authentication (or does not exist yet), the doctor can tap the vault chip or
+ * pick a patient whenever they choose.
+ */
 export async function saveDraftTranscript(
   recordingId: string,
   segments: readonly TranscriptSegment[],
 ): Promise<DraftSaveResult> {
-  if ((await openEncryptedVault()) === 'unavailable') return 'unavailable';
-  const write = (): Promise<void> =>
-    addPatientBlob({
+  if ((await openEncryptedVault()) !== 'encrypted') return 'unavailable';
+  try {
+    await addPatientBlob({
       id: transcriptBlobId(recordingId),
       mimeType: MIME_TYPE,
       bytes: encodeTranscript(recordingId, segments),
     });
-  try {
-    await write();
   } catch (cause) {
-    // A write that raced with another unlock finds the session closed once; open and repeat it.
-    if (!(cause instanceof PatientVaultLockedError)) throw cause;
-    if ((await openEncryptedVault()) === 'unavailable') return 'unavailable';
-    await write();
+    if (cause instanceof PatientVaultLockedError) return 'unavailable';
+    throw cause;
   }
   return 'saved';
 }
@@ -207,8 +221,10 @@ export type StoredTranscript =
   | { readonly status: 'locked' };
 
 export async function readConversationTranscript(recordingId: string): Promise<StoredTranscript> {
-  if (!isPatientVaultUnlocked() && (await openEncryptedVault()) === 'unavailable') {
-    return { status: 'locked' };
+  if (!isPatientVaultUnlocked()) {
+    if ((await openEncryptedVault()) !== 'encrypted') {
+      return { status: 'locked' };
+    }
   }
   const stored = await readPatientBlob(transcriptBlobId(recordingId));
   return stored
@@ -216,9 +232,11 @@ export async function readConversationTranscript(recordingId: string): Promise<S
     : { status: 'none' };
 }
 
-/** Removes the transcript with its recording. A closed vault that cannot open leaves it as is. */
+/** Removes the transcript with its recording. An auth-locked vault leaves it untouched without prompting. */
 export async function deleteConversationTranscript(recordingId: string): Promise<void> {
-  if (!isPatientVaultUnlocked() && (await openEncryptedVault()) === 'unavailable') return;
+  if (!isPatientVaultUnlocked()) {
+    if ((await openEncryptedVault()) !== 'encrypted') return;
+  }
   await deletePatientBlob(transcriptBlobId(recordingId));
 }
 

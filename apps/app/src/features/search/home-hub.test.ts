@@ -40,5 +40,21 @@ describe('home hub grouped modal cards', () => {
     expect(source).toContain('data-testid="home-hub-calendars-trigger"');
     expect(source).toContain('event.stopPropagation()');
     expect(source).toContain('displayedSheet()');
+    expect(source).toContain('data-testid="home-hub-imaging"');
+    expect(source).toContain('Просмотр МРТ и КТ');
+    expect(source).toContain('props.onOpenImaging()');
+  });
+
+  it('shows built-in CT/MRI examples, file picker, and clickable «Моих файлах» link in ImagingViewerEntry', () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'apps/app/src/features/library/ImagingViewerEntry.tsx'),
+      'utf8',
+    );
+    expect(source).toContain('USER_LIBRARY_EXAMPLE_SLOTS');
+    expect(source).toContain('downloadUserLibraryExample');
+    expect(source).toContain('USER_LIBRARY_CATALOG_HASH');
+    expect(source).toContain('imaging-example-');
+    expect(source).toContain("myFilesLink('«Моих файлах»', 'imaging-my-files-link')");
+    expect(source).toContain('onClick={() => props.onOpened()}');
   });
 });

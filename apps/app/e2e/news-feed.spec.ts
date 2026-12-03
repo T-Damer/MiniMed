@@ -380,15 +380,20 @@ test.describe('news feed tab', () => {
     await context.setOffline(false);
     await expect(page.getByTestId('news-offline')).toHaveCount(0);
 
-    // The source is down after a restart: the cache still opens, the failure is stated.
+    // The source is down after a restart: the cache still opens, a compact warning icon appears on
+    // each affected card (no giant banner above the feed), and clicking it explains the failure.
     hosts.setReachable(false);
     await page.reload();
     await expect(page.getByTestId('news-page')).toBeVisible();
     await expect(page.locator('[data-news-item]')).toHaveCount(3);
     await page.getByRole('button', { name: 'Обновить ленту' }).click();
-    await expect(page.getByTestId('news-errors')).toContainText(
+    await expect(page.getByTestId('news-errors')).toHaveCount(0);
+    await expect(page.getByTestId('news-source-error')).toHaveCount(3);
+    await page.getByTestId('news-source-error').first().locator('button').click();
+    await expect(page.getByTestId('news-error-popover')).toContainText(
       'Не удалось связаться с источником',
     );
+    await page.keyboard.press('Escape');
     await expect(page.locator('[data-news-item]')).toHaveCount(3);
 
     // Back up: the refresh brings the new record, unread. The failure toast pauses its timer while
@@ -399,7 +404,7 @@ test.describe('news feed tab', () => {
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Обновить ленту' }).click();
     await expect(page.locator('[data-news-item]')).toHaveCount(4);
-    await expect(page.getByTestId('news-errors')).toHaveCount(0);
+    await expect(page.getByTestId('news-source-error')).toHaveCount(0);
     await expect(page.getByTestId('news-unread-badge')).toHaveText('4');
   });
 

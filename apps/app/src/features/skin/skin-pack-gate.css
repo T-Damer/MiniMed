@@ -1,0 +1,197 @@
+/* Step-1 model download gate shown before photo capture when the skin model is not installed. */
+
+.skin-pack-gate {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel, 1rem);
+  background: var(--theme-surface-raised);
+  animation: skin-rise var(--motion-base) var(--motion-ease-out) both;
+}
+
+.skin-pack-gate__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.skin-pack-gate__badge {
+  display: grid;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 0.75rem;
+  color: var(--theme-accent);
+  background: var(--theme-accent-soft);
+}
+
+.skin-pack-gate__badge-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.skin-pack-gate__titles {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.skin-pack-gate__step {
+  margin: 0;
+  color: var(--theme-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.skin-pack-gate__title {
+  margin: 0;
+  color: var(--theme-text);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.skin-pack-gate__text {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.skin-pack-gate__progress {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.skin-pack-gate__progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--theme-text-muted);
+  font-size: 0.84375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.skin-pack-gate__progress-track {
+  position: relative;
+  height: 0.45rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-accent) 16%, transparent);
+}
+
+.skin-pack-gate__progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--theme-accent);
+  transform: scaleX(var(--skin-gate-fill, 0));
+  transform-origin: left center;
+  transition: transform var(--motion-fast) var(--motion-ease-out);
+}
+
+.skin-pack-gate__progress-fill--indeterminate {
+  width: 40%;
+  animation: skin-gate-indeterminate 1.2s var(--motion-ease) infinite;
+}
+
+.skin-pack-gate__error {
+  margin: 0;
+  color: var(--theme-danger);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.skin-pack-gate__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.skin-pack-offer--primary {
+  border-color: var(--theme-accent);
+  background: var(--theme-accent);
+  color: var(--theme-accent-contrast);
+  cursor: pointer;
+}
+
+.skin-pack-offer__bar--primary {
+  background: color-mix(in srgb, var(--theme-accent-contrast) 22%, transparent);
+}
+
+.skin-pack-gate__atlas {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease);
+}
+
+.skin-pack-gate__atlas:active {
+  transform: scale(0.96);
+}
+
+.skin-pack-gate__atlas:focus-visible,
+.skin-pack-offer--primary:focus-visible {
+  outline: var(--theme-outline-width) solid var(--theme-accent);
+  outline-offset: var(--theme-outline-tight-offset);
+}
+
+.skin-pack-gate__atlas-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .skin-pack-offer--primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--theme-accent) 88%, black);
+  }
+
+  .skin-pack-gate__atlas:hover {
+    background: var(--theme-hover-surface);
+  }
+}
+
+@keyframes skin-gate-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skin-pack-gate__progress-fill {
+    transition: none;
+  }
+
+  .skin-pack-gate__progress-fill--indeterminate {
+    width: 100%;
+    opacity: 0.55;
+    animation: none;
+  }
+}

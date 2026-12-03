@@ -94,10 +94,7 @@ export function PageSkeleton(props: {
   let rootElement: HTMLDivElement | undefined;
 
   onMount(() => {
-    if (
-      !props.variant &&
-      rootElement?.closest('.app-view--document-read, .app-main--document-read')
-    ) {
+    if (!props.variant && rootElement?.closest('.app-view--document-read')) {
       setDetectedReader(true);
     }
   });

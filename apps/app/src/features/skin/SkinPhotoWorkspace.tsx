@@ -20,6 +20,7 @@ import type { HeaderAction } from '@/components/HeaderActions';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
 import { PatientPickerRow } from '@/components/PatientPickerRow';
+import { SkeletonLines } from '@/components/SkeletonLines';
 import { Heading } from '@/components/Text';
 import type { ConditionCatalogEntry } from '@/features/conditions/condition-catalog';
 import { usePatientVaultSnapshot } from '@/features/forms/use-patient-vault-snapshot';
@@ -31,7 +32,7 @@ import {
 } from '@/features/skin/SkinAtlas';
 import { SkinDetailsChips } from '@/features/skin/SkinDetailsChips';
 import { SkinHistorySheet } from '@/features/skin/SkinHistorySheet';
-import { SkinPackOffer } from '@/features/skin/SkinPackOffer';
+import { SkinModelStepGate, SkinPackOffer } from '@/features/skin/SkinPackOffer';
 import { SkinResultCards, SkinStatusLines } from '@/features/skin/SkinResults';
 import { SkinTv } from '@/features/skin/SkinTv';
 import {
@@ -288,6 +289,10 @@ export function SkinPhotoWorkspace(props: {
     },
   ]);
 
+  const checkingModel = (): boolean => state().modelStatus === 'checking' && !pack.installed();
+  const requiresModelDownload = (): boolean =>
+    state().modelStatus === 'missing' && !pack.installed();
+
   return (
     <section class="skin-photo" aria-label="Кожа по фото">
       <Page
@@ -305,103 +310,109 @@ export function SkinPhotoWorkspace(props: {
         help={<SkinHelp />}
       />
 
-      <SkinTv
-        phase={state().phase}
-        photoUrl={photoUrl()}
-        compact={state().phase === 'result'}
-        scanLines={SKIN_SCAN_STATUS_LINES()}
-        onPhoto={(photo) => {
-          session.setPhoto(photo);
-          playFeedback('success', 'light');
-        }}
-        onRetake={() => session.retake()}
-        onAnalyze={() => void session.analyze()}
-      />
+      <Switch>
+        <Match when={checkingModel()}>
+          <SkeletonLines label="Проверяем модель анализа кожи" lines={3} />
+        </Match>
+        <Match when={requiresModelDownload()}>
+          <SkinModelStepGate pack={pack} onOpenAtlas={() => openAtlas(undefined)} />
+        </Match>
+        <Match when={true}>
+          <SkinTv
+            phase={state().phase}
+            photoUrl={photoUrl()}
+            compact={state().phase === 'result'}
+            scanLines={SKIN_SCAN_STATUS_LINES()}
+            onPhoto={(photo) => {
+              session.setPhoto(photo);
+              playFeedback('success', 'light');
+            }}
+            onRetake={() => session.retake()}
+            onAnalyze={() => void session.analyze()}
+          />
 
-      <Show when={state().modelStatus === 'missing' && state().phase !== 'result'}>
-        <SkinPackOffer pack={pack} />
-      </Show>
+          <Show when={state().phase === 'result'}>
+            <div class="skin-photo__results" data-testid="skin-outcome">
+              <Switch>
+                <Match when={state().analysis}>
+                  <Show when={danger()}>
+                    {(summary) => <SkinDangerBanner summary={summary()} onOpen={openAtlas} />}
+                  </Show>
+                  <SkinStatusLines lines={lines()} />
+                  <SkinResultCards
+                    views={views()}
+                    linksFor={linksFor}
+                    busy={state().reranking}
+                    onOpenDocument={(documentId) => openDocumentOverlay(documentId)}
+                    dangerFor={dangerFor}
+                    onOpenAtlas={openAtlas}
+                    listRef={listRef}
+                  />
+                  <SkinDescribedCards
+                    matches={described()}
+                    details={details()}
+                    findings={state().findings}
+                    onOpen={openAtlas}
+                  />
+                </Match>
+                <Match when={state().modelStatus !== 'ready'}>
+                  <p class="skin-note" data-testid="skin-model-missing">
+                    <AppGlyph name="info" class="skin-note__icon" />
+                    <span class="skin-note__text">Модель не найдена</span>
+                    <SkinPackOffer pack={pack} />
+                  </p>
+                </Match>
+                <Match when={state().failed}>
+                  <div class="skin-note" data-testid="skin-failed">
+                    <AppGlyph name="info" class="skin-note__icon" />
+                    <span class="skin-note__text">Не удалось разобрать снимок</span>
+                    <button
+                      type="button"
+                      class="skin-note__button"
+                      onClick={() => void session.analyze()}
+                    >
+                      <AppGlyph name="refresh" class="skin-note__button-icon" />
+                      Повторить
+                    </button>
+                  </div>
+                </Match>
+              </Switch>
+            </div>
+          </Show>
 
-      <Show when={state().phase === 'result'}>
-        <div class="skin-photo__results" data-testid="skin-outcome">
-          <Switch>
-            <Match when={state().analysis}>
+          <PatientPickerRow
+            class="skin-photo__patient"
+            profiles={vault.snapshot()?.profiles ?? []}
+            patientId={patientId()}
+            unlocked={vault.unlocked()}
+            hint="Подставит возраст и пол"
+            onPatientChange={setPatientId}
+            onSnapshotChange={vault.adopt}
+          />
+
+          <SkinDetailsChips details={state().chips} onChange={(next) => session.setChips(next)} />
+
+          <SkinFindingsInput
+            findings={state().findings}
+            onChange={(next) => session.setFindings(next)}
+          />
+
+          {/* Without a ranking on screen the description still works on its own. */}
+          <Show when={!state().analysis && described().length > 0}>
+            <div class="skin-photo__described">
               <Show when={danger()}>
                 {(summary) => <SkinDangerBanner summary={summary()} onOpen={openAtlas} />}
               </Show>
-              <SkinStatusLines lines={lines()} />
-              <SkinResultCards
-                views={views()}
-                linksFor={linksFor}
-                busy={state().reranking}
-                onOpenDocument={(documentId) => openDocumentOverlay(documentId)}
-                dangerFor={dangerFor}
-                onOpenAtlas={openAtlas}
-                listRef={listRef}
-              />
               <SkinDescribedCards
                 matches={described()}
                 details={details()}
                 findings={state().findings}
                 onOpen={openAtlas}
               />
-            </Match>
-            <Match when={state().modelStatus !== 'ready'}>
-              <p class="skin-note" data-testid="skin-model-missing">
-                <AppGlyph name="info" class="skin-note__icon" />
-                <span class="skin-note__text">Модель не найдена</span>
-                <SkinPackOffer pack={pack} />
-              </p>
-            </Match>
-            <Match when={state().failed}>
-              <div class="skin-note" data-testid="skin-failed">
-                <AppGlyph name="info" class="skin-note__icon" />
-                <span class="skin-note__text">Не удалось разобрать снимок</span>
-                <button
-                  type="button"
-                  class="skin-note__button"
-                  onClick={() => void session.analyze()}
-                >
-                  <AppGlyph name="refresh" class="skin-note__button-icon" />
-                  Повторить
-                </button>
-              </div>
-            </Match>
-          </Switch>
-        </div>
-      </Show>
-
-      <PatientPickerRow
-        class="skin-photo__patient"
-        profiles={vault.snapshot()?.profiles ?? []}
-        patientId={patientId()}
-        unlocked={vault.unlocked()}
-        hint="Подставит возраст и пол"
-        onPatientChange={setPatientId}
-        onSnapshotChange={vault.adopt}
-      />
-
-      <SkinDetailsChips details={state().chips} onChange={(next) => session.setChips(next)} />
-
-      <SkinFindingsInput
-        findings={state().findings}
-        onChange={(next) => session.setFindings(next)}
-      />
-
-      {/* Without a ranking on screen the description still works on its own. */}
-      <Show when={!state().analysis && described().length > 0}>
-        <div class="skin-photo__described">
-          <Show when={danger()}>
-            {(summary) => <SkinDangerBanner summary={summary()} onOpen={openAtlas} />}
+            </div>
           </Show>
-          <SkinDescribedCards
-            matches={described()}
-            details={details()}
-            findings={state().findings}
-            onOpen={openAtlas}
-          />
-        </div>
-      </Show>
+        </Match>
+      </Switch>
 
       <SkinAtlasSheet
         open={atlasOpen()}

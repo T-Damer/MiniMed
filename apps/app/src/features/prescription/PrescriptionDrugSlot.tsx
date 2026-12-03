@@ -13,6 +13,8 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { SearchField } from '@/components/SearchField';
 import { SoftBreakText } from '@/components/SoftBreakText';
 import { DrugCatalogOffer } from '@/features/drug-interactions/DrugCatalogOffer';
+import { RecentDrugsStrip, useRecentDrugs } from '@/features/drug-picker/RecentDrugsStrip';
+import type { RecentDrugEntry } from '@/features/drug-picker/recent-drugs';
 import { AtcMatchBadge } from '@/features/medications/AtcMatchBadge';
 import { type DoseCandidate, findDoseCandidates } from './dose-candidates';
 import type { DoseIndex } from './dose-index';
@@ -37,6 +39,7 @@ export function PrescriptionDrugSlot(props: {
   const [query, setQuery] = createSignal('');
   const [suggestions, setSuggestions] = createSignal<readonly DoseCandidate[]>([]);
   const [settledFor, setSettledFor] = createSignal('');
+  const recentDrugs = useRecentDrugs();
   let input: HTMLInputElement | undefined;
 
   onMount(() => {
@@ -67,6 +70,32 @@ export function PrescriptionDrugSlot(props: {
     setSuggestions([]);
     setSettledFor('');
   };
+  const pickRecent = (drug: RecentDrugEntry): void => {
+    const loaded = props.index;
+    if (drug.slug && loaded) {
+      const card = loaded.cardBySlug.get(drug.slug);
+      if (card !== undefined) {
+        if (props.taken(drug.slug)) return;
+        clear();
+        props.onPick({ slug: drug.slug, card, label: drug.name, ownDocumentId: null });
+        return;
+      }
+    }
+    const core = props.core;
+    if (loaded && core) {
+      void findDoseCandidates(core, loaded, drug.name, { limit: 1 }).then(([found]) => {
+        if (found) {
+          if (props.taken(found.slug)) return;
+          clear();
+          props.onPick(found);
+        } else {
+          setQuery(drug.name);
+        }
+      });
+      return;
+    }
+    setQuery(drug.name);
+  };
   const nothingFound = (): boolean =>
     settledFor() !== '' && settledFor() === query().trim() && suggestions().length === 0;
 
@@ -84,6 +113,14 @@ export function PrescriptionDrugSlot(props: {
         onInput={setQuery}
         onClear={clear}
       />
+      <Show when={query().trim().length === 0}>
+        <RecentDrugsStrip
+          drugs={recentDrugs()}
+          isSelected={(drug) => Boolean(drug.slug && props.taken(drug.slug))}
+          onSelect={pickRecent}
+          data-testid="prescription-recent-drugs"
+        />
+      </Show>
       <Show when={suggestions().length > 0}>
         <ul class="prescription__candidates" aria-label="Найденные препараты">
           <For each={suggestions()}>

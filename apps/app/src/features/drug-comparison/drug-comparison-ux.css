@@ -1,0 +1,21 @@
+/* Centered empty-state layout for Drug Comparison: button, recent drugs, and quick-start pairs. */
+.drug-comparison__empty-state {
+  padding: 1.25rem 1rem 1.75rem;
+}
+
+.drug-comparison__starter-stack {
+  display: grid;
+  justify-items: center;
+  gap: 0.95rem;
+  width: 100%;
+}
+
+.drug-comparison__choose--centered {
+  justify-self: center;
+}
+
+.drug-comparison__starter-divider {
+  width: 100%;
+  padding-top: 0.85rem;
+  border-top: var(--theme-border-hairline, 1px) solid var(--theme-border);
+}

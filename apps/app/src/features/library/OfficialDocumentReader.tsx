@@ -8,7 +8,6 @@ import type {
 import {
   createEffect,
   createMemo,
-  createResource,
   createSignal,
   For,
   type JSX,
@@ -789,7 +788,10 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   const [fullTextPending, setFullTextPending] = createSignal(false);
   const [fullTextProgress, setFullTextProgress] = createSignal<number | null>(null);
   const [fullTextError, setFullTextError] = createSignal<string | null>(null);
-  const [mountedSectionCount, setMountedSectionCount] = createSignal(0);
+  const [mountedSlice, setMountedSlice] = createSignal<{
+    readonly versionId: string | undefined;
+    readonly count: number;
+  }>({ versionId: undefined, count: 0 });
   const [renderStage, setRenderStage] = createSignal<'text' | 'tables' | 'links' | 'graphics'>(
     'text',
   );
@@ -870,6 +872,27 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
       : null,
   );
 
+  const initialSliceCount = createMemo(() => {
+    const sections = orderedSections();
+    if (!props.document || sections.length === 0) return 0;
+    const anchorIndex = sectionIndexForAnchor(
+      sections,
+      restoredPosition()?.anchor ?? props.initialAnchor,
+    );
+    return firstSliceCount(sectionWeights(), anchorIndex);
+  });
+  // First slice renders synchronously on the very first frame the document arrives (no empty-paper
+  // flash before the idle batch effect runs); idle slices and jumps raise the count for that version.
+  const mountedSectionCount = createMemo(() => {
+    const sections = orderedSections();
+    if (!props.document || sections.length === 0) return 0;
+    const slice = mountedSlice();
+    const extra = slice.versionId === props.document.versionId ? slice.count : 0;
+    return Math.min(sections.length, Math.max(initialSliceCount(), extra));
+  });
+  const setMountedSectionCount = (count: number): void => {
+    setMountedSlice({ versionId: props.document?.versionId, count });
+  };
   const visibleSections = createMemo(() => orderedSections().slice(0, mountedSectionCount()));
   // Stable node identities keep Solid's <For> from remounting already-rendered
   // sections on every idle batch append.
@@ -890,20 +913,13 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     const sections = orderedSections();
     const document = props.document;
     if (!document || sections.length === 0) {
-      setMountedSectionCount(0);
       return;
     }
 
-    const anchorIndex = sectionIndexForAnchor(
-      sections,
-      restoredPosition()?.anchor ?? props.initialAnchor,
-    );
-    // The first slice is about one screen of text (the place the reader opens at included), so the
-    // title and the first paragraphs paint at once; the rest follows in idle slices of a few pages.
+    // The first slice is already mounted synchronously via `initialSliceCount()`; append the rest
+    // in idle slices of a few pages without touching the DOM when everything already fits.
     const weights = sectionWeights();
-    const initialCount = firstSliceCount(weights, anchorIndex);
-    setMountedSectionCount(initialCount);
-
+    const initialCount = initialSliceCount();
     if (initialCount >= sections.length) return;
 
     let cancelled = false;
@@ -1009,11 +1025,24 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         props.document?.sourceType === 'official_drug_instruction',
     ),
   );
-  const [drugCodebook] = createResource(
-    isMedicationDocument,
-    (wanted) => (wanted ? loadDrugCodebook() : Promise.resolve(null)),
-    { initialValue: peekDrugCodebook() },
-  );
+  // Non-suspending async hydration: reading `drugCodebook()` must never suspend the host's
+  // `<Suspense fallback={<PageSkeleton variant="reader" />}>` and blink the already-rendered reader.
+  const [drugCodebook, setDrugCodebook] = createSignal(peekDrugCodebook());
+  createEffect(() => {
+    if (!isMedicationDocument() || drugCodebook()) return;
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    void loadDrugCodebook().then(
+      (loaded) => {
+        if (!cancelled && loaded) setDrugCodebook(loaded);
+      },
+      (cause: unknown) => {
+        console.warn('Не удалось загрузить справочник препаратов.', cause);
+      },
+    );
+  });
   const compiledDrug = createMemo(() => {
     const loaded = drugCodebook();
     const doc = props.document;
@@ -1057,11 +1086,23 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     const target = parseModulePointerMetadata(doc.metadata)?.targetDocumentId;
     return Boolean(target?.startsWith('kr.rf.'));
   });
-  const [krBriefings] = createResource(
-    isClinicalRecommendationDoc,
-    (wanted) => (wanted ? loadKrBriefings() : Promise.resolve(null)),
-    { initialValue: peekKrBriefings() },
-  );
+  // Non-suspending async hydration so KR briefings never blink the reader back to a skeleton.
+  const [krBriefings, setKrBriefings] = createSignal(peekKrBriefings());
+  createEffect(() => {
+    if (!isClinicalRecommendationDoc() || krBriefings()) return;
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    void loadKrBriefings().then(
+      (loaded) => {
+        if (!cancelled && loaded) setKrBriefings(loaded);
+      },
+      (cause: unknown) => {
+        console.warn('Не удалось загрузить краткие справки КР.', cause);
+      },
+    );
+  });
   const activeKrBriefing = createMemo(() => {
     const loaded = krBriefings();
     const doc = props.document;
@@ -1707,7 +1748,11 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         </Show>
       }
       showLayout={Boolean(props.document) && !props.openError}
-      outlineEnabled={!props.document || orderedSections().length > 1}
+      outlineEnabled={
+        !props.document ||
+        Boolean(props.substanceInstructionPending) ||
+        orderedSections().length > 1
+      }
       pages={pageModel}
       loadingBody={
         <>
@@ -1736,7 +1781,9 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
       }
       outlineNav={
         <Show
-          when={props.document}
+          when={
+            props.document && !(props.substanceInstructionPending && orderedSections().length === 0)
+          }
           fallback={
             <Show when={!props.openError && !props.modulePointer}>
               <PageSkeletonOutline />
@@ -2063,22 +2110,24 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                           />
                         }
                       />
-                      <DrugQuickLinks
-                        links={screen().links}
-                        compactUnified={true}
-                        highlightedTradeName={props.highlightedTradeName}
-                        onSelectProduct={(product) => props.onSelectMedicationProduct?.(product)}
-                        onOpenSubstance={(link) => {
-                          if (link.target.kind === 'substance-card') {
-                            props.onSelectMedicationProduct?.(undefined);
-                            return;
-                          }
-                          openDocumentOverlay(link.target.documentId, null, {
-                            preferSummary: true,
-                          });
-                        }}
-                        onOpenGroup={(group) => openMedicationCatalogSearch(group.query)}
-                      />
+                      <Suspense>
+                        <DrugQuickLinks
+                          links={screen().links}
+                          compactUnified={true}
+                          highlightedTradeName={props.highlightedTradeName}
+                          onSelectProduct={(product) => props.onSelectMedicationProduct?.(product)}
+                          onOpenSubstance={(link) => {
+                            if (link.target.kind === 'substance-card') {
+                              props.onSelectMedicationProduct?.(undefined);
+                              return;
+                            }
+                            openDocumentOverlay(link.target.documentId, null, {
+                              preferSummary: true,
+                            });
+                          }}
+                          onOpenGroup={(group) => openMedicationCatalogSearch(group.query)}
+                        />
+                      </Suspense>
                       <Show when={recipeOpen()}>
                         <Suspense>
                           <DrugRecipeSheet
@@ -2213,12 +2262,14 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                   </Suspense>
                 </Show>
 
-                <AtcCodeSheet
-                  code={headerAtcCode()}
-                  focus="main"
-                  open={headerAtcOpen()}
-                  onClose={() => setHeaderAtcOpen(false)}
-                />
+                <Suspense>
+                  <AtcCodeSheet
+                    code={headerAtcCode()}
+                    focus="main"
+                    open={headerAtcOpen()}
+                    onClose={() => setHeaderAtcOpen(false)}
+                  />
+                </Suspense>
 
                 <Show when={activeKrBriefing()}>
                   {(briefing) => (

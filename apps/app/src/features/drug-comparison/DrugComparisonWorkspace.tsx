@@ -29,6 +29,8 @@ import type { DrugItem } from '@/features/drug-interactions/interaction-check';
 import { loadInteractionIndex } from '@/features/drug-interactions/interaction-load';
 import type { PrintPair } from '@/features/drug-interactions/interaction-print';
 import { type PairView, printPairs } from '@/features/drug-interactions/interaction-view';
+import { RecentDrugsStrip, useRecentDrugs } from '@/features/drug-picker/RecentDrugsStrip';
+import { type RecentDrugEntry, recordRecentDrug } from '@/features/drug-picker/recent-drugs';
 import { loadAtcNames } from '@/features/medications/atc-names';
 import { joinProductAndSubstance } from '@/features/medications/drug-label';
 import { displayDrugName } from '@/features/medications/drug-screen';
@@ -68,6 +70,7 @@ import {
   sectionRowViews,
 } from './comparison-view';
 import '@/styles/drug-comparison.css';
+import './drug-comparison-ux.css';
 
 const QUICK_PAIR_CANDIDATES: readonly (readonly [string, string])[] = [
   ['Ибупрофен', 'Нимесулид'],
@@ -116,17 +119,37 @@ export function DrugComparisonWorkspace(props: {
   const [pairs, setPairs] = createSignal<readonly PairView[]>([]);
   const [pairModules, setPairModules] = createSignal<readonly string[]>([]);
   const [pickerOpen, setPickerOpen] = createSignal(false);
+  const recentDrugs = useRecentDrugs();
 
   const itemId = (drug: Pick<FoundDrug, 'slug' | 'product'>): string =>
     drug.product ? `${drug.slug}|${drug.product}` : drug.slug;
   const hasDrug = (drug: FoundDrug): boolean => items().some((item) => item.id === itemId(drug));
+  const isRecentSelected = (drug: RecentDrugEntry): boolean =>
+    Boolean(
+      drug.slug &&
+        items().some((item) => item.id === drug.slug || item.id.startsWith(`${drug.slug}|`)),
+    );
+  const availableRecentDrugs = createMemo(() =>
+    recentDrugs().filter((drug) => !isRecentSelected(drug)),
+  );
 
-  const addDrug = (drug: FoundDrug, typed?: string): void => {
+  const addDrug = (
+    drug: FoundDrug,
+    typed?: string,
+    options?: { readonly record?: boolean },
+  ): void => {
     const loaded = index();
     const card = loaded?.cardBySlug.get(drug.slug);
     if (!loaded || card === undefined) return;
     const name = displayDrugName(loaded.asset.cards[card]?.n ?? drug.slug);
     const label = joinProductAndSubstance(drug.product ?? null, name);
+    if (options?.record !== false) {
+      recordRecentDrug({
+        name: drug.product ?? name,
+        slug: drug.slug,
+        product: drug.product,
+      });
+    }
     setItems((current) =>
       current.length >= MAX_DRUGS || current.some((item) => item.id === itemId(drug))
         ? current
@@ -144,6 +167,17 @@ export function DrugComparisonWorkspace(props: {
             },
           ],
     );
+  };
+  const pickRecent = (drug: RecentDrugEntry): void => {
+    const loaded = index();
+    if (drug.slug && loaded?.cardBySlug.has(drug.slug)) {
+      addDrug({ slug: drug.slug, label: drug.name, product: drug.product ?? null });
+      return;
+    }
+    void resolveDrugName(props.core, drug.name).then((found) => {
+      if (found) addDrug(found);
+      else setQuery(drug.name);
+    });
   };
   const removeItem = (id: string): void => {
     setItems((current) => current.filter((item) => item.id !== id));
@@ -165,12 +199,14 @@ export function DrugComparisonWorkspace(props: {
     void (async () => {
       for (const value of props.initialDrugs) {
         const { slug, product } = decodeDrug(value);
-        if (loaded.cardBySlug.has(slug)) addDrug({ slug, product, label: slug });
+        if (loaded.cardBySlug.has(slug)) {
+          addDrug({ slug, product, label: slug }, undefined, { record: false });
+        }
       }
       const missing: string[] = [];
       for (const name of props.initialNames) {
         const found = await resolveDrugName(core, name);
-        if (found) addDrug(found, name);
+        if (found) addDrug(found, name, { record: false });
         else missing.push(name);
       }
       setUnresolved(missing);
@@ -454,6 +490,20 @@ export function DrugComparisonWorkspace(props: {
             setSearching(false);
           }}
         />
+        <Show
+          when={
+            items().length >= MIN_DRUGS &&
+            items().length < MAX_DRUGS &&
+            query().trim().length === 0 &&
+            availableRecentDrugs().length > 0
+          }
+        >
+          <RecentDrugsStrip
+            drugs={availableRecentDrugs()}
+            onSelect={pickRecent}
+            data-testid="comparison-picker-recent-drugs"
+          />
+        </Show>
         <Show when={index.loading}>
           <p class="drug-comparison__status" role="status" data-testid="comparison-index-loading">
             <AsciiSpinner class="drug-comparison__status-spinner" />
@@ -566,6 +616,7 @@ export function DrugComparisonWorkspace(props: {
           <Show when={!resolving()}>
             <div class="drug-comparison__starter" data-testid="comparison-empty">
               <EmptyState
+                class="drug-comparison__empty-state"
                 glyph="pill"
                 title={
                   items().length === 0
@@ -578,41 +629,58 @@ export function DrugComparisonWorkspace(props: {
                     : `Можно добавить ещё до ${MAX_DRUGS - items().length} препаратов или выбрать аналог из той же группы АТХ.`
                 }
                 actions={
-                  <Show when={index()}>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      class="drug-comparison__choose"
-                      data-testid="comparison-choose"
-                      icon={<AppGlyph name="plus" />}
-                      onClick={() => setPickerOpen(true)}
-                    >
-                      {items().length === 0 ? 'Выбрать препарат' : 'Выбрать второй препарат'}
-                    </Button>
-                  </Show>
+                  <div class="drug-comparison__starter-stack">
+                    <Show when={index()}>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        class="drug-comparison__choose drug-comparison__choose--centered"
+                        data-testid="comparison-choose"
+                        icon={<AppGlyph name="plus" />}
+                        onClick={() => setPickerOpen(true)}
+                      >
+                        {items().length === 0 ? 'Выбрать препарат' : 'Выбрать второй препарат'}
+                      </Button>
+                    </Show>
+                    <Show when={recentDrugs().length > 0}>
+                      <div class="drug-comparison__starter-divider">
+                        <RecentDrugsStrip
+                          align="center"
+                          drugs={recentDrugs()}
+                          isSelected={isRecentSelected}
+                          disabled={items().length >= MAX_DRUGS}
+                          onSelect={pickRecent}
+                          data-testid="comparison-recent-drugs"
+                        />
+                      </div>
+                    </Show>
+                    <Show when={items().length === 0 && quickPairs().length > 0}>
+                      <section
+                        class="drug-comparison__examples drug-comparison__starter-divider"
+                        aria-label="Примеры сравнения"
+                      >
+                        <span class="drug-comparison__examples-label">Быстрый старт</span>
+                        <div class="drug-comparison__examples-list">
+                          <For each={quickPairs()}>
+                            {(pair) => (
+                              <button
+                                type="button"
+                                class="drug-comparison__example-chip"
+                                onClick={() => {
+                                  addDrug(pair.first);
+                                  addDrug(pair.second);
+                                }}
+                              >
+                                {pair.first.label} ↔ {pair.second.label}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                      </section>
+                    </Show>
+                  </div>
                 }
               />
-              <Show when={items().length === 0 && quickPairs().length > 0}>
-                <section class="drug-comparison__examples" aria-label="Примеры сравнения">
-                  <span class="drug-comparison__examples-label">Быстрый старт</span>
-                  <div class="drug-comparison__examples-list">
-                    <For each={quickPairs()}>
-                      {(pair) => (
-                        <button
-                          type="button"
-                          class="drug-comparison__example-chip"
-                          onClick={() => {
-                            addDrug(pair.first);
-                            addDrug(pair.second);
-                          }}
-                        >
-                          {pair.first.label} ↔ {pair.second.label}
-                        </button>
-                      )}
-                    </For>
-                  </div>
-                </section>
-              </Show>
             </div>
           </Show>
         }

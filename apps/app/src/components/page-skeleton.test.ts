@@ -70,4 +70,10 @@ describe('loading screens', () => {
     expect(pending).toBeGreaterThan(0);
     expect(lines).toBeGreaterThanOrEqual(pending);
   });
+
+  it('auto-detects the reader skeleton only inside .app-view--document-read, never from .app-main--document-read', () => {
+    const skeleton = readFileSync(join(SOURCE, 'components/PageSkeleton.tsx'), 'utf8');
+    expect(skeleton).toContain("closest('.app-view--document-read')");
+    expect(skeleton).not.toContain('app-main--document-read');
+  });
 });

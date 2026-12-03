@@ -8,6 +8,7 @@ import { createMemo, For, type JSX, Show } from 'solid-js';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { ConditionTermPopover } from '@/features/medications/codebook/ConditionTermPopover';
 import { decodeTermRef, routeLabelRu } from '@/features/medications/codebook/drug-codebook-load';
 import {
   cleanAndDedupeCodebookTerms,
@@ -15,6 +16,7 @@ import {
   localizeRegimenIndication,
 } from '@/features/medications/codebook/drug-unified-model';
 import { pluralRu } from '@/i18n/labels';
+import { afterLayersClosed } from '@/state/history-layer';
 
 import '@/features/medications/codebook/drug-form-modal.css';
 
@@ -246,19 +248,29 @@ export function DrugFormModal(props: {
                             <span class="drug-form-modal__list-label">{item.label}</span>
                             <Show when={code()}>
                               {(icd) => (
-                                <button
-                                  type="button"
-                                  class="drug-form-modal__icd-chip"
-                                  title={[
+                                <ConditionTermPopover
+                                  term={item}
+                                  dict={props.dict}
+                                  drugName={props.drugName}
+                                  contextKind="indications"
+                                  triggerClass="drug-form-modal__icd-chip"
+                                  triggerTitle={[
                                     item.icd10 ? `МКБ-10: ${item.icd10}` : null,
                                     item.icd11?.[0] ? `МКБ-11: ${item.icd11[0]}` : null,
                                   ]
                                     .filter(Boolean)
                                     .join(' · ')}
-                                  onClick={() => props.onOpenIcd?.(icd())}
+                                  onOpenIcd={
+                                    props.onOpenIcd
+                                      ? (targetCode) => {
+                                          props.onClose();
+                                          afterLayersClosed(() => props.onOpenIcd?.(targetCode));
+                                        }
+                                      : undefined
+                                  }
                                 >
                                   МКБ {icd()}
-                                </button>
+                                </ConditionTermPopover>
                               )}
                             </Show>
                           </div>

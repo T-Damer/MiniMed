@@ -137,6 +137,7 @@ function SaveMark(props: { readonly state: TranscriptSaveState }): JSX.Element {
 const OFFER_ACTION: Readonly<Record<VaultOffer, string>> = {
   create: 'Создать хранилище',
   encrypt: 'Зашифровать хранилище',
+  unlock: 'Открыть хранилище',
 };
 
 const OFFER_HINT: Readonly<Record<VaultOffer, string>> = {
@@ -144,6 +145,8 @@ const OFFER_HINT: Readonly<Record<VaultOffer, string>> = {
     'Беседа останется только на экране. Хранилище шифрует текст ключом этого устройства и сохраняет его сразу.',
   encrypt:
     'Карточки пациентов лежат без шифрования. Мы зашифруем их ключом этого устройства и сохраним текст.',
+  unlock:
+    'Беседа останется на экране. Откройте хранилище, чтобы сразу сохранять зашифрованный текст.',
 };
 
 /**
@@ -368,7 +371,10 @@ function RecorderWindow(): JSX.Element {
           unlocked={patients.snapshot() !== null}
           hint="Запись попадёт в карту пациента"
           onPatientChange={(id) => conversationSession.linkPatient(id)}
-          onSnapshotChange={patients.setSnapshot}
+          onSnapshotChange={(snapshot) => {
+            patients.setSnapshot(snapshot);
+            void conversationSession.retryTranscriptSave();
+          }}
         />
         <Show when={failure()}>
           <p class="recorder-window__error" role="alert">

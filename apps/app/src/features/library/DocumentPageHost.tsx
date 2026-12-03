@@ -91,6 +91,11 @@ import {
 import { loadSubstanceFallback } from '@/features/medications/substance-fallback';
 import { withoutRegistrySections } from '@/features/medications/substance-reading';
 import {
+  extractTradeNameRedirectHint,
+  findPointerDocumentIdForTarget,
+  isDocumentNotFoundError,
+} from '@/features/medications/trade-name-resolution';
+import {
   type ClinicalEditionLink,
   clinicalEditionNotice,
 } from '@/features/modules/clinical-editions';
@@ -151,13 +156,20 @@ import { stepHistoryBackOnce } from '@/state/history-layer';
 import { perfMark, perfSpan } from '@/state/perf-log';
 import { coreServesInstalledSet } from '@/state/search-data-version';
 
-const OfficialDocumentReader = lazy(() =>
-  import('@/features/library/OfficialDocumentReader').then(
+let officialReaderModulePromise:
+  | Promise<{
+      default: typeof import('@/features/library/OfficialDocumentReader').OfficialDocumentReader;
+    }>
+  | undefined;
+const loadOfficialDocumentReader = () => {
+  officialReaderModulePromise ??= import('@/features/library/OfficialDocumentReader').then(
     ({ OfficialDocumentReader: component }) => ({
       default: component,
     }),
-  ),
-);
+  );
+  return officialReaderModulePromise;
+};
+const OfficialDocumentReader = lazy(loadOfficialDocumentReader);
 const UserDocumentReader = lazy(() =>
   import('@/features/library/UserDocumentReader').then(({ UserDocumentReader: component }) => ({
     default: component,
@@ -348,7 +360,14 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
    * takes this text instead of reading it again behind the new module's other reads.
    */
   let preparedTarget:
-    | { readonly core: MedicalCore; readonly document: MedicalDocument }
+    | {
+        readonly core: MedicalCore;
+        readonly document: MedicalDocument;
+        readonly instruction?: {
+          readonly product: MedicationProduct;
+          readonly document: MedicalDocument;
+        };
+      }
     | undefined;
   let officialLoadGeneration = 0;
   let requestedIdentityKey = '';
@@ -562,24 +581,45 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       return;
     }
 
+    let core = props.getCore();
+    const handedOver =
+      core && preparedTarget?.core === core && preparedTarget.document.id === documentId
+        ? preparedTarget
+        : undefined;
+    preparedTarget = undefined;
+
     loadingDocumentId = documentId;
     performance.mark('minimed:reader:open');
     requestedIdentityKey = identityKey;
     const generation = ++officialLoadGeneration;
     const current = () => generation === officialLoadGeneration;
     loadedOfficialRequestId = null;
-    setOpenError(null);
-    setModulePointer(null);
-    setModulePointerInstallError(null);
-    setModulePointerPending(false);
-    setModulePointerProgress(null);
-    setEditionError(null);
-    setSupplementalPanels([]);
-    setClinicalMedicationLinks([]);
-    setDocument(undefined);
-    // The target is named at once from what the app already knows; only an unknown one waits.
-    const earlyTitle = earlyDocumentTitle(documentId);
-    setPendingTitle(earlyTitle ?? OPENING_DOCUMENT_TITLE);
+    const earlyTitle = handedOver
+      ? displayDocumentTitle(handedOver.document)
+      : earlyDocumentTitle(documentId);
+    batch(() => {
+      setOpenError(null);
+      setModulePointer(null);
+      setModulePointerInstallError(null);
+      setModulePointerPending(false);
+      setModulePointerProgress(null);
+      setEditionError(null);
+      setSupplementalPanels([]);
+      setClinicalMedicationLinks([]);
+      // When a pointer or trade-name redirect already fetched the target document, adopt it
+      // synchronously instead of blanking to `undefined` (prevents a double-skeleton blink).
+      if (handedOver) {
+        if (handedOver.instruction) {
+          setSubstanceInstruction(handedOver.instruction);
+        }
+        setDocument(handedOver.document);
+        setPendingTitle(undefined);
+      } else {
+        setDocument(undefined);
+        // The target is named at once from what the app already knows; only an unknown one waits.
+        setPendingTitle(earlyTitle ?? OPENING_DOCUMENT_TITLE);
+      }
+    });
     const openingTrail = trail();
     const openingCrumb = openingTrail?.crumbs.at(-1);
     if (
@@ -591,7 +631,6 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       setTrail(updateCurrentCrumbTitle(openingTrail, earlyTitle));
     }
 
-    let core = props.getCore();
     if (!core) {
       loadingDocumentId = null;
       setOpenError('Локальный поиск ещё не готов.');
@@ -670,52 +709,54 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     try {
       // Read the selected document before queuing catalog SQL on the same worker/native owner.
       // Merely awaiting it first is insufficient when the catalog request was already dispatched.
-      const handedOver = preparedTarget;
-      preparedTarget = undefined;
       const readStartedAt = performance.now();
       const endRead = perfSpan('reader.initial-read');
       let direct: Awaited<ReturnType<typeof readInstalledSubstance>>;
-      let requested = await (async () => {
-        try {
-          if (handedOver?.core === core && handedOver.document.id === documentId) {
-            return ok(handedOver.document);
-          }
-          if (!selectedMedicationProduct && !expectedIdentity) {
-            direct = await readInstalledSubstance(documentId);
-            if (direct) return ok(direct.source);
-          }
-          const initial = await core.getDocument(documentId);
-          const attachInstalled = props.ensureInstalledModules ?? props.reconnectContent;
-          if (
-            !current() ||
-            initial.ok ||
-            initial.error.code !== 'CONTENT_NOT_FOUND' ||
-            !attachInstalled ||
-            coreServesInstalledSet()
-          )
-            return initial;
+      let requested = handedOver
+        ? ok(handedOver.document)
+        : await (async () => {
+            try {
+              if (!selectedMedicationProduct && !expectedIdentity) {
+                direct = await readInstalledSubstance(documentId);
+                if (direct) return ok(direct.source);
+              }
+              const initial = await core.getDocument(documentId);
+              const attachInstalled = props.ensureInstalledModules ?? props.reconnectContent;
+              if (
+                !current() ||
+                initial.ok ||
+                !isDocumentNotFoundError(initial.error) ||
+                !attachInstalled ||
+                coreServesInstalledSet()
+              )
+                return initial;
 
-          const staged = await readStagedDocument(documentId);
-          if (!current()) return initial;
-          if (staged) return ok(staged);
-          // On a base-first start, join the in-flight attachment before asking for navigation
-          // listings. A direct link into an installed pack can then open on its first attempt.
-          await attachInstalled();
-          const refreshed = props.getCore();
-          if (!current() || !refreshed) return initial;
-          core = refreshed;
-          return await core.getDocument(documentId);
-        } finally {
-          performance.measure('minimed:reader:initial-read', { start: readStartedAt });
-          endRead();
-        }
-      })();
+              const staged = await readStagedDocument(documentId);
+              if (!current()) return initial;
+              if (staged) return ok(staged);
+              // On a base-first start, join the in-flight attachment before asking for navigation
+              // listings. A direct link into an installed pack can then open on its first attempt.
+              await attachInstalled();
+              const refreshed = props.getCore();
+              if (!current() || !refreshed) return initial;
+              core = refreshed;
+              return await core.getDocument(documentId);
+            } finally {
+              performance.measure('minimed:reader:initial-read', { start: readStartedAt });
+              endRead();
+            }
+          })();
+      if (handedOver) {
+        performance.measure('minimed:reader:initial-read', { start: readStartedAt });
+        endRead();
+      }
       if (!current()) return;
       const requestedPointer = requested.ok
         ? parseModulePointerMetadata(requested.value.metadata)
         : null;
       const canFollowPointer =
         requestedPointer && !expectedIdentity && requestedPointer.targetDocumentId !== documentId;
+      let pointerPaintedEarly = false;
       if (canFollowPointer) {
         // A verified active store can answer an exact ID without the expensive navigation list.
         const target = await core.getDocument(requestedPointer.targetDocumentId);
@@ -729,7 +770,67 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
           openPreparedTarget(core, resolved, requested.ok ? requested.value : undefined)
         )
           return;
+        // Target is not installed locally: if the module runtime is already warm and confirms
+        // the pack is not installed, paint the pointer + codebook card right away instead of
+        // waiting on `listDocuments(core)` (~20 000 entries).
+        const warmRuntime = peekContentModuleRuntime();
+        if (warmRuntime && requested.ok) {
+          const pointerDocument = requested.value;
+          const earlyResolution = resolveModulePointer(
+            requestedPointer,
+            warmRuntime.getCatalog(),
+            warmRuntime.listInstalled(),
+          );
+          if (earlyResolution.state !== 'installed') {
+            batch(() => {
+              setModulePointer(earlyResolution);
+              showText(pointerDocument);
+            });
+            pointerPaintedEarly = true;
+          }
+        }
       }
+      const tryRedirectTradeNameToCanonicalMnn = async (
+        owner: MedicalCore,
+        value: MedicalDocument,
+        candidates: readonly string[],
+        tradeName: string,
+      ): Promise<boolean> => {
+        for (const candidateId of candidates) {
+          if (!candidateId || candidateId === value.id) continue;
+          const directMnn = await readInstalledSubstance(candidateId);
+          if (!current()) return true;
+          if (directMnn) {
+            preparedTarget = {
+              core: owner,
+              document: directMnn.source,
+              instruction: directMnn.instruction,
+            };
+            queueHighlightedTradeName(directMnn.source.id, tradeName);
+            openDocumentOverlay(directMnn.source.id, null, {
+              preferSummary: true,
+              replace: true,
+              title: displayDocumentTitle(directMnn.source),
+            });
+            rememberHighlightedTradeName(directMnn.source.id, tradeName);
+            return true;
+          }
+          const mnnResult = await owner.getDocument(candidateId);
+          if (!current()) return true;
+          if (mnnResult.ok) {
+            preparedTarget = { core: owner, document: mnnResult.value };
+            queueHighlightedTradeName(mnnResult.value.id, tradeName);
+            openDocumentOverlay(mnnResult.value.id, null, {
+              preferSummary: true,
+              replace: true,
+              title: displayDocumentTitle(mnnResult.value),
+            });
+            rememberHighlightedTradeName(mnnResult.value.id, tradeName);
+            return true;
+          }
+        }
+        return false;
+      };
       // A pointer that only redirects has no body yet. Clinical summaries paint immediately so
       // iOS PWA is not left on a blank reader while the full-text sibling is looked up.
       const paintBeforeHandover = shouldPaintOfficialDocumentBeforeHandover({
@@ -738,33 +839,32 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       if (requested.ok) {
         const value = requested.value;
         assertIdentityDocumentTarget(value, expectedIdentity);
-        // If the user opened a branded trade-name instruction directly from search and its
-        // metadata already names the canonical INN substance card, redirect BEFORE painting
-        // 35 sections of the wrong document (eliminates 500ms+ stutter + reader double-open flicker).
-        if (
-          !selectedMedicationProduct &&
-          !expectedIdentity &&
-          (value.sourceType === 'official_drug_instruction' ||
-            value.sourceType === 'allmed_reference')
-        ) {
-          const meta = value.metadata;
-          const directMnnId =
-            (typeof meta['linkedMnnDocumentId'] === 'string' && meta['linkedMnnDocumentId']) ||
-            (typeof meta['mnnDocumentId'] === 'string' && meta['mnnDocumentId']) ||
-            null;
-          const rawTrade =
-            (typeof meta['tradeName'] === 'string' && meta['tradeName'].trim()) ||
-            value.title
-              .replace(/:\s*(?:инструкция|общая характеристика|листок-вкладыш).*$/iu, '')
-              .trim();
-          if (directMnnId && directMnnId !== value.id && rawTrade) {
-            queueHighlightedTradeName(directMnnId, rawTrade);
-            openDocumentOverlay(directMnnId, null, { preferSummary: true, replace: true });
-            rememberHighlightedTradeName(directMnnId, rawTrade);
-            return;
+        // Opening a branded trade-name instruction or Allmed monograph directly from search
+        // redirects to its canonical INN substance card ONLY when that INN card is actually
+        // readable in the active store (passed via `preparedTarget` so there is zero double-read
+        // or skeleton blink). When the INN module is not installed, stay on the already-loaded
+        // trade-name document immediately instead of redirecting into a missing target.
+        if (!selectedMedicationProduct && !expectedIdentity) {
+          const hint = extractTradeNameRedirectHint(value);
+          if (hint) {
+            if (
+              hint.candidateMnnIds.length > 0 &&
+              (await tryRedirectTradeNameToCanonicalMnn(
+                core,
+                value,
+                hint.candidateMnnIds,
+                hint.tradeName,
+              ))
+            ) {
+              return;
+            }
+            if (!current()) return;
+            if (!highlightedTradeName()) {
+              setHighlightedTradeName(hint.tradeName);
+            }
           }
         }
-        if (paintBeforeHandover) {
+        if (paintBeforeHandover && !pointerPaintedEarly) {
           batch(() => {
             const instruction = direct?.instruction;
             if (instruction) {
@@ -900,11 +1000,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       }
       if (!current()) return;
       if (!result.ok) {
-        // The message is the fallback: the error may cross a worker boundary without its code.
-        const notFound =
-          result.error.code === 'CONTENT_NOT_FOUND' ||
-          result.error.message.includes('Document not found');
-        if (!notFound) {
+        if (!isDocumentNotFoundError(result.error)) {
           setOpenError(userFacingOpenError(result.error.message));
           return;
         }
@@ -918,6 +1014,26 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
           expectedIdentity,
         );
         if (resolution) {
+          const pointerId = !expectedIdentity
+            ? findPointerDocumentIdForTarget(listed, documentId)
+            : null;
+          if (pointerId) {
+            const pointerDoc = await core.getDocument(pointerId);
+            if (!current()) return;
+            if (pointerDoc.ok) {
+              batch(() => {
+                setModulePointer(resolution);
+                if (resolution.state === 'installed') {
+                  setModulePointerInstallError(
+                    'Набор установлен, но полный документ недоступен. Повторите подключение в разделе скачивания.',
+                  );
+                }
+                showText(pointerDoc.value);
+              });
+              loadedOfficialRequestId = documentId;
+              return;
+            }
+          }
           setModulePointer(resolution);
           const member = runtime
             .getCatalog()
@@ -936,54 +1052,39 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         return;
       }
       assertIdentityDocumentTarget(result.value, expectedIdentity);
-      // Opening a branded trade-name document directly from search («Торендо») lands on its
-      // canonical INN substance page («Рисперидон») with that trade name highlighted in the list.
-      if (
-        !selectedMedicationProduct &&
-        !expectedIdentity &&
-        (result.value.sourceType === 'official_drug_instruction' ||
-          result.value.sourceType === 'allmed_reference')
-      ) {
-        const meta = result.value.metadata;
-        const rawTrade =
-          (typeof meta['tradeName'] === 'string' && meta['tradeName'].trim()) ||
-          result.value.title
-            .replace(/:\s*(?:инструкция|общая характеристика|листок-вкладыш).*$/iu, '')
-            .trim();
-        const rawInn =
-          (typeof meta['standardizedInn'] === 'string' && meta['standardizedInn'].trim()) ||
-          (typeof meta['inn'] === 'string' && meta['inn'].trim()) ||
-          '';
-        const directMnnId =
-          (typeof meta['linkedMnnDocumentId'] === 'string' &&
-          availableIds.has(meta['linkedMnnDocumentId'])
-            ? meta['linkedMnnDocumentId']
-            : null) ??
-          (typeof meta['mnnDocumentId'] === 'string' && availableIds.has(meta['mnnDocumentId'])
-            ? meta['mnnDocumentId']
-            : null);
-        const normInn = rawInn.toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').trim();
-        const matchedMnn =
-          directMnnId ??
-          (normInn
-            ? (listed.find((item) => {
-                if (!item.id.startsWith('esklp.mnn.')) return false;
-                const itemInn = (
-                  typeof item.metadata?.['standardizedInn'] === 'string'
-                    ? item.metadata['standardizedInn']
-                    : item.title
-                )
-                  .toLocaleLowerCase('ru-RU')
-                  .replaceAll('ё', 'е')
-                  .trim();
-                return itemInn === normInn;
-              })?.id ?? null)
-            : null);
-        if (matchedMnn && matchedMnn !== result.value.id && rawTrade) {
-          queueHighlightedTradeName(matchedMnn, rawTrade);
-          openDocumentOverlay(matchedMnn, null, { preferSummary: true, replace: true });
-          rememberHighlightedTradeName(matchedMnn, rawTrade);
-          return;
+      // Fallback for trade-name documents whose INN matches a different ЕСКЛП slug in `listed`:
+      // redirect only after confirming the canonical substance card is readable, handing it over
+      // via `preparedTarget` so the reader never blinks or lands on an uninstalled target.
+      if (!selectedMedicationProduct && !expectedIdentity) {
+        const hint = extractTradeNameRedirectHint(result.value);
+        if (hint?.normalizedInn) {
+          const matchedMnn =
+            listed.find((item) => {
+              if (!item.id.startsWith('esklp.mnn.')) return false;
+              const itemInn = (
+                typeof item.metadata?.['standardizedInn'] === 'string'
+                  ? item.metadata['standardizedInn']
+                  : item.title
+              )
+                .toLocaleLowerCase('ru-RU')
+                .replaceAll('ё', 'е')
+                .trim();
+              return itemInn === hint.normalizedInn;
+            })?.id ?? null;
+          if (
+            matchedMnn &&
+            matchedMnn !== result.value.id &&
+            !hint.candidateMnnIds.includes(matchedMnn) &&
+            (await tryRedirectTradeNameToCanonicalMnn(
+              core,
+              result.value,
+              [matchedMnn],
+              hint.tradeName,
+            ))
+          ) {
+            return;
+          }
+          if (!current()) return;
         }
       }
       showText(result.value);
@@ -1056,25 +1157,38 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     }
     const core = props.getCore();
     if (!core) {
+      setMedicationReadingMode('short');
       toast.error('Локальный поиск ещё не готов.');
       return;
     }
     setMedicationReadingMode('instruction');
     if (instructionDocument()?.id === instructionId) return;
     setInstructionDocument(undefined);
-    const result = await core.getDocument(instructionId);
-    if (
-      medicationReadingMode() !== 'instruction' ||
-      medicationProduct()?.instructionDocumentId !== instructionId
-    ) {
-      return;
+    try {
+      const result = await core.getDocument(instructionId);
+      if (
+        medicationReadingMode() !== 'instruction' ||
+        medicationProduct()?.instructionDocumentId !== instructionId
+      ) {
+        return;
+      }
+      if (!result.ok) {
+        setMedicationReadingMode('short');
+        toast.error(`Инструкция не открылась. ${userFacingOpenError(result.error.message)}`);
+        return;
+      }
+      setInstructionDocument(result.value);
+    } catch (cause) {
+      if (
+        medicationReadingMode() === 'instruction' &&
+        medicationProduct()?.instructionDocumentId === instructionId
+      ) {
+        setMedicationReadingMode('short');
+        toast.error(
+          `Инструкция не открылась. ${cause instanceof Error ? userFacingOpenError(cause.message) : 'Не удалось прочитать документ.'}`,
+        );
+      }
     }
-    if (!result.ok) {
-      setMedicationReadingMode('short');
-      toast.error(`Инструкция не открылась. ${userFacingOpenError(result.error.message)}`);
-      return;
-    }
-    setInstructionDocument(result.value);
   };
   let productSwitchGeneration = 0;
   /**
@@ -1338,9 +1452,11 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const current = document();
     return current ? withoutRegistrySections(current) : undefined;
   });
+  // While a trade name's instruction is being read, keep the already-loaded substance card on
+  // screen instead of dropping to `undefined` and flashing a second skeleton.
   const shownDocument = (): MedicalDocument | undefined =>
     showsInstruction()
-      ? instructionDocument()
+      ? (instructionDocument() ?? registryFreeDocument())
       : (shownSubstanceInstruction()?.document ?? registryFreeDocument());
   // A scanned instruction is shown without its empty chunks, doubled sentences and scrap headings
   // (`scan-text-tidy.ts`); one tidy copy per document, so the reader sees a stable object.
@@ -1673,6 +1789,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     }
     const currentTrail = syncTrail(parsed);
     if (parsed.kind === 'official') {
+      void loadOfficialDocumentReader();
       void loadOfficial(parsed);
       return;
     }
@@ -1714,9 +1831,11 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const current = route();
     return current?.kind === 'user' ? current.documentId : null;
   };
-  const officialDocumentId = (): string | null => {
+  // Key by canonical identity so a pointer → installed document handover upgrades in place without
+  // unmounting and remounting the reader (no double-skeleton blink).
+  const officialReaderKey = (): string | null => {
     const current = route();
-    return current?.kind === 'official' ? current.documentId : null;
+    return current?.kind === 'official' ? canonicalDocumentId(current.documentId) : null;
   };
   const userPageIndex = (): number | undefined => {
     const current = route();
@@ -1755,8 +1874,8 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
               </Suspense>
             )}
           </Show>
-          <Show when={officialDocumentId()} keyed>
-            <Suspense fallback={<PageSkeleton variant="reader" />}>
+          <Suspense fallback={<PageSkeleton variant="reader" />}>
+            <Show when={officialReaderKey()} keyed>
               <OfficialDocumentReader
                 core={props.getCore()}
                 document={readerDocument()}
@@ -1813,8 +1932,8 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
                 onOpenEdition={(target) => void openClinicalEdition(target)}
                 onRequestFullText={requestFullText}
               />
-            </Suspense>
-          </Show>
+            </Show>
+          </Suspense>
         </>
       </Show>
     </>

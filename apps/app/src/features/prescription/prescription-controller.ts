@@ -13,6 +13,7 @@ import type {
 import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js';
 
 import { cardDisplayName } from '@/features/drug-interactions/drug-candidates';
+import { recordRecentDrug } from '@/features/drug-picker/recent-drugs';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
 import { createDraftAutosave } from '@/state/draft-write-ahead';
 import {
@@ -380,6 +381,7 @@ export function createPrescriptionController(
 
   const addCandidate = (candidate: DoseCandidate): string => {
     const id = nextId();
+    recordRecentDrug({ name: candidate.label, slug: candidate.slug });
     commit({
       ...draft(),
       status: 'draft',
@@ -391,10 +393,12 @@ export function createPrescriptionController(
     const loaded = index.value();
     if (loaded && !loaded.cardBySlug.has(slug)) return null;
     const id = nextId();
+    const label = cardDisplayName(slug);
+    recordRecentDrug({ name: label, slug });
     commit({
       ...draft(),
       status: 'draft',
-      items: [...draft().items, newItem(id, slug, cardDisplayName(slug))],
+      items: [...draft().items, newItem(id, slug, label)],
     });
     return id;
   };

@@ -9,6 +9,7 @@ import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { formatCompactMinAgeYears } from '@/features/medication-safety/age-limits';
+import { ConditionTermPopover } from '@/features/medications/codebook/ConditionTermPopover';
 import { DrugFormModal } from '@/features/medications/codebook/DrugFormModal';
 import {
   type DecodedTerm,
@@ -16,6 +17,8 @@ import {
   decodeTermRef,
   routeLabelRu,
 } from '@/features/medications/codebook/drug-codebook-load';
+import type { ConditionTermContextKind } from '@/features/medications/codebook/drug-unified-model';
+import { afterLayersClosed } from '@/state/history-layer';
 
 import '@/features/medications/codebook/drug-codebook-summary.css';
 
@@ -43,6 +46,9 @@ interface IconTile {
 
 function DecodedTermList(props: {
   readonly items: readonly DecodedTerm[];
+  readonly dict: DrugCodebookDictionary;
+  readonly drugName: string;
+  readonly contextKind: ConditionTermContextKind;
   readonly onOpenIcd?: ((code: string) => void) | undefined;
 }): JSX.Element {
   return (
@@ -62,16 +68,17 @@ function DecodedTermList(props: {
                 when={targetCode()}
                 fallback={<span class="drug-cb-sheet__label">{item.label}</span>}
               >
-                {(code) => (
-                  <button
-                    type="button"
-                    class="drug-cb-sheet__link"
-                    title={tooltip()}
-                    onClick={() => props.onOpenIcd?.(code())}
-                  >
-                    {item.label}
-                  </button>
-                )}
+                <ConditionTermPopover
+                  term={item}
+                  dict={props.dict}
+                  drugName={props.drugName}
+                  contextKind={props.contextKind}
+                  triggerClass="drug-cb-sheet__link"
+                  triggerTitle={tooltip()}
+                  onOpenIcd={props.onOpenIcd}
+                >
+                  {item.label}
+                </ConditionTermPopover>
               </Show>
             </li>
           );
@@ -382,28 +389,119 @@ export function DrugCodebookSummary(props: {
       >
         <div class="drug-cb-sheet" data-testid="drug-cb-detail-modal">
           <Show when={openSheet() === 'indications'}>
-            <DecodedTermList items={indications()} onOpenIcd={props.onOpenIcd} />
+            <DecodedTermList
+              items={indications()}
+              dict={props.dict}
+              drugName={props.drug.inn}
+              contextKind="indications"
+              onOpenIcd={
+                props.onOpenIcd
+                  ? (code) => {
+                      setOpenSheet(null);
+                      afterLayersClosed(() => props.onOpenIcd?.(code));
+                    }
+                  : undefined
+              }
+            />
           </Show>
           <Show when={openSheet() === 'contraindications'}>
-            <DecodedTermList items={contraindications()} onOpenIcd={props.onOpenIcd} />
+            <DecodedTermList
+              items={contraindications()}
+              dict={props.dict}
+              drugName={props.drug.inn}
+              contextKind="contraindications"
+              onOpenIcd={
+                props.onOpenIcd
+                  ? (code) => {
+                      setOpenSheet(null);
+                      afterLayersClosed(() => props.onOpenIcd?.(code));
+                    }
+                  : undefined
+              }
+            />
           </Show>
           <Show when={openSheet() === 'caution'}>
-            <DecodedTermList items={caution()} onOpenIcd={props.onOpenIcd} />
+            <DecodedTermList
+              items={caution()}
+              dict={props.dict}
+              drugName={props.drug.inn}
+              contextKind="caution"
+              onOpenIcd={
+                props.onOpenIcd
+                  ? (code) => {
+                      setOpenSheet(null);
+                      afterLayersClosed(() => props.onOpenIcd?.(code));
+                    }
+                  : undefined
+              }
+            />
           </Show>
           <Show when={openSheet() === 'adverse'}>
-            <DecodedTermList items={adverse()} onOpenIcd={props.onOpenIcd} />
+            <DecodedTermList
+              items={adverse()}
+              dict={props.dict}
+              drugName={props.drug.inn}
+              contextKind="adverse"
+              onOpenIcd={
+                props.onOpenIcd
+                  ? (code) => {
+                      setOpenSheet(null);
+                      afterLayersClosed(() => props.onOpenIcd?.(code));
+                    }
+                  : undefined
+              }
+            />
           </Show>
           <Show when={openSheet() === 'redFlags'}>
-            <DecodedTermList items={redFlags()} onOpenIcd={props.onOpenIcd} />
+            <DecodedTermList
+              items={redFlags()}
+              dict={props.dict}
+              drugName={props.drug.inn}
+              contextKind="redFlags"
+              onOpenIcd={
+                props.onOpenIcd
+                  ? (code) => {
+                      setOpenSheet(null);
+                      afterLayersClosed(() => props.onOpenIcd?.(code));
+                    }
+                  : undefined
+              }
+            />
           </Show>
           <Show when={openSheet() === 'monitoring'}>
             <Show when={monitoring().length > 0}>
               <h3 class="drug-cb-sheet__subhead">Мониторинг</h3>
-              <DecodedTermList items={monitoring()} onOpenIcd={props.onOpenIcd} />
+              <DecodedTermList
+                items={monitoring()}
+                dict={props.dict}
+                drugName={props.drug.inn}
+                contextKind="monitoring"
+                onOpenIcd={
+                  props.onOpenIcd
+                    ? (code) => {
+                        setOpenSheet(null);
+                        afterLayersClosed(() => props.onOpenIcd?.(code));
+                      }
+                    : undefined
+                }
+              />
             </Show>
             <Show when={avoidWith().length > 0}>
               <h3 class="drug-cb-sheet__subhead">Нежелательные сочетания</h3>
-              <DecodedTermList items={avoidWith()} onOpenIcd={props.onOpenIcd} />
+              <DecodedTermList
+                items={avoidWith()}
+                dict={props.dict}
+                drugName={props.drug.inn}
+                contextKind="avoid"
+                onOpenIcd={
+                  props.onOpenIcd
+                    ? (code) => {
+                        setOpenSheet(null);
+                        afterLayersClosed(() => props.onOpenIcd?.(code));
+                      }
+                    : undefined
+                }
+              />
             </Show>
           </Show>
           <Show when={openSheet() === 'effects'}>

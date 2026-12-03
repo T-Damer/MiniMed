@@ -3,6 +3,8 @@ import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { cardDisplayName } from '@/features/drug-interactions/drug-candidates';
+import { recordRecentDrug } from '@/features/drug-picker/recent-drugs';
 import { notesPrescriptionPath } from '@/features/notes/notes-routing';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
 import { createQuietResource } from '@/state/quiet-resource';
@@ -91,7 +93,10 @@ function DoseCardBody(props: {
               title="Рецепт"
               data-testid="dose-card-recipe"
               icon={<AppGlyph name="prescription" />}
-              onClick={() => setRecipeOpen(true)}
+              onClick={() => {
+                recordRecentDrug({ name: cardDisplayName(props.slug), slug: props.slug });
+                setRecipeOpen(true);
+              }}
             />
           </span>
         </header>
@@ -110,6 +115,7 @@ function DoseCardBody(props: {
           class="prescription__link prescription-card__open"
           href={toolPath()}
           data-testid="dose-card-open"
+          onClick={() => recordRecentDrug({ name: cardDisplayName(props.slug), slug: props.slug })}
         >
           Оформить рецепт
         </a>

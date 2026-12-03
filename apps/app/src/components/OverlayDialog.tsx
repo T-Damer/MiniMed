@@ -12,14 +12,14 @@ import { Portal } from 'solid-js/web';
 import { AppGlyph } from '@/components/AppGlyph';
 import { lockBodyScroll } from '@/components/body-scroll-lock';
 import { NavBack } from '@/components/NavBack';
-import { NARROW_VIEWPORT_QUERY } from '@/components/narrow-viewport';
 import { playExitGhost } from '@/components/overlay-ghost';
 import { ScrollIndicator } from '@/components/ScrollIndicator';
 import { SkeletonLines } from '@/components/SkeletonLines';
 import {
   classifySheetDragTarget,
+  isHorizontalGesture,
   isSheetScrollAtTop,
-  SHEET_DRAG_START_PX,
+  isVerticalPullDown,
   sheetBackdropFactor,
   sheetDragOffset,
   sheetDragShouldClose,
@@ -108,9 +108,10 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
   let drag:
     | {
         readonly origin: 'immediate' | 'at-top';
-        readonly startX: number;
-        readonly startY: number;
-        readonly startTime: number;
+        readonly target: EventTarget | null;
+        anchorX: number;
+        anchorY: number;
+        anchorTime: number;
         readonly id: number;
         readonly pointerType: string;
         engaged: boolean;
@@ -118,6 +119,17 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
         engagedTime: number;
       }
     | undefined;
+  /** Suppresses a stray click on a card/button inside the sheet right after a pull-down gesture. */
+  let suppressNextClick = false;
+  let suppressClickTimer: number | undefined;
+
+  const armClickSuppression = (): void => {
+    suppressNextClick = true;
+    window.clearTimeout(suppressClickTimer);
+    suppressClickTimer = window.setTimeout(() => {
+      suppressNextClick = false;
+    }, 120);
+  };
   // The dialog stays mounted after `open` turns false until its exit animation has played.
   const [mounted, setMounted] = createSignal(props.open);
   const [closing, setClosing] = createSignal(false);
@@ -263,27 +275,27 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
     props.onClose();
   };
 
-  const canDragSheet = (): boolean =>
-    presentation() === 'sheet' && dismissible() && window.matchMedia(NARROW_VIEWPORT_QUERY).matches;
+  const canDragSheet = (): boolean => presentation() === 'sheet' && dismissible();
 
   const backdropFactor = (): number =>
     dragOffset() > 0 ? sheetBackdropFactor(dragOffset(), dragPanelHeight()) : 1;
 
-  // Pull-to-close anywhere on a dismissible sheet at phone width (like native iOS sheets):
-  // the grip/header drag immediately; the scrollable body hands off to a pull once scrolled to top.
+  // Pull-to-close anywhere on a dismissible sheet (like native iOS sheets):
+  // the grip/header drag immediately; any body or scroll area lets normal scrolling run while
+  // scrolled down and hands off seamlessly to pulling once every scrollable ancestor reaches top.
   const startDrag = (event: PointerEvent): void => {
     if (!event.isPrimary || event.button !== 0) return;
     if (!canDragSheet()) return;
     const origin = classifySheetDragTarget(event.target);
     if (origin === 'never') return;
-    if (origin === 'at-top' && !isSheetScrollAtTop(event.target, panel ?? null)) return;
     const immediate = origin === 'immediate';
     setDragPanelHeight(panel?.getBoundingClientRect().height ?? 0);
     drag = {
       origin,
-      startX: event.clientX,
-      startY: event.clientY,
-      startTime: event.timeStamp,
+      target: event.target,
+      anchorX: event.clientX,
+      anchorY: event.clientY,
+      anchorTime: event.timeStamp,
       id: event.pointerId,
       pointerType: event.pointerType,
       engaged: immediate,
@@ -303,21 +315,30 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
   const moveDrag = (event: PointerEvent): void => {
     if (!drag || event.pointerId !== drag.id) return;
     if (!drag.engaged) {
-      const dx = event.clientX - drag.startX;
-      const dy = event.clientY - drag.startY;
-      // Moving up or sideways belongs to scrolling or inner horizontal controls.
-      if (dy < -4 || Math.abs(dx) > Math.max(10, Math.abs(dy))) {
+      if (!isSheetScrollAtTop(drag.target, panel ?? null)) {
+        // Still scrolling back to the top: keep tracking so pulling past scrollTop 0 reacts immediately.
+        drag.anchorX = event.clientX;
+        drag.anchorY = event.clientY;
+        drag.anchorTime = event.timeStamp;
+        return;
+      }
+      const dx = event.clientX - drag.anchorX;
+      const dy = event.clientY - drag.anchorY;
+      if (dy < 0) {
+        drag.anchorX = event.clientX;
+        drag.anchorY = event.clientY;
+        drag.anchorTime = event.timeStamp;
+        return;
+      }
+      if (isHorizontalGesture(dx, dy)) {
         drag = undefined;
         return;
       }
-      if (dy < SHEET_DRAG_START_PX) return;
-      if (!isSheetScrollAtTop(event.target, panel ?? null)) {
-        drag = undefined;
-        return;
-      }
+      if (!isVerticalPullDown(dx, dy)) return;
       drag.engaged = true;
       drag.engagedY = event.clientY;
       drag.engagedTime = event.timeStamp;
+      if (drag.pointerType === 'mouse') window.getSelection()?.removeAllRanges();
       try {
         panel?.setPointerCapture(event.pointerId);
       } catch {
@@ -336,6 +357,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
     drag = undefined;
     setDragging(false);
     if (!wasEngaged) return;
+    if (offset > 0) armClickSuppression();
     // A sheet released to close leaves from where the finger let go, not from its resting place.
     if (!cancelled && close) closeDialog();
     else setDragOffset(0);
@@ -354,7 +376,8 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
   };
 
   // Non-passive touchmove on the sheet panel prevents iOS Safari/PWA from rubber-banding or
-  // firing pointercancel once a downward pull from the body has engaged.
+  // firing pointercancel once a downward pull from the body has engaged, and suppresses a stray
+  // click if a pull-down started on a button or link inside the sheet.
   createEffect(() => {
     if (!mounted() || presentation() !== 'sheet') return;
     const targetPanel = panel;
@@ -362,8 +385,10 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
     let touchState:
       | {
           readonly id: number;
-          readonly startX: number;
-          readonly startY: number;
+          readonly target: EventTarget | null;
+          anchorX: number;
+          anchorY: number;
+          anchorTime: number;
           readonly origin: 'immediate' | 'at-top';
           engaged: boolean;
           engagedY: number;
@@ -388,7 +413,6 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
       if (!touch) return;
       const origin = classifySheetDragTarget(event.target);
       if (origin === 'never') return;
-      if (origin === 'at-top' && !isSheetScrollAtTop(event.target, targetPanel)) return;
       setDragPanelHeight(targetPanel.getBoundingClientRect().height);
       const immediate = origin === 'immediate';
       // Cancel pointer-side drag tracking as soon as a touch drag starts so pointerup and touchend
@@ -396,8 +420,10 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
       drag = undefined;
       touchState = {
         id: touch.identifier,
-        startX: touch.clientX,
-        startY: touch.clientY,
+        target: event.target,
+        anchorX: touch.clientX,
+        anchorY: touch.clientY,
+        anchorTime: event.timeStamp,
         origin,
         engaged: immediate,
         engagedY: touch.clientY,
@@ -411,17 +437,27 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
       const touch = findTouch(event.touches, touchState.id);
       if (!touch) return;
       if (!touchState.engaged) {
-        const dx = touch.clientX - touchState.startX;
-        const dy = touch.clientY - touchState.startY;
-        if (dy < -4 || Math.abs(dx) > Math.max(10, Math.abs(dy))) {
+        if (!isSheetScrollAtTop(touchState.target, targetPanel)) {
+          // Scroll area is still moving back to top: refresh the anchor so reaching scrollTop 0
+          // transitions smoothly into pulling the sheet down without lifting the finger.
+          touchState.anchorX = touch.clientX;
+          touchState.anchorY = touch.clientY;
+          touchState.anchorTime = event.timeStamp;
+          return;
+        }
+        const dx = touch.clientX - touchState.anchorX;
+        const dy = touch.clientY - touchState.anchorY;
+        if (dy < 0) {
+          touchState.anchorX = touch.clientX;
+          touchState.anchorY = touch.clientY;
+          touchState.anchorTime = event.timeStamp;
+          return;
+        }
+        if (isHorizontalGesture(dx, dy)) {
           touchState = undefined;
           return;
         }
-        if (dy < SHEET_DRAG_START_PX) return;
-        if (!isSheetScrollAtTop(event.target, targetPanel)) {
-          touchState = undefined;
-          return;
-        }
+        if (!isVerticalPullDown(dx, dy)) return;
         touchState.engaged = true;
         touchState.engagedY = touch.clientY;
         touchState.engagedTime = event.timeStamp;
@@ -445,19 +481,32 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
       drag = undefined;
       setDragging(false);
       if (!wasEngaged) return;
+      if (offset > 0) armClickSuppression();
       if (event.type !== 'touchcancel' && close) closeDialog();
       else setDragOffset(0);
+    };
+
+    const onClickCapture = (event: MouseEvent): void => {
+      if (!suppressNextClick) return;
+      suppressNextClick = false;
+      window.clearTimeout(suppressClickTimer);
+      event.preventDefault();
+      event.stopPropagation();
     };
 
     targetPanel.addEventListener('touchstart', onTouchStart, { passive: true });
     targetPanel.addEventListener('touchmove', onTouchMove, { passive: false });
     targetPanel.addEventListener('touchend', onTouchEnd, { passive: true });
     targetPanel.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    targetPanel.addEventListener('click', onClickCapture, true);
     onCleanup(() => {
+      window.clearTimeout(suppressClickTimer);
+      suppressNextClick = false;
       targetPanel.removeEventListener('touchstart', onTouchStart);
       targetPanel.removeEventListener('touchmove', onTouchMove);
       targetPanel.removeEventListener('touchend', onTouchEnd);
       targetPanel.removeEventListener('touchcancel', onTouchEnd);
+      targetPanel.removeEventListener('click', onClickCapture, true);
     });
   });
 

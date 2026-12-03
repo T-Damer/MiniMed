@@ -14,19 +14,35 @@ vi.mock('@/state/patient-vault', () => ({
   unlockPatientVault: vi.fn(),
 }));
 vi.mock('@/state/patient-vault-native', () => ({
+  isNativePatientVaultAuthAvailable: vi.fn(),
   isNativePatientVaultKeychainAvailable: vi.fn(),
   isPatientVaultNativePlatform: vi.fn(),
 }));
 
 import {
+  addPatientBlob,
+  createPatientVault,
+  isPatientVaultUnlocked,
+  patientVaultStorageMode,
+  unlockPatientVault,
+} from '@/state/patient-vault';
+import {
+  isNativePatientVaultAuthAvailable,
+  isNativePatientVaultKeychainAvailable,
+  isPatientVaultNativePlatform,
+} from '@/state/patient-vault-native';
+import {
   createTranscriptSaver,
   type DraftSaveResult,
   decodeTranscript,
   encodeTranscript,
+  readConversationTranscript,
+  saveDraftTranscript,
   TRANSCRIPT_SAVE_DELAY_MS,
   type TranscriptSaveState,
   transcriptBlobId,
   transcriptEventText,
+  vaultOffer,
 } from './conversation-transcript';
 
 /** Untimed segments from plain lines: the saver and the note text do not look at times. */
@@ -212,5 +228,42 @@ describe('createTranscriptSaver', () => {
     saver.cancel();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe('deferred vault authorization', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(isPatientVaultNativePlatform).mockReturnValue(true);
+    vi.mocked(isNativePatientVaultKeychainAvailable).mockResolvedValue(true);
+    vi.mocked(isNativePatientVaultAuthAvailable).mockResolvedValue(true);
+  });
+
+  it('never prompts to unlock or create an auth-bound native vault when saving or reading while locked', async () => {
+    vi.mocked(isPatientVaultUnlocked).mockReturnValue(false);
+    vi.mocked(patientVaultStorageMode).mockResolvedValue('native-keychain');
+
+    expect(await saveDraftTranscript('conv-1', seg('Привет'))).toBe('unavailable');
+    expect(await readConversationTranscript('conv-1')).toEqual({ status: 'locked' });
+    expect(unlockPatientVault).not.toHaveBeenCalled();
+    expect(createPatientVault).not.toHaveBeenCalled();
+    expect(addPatientBlob).not.toHaveBeenCalled();
+
+    // First run on an auth-capable phone: never auto-creates (would trigger biometric/PIN prompt).
+    vi.mocked(patientVaultStorageMode).mockResolvedValue(undefined);
+    expect(await saveDraftTranscript('conv-1', seg('Привет'))).toBe('unavailable');
+    expect(createPatientVault).not.toHaveBeenCalled();
+  });
+
+  it('offers unlock when an encrypted vault is locked, and saves once already unlocked', async () => {
+    vi.mocked(patientVaultStorageMode).mockResolvedValue('native-keychain');
+    vi.mocked(isPatientVaultUnlocked).mockReturnValue(false);
+    expect(await vaultOffer()).toBe('unlock');
+
+    vi.mocked(isPatientVaultUnlocked).mockReturnValue(true);
+    expect(await vaultOffer()).toBeUndefined();
+    expect(await saveDraftTranscript('conv-1', seg('Привет'))).toBe('saved');
+    expect(addPatientBlob).toHaveBeenCalledTimes(1);
+    expect(unlockPatientVault).not.toHaveBeenCalled();
   });
 });

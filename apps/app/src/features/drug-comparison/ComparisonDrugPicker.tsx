@@ -15,6 +15,8 @@ import { AsciiSpinner } from '@/components/AsciiSpinner';
 import { ListGroup, ListRow } from '@/components/ListRow';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { SearchField } from '@/components/SearchField';
+import { RecentDrugsStrip, useRecentDrugs } from '@/features/drug-picker/RecentDrugsStrip';
+import type { RecentDrugEntry } from '@/features/drug-picker/recent-drugs';
 import { AtcMatchBadge } from '@/features/medications/AtcMatchBadge';
 import type { AtcNameCatalog } from '@/features/medications/atc-code';
 import { breakableDrugName } from '@/features/medications/drug-label';
@@ -96,6 +98,18 @@ export function ComparisonDrugPicker(props: {
   const [found, setFound] = createSignal<readonly FoundDrug[]>([]);
   const [searched, setSearched] = createSignal('');
   const [searching, setSearching] = createSignal(false);
+  const recentDrugs = useRecentDrugs();
+  const isRecentChosen = (drug: RecentDrugEntry): boolean => {
+    if (!drug.slug) return false;
+    return props.chosen({ slug: drug.slug, label: drug.name, product: drug.product ?? null });
+  };
+  const pickRecent = (drug: RecentDrugEntry): void => {
+    if (drug.slug && props.index.cardBySlug.has(drug.slug)) {
+      props.onPick({ slug: drug.slug, label: drug.name, product: drug.product ?? null });
+      return;
+    }
+    setQuery(drug.name);
+  };
   createEffect(() => {
     if (!props.open) {
       setQuery('');
@@ -165,36 +179,45 @@ export function ComparisonDrugPicker(props: {
         <Show
           when={typing()}
           fallback={
-            <Show
-              when={suggestions()}
-              fallback={
-                <Show when={popularDrugs().length > 0}>
+            <>
+              <RecentDrugsStrip
+                drugs={recentDrugs()}
+                isSelected={isRecentChosen}
+                disabled={props.full}
+                onSelect={pickRecent}
+                data-testid="comparison-sheet-recent-drugs"
+              />
+              <Show
+                when={suggestions()}
+                fallback={
+                  <Show when={popularDrugs().length > 0}>
+                    <ComparisonDrugRows
+                      index={props.index}
+                      names={props.names}
+                      drugs={popularDrugs()}
+                      heading="Частые препараты"
+                      label="Частые препараты"
+                      chosen={props.chosen}
+                      full={props.full}
+                      onPick={props.onPick}
+                    />
+                  </Show>
+                }
+              >
+                {(list) => (
                   <ComparisonDrugRows
                     index={props.index}
                     names={props.names}
-                    drugs={popularDrugs()}
-                    heading="Частые препараты"
-                    label="Частые препараты"
+                    drugs={list().drugs}
+                    heading={list().group.name}
+                    label={`Группа «${list().group.name}»`}
                     chosen={props.chosen}
                     full={props.full}
                     onPick={props.onPick}
                   />
-                </Show>
-              }
-            >
-              {(list) => (
-                <ComparisonDrugRows
-                  index={props.index}
-                  names={props.names}
-                  drugs={list().drugs}
-                  heading={list().group.name}
-                  label={`Группа «${list().group.name}»`}
-                  chosen={props.chosen}
-                  full={props.full}
-                  onPick={props.onPick}
-                />
-              )}
-            </Show>
+                )}
+              </Show>
+            </>
           }
         >
           <Show

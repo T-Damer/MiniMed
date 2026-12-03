@@ -18,6 +18,17 @@
   background: var(--paper-light);
   box-shadow: 0 1.25rem 3rem rgb(29 27 22 / 22%);
   transform: translateY(var(--sheet-drag, 0));
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.overlay-dialog.overlay-dialog--dragging {
+  transition: none;
+  user-select: none;
+}
+
+.overlay-backdrop.overlay-backdrop--dragging {
+  animation: none;
+  transition: none;
 }
 
 /* One definite row the size of the backdrop's content box: the sheet's 100% resolves against it. */
@@ -98,16 +109,6 @@
     border-radius: 1.125rem 1.125rem 0 0;
     box-shadow: 0 -0.5rem 2rem rgb(29 27 22 / 22%);
     animation: overlay-sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .overlay-dialog.overlay-dialog--dragging {
-    transition: none;
-  }
-
-  .overlay-backdrop.overlay-backdrop--dragging {
-    animation: none;
-    transition: none;
   }
 
   /* Slides down from wherever it is, including part-way down a pull. */

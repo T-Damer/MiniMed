@@ -15,6 +15,8 @@ import { Page } from '@/components/Page';
 import { SoftBreakText } from '@/components/SoftBreakText';
 import { Heading } from '@/components/Text';
 import { MAX_COMPARED_NAMES } from '@/features/drug-comparison/comparison-query';
+import { RecentDrugsStrip, useRecentDrugs } from '@/features/drug-picker/RecentDrugsStrip';
+import { type RecentDrugEntry, recordRecentDrug } from '@/features/drug-picker/recent-drugs';
 import { notesDrugComparisonPath, notesDrugInteractionsPath } from '@/features/notes/notes-routing';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
 import { openDocumentOverlay } from '@/state/document-navigation';
@@ -22,9 +24,11 @@ import { buildOfficialDocumentHash } from '@/state/document-route';
 import { replaceToolUrl } from '@/state/tool-url-state';
 import { DrugSlot, type DrugSuggestion, namesAlcohol } from './DrugSlot';
 import { cardDisplayName, type DrugCandidate, resolveTypedName } from './drug-candidates';
+import { InteractionEmptyPreview } from './InteractionEmptyPreview';
 import { InteractionPairsPanel } from './InteractionPairs';
 import { ALCOHOL_ITEM_ID, type DrugItem } from './interaction-check';
 import { loadInteractionIndex } from './interaction-load';
+import { shouldShowInteractionPreview } from './interaction-preview';
 import { INTERACTION_NOTICE } from './interaction-print';
 import { ALCOHOL_QUERY_NAME } from './interaction-query';
 import '@/styles/drug-interactions.css';
@@ -65,6 +69,8 @@ export function DrugInteractionWorkspace(props: {
   const [items, setItems] = createSignal<readonly DrugItem[]>([]);
   const [unresolved, setUnresolved] = createSignal<readonly string[]>([]);
   const [resolving, setResolving] = createSignal(props.initialNames.length > 0);
+  const [slotQuery, setSlotQuery] = createSignal('');
+  const recentDrugs = useRecentDrugs();
 
   /** The drugs (not alcohol) that can be sent to «Сравнение препаратов». */
   const comparable = (): readonly DrugItem[] => items().filter((item) => item.kind === 'drug');
@@ -76,7 +82,14 @@ export function DrugInteractionWorkspace(props: {
         : [...current, item],
     );
   };
-  const addCandidate = (candidate: DrugCandidate, typed?: string): void => {
+  const addCandidate = (
+    candidate: DrugCandidate,
+    typed?: string,
+    options?: { readonly record?: boolean },
+  ): void => {
+    if (options?.record !== false) {
+      recordRecentDrug({ name: candidate.label, slug: candidate.slug });
+    }
     addItem({
       id: candidate.slug,
       kind: 'drug',
@@ -89,6 +102,7 @@ export function DrugInteractionWorkspace(props: {
     });
   };
   const removeItem = (id: string): void => {
+    setSlotQuery('');
     setItems((current) => current.filter((item) => item.id !== id));
   };
 
@@ -103,7 +117,9 @@ export function DrugInteractionWorkspace(props: {
     void (async () => {
       for (const slug of props.initialCards) {
         const card = loaded.cardBySlug.get(slug);
-        if (card !== undefined) addCandidate({ slug, card, label: cardDisplayName(slug) });
+        if (card !== undefined) {
+          addCandidate({ slug, card, label: cardDisplayName(slug) }, undefined, { record: false });
+        }
       }
       const missing: string[] = [];
       for (const name of props.initialNames) {
@@ -117,7 +133,7 @@ export function DrugInteractionWorkspace(props: {
         }
         const found = await resolveTypedName(core, loaded, name);
         if (found.length === 0) missing.push(name);
-        for (const candidate of found) addCandidate(candidate, name);
+        for (const candidate of found) addCandidate(candidate, name, { record: false });
       }
       setUnresolved(missing);
       setResolving(false);
@@ -141,14 +157,52 @@ export function DrugInteractionWorkspace(props: {
 
   const [focusNext, setFocusNext] = createSignal(false);
   const pick = (suggestion: DrugSuggestion): void => {
+    setSlotQuery('');
     setFocusNext(true);
     if (suggestion.kind === 'alcohol') addItem(alcoholItem());
     else addCandidate(suggestion.candidate);
+  };
+  const pickRecent = (drug: RecentDrugEntry): void => {
+    const loaded = index();
+    if (!loaded) return;
+    setSlotQuery('');
+    setFocusNext(true);
+    if (drug.slug) {
+      const card = loaded.cardBySlug.get(drug.slug);
+      if (card !== undefined) {
+        addCandidate({ slug: drug.slug, card, label: drug.name });
+        return;
+      }
+    }
+    const core = props.core;
+    if (!core) return;
+    void resolveTypedName(core, loaded, drug.name).then((found) => {
+      const [first] = found;
+      if (first) addCandidate(first);
+    });
+  };
+  const openExamplePair = (slugs: readonly [string, string]): void => {
+    const loaded = index();
+    if (!loaded) return;
+    setSlotQuery('');
+    for (const slug of slugs) {
+      const card = loaded.cardBySlug.get(slug);
+      if (card !== undefined) {
+        addCandidate({ slug, card, label: cardDisplayName(slug) });
+      }
+    }
   };
   /** A fresh field for every change of the chosen drugs, so the next one slides in. */
   const nextSlot = createMemo(() =>
     items().length < MAX_PICKED && !resolving() ? { position: items().length } : null,
   );
+  const showEmptyPreview = (): boolean =>
+    shouldShowInteractionPreview({
+      itemCount: items().length,
+      unresolvedCount: unresolved().length,
+      resolving: resolving(),
+      query: slotQuery(),
+    });
 
   return (
     <section class="drug-interactions" aria-label="Взаимодействие препаратов">
@@ -276,12 +330,25 @@ export function DrugInteractionWorkspace(props: {
               taken={hasItem}
               entering={slot.position > 0}
               focusOnMount={focusNext() && slot.position > 0}
+              onQueryChange={setSlotQuery}
               onPick={pick}
               onContentChanged={onContentChanged}
             />
           )}
         </Show>
+        <Show when={nextSlot() !== null && slotQuery().trim().length === 0}>
+          <RecentDrugsStrip
+            drugs={recentDrugs()}
+            isSelected={(drug) => Boolean(drug.slug && hasItem(drug.slug))}
+            onSelect={pickRecent}
+            data-testid="interaction-recent-drugs"
+          />
+        </Show>
       </section>
+
+      <Show when={showEmptyPreview()}>
+        <InteractionEmptyPreview ready={Boolean(index())} onOpenExample={openExamplePair} />
+      </Show>
 
       <Show when={items().length >= MAX_ITEMS}>
         <p class="drug-interactions__hint">Достигнут предел в {MAX_ITEMS} препаратов.</p>

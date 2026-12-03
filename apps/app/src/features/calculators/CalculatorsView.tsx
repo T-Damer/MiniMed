@@ -440,6 +440,7 @@ function CalculatorSectionCard(props: {
   return (
     <ListRow
       class="calculator-section"
+      mainClass="calculator-section__main"
       data-testid={`calculator-section-${props.section.id}`}
       icon={props.section.icon}
       tone={props.section.tone}

@@ -1,5 +1,28 @@
 /* Live download progress inside calculator section rows, section headers, and cards. */
 
+/* Full-row hover and press feedback across both the row label and its download action button. */
+.calculator-section {
+  transition: background-color var(--theme-motion-control);
+}
+
+.calculator-section:has(.calculator-section__main:active) {
+  background: color-mix(in srgb, var(--theme-accent) 18%, transparent);
+}
+
+.calculator-section__main.list-row__main--button:active {
+  background: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .calculator-section:hover {
+    background: var(--theme-hover-surface);
+  }
+
+  .calculator-section__main.list-row__main--button:hover:not(:disabled) {
+    background: transparent;
+  }
+}
+
 .calculator-download-status {
   color: var(--theme-accent);
   font-weight: 650;

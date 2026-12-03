@@ -12,6 +12,8 @@ import {
 import { createDebouncer } from '@/components/debounced-value';
 import { TextField } from '@/components/TextField';
 import { type DrugSuggestion, suggestDrugs } from './drug-suggest';
+import { RecentDrugsStrip, useRecentDrugs } from './RecentDrugsStrip';
+import { type RecentDrugEntry, recordRecentDrug } from './recent-drugs';
 import './DrugSearchField.css';
 
 const SUGGEST_DEBOUNCE_MS = 200;
@@ -57,6 +59,7 @@ export function DrugSearchField(props: DrugSearchFieldProps): JSX.Element {
   const [answered, setAnswered] = createSignal('');
   const [open, setOpen] = createSignal(false);
   const [active, setActive] = createSignal(-1);
+  const recentDrugs = useRecentDrugs();
   let root: HTMLDivElement | undefined;
   let listElement: HTMLDivElement | undefined;
   let request = 0;
@@ -93,7 +96,28 @@ export function DrugSearchField(props: DrugSearchFieldProps): JSX.Element {
     debouncer.cancel();
     request += 1;
     close();
+    recordRecentDrug({
+      name: suggestion.product ?? suggestion.name,
+      slug: suggestion.slug,
+      product: suggestion.product,
+    });
     props.onPick(suggestion);
+  };
+
+  const pickRecent = (drug: RecentDrugEntry): void => {
+    debouncer.cancel();
+    const current = ++request;
+    void suggestDrugs(drug.name).then((found) => {
+      if (current !== request) return;
+      const matched =
+        (drug.slug ? found.find((item) => item.slug === drug.slug) : undefined) ?? found[0];
+      if (matched) {
+        pick(matched);
+      } else {
+        recordRecentDrug(drug);
+        props.onInput(drug.name);
+      }
+    });
   };
 
   const move = (step: 1 | -1): void => {
@@ -175,6 +199,9 @@ export function DrugSearchField(props: DrugSearchFieldProps): JSX.Element {
         }}
         onKeyDown={onKeyDown}
       />
+      <Show when={props.value.trim().length === 0 && !hasList()}>
+        <RecentDrugsStrip drugs={recentDrugs()} onSelect={pickRecent} />
+      </Show>
       <Show when={hasList()}>
         <div
           id={listId}
