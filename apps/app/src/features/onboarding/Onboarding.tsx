@@ -107,7 +107,6 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
     width: window.innerWidth,
     height: window.innerHeight,
   });
-  const [lineGone, setLineGone] = createSignal(!startedWithoutCore);
   const [animated, setAnimated] = createSignal(!reducedMotion());
   const [insets, setInsets] = createSignal<SafeInsets>({ top: 0, bottom: 0 });
   let root: HTMLDivElement | undefined;
@@ -357,9 +356,6 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
   const skip = (): void => controller.send({ type: 'skip' });
 
   // ---- the end: fade out, return to search, remember the outcome ----
-  const closeIfFinished = (): void => {
-    if (!active() && lineGone()) props.onClose();
-  };
   createEffect(
     on(
       () => {
@@ -378,7 +374,7 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
             if (window.matchMedia('(pointer: fine)').matches) {
               searchField()?.focus({ preventScroll: true });
             }
-            closeIfFinished();
+            props.onClose();
           },
           Math.max(60, motionMs(LEAVE_MS)),
         );
@@ -387,7 +383,6 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
       { defer: true },
     ),
   );
-  createEffect(on(lineGone, closeIfFinished, { defer: true }));
 
   // ---- keyboard: Enter/→ next, ← back, Esc skip, Tab stays inside the tour ----
   onMount(() => {
@@ -536,7 +531,7 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
           </div>
         </Portal>
       </Show>
-      <Show when={startedWithoutCore}>
+      <Show when={startedWithoutCore && active()}>
         <CoreProgressLine
           ready={props.coreReady}
           downloading={props.coreDownloading}
@@ -546,7 +541,6 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
           waiting={!coreDownloadMayStart(state())}
           compact={active()}
           onDownload={props.onDownloadCore}
-          onGone={() => setLineGone(true)}
         />
       </Show>
     </>

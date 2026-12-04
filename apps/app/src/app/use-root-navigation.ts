@@ -391,6 +391,13 @@ export function useRootNavigation() {
     // for the first time by the next frame: the entry starts there. A page that has not mounted by
     // then (a lazy chunk) is waited for, two frames at least, and tried again until it is there.
     const changedAt = performance.now();
+    const activeView = document.querySelector('.app-view.active');
+    // Files/settings are intentionally never faded to zero. Hand off their small translation
+    // before paint on the same task as a tab switch, when its content is already present.
+    if (activeView?.matches('[data-page-enter-style="gentle"]') && animatePageEnter(activeView)) {
+      stopEnter();
+      return;
+    }
     let frames = 0;
     const tick = (): void => {
       frames += 1;

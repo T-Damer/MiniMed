@@ -1,4 +1,4 @@
-import { saveBlobAsFile } from '@/state/native-share';
+import { saveBackupBlobAsFile } from '@/state/native-share';
 import {
   exportPatientVaultBackup,
   isPatientVaultUnlocked,
@@ -17,7 +17,7 @@ function today(): string {
 
 function saveJson(value: unknown, fileName: string): Promise<void> {
   const blob = new Blob([JSON.stringify(value)], { type: 'application/json;charset=utf-8' });
-  return saveBlobAsFile(blob, fileName);
+  return saveBackupBlobAsFile(blob, fileName);
 }
 
 /** Saves every personal note with its attachments as one JSON file. */

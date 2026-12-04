@@ -3,14 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   platform: vi.fn(() => 'android'),
   shareFile: vi.fn(async () => undefined),
+  saveFile: vi.fn(async () => undefined),
 }));
 
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: mocks.platform },
-  registerPlugin: () => ({ shareFile: mocks.shareFile, shareText: vi.fn() }),
+  registerPlugin: () => ({
+    shareFile: mocks.shareFile,
+    saveFile: mocks.saveFile,
+    shareText: vi.fn(),
+  }),
 }));
 
-import { saveBlobAsFile, savesThroughShareSheet, shareSystemFile } from '@/state/native-share';
+import {
+  saveBackupBlobAsFile,
+  saveBlobAsFile,
+  savesThroughShareSheet,
+  shareSystemFile,
+} from '@/state/native-share';
 
 describe('shareSystemFile', () => {
   beforeEach(() => {
@@ -104,6 +114,16 @@ describe('saveBlobAsFile', () => {
     const payload = (share.mock.calls[0] as unknown as [{ files: File[] }])[0];
     expect(payload.files[0]?.name).toBe('копия.json');
     expect(createElement).not.toHaveBeenCalled();
+  });
+
+  it('saves actual bytes through the Android document picker', async () => {
+    mocks.platform.mockReturnValue('android');
+    await saveBackupBlobAsFile(new Blob(['{}'], { type: 'application/json' }), 'копия.json');
+    expect(mocks.saveFile).toHaveBeenCalledWith({
+      fileName: 'копия.json',
+      mimeType: 'application/json',
+      data: 'e30=',
+    });
   });
 
   it('downloads through an anchor on the web', async () => {

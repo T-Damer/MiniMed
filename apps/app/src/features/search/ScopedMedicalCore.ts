@@ -372,7 +372,11 @@ function filterMedicationDocuments(
   if (!excludeByIntent && !requireSameResult) return response;
 
   // Lookup queries carry no clinical intent, so a typed drug name is the only medication signal.
-  const queryStems = new Set(stemmedTokens(response.analysis.originalQuery));
+  // A provisional dictionary response retains the typed query for generation/cache guards, but
+  // its verified correction names the source. The old intent filter hid the early drug card.
+  const queryStems = new Set(
+    stemmedTokens(response.queryCorrection?.correctedQuery ?? response.analysis.originalQuery),
+  );
   const titleNamedInQuery = (title: string): boolean =>
     stemmedTokens(title).some((stem) => stem.length >= 4 && queryStems.has(stem));
   const documentsById = new Map(documents.map((document) => [document.id, document]));

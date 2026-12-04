@@ -22,6 +22,7 @@ export class QueryDocumentIndex {
   readonly byId: ReadonlyMap<string, SearchDocumentDescriptor>;
   private readonly aliases: IdentityIndex = new Map();
   private readonly titles: IdentityIndex = new Map();
+  private readonly titledSubjects: IdentityIndex = new Map();
   private readonly navigationAliases: IdentityIndex = new Map();
   private readonly shortTitles: IdentityIndex = new Map();
   private readonly documents: readonly SearchDocumentDescriptor[];
@@ -67,6 +68,15 @@ export class QueryDocumentIndex {
 
   private indexDocument(document: SearchDocumentDescriptor): void {
     this.addIdentity(document.title, document.id, this.titles);
+    // The name before a colon in a titled source («Рисперидон: инструкция …»,
+    // «Синдром …: клиническая картина») is useful for a provisional name lookup only.
+    const separator = document.title.indexOf(':');
+    if (separator > 0) {
+      const subject = document.title.slice(0, separator).trim();
+      if (/^[\p{L}]+(?:[ -][\p{L}]+){0,3}$/u.test(subject)) {
+        this.addIdentity(subject, document.id, this.titledSubjects);
+      }
+    }
     if (document.shortTitle) {
       this.addIdentity(document.shortTitle, document.id, this.shortTitles);
       // «ИМТ — взрослые и дети»: the abbreviation before the dash names the document too.
@@ -84,6 +94,30 @@ export class QueryDocumentIndex {
         }
       }
     }
+  }
+
+  /** Exact names and complete title subjects, for the provisional lookup only. */
+  quickNameIds(query: string): ReadonlySet<string> {
+    return new Set([
+      ...this.exactIdentityIds(query),
+      ...this.exactAliasIds(query),
+      ...exactIds(this.titledSubjects, query),
+    ]);
+  }
+
+  /** Build-time projection of the same quick identity maps, without scanning them on a phone. */
+  quickNameEntries(): readonly (readonly [string, readonly string[]])[] {
+    const names = new Map<string, Set<string>>();
+    for (const index of [this.titles, this.shortTitles, this.aliases, this.titledSubjects]) {
+      for (const [name, ids] of index) {
+        const merged = names.get(name) ?? new Set<string>();
+        for (const id of typeof ids === 'string' ? [ids] : ids) merged.add(id);
+        names.set(name, merged);
+      }
+    }
+    return [...names.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([name, ids]) => [name, [...ids].sort()] as const);
   }
 
   exactAliasIds(query: string): ReadonlySet<string> {

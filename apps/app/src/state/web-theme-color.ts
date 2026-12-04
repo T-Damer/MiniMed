@@ -70,8 +70,14 @@ export function topEdgeColor(): string | undefined {
     if (color) return color;
   }
   // Pages kept alive behind the current one are hidden: the shown one has a box on screen.
-  for (const hero of Array.from(document.querySelectorAll('.page--hero'))) {
-    if (hero.closest('.app-view:not(.active), [hidden]') || !hero.getClientRects().length) continue;
+  // The search hero has a transparent status cap while its video is visible. The artwork is
+  // pointer-events:none, so a hit-test would sample the paper instead of the dark band.
+  for (const hero of Array.from(document.querySelectorAll(':is(.page--hero, .search-home)'))) {
+    if (
+      hero.closest('.app-view:not(.active), .app-view--reader-underlay, [hidden]') ||
+      !hero.getClientRects().length
+    )
+      continue;
     const band = colorsFor(hero).band;
     if (band) return band;
   }
@@ -80,8 +86,12 @@ export function topEdgeColor(): string | undefined {
 }
 
 /** A fixed hero/cap surface cannot change color simply because its contents scrolled. */
-function barSurface(installed: boolean, scrollRevision: number) {
-  const active = document.querySelector('.app-view.active:not([hidden])');
+function activeSurface(): Element | null {
+  return document.querySelector('.app-view.active:not([hidden], .app-view--reader-underlay)');
+}
+
+function barSurface(installed: boolean, scrollRevision: number, capRevision: number) {
+  const active = activeSurface();
   const hero =
     active?.querySelector(':is(.page--hero, .search-home):not([hidden] *)') ??
     document.querySelector('.page--hero:not(.app-view *, [hidden] *)');
@@ -94,6 +104,7 @@ function barSurface(installed: boolean, scrollRevision: number) {
     hero,
     cap,
     cap?.className,
+    capRevision,
     fullscreen,
     fullscreen?.className,
     Boolean(document.querySelector('.floating-window--fullscreen')),
@@ -115,13 +126,19 @@ function watchBarSurface(installed: () => boolean, sync: () => void): () => void
   let frame = 0;
   let lastSurface: readonly unknown[] = [];
   let scrollRevision = 0;
+  let capRevision = 0;
+  const observed = new WeakSet<Element>();
+  let observedCap: Element | null = null;
   const schedule = (): void => {
     if (timer || frame) return;
     timer = window.setTimeout(() => {
       timer = 0;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const surface = barSurface(installed(), scrollRevision);
+        // Lazy routes can mount after the hashchange and the initial measurement. Watch just the
+        // structural hosts, not every result row or animation class in the page.
+        observeHosts();
+        const surface = barSurface(installed(), scrollRevision, capRevision);
         if (sameSurface(lastSurface, surface)) return;
         // Ancestor selectors (e.g. :has(.page--hero)) can change the same element's color.
         if (!sameSurface(lastSurface.slice(0, -1), surface.slice(0, -1))) {
@@ -135,12 +152,41 @@ function watchBarSurface(installed: () => boolean, sync: () => void): () => void
   };
   const scheme = window.matchMedia('(prefers-color-scheme: dark)');
   const observer = new MutationObserver(schedule);
+  const capObserver =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(() => {
+          capRevision += 1;
+          schedule();
+        });
+  const observeHosts = (): void => {
+    for (const host of [
+      document.querySelector('.app-shell'),
+      document.querySelector('.app-main'),
+      activeSurface(),
+    ]) {
+      if (!host || observed.has(host)) continue;
+      observed.add(host);
+      observer.observe(host, {
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class', 'hidden'],
+      });
+    }
+    const cap = document.querySelector('.app-shell__status-cap');
+    if (cap !== observedCap) {
+      capObserver?.disconnect();
+      observedCap = cap;
+      if (cap) capObserver?.observe(cap);
+    }
+  };
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['class', 'data-theme'],
   });
   const shell = document.querySelector('.app-shell');
   observer.observe(shell ?? document.body, { childList: true });
+  observeHosts();
   const onScrollEnd = (): void => {
     scrollRevision += 1;
     schedule();
@@ -154,6 +200,7 @@ function watchBarSurface(installed: () => boolean, sync: () => void): () => void
     if (timer) window.clearTimeout(timer);
     if (frame) cancelAnimationFrame(frame);
     observer.disconnect();
+    capObserver?.disconnect();
     window.removeEventListener('scrollend', onScrollEnd, { capture: true });
     window.removeEventListener('resize', schedule);
     window.removeEventListener('hashchange', schedule);

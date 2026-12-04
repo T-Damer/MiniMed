@@ -178,11 +178,11 @@ for (const viewport of [
     await page.screenshot({ path: testInfo.outputPath('step-8.png') });
     await card.getByRole('button', { name: 'Начать работу' }).click();
 
-    // Finish: the tour is gone, search is on screen, the core download line keeps going.
+    // Finish: the tour is gone, search is on screen, the download continues without the bottom line.
     await expect(page.locator('.onboarding')).toHaveCount(0);
     await expect(page.locator('.search-home')).toBeVisible();
     await expect(page.locator('.app-nav-button--active')).toHaveAttribute('aria-label', 'Поиск');
-    await expect(page.locator('.core-progress-line')).toBeVisible();
+    await expect(page.locator('.core-progress-line')).toHaveCount(0);
     // Finishing hides the tour for good, even while the core is still downloading.
     expect(
       await page.evaluate(() => localStorage.getItem('minimed:package-setup-dismissed:v1')),

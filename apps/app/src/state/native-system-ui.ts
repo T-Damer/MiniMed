@@ -1,13 +1,19 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, type PluginListenerHandle, registerPlugin } from '@capacitor/core';
+import type { DevicePowerState } from '@/state/device-power';
 
 interface LocalMedSystemUiPlugin {
+  getPowerState(): Promise<DevicePowerState>;
+  addListener(
+    event: 'powerStateChanged',
+    listener: (state: DevicePowerState) => void,
+  ): Promise<PluginListenerHandle>;
   setStatusBar(options: {
     readonly backgroundColor: string;
     readonly darkIcons?: boolean;
   }): Promise<void>;
 }
 
-const localMedSystemUi = registerPlugin<LocalMedSystemUiPlugin>('LocalMedSystemUi');
+export const localMedSystemUi = registerPlugin<LocalMedSystemUiPlugin>('LocalMedSystemUi');
 const MEDICAL_IMAGE_STATUS_BAR_FALLBACK = '#171c19';
 const TRANSPARENT_STATUS_BAR = '#00000000';
 

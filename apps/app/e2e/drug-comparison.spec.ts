@@ -17,6 +17,33 @@ import {
 // Screenshots: CMP1_SHOTS=<directory> (390 and 1280 wide, light and dark).
 const SHOTS = process.env['CMP1_SHOTS'];
 
+test('examples give way to compact recent drugs after the first comparison', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true, splitNavigation: false });
+  await page.getByRole('link', { name: 'Сравнение', exact: true }).click();
+  const examples = page.getByRole('region', { name: 'Примеры сравнения' });
+  await expect(examples).toContainText('Примеры', { timeout: 60_000 });
+  await expect(examples).not.toContainText('Быстрый старт');
+  await examples.getByRole('button').first().click();
+  const items = page.getByTestId('comparison-item');
+  await expect(items).toHaveCount(2);
+  await items
+    .first()
+    .getByRole('button', { name: /Убрать/u })
+    .click();
+  await items
+    .first()
+    .getByRole('button', { name: /Убрать/u })
+    .click();
+  await expect(items).toHaveCount(0);
+  const recent = page.getByTestId('comparison-recent-drugs');
+  await expect(recent.getByTestId('recent-drug-chip')).toHaveCount(2);
+  await expect(examples).toHaveCount(0);
+  await recent.getByTestId('recent-drug-chip').first().click();
+  await expect(items).toHaveCount(1);
+  await expect(recent.getByTestId('recent-drug-chip')).toHaveCount(1);
+});
+
 async function shoot(page: Page, name: string, fullPage = true): Promise<void> {
   if (!SHOTS) return;
   const width = page.viewportSize()?.width ?? 0;

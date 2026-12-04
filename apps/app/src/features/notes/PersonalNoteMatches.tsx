@@ -141,7 +141,7 @@ function describePersonalHit(hit: PersonalHit): {
       title,
       snippet: hit.match.snippet,
       onOpen: () => {
-        window.location.hash = notesPath(hit.match.card.id);
+        window.location.hash = notesPath(hit.match.card.id, hit.match.note?.id);
       },
     };
   }
@@ -179,6 +179,7 @@ export function PersonalNoteMatches(props: PersonalNoteMatchesProps): JSX.Elemen
   const [libraryMatches, setLibraryMatches] = createSignal<readonly UserLibraryMatch[]>([]);
   const [patientProfiles, setPatientProfiles] = createSignal<readonly PatientProfile[]>([]);
   let patientReadRequest = 0;
+  let librarySearchRequest = 0;
 
   const refreshLibraryPresence = (): void => {
     void listUserLibraryDocuments()
@@ -242,13 +243,17 @@ export function PersonalNoteMatches(props: PersonalNoteMatchesProps): JSX.Elemen
   createEffect(() => {
     revision();
     const query = deferredQuery();
+    const request = ++librarySearchRequest;
     if (query.length <= 1) {
       setLibraryMatches([]);
       return;
     }
     void searchUserLibrary(query, 5)
-      .then(setLibraryMatches)
+      .then((matches) => {
+        if (request === librarySearchRequest) setLibraryMatches(matches);
+      })
       .catch((cause) => {
+        if (request !== librarySearchRequest) return;
         setLibraryMatches([]);
         console.error('Не удалось искать в личных книгах.', cause);
       });

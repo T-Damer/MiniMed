@@ -42,3 +42,36 @@ test('a misspelt first letter is corrected in the search box', async ({ page }) 
   ).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('search-correction')).toHaveCount(0);
 });
+
+test('two misspellings find risperidone without a misleading down arrow for one result', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true, splitNavigation: false });
+  await waitForSearchEditable(page);
+  const input = page.getByTestId('search-input');
+  for (const query of ['исперидон', 'респередон']) {
+    await input.fill(query);
+    await page.getByTestId('search-submit').click();
+    const correction = page.getByTestId('search-correction');
+    await expect(
+      correction.getByRole('button', { name: /Исправить на «рисперидон»/iu }).first(),
+    ).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(
+      page
+        .getByTestId('search-results')
+        .getByText(/рисперидон/iu)
+        .first(),
+    ).toBeVisible();
+    await expect(page.getByTestId('search-more-below')).toBeHidden();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Math.max(0, (document.scrollingElement?.scrollHeight ?? 0) - window.innerHeight),
+        ),
+      )
+      .toBeLessThanOrEqual(2);
+  }
+});

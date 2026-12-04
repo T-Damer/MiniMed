@@ -4,6 +4,7 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { Carousel, type CarouselSlide } from '@/components/Carousel';
 import { onboardingOnScreen } from '@/features/onboarding/onboarding-state';
 import { featureOfDayIndex } from '@/features/search/feature-of-day';
+import { historyRevealVisible } from '@/state/history-reveal';
 
 import './search-home-intro.css';
 
@@ -33,7 +34,7 @@ export function SearchHomeIntro(props: {
           slides={props.features}
           startIndex={featureOfDayIndex(props.features.length, new Date())}
           autoplayMs={USEFUL_FEATURES_AUTOPLAY_MS}
-          autoplayPaused={() => !props.active || onboardingOnScreen()}
+          autoplayPaused={() => !props.active || onboardingOnScreen() || historyRevealVisible()}
           controlsEnd={
             <button
               type="button"

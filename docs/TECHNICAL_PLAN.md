@@ -299,6 +299,41 @@ This is not a 1.0 release gate and must not become a big-bang rewrite. The curre
 the reference until shared golden fixtures and differential tests demonstrate equivalent search,
 source navigation, provenance, errors, offline fallback, and rollback behavior.
 
+## Idea: MiniMed clinical analyzer (phone and local station)
+
+**Exploration only (2026-12-04):** not a 1.0 gate, implementation commitment, or change to the
+ordered roadmap. MiniMed remains a fully offline reference and calculation tool without any model.
+
+- **Phone:** evaluate MedGemma 2 E4B through a native LiteRT-LM adapter behind the existing
+  core/model boundary, without rewriting the Capacitor UI. Google's
+  [on-device documentation](https://developers.google.com/edge/litert-lm/models/medgemma-2)
+  reports a 4.69 GB download, roughly 4–5 GB active memory and recommends phones with at least
+  12 GB total RAM. Measure on the Xiaomi before choosing a runtime or shipping weights. Compare
+  against the existing shared model inventory, including Qwen3-VL-4B, for Russian-language tasks.
+- **MiniMed Station:** a separate optional analyzer on a user's own computer or stationary server
+  for longer clinical documents and heavier requests. Evaluate the existing 64 GB Mac first;
+  MedGemma 2 26B MoE is a candidate, not a validated selection. The phone may explicitly send a
+  selected request to an authenticated, paired station over an encrypted private connection.
+  No hosted service, automatic patient-vault export, or dependence on the station for normal use.
+- **Initial research scope:** summarize selected guidelines with exact source references, extract
+  structured fields from user-selected clinical documents or photographs of reports, and draft
+  editable notes. Keep personal records distinct from official evidence. Retrieval always comes
+  first; validate cited IDs against the selected passages, report missing or conflicting evidence,
+  and retain source spans and model version. Existing schema-driven calculators remain deterministic.
+  Model output is a separate draft, never an autonomous clinical decision or a content-pack write.
+- **Performance and privacy:** optional model download with explicit consent and storage checks;
+  inference only on demand, cancelable and off the UI thread, with bounded memory and idle release.
+  No inference in battery-saving mode, at low battery or under thermal/memory pressure. Keep ordinary
+  search responsive during analysis and available when the model or station is absent. Process
+  selected private records on-device by default; never put them into model logs or telemetry.
+
+Before implementation, require a dedicated ADR for any station service or expanded model trust
+boundary, and review the [MedGemma 2 model card and use terms](https://developers.google.com/health-ai-developer-foundations/medgemma/model-card).
+Evaluate with synthetic or appropriately de-identified Russian clinical cases: extraction and
+citation accuracy, unsupported-claim rate, abstention, time to first output and completion, peak RAM,
+thermal/battery cost and search responsiveness on real hardware. No clinical deployment until the
+specific workflow is qualified; no regression to the no-model/no-network experience.
+
 ## Watch companion (Wear OS and watchOS — planned)
 
 An optional offline-first wrist companion paired locally with the phone app for glanceable bedside

@@ -1999,10 +1999,17 @@ export async function searchUserLibrary(
       }
     }
 
+    const seen = new Set<string>();
     return matches
       .toSorted((left, right) => {
         if (right.score !== left.score) return right.score - left.score;
         return right.document.updatedAt.localeCompare(left.document.updatedAt);
+      })
+      .filter((match) => {
+        const key = `${match.document.id}:${match.pageIndex}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
       })
       .slice(0, limit);
   } finally {

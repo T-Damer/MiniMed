@@ -254,18 +254,24 @@ export function DrugComparisonWorkspace(props: {
   });
 
   const quickPairs = createMemo(() => {
+    // Returning users need their recent choices, not a second index of example names.
+    if (recentDrugs().length > 0 || items().length > 0) return [];
     const loaded = index();
     if (!loaded) return [];
+    const wanted = new Set(
+      QUICK_PAIR_CANDIDATES.flatMap((pair) => pair.map((name) => name.toLocaleLowerCase('ru-RU'))),
+    );
     const cardByName = new Map<string, FoundDrug>();
     for (const card of loaded.asset.cards) {
       const normalized = card.n.toLocaleLowerCase('ru-RU').trim();
-      if (!cardByName.has(normalized)) {
+      if (wanted.delete(normalized)) {
         cardByName.set(normalized, {
           slug: card.s,
           label: displayDrugName(card.n),
           product: null,
         });
       }
+      if (wanted.size === 0) break;
     }
     return QUICK_PAIR_CANDIDATES.flatMap(([firstName, secondName]) => {
       const first = cardByName.get(firstName.toLocaleLowerCase('ru-RU'));
@@ -492,7 +498,6 @@ export function DrugComparisonWorkspace(props: {
         />
         <Show
           when={
-            items().length >= MIN_DRUGS &&
             items().length < MAX_DRUGS &&
             query().trim().length === 0 &&
             availableRecentDrugs().length > 0
@@ -501,7 +506,12 @@ export function DrugComparisonWorkspace(props: {
           <RecentDrugsStrip
             drugs={availableRecentDrugs()}
             onSelect={pickRecent}
-            data-testid="comparison-picker-recent-drugs"
+            disabled={!index()}
+            data-testid={
+              items().length < MIN_DRUGS
+                ? 'comparison-recent-drugs'
+                : 'comparison-picker-recent-drugs'
+            }
           />
         </Show>
         <Show when={index.loading}>
@@ -642,24 +652,18 @@ export function DrugComparisonWorkspace(props: {
                         {items().length === 0 ? 'Выбрать препарат' : 'Выбрать второй препарат'}
                       </Button>
                     </Show>
-                    <Show when={recentDrugs().length > 0}>
-                      <div class="drug-comparison__starter-divider">
-                        <RecentDrugsStrip
-                          align="center"
-                          drugs={recentDrugs()}
-                          isSelected={isRecentSelected}
-                          disabled={items().length >= MAX_DRUGS}
-                          onSelect={pickRecent}
-                          data-testid="comparison-recent-drugs"
-                        />
-                      </div>
-                    </Show>
-                    <Show when={items().length === 0 && quickPairs().length > 0}>
+                    <Show
+                      when={
+                        items().length === 0 &&
+                        recentDrugs().length === 0 &&
+                        quickPairs().length > 0
+                      }
+                    >
                       <section
                         class="drug-comparison__examples drug-comparison__starter-divider"
                         aria-label="Примеры сравнения"
                       >
-                        <span class="drug-comparison__examples-label">Быстрый старт</span>
+                        <span class="drug-comparison__examples-label">Примеры</span>
                         <div class="drug-comparison__examples-list">
                           <For each={quickPairs()}>
                             {(pair) => (

@@ -23,6 +23,7 @@ import {
   type SearchResultCategory,
   type SearchResultGroup,
 } from '@localmed/contracts';
+import type { PreparedNameIndex } from '@localmed/core/prepared-name-index';
 import {
   analyzeClinicalQuery,
   buildLookupQueryPlan,
@@ -115,6 +116,8 @@ export interface CreateMedicalCoreOptions {
   readonly searchExecution?: CoreCapabilities['searchExecution'];
   /** A short-lived core over the base SQLite file used before the installed packs attach. */
   readonly discoveryOnly?: boolean;
+  /** Optional checksum-bound, packaged discovery name dictionary. */
+  readonly loadPreparedNameIndex?: () => Promise<PreparedNameIndex | undefined>;
   /** S3 switches, on by default; benchmarks turn one off to measure before/after. */
   readonly icdBridge?: boolean | Partial<IcdBridgeTuning>;
   readonly nameVariants?: boolean;
@@ -905,6 +908,29 @@ function exactIdentityResult(hit: LexicalHit, terms: readonly string[], spelling
   });
 }
 
+/** Fetch the actual first readable passage of a known document, without an FTS scan. */
+async function readIdentityHit(
+  store: MedicalStore,
+  documentId: string,
+  filters: SearchFilters,
+): Promise<LexicalHit | null> {
+  const document = await store.getDocument(documentId);
+  if (!document || !exactIdentityDocumentMatchesFilters(document, filters)) return null;
+  const sections = await store.getSectionsByDocument(documentId);
+  for (const section of sections) {
+    if (
+      filters.sectionTypes?.length &&
+      (section.sectionType === null || !filters.sectionTypes.includes(section.sectionType))
+    )
+      continue;
+    const chunk = (await store.getChunksBySection(section.id)).find(
+      (candidate) => candidate.originalText.trim().length > 0,
+    );
+    if (chunk) return { chunk, section, document, rank: 1 };
+  }
+  return null;
+}
+
 async function buildExactIdentityResults(
   store: MedicalStore,
   documentIds: ReadonlySet<string>,
@@ -941,27 +967,8 @@ async function buildExactIdentityResults(
       const direct = found.get(documentId);
       if (direct) return direct;
       // Aliases and short titles need not occur in the indexed text: read the first passage.
-      const document = await store.getDocument(documentId);
-      if (!document || !exactIdentityDocumentMatchesFilters(document, filters)) return null;
-
-      const sections = await store.getSectionsByDocument(documentId);
-      // Outline/parent sections can be empty. Stop at the first readable eligible section;
-      // do not hydrate the entire document or cross the caller's section filters.
-      for (const section of sections) {
-        if (
-          filters.sectionTypes?.length &&
-          (section.sectionType === null || !filters.sectionTypes.includes(section.sectionType))
-        ) {
-          continue;
-        }
-        const chunk = (await store.getChunksBySection(section.id)).find(
-          (candidate) => candidate.originalText.trim().length > 0,
-        );
-        if (!chunk) continue;
-
-        return exactIdentityResult({ chunk, section, document, rank: 1 }, terms, spelling);
-      }
-      return null;
+      const hit = await readIdentityHit(store, documentId, filters);
+      return hit ? exactIdentityResult(hit, terms, spelling) : null;
     }),
   );
   return results.filter((result): result is SearchResult => result !== null);
@@ -2055,6 +2062,7 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
 
   const runQuickSearch = async (
     request: SearchRequest,
+    directDocumentIds?: readonly string[],
   ): Promise<Result<SearchResponse, LocalMedError>> => {
     const startedAt = performance.now();
     try {
@@ -2070,15 +2078,16 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         !request.filters.specialties?.length &&
         !request.filters.ageGroups?.length &&
         !request.filters.sectionTypes?.length;
-      const identities = unfiltered
-        ? ((await options.store.lookupCoreIdentities?.(request.query)) ?? []).filter(
-            (hit) =>
-              !request.filters.documentIds?.length ||
-              (hit.target.type === 'document' &&
-                request.filters.documentIds.includes(hit.target.documentId)),
-          )
-        : [];
-      const canonicalTerms = await quickCanonicalTerms(request.query);
+      const identities =
+        unfiltered && !directDocumentIds
+          ? ((await options.store.lookupCoreIdentities?.(request.query)) ?? []).filter(
+              (hit) =>
+                !request.filters.documentIds?.length ||
+                (hit.target.type === 'document' &&
+                  request.filters.documentIds.includes(hit.target.documentId)),
+            )
+          : [];
+      const canonicalTerms = directDocumentIds ? [] : await quickCanonicalTerms(request.query);
       const canonicalPlans = canonicalTerms.flatMap((term) => {
         const named = buildLookupQueryPlan(term, NO_ALIASES, undefined, { boundShortTerms: true });
         return named.branches.length > 0 ? [named] : [];
@@ -2122,23 +2131,31 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         );
       }
       const branchHits = await Promise.all(
-        plan.branches.map(async (branch) => {
+        (directDocumentIds ? plan.branches.slice(0, 1) : plan.branches).map(async (branch) => {
           const branchStartedAt = performance.now();
-          const hits = await options.store.search({
-            ftsQuery: branch.ftsQuery,
-            terms: branch.terms,
-            filters: request.filters,
-            limit: perBranchLimit,
-            diversifyDocuments: true,
-            compactDocumentMetadata: true,
-          });
+          const hits = directDocumentIds
+            ? (
+                await Promise.all(
+                  directDocumentIds.map((id) =>
+                    readIdentityHit(options.store, id, request.filters),
+                  ),
+                )
+              ).filter((hit): hit is LexicalHit => hit !== null)
+            : await options.store.search({
+                ftsQuery: branch.ftsQuery,
+                terms: branch.terms,
+                filters: request.filters,
+                limit: perBranchLimit,
+                diversifyDocuments: true,
+                compactDocumentMetadata: true,
+              });
           return {
             branch,
             hits,
             diagnostics: {
               id: branch.id,
               label: branch.label,
-              ftsQuery: branch.ftsQuery,
+              ftsQuery: directDocumentIds ? '' : branch.ftsQuery,
               candidateCount: hits.length,
               elapsedMs: performance.now() - branchStartedAt,
               weight: branch.weight,
@@ -2146,7 +2163,11 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
           };
         }),
       );
-      const results = fuseBranchHits(branchHits, perBranchLimit, request.query, new Set(), true);
+      const results = directDocumentIds
+        ? branchHits.flatMap(({ hits }) =>
+            hits.map((hit) => exactIdentityResult(hit, plan.terms, false)),
+          )
+        : fuseBranchHits(branchHits, perBranchLimit, request.query, new Set(), true);
       const documents = new Map(
         branchHits.flatMap(({ hits }) =>
           hits.map((hit) => [hit.document.id, toDocumentSummary(hit.document)] as const),
@@ -2230,15 +2251,72 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
   /** Item 3 (S3): see `name-variant-fallback.ts`; the typed query's response stays unless replaced. */
   // One vocabulary per document index: its names plus the core's exact names of modules not installed.
   const spellingVocabularies = new WeakMap<QueryDocumentIndex, Promise<NameVocabulary>>();
+  const readySpellingVocabularies = new WeakMap<QueryDocumentIndex, NameVocabulary>();
   const spellingVocabulary = (index: QueryDocumentIndex): Promise<NameVocabulary> => {
     let vocabulary = spellingVocabularies.get(index);
     if (!vocabulary) {
-      vocabulary = (options.store.listCoreIdentityNames?.() ?? Promise.resolve([])).then((names) =>
-        index.nameVocabularySliced(names, createTimeSlicer()),
-      );
+      vocabulary = (options.store.listCoreIdentityNames?.() ?? Promise.resolve([]))
+        .then((names) => index.nameVocabularySliced(names, createTimeSlicer()))
+        .then((ready) => {
+          readySpellingVocabularies.set(index, ready);
+          return ready;
+        });
       spellingVocabularies.set(index, vocabulary);
     }
     return vocabulary;
+  };
+
+  let preparedNameIndex: Promise<PreparedNameIndex | undefined> | undefined;
+  const preparedNames = (): Promise<PreparedNameIndex | undefined> => {
+    preparedNameIndex ??=
+      options.loadPreparedNameIndex?.().catch((cause: unknown) => {
+        console.warn(
+          'Prepared discovery name index is unavailable; using the local search.',
+          cause,
+        );
+        return undefined;
+      }) ?? Promise.resolve(undefined);
+    return preparedNameIndex;
+  };
+
+  // A warmed or packaged dictionary can propose a named document before the unrestricted text search.
+  // Restrict the early query to exact identities: no broad FTS, no inferred clinical answer.
+  // The full pass still owns the correction and ranking, including competing names.
+  const quickSpellingSearch = async (
+    request: SearchRequest,
+    index: Pick<PreparedNameIndex, 'quickNameIds'>,
+    vocabulary: NameVocabulary | undefined,
+    prepared = false,
+  ): Promise<Result<SearchResponse, LocalMedError> | undefined> => {
+    if (
+      !vocabulary ||
+      options.spellingCorrection === false ||
+      !/^[\p{L}]+(?:[ -][\p{L}]+){0,3}$/u.test(request.query) ||
+      index.quickNameIds(request.query).size
+    )
+      return undefined;
+    const proposed = spellingCorrectionWithCost(request.query, vocabulary);
+    if (!proposed) return undefined;
+    const { correction } = proposed;
+    const ids = [...index.quickNameIds(correction.correctedQuery)].filter(
+      (id) => !request.filters.documentIds?.length || request.filters.documentIds.includes(id),
+    );
+    // Do not turn ambiguous names into another unrestricted search.
+    if (ids.length === 0 || ids.length > request.limit) return undefined;
+    const result = await runQuickSearch(
+      {
+        ...request,
+        query: correction.correctedQuery,
+        filters: { ...request.filters, documentIds: ids },
+      },
+      prepared ? ids : undefined,
+    );
+    if (!result.ok || !result.value.groups.length) return undefined;
+    return ok({
+      ...result.value,
+      analysis: { ...result.value.analysis, originalQuery: request.query },
+      queryCorrection: correction,
+    });
   };
 
   const withNameVariantFallback = async (
@@ -2593,8 +2671,27 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       if (!/[\p{L}\p{N}]/u.test(parsed.data.query.replaceAll(MARKUP_TAG, ' '))) {
         return err(localMedError('INVALID_REQUEST', 'Search query has no searchable terms.'));
       }
-      // Asked to answer at once, and the indexes of a first search are not built yet (a search
-      // typed in the first seconds after a start): the words as text now, the rest on the repeat.
+      // A ready name dictionary answers before the broad pass, even on the discovery core
+      // where the alias expansion and installed modules have deliberately not been loaded.
+      if (
+        parsed.data.quick &&
+        parsed.data.analysisMode === 'lookup' &&
+        parsed.data.mode === 'lexical'
+      ) {
+        const prepared = options.discoveryOnly ? await preparedNames() : undefined;
+        if (prepared) {
+          const early = await quickSpellingSearch(parsed.data, prepared, prepared.vocabulary, true);
+          if (early) return early;
+        } else if (queryDocumentIndex) {
+          const early = await quickSpellingSearch(
+            parsed.data,
+            queryDocumentIndex,
+            readySpellingVocabularies.get(queryDocumentIndex),
+          );
+          if (early) return early;
+        }
+      }
+      // When the first-search indexes are not ready, answer with the typed text now.
       if (
         parsed.data.quick === true &&
         parsed.data.analysisMode === 'lookup' &&
@@ -2635,6 +2732,15 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
     async warmUp(): Promise<void> {
       // One piece per task: a tap or a keystroke waits for one piece at most, not for all of them.
       const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+      if (options.discoveryOnly) {
+        if (await preparedNames()) return;
+        // Only the mounted discovery catalog: no companion packs, alias expansion or models.
+        // A quick query can use the names as soon as they are ready.
+        const documents = await getSearchDocuments();
+        const { documentIndex } = await ensureDocumentIndexes(documents);
+        await spellingVocabulary(documentIndex);
+        return;
+      }
       const aliases = await getAliases();
       if (!aliases.ok) return;
       await ensureLookupExpansion(aliases.value);

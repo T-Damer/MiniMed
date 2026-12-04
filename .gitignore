@@ -110,6 +110,8 @@ apps/app/.omo/
 # Restored from the checksum-verified compressed core during dev/build/verification.
 apps/app/public/content/core.db
 apps/app/public/content/core.db.restoring
+/apps/app/public/content/core-name-index.json.gz
+/apps/app/public/content/core-name-index.json.gz.building
 apps/app/public/content/drug-codebook.json.gz
 apps/app/public/content/kr-briefings.json.gz
 apps/app/public/content/minimed-kb.db.gz

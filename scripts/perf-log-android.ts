@@ -7,7 +7,7 @@
  * built-in beep; no speech, no real microphone), stops, deletes that test recording, waits for one
  * collector tick and writes the log as the app would share it.
  *
- *   ANDROID_SERIAL=emulator-5554 PERF_LOG_PACKAGE=ru.minimed.app.perflog1 \
+ *   ANDROID_SERIAL=emulator-5554 PERF_LOG_PACKAGE=gg.minimed.app.perflog1 \
  *     PERF_LOG_OUT=perf-log-emulator.json bun scripts/perf-log-android.ts
  *   bun scripts/perf-log-report.ts perf-log-emulator.json
  *
@@ -27,7 +27,7 @@ import {
 } from '../apps/app/src/state/perf-log-analysis';
 
 const SERIAL = process.env['ANDROID_SERIAL'] ?? '';
-const PACKAGE = process.env['PERF_LOG_PACKAGE'] ?? 'ru.minimed.app';
+const PACKAGE = process.env['PERF_LOG_PACKAGE'] ?? 'gg.minimed.app';
 const SECONDS = Number(process.env['PERF_LOG_SECONDS'] ?? '60');
 const PORT = Number(process.env['PERF_LOG_CDP_PORT'] ?? '9341');
 const OUT = resolve(process.env['PERF_LOG_OUT'] ?? 'perf-log-emulator.json');

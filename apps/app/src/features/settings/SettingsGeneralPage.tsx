@@ -10,14 +10,12 @@ import { Switch } from '@/components/Switch';
 import { restartOnboarding } from '@/features/onboarding/onboarding-state';
 import { AppUpdateChecker } from '@/features/settings/AppUpdateChecker';
 import { DoctorProfileSettings } from '@/features/settings/DoctorProfileSettings';
-import { NotificationSettings } from '@/features/settings/NotificationSettings';
 import { PerfLogSettings } from '@/features/settings/PerfLogSettings';
 import { StatusPanel } from '@/features/status/StatusPanel';
 import {
   loadAppPreferences,
   setModuleAutoUpdatesEnabled,
   setRestoreLastPage,
-  setShowPageRestoreNotice,
   subscribeAppPreferences,
 } from '@/state/app-preferences';
 import type { AppUpdateProgress } from '@/state/app-update';
@@ -66,10 +64,6 @@ export function SettingsGeneralPage(props: SettingsGeneralPageProps): JSX.Elemen
         onActivate={props.onActivateAppUpdate}
         onCancel={props.onCancelAppUpdate}
       />
-      <NotificationSettings
-        enabled={() => preferences().notificationsEnabled}
-        recordingEnabled={() => preferences().recordingActivityEnabled}
-      />
       <section
         class="settings-section settings-section--general paper-sheet"
         aria-label="Материалы и обучение"
@@ -100,19 +94,6 @@ export function SettingsGeneralPage(props: SettingsGeneralPageProps): JSX.Elemen
               onChange={setRestoreLastPage}
             />
           </div>
-          <Show when={preferences().restoreLastPage}>
-            <div class="settings-row">
-              <span class="settings-row__label settings-row__label--with-icon">
-                <AppGlyph name="bell" class="settings-row__label-icon" aria-hidden="true" />
-                Сообщать о восстановлении страницы
-              </span>
-              <Switch
-                checked={preferences().showPageRestoreNotice}
-                aria-label="Сообщать о восстановлении страницы"
-                onChange={setShowPageRestoreNotice}
-              />
-            </div>
-          </Show>
         </Show>
         <div class="settings-row">
           <div class="settings-row__text">

@@ -39,6 +39,21 @@ function nativeBlurGrain(page: Page): Promise<string> {
   );
 }
 
+test('dark native search leaves a window through the sheet for the shared video', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  await emulateNativeShell(page);
+  const home = page.locator('.search-home');
+  await expect(home).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(home).toHaveCSS('background-image', 'none');
+  await expect(page.locator('.page-hero-video-layer')).toBeVisible();
+  await waitForSearchEditable(page);
+  await page.screenshot({ path: 'playwright/header-dark-native.png' });
+});
+
 // The search row turns into the band's bar once the field has become its pill (the bar replaced
 // the status blur there: the blur smeared the field while it morphed).
 test('the search row becomes an opaque bar under the native status bar', async ({ page }) => {
@@ -48,6 +63,10 @@ test('the search row becomes an opaque bar under the native status bar', async (
   await expect.poll(() => nativeBlurOpacity(page)).toBe('0');
   const bar = page.locator('.search-mode-tools__bar');
   await expect(bar).toHaveCSS('opacity', '0');
+  await expect(page.locator('.app-shell__status-cap')).toHaveCSS('display', 'none');
+  expect(
+    await page.locator('.page-hero-video').evaluate((video) => video.getBoundingClientRect().top),
+  ).toBeLessThanOrEqual(0);
   await page.evaluate(() => window.scrollTo(0, 160));
   await expect(page.locator('.search-mode-tools')).toHaveClass(/sticky-surface--stuck/u);
   await expect(bar).toHaveCSS('opacity', '1');

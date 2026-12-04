@@ -14,10 +14,6 @@ export type PersonalHit =
   | { readonly kind: 'note'; readonly match: PatientNoteMatch }
   | { readonly kind: 'library'; readonly match: UserLibraryMatch };
 
-function normalizeTitleKey(value: string): string {
-  return value.toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').replace(/\s+/gu, ' ').trim();
-}
-
 /**
  * True when the search query already matches inside the item's title/name (so no extra
  * body-snippet accordion is needed).
@@ -40,25 +36,17 @@ export function combineAndDeduplicatePersonalHits(
   limit = 5,
 ): readonly PersonalHit[] {
   const mirroredNoteIds = new Set<string>();
-  const mirroredNoteTitles = new Set<string>();
 
   for (const match of libraryMatches) {
     const source = match.document.source;
     if (source?.kind === 'note') {
       mirroredNoteIds.add(source.noteId);
-      mirroredNoteTitles.add(normalizeTitleKey(match.document.title));
     }
   }
 
-  const dedupedNotes = noteMatches.filter((match) => {
-    if (match.note && mirroredNoteIds.has(match.note.id)) return false;
-    const cardTitle = normalizeTitleKey(match.card.title);
-    const fullTitle = match.note?.title.trim()
-      ? normalizeTitleKey(`${match.card.title} — ${match.note.title.trim()}`)
-      : cardTitle;
-    if (mirroredNoteTitles.has(fullTitle) || mirroredNoteTitles.has(cardTitle)) return false;
-    return true;
-  });
+  const dedupedNotes = noteMatches.filter(
+    (match) => !match.note || !mirroredNoteIds.has(match.note.id),
+  );
 
   const hits: PersonalHit[] = [
     ...patientMatches.map((match) => ({ kind: 'patient' as const, match })),

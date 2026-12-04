@@ -28,6 +28,8 @@ class TestElement {
 
   matches(selector: string): boolean {
     return selector.split(', ').some((part) => {
+      if (part === '[data-page-enter-style="gentle"]')
+        return this.dataset['pageEnterStyle'] === 'gentle';
       if (part === '[data-no-page-enter="true"]') return this.dataset['noPageEnter'] === 'true';
       if (part === '[data-page-enter-managed="true"]')
         return this.dataset['pageEnterManaged'] === 'true';
@@ -120,6 +122,21 @@ describe('page entry and exit', () => {
     for (const node of [root, mixed, controls, field, fieldChild, strip, invisible])
       expect(node.animate).not.toHaveBeenCalled();
     for (const node of [notes, content]) expect(node.animate).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps files/settings content visible on entry and exit', () => {
+    const root = new TestElement();
+    root.dataset['pageEnterStyle'] = 'gentle';
+    const first = new TestElement();
+    const second = new TestElement();
+    root.append(first, second);
+    expect(animatePageEnter(element(root))).toBe(true);
+    expect(animatePageLeave(element(root))).toBe(true);
+    for (const block of [first, second]) {
+      for (const [frames] of block.animate.mock.calls as unknown as [Keyframe[]][]) {
+        expect(frames.every((frame) => frame['opacity'] === 1)).toBe(true);
+      }
+    }
   });
 
   it('does not animate an opted-out subtree even if called directly on it', () => {

@@ -171,6 +171,7 @@ export function useSettingsStatuses(inputs: SettingsStatusInputs): Accessor<Sett
         checking: inputs.checking(),
         upToDate: inputs.upToDate(),
       }),
+      notifications: { label: 'Разрешения', tone: 'neutral' },
       clinician: clinicianStatus(profile()),
       downloads: downloadsStatus({
         ...counts,

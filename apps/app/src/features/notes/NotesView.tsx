@@ -82,7 +82,7 @@ import { worksheetsParentHash } from '@/features/worksheets/worksheet-routes';
 import { pluralRu } from '@/i18n/labels';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
 import { openDocumentOverlay } from '@/state/document-navigation';
-import { saveBlobAsFile } from '@/state/native-share';
+import { saveBackupBlobAsFile } from '@/state/native-share';
 import {
   addNoteFiles,
   deleteNoteFile,
@@ -166,9 +166,9 @@ function safeNotesBackupName(value: string): string {
   );
 }
 
-function downloadNotesBackup(value: unknown, fileName: string): void {
+function downloadNotesBackup(value: unknown, fileName: string): Promise<void> {
   const blob = new Blob([JSON.stringify(value)], { type: 'application/json;charset=utf-8' });
-  void saveBlobAsFile(blob, fileName);
+  return saveBackupBlobAsFile(blob, fileName);
 }
 
 function formatDate(value: string): string {
@@ -542,7 +542,7 @@ export function NotesView(props: {
     try {
       const backup = await exportPersonalNotesBackup();
       const date = new Date().toISOString().slice(0, 10);
-      downloadNotesBackup(backup, `MiniMed — личные заметки — ${date}.json`);
+      await downloadNotesBackup(backup, `MiniMed — личные заметки — ${date}.json`);
       toast.success('Личные заметки сохранены в незашифрованный JSON.');
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Не удалось экспортировать заметки.');
@@ -565,7 +565,7 @@ export function NotesView(props: {
     try {
       const backup = await exportPersonalNotesCardBackup(card.id);
       const date = new Date().toISOString().slice(0, 10);
-      downloadNotesBackup(
+      await downloadNotesBackup(
         backup,
         `MiniMed — ${safeNotesBackupName(card.title)} — заметки — ${date}.json`,
       );

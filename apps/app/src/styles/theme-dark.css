@@ -203,7 +203,13 @@
     }
   }
 
-  .search-home,
+  .search-home {
+    color: var(--ink);
+    --page-hero-sheet:
+      var(--theme-grain-layer), linear-gradient(90deg, rgb(255 255 255 / 3%), transparent 17%),
+      var(--route-desk-gradient);
+  }
+
   .page-surface,
   .model-status-view {
     color: var(--ink);

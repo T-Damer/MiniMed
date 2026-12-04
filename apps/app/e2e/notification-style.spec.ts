@@ -42,3 +42,32 @@ test('a notice sits at the top edge as a rounded, shadowed paper card', async ({
   }
   await page.screenshot({ path: testInfo.outputPath('notice-paper-375.png') });
 });
+
+test('swiping a real toast dismisses it without activating the action underneath', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountBuiltApp(page, { splitNavigation: false, skipLargeCompanionPacks: true });
+  await page.getByRole('button', { name: 'Скрыть полезные функции' }).click();
+  const notice = page
+    .locator('.app-notification')
+    .filter({ hasText: 'Вернуть можно в настройках' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS('pointer-events', 'auto');
+  await expect(notice).toHaveAttribute('data-mounted', 'true');
+  await expect(notice).toHaveCSS('opacity', '1');
+  const box = await notice.boundingBox();
+  if (!box) throw new Error('No toast box');
+  const cdp = await page.context().newCDPSession(page);
+  const x = box.x + 64;
+  const y = box.y + box.height / 2;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: x + 130, y }],
+  });
+  await expect(notice).toHaveAttribute('data-swiped', 'true', { timeout: 1000 });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(notice).toHaveCount(0, { timeout: 1000 });
+  await expect(page).toHaveURL(/#\/search$/u);
+});

@@ -47,15 +47,23 @@ test('history reveals the live page, closes with Back and preserves the search s
     .poll(() => shell.evaluate((el) => el.getBoundingClientRect().width))
     .toBeLessThan(390);
   await expect(shell).toHaveAttribute('inert', '');
+  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(false);
+  await expect(video).toHaveCount(1);
+  const openingTime = await video.evaluate((el) => (el as HTMLVideoElement).currentTime);
+  await expect
+    .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(openingTime);
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(385, 550);
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
   await expect
     .poll(() => shell.evaluate((el) => getComputedStyle(el).borderTopLeftRadius))
     .toBe('20px');
   await expect(panel.locator('.search-history-panel__wordmark')).toHaveCount(0);
   await expect(panel.getByText('История поиска', { exact: true })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Закрыть историю' })).toHaveCount(0);
-  await expect
-    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundImage))
-    .toContain('search-ink');
+  await expect(page.locator('.page-hero-video-layer')).toBeVisible();
   await expect
     .poll(() =>
       page
@@ -74,7 +82,7 @@ test('history reveals the live page, closes with Back and preserves the search s
   await expect(page).toHaveURL(/#\/search$/u);
   await expect
     .poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused), { timeout: 8000 })
-    .toBe(true);
+    .toBe(false);
   await waitForSearchReady(page);
   await page.screenshot({ path: 'playwright/search-ink-home.png' });
 });
@@ -156,4 +164,148 @@ test('a long history shows a scrollbar and a fade only while more queries remain
   await expect
     .poll(() => scroll.evaluate((el) => getComputedStyle(el, '::after').opacity))
     .toBe('0');
+});
+
+test('touch drag follows the finger and closes without moving the page', async ({ page }) => {
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  await expect(page.getByRole('textbox', { name: 'Поисковый запрос' })).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  const panel = page.getByRole('complementary', { name: 'Недавние поисковые запросы' });
+  const shell = page.locator('.app-shell');
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+    });
+  await touch('touchStart', 32, 300);
+  await touch('touchMove', 100, 300);
+  await expect(panel).toBeVisible();
+  await expect
+    .poll(() => shell.evaluate((el) => el.getBoundingClientRect().left), { timeout: 5000 })
+    .toBeGreaterThan(30);
+  expect(await shell.evaluate((el) => el.getBoundingClientRect().left)).toBeLessThan(200);
+  await touch('touchMove', 220, 300);
+  await touch('touchEnd', 220, 300);
+  await expect
+    .poll(() => shell.evaluate((el) => el.getBoundingClientRect().left))
+    .toBeGreaterThan(250);
+  const before = await page.evaluate(() => window.scrollY);
+  // The visible sliver of the page is not a scroll surface, even on touch.
+  await touch('touchStart', 365, 500);
+  await touch('touchMove', 365, 300);
+  await touch('touchEnd', 365, 300);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await touch('touchStart', 270, 300);
+  await touch('touchMove', 110, 300);
+  await touch('touchEnd', 110, 300);
+  await expect(panel).toHaveCount(0);
+  await expect(shell).not.toHaveAttribute('inert', '');
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await page.mouse.move(180, 600);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.getByRole('button', { name: 'Показать историю поиска', exact: true }).tap();
+  await expect(panel).toBeVisible();
+  await page.mouse.move(365, 450);
+  await page.mouse.wheel(0, 300);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+});
+
+test('rapid close keeps the left drawer edge aligned with the live page', async ({ page }) => {
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  await page.getByRole('button', { name: 'Показать историю поиска', exact: true }).tap();
+  const panel = page.getByRole('complementary', { name: 'Недавние поисковые запросы' });
+  await panel.waitFor({ state: 'attached' });
+  await page.keyboard.press('Escape');
+  const gap = await page.evaluate(async () => {
+    const shell = document.querySelector('.app-shell');
+    const drawer = document.querySelector('.search-history-panel--reveal');
+    if (!shell || !drawer) return 0;
+    let maxGap = 0;
+    for (let n = 0; n < 12; n += 1) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (!drawer.isConnected) break;
+      maxGap = Math.max(
+        maxGap,
+        Math.abs(drawer.getBoundingClientRect().right - shell.getBoundingClientRect().left),
+      );
+    }
+    return maxGap;
+  });
+  expect(gap).toBeLessThan(12);
+  await expect(panel).toHaveCount(0);
+});
+
+test('the home video respects battery changes without leaving the route', async ({ page }) => {
+  await page.addInitScript(() => {
+    const battery = Object.assign(new EventTarget(), { level: 0.15 });
+    Object.defineProperty(navigator, 'getBattery', { value: () => Promise.resolve(battery) });
+  });
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  const video = page.locator('.page-hero-video');
+  await expect(video).toBeVisible();
+  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(true);
+  const setLevel = (level: number) =>
+    page.evaluate(async (value) => {
+      const battery = await (
+        navigator as Navigator & { getBattery: () => Promise<EventTarget & { level: number }> }
+      ).getBattery();
+      battery.level = value;
+      battery.dispatchEvent(new Event('levelchange'));
+    }, level);
+  await setLevel(0.8);
+  await expect
+    .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(0.1);
+  await page.getByRole('button', { name: 'Показать историю поиска', exact: true }).tap();
+  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(false);
+  await setLevel(0.2);
+  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(true);
+  await setLevel(0.8);
+  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(false);
+});
+
+test('slow closing drag keeps one stable clip and only moves the reveal layers', async ({
+  page,
+}) => {
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  await page.getByRole('button', { name: 'Показать историю поиска', exact: true }).tap();
+  const panel = page.getByRole('complementary', { name: 'Недавние поисковые запросы' });
+  const shell = page.locator('.app-shell');
+  await expect
+    .poll(() => shell.evaluate((element) => element.getBoundingClientRect().left))
+    .toBeGreaterThan(300);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: 365, y: 300 }],
+  });
+  const samples: { left: number; clip: string; rootFraction: string }[] = [];
+  for (const x of [330, 290, 250, 210, 170, 130, 90]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 300 }] });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    samples.push(
+      await shell.evaluate((element) => ({
+        left: element.getBoundingClientRect().left,
+        clip: getComputedStyle(element).clipPath,
+        rootFraction: document.documentElement.style.getPropertyValue('--history-reveal-fraction'),
+      })),
+    );
+    await page.waitForTimeout(100);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(panel).toHaveCount(0);
+  expect(samples.every(({ rootFraction }) => rootFraction === '')).toBe(true);
+  expect(new Set(samples.map(({ clip }) => clip)).size).toBe(1);
+  expect(samples.at(-1)?.left).toBeLessThan(samples[0]?.left ?? 0);
+  await expect(shell).not.toHaveAttribute('inert', '');
 });

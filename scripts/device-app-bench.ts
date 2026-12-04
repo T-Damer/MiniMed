@@ -3,7 +3,7 @@
  * Android device or emulator: cold start, search latency over the doctor-lookup query set,
  * scrolling frame times on a result list, and memory.
  *
- *   bun scripts/device-app-bench.ts --serial emulator-5554 [--native org.med.spike.bench] [--web ru.minimed.app] [--reps 3]
+ *   bun scripts/device-app-bench.ts --serial emulator-5554 [--native org.med.spike.bench] [--web gg.minimed.app] [--reps 3]
  *
  * Native queries go through the benchmark build's BENCH_QUERY broadcast and its logged
  * submit-to-painted-frame time; WebView queries through the WebView DevTools protocol (the app is a
@@ -20,7 +20,7 @@ const argument = (name: string, fallback: string): string => {
 };
 const SERIAL = argument('serial', 'emulator-5554');
 const NATIVE = argument('native', 'org.med.spike.bench');
-const WEB = argument('web', 'ru.minimed.app');
+const WEB = argument('web', 'gg.minimed.app');
 const REPS = Number(argument('reps', '3'));
 const NATIVE_ACTIVITY = 'dev.localmed.nativespike.app.MainActivity';
 const WEB_ACTIVITY = 'dev.localmed.search.MainActivity';

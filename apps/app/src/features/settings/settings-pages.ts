@@ -7,6 +7,7 @@ import type { AppGlyphName } from '@/components/AppGlyph';
  */
 export type SettingsPageId =
   | 'general'
+  | 'notifications'
   | 'clinician'
   | 'downloads'
   | 'ai'
@@ -38,8 +39,6 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
       'обновление',
       'версия',
       'автообновление',
-      'уведомления',
-      'системный индикатор записи',
       'обучение',
       'экскурсия',
       'техническая информация',
@@ -49,6 +48,14 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
       'журнал производительности',
       'тормозит',
     ],
+  },
+  {
+    id: 'notifications',
+    title: 'Уведомления',
+    description: '',
+    icon: 'bell',
+    tone: 'orange',
+    keywords: ['системный индикатор записи', 'сообщать о восстановлении страницы', 'оповещения'],
   },
   {
     id: 'clinician',
@@ -127,7 +134,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
 
 /** Inset groups of the top-level list; each row is a page id. */
 export const SETTINGS_GROUPS: readonly (readonly SettingsPageId[])[] = [
-  ['general', 'clinician'],
+  ['general', 'notifications', 'clinician'],
   ['downloads', 'ai', 'images'],
   ['appearance', 'data'],
 ];

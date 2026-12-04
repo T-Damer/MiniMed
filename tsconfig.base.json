@@ -32,6 +32,8 @@
       "@localmed/storage": ["packages/storage/src/index.ts"],
       "@localmed/search-lexical": ["packages/search-lexical/src/index.ts"],
       "@localmed/core": ["packages/core/src/index.ts"],
+      "@localmed/core/query-document-index": ["packages/core/src/query-document-index.ts"],
+      "@localmed/core/prepared-name-index": ["packages/core/src/prepared-name-index.ts"],
       "@localmed/storage-sqlite": ["packages/storage-sqlite/src/index.ts"],
       "@localmed/storage-capacitor": ["packages/storage-capacitor/src/index.ts"],
       "@localmed/test-fixtures": ["packages/test-fixtures/src/index.ts"],

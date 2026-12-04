@@ -762,15 +762,14 @@ function createAppSession() {
       performance.mark('minimed:search-ready');
       setCoreDownloading(false);
       if (reconnectRequested) await connectInstalledModules();
-      if (!startedWithDiscovery) {
-        // Prepare the first query's indexes after the first screen has painted.
-        void afterBootReveal()
-          .then(() => scheduleIdle(() => initialized.core.warmUp?.() ?? Promise.resolve()))
-          .catch((cause: unknown) => {
-            console.warn('Search indexes were not prepared ahead of the first query.', cause);
-          });
-        warmModuleFiles();
-      }
+      // The discovery core warms only its catalog's names. Never open all installed packs
+      // to give the first typo a chance of answering; the full core still warms after boot.
+      void afterBootReveal()
+        .then(() => scheduleIdle(() => initialized.core.warmUp?.() ?? Promise.resolve()))
+        .catch((cause: unknown) => {
+          console.warn('Search indexes were not prepared ahead of the first query.', cause);
+        });
+      if (!startedWithDiscovery) warmModuleFiles();
       // Defer the 10 MB full release catalog until either interrupted downloads need resuming or a
       // modules/settings/pointer screen explicitly opens it. Subscribing to module-runtime-service
       // stays cheap and picks up counts + reconnect pacing the moment any caller loads the catalog.

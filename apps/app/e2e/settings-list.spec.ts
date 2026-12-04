@@ -4,6 +4,7 @@ import { openSettingsPage } from './settings-nav';
 
 const ROWS = [
   'Основные',
+  'Уведомления',
   'Врач и организация',
   'Загрузки и разделы',
   'Функции ИИ',
@@ -55,6 +56,10 @@ test.describe('settings list on a phone', () => {
     await mountBuiltApp(page, { splitNavigation: false });
     await openSettings(page);
     await openSettingsPage(page, 'Основные');
+    await expect(page.getByRole('region', { name: 'Уведомления', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Назад', exact: true }).click();
+    await openSettingsPage(page, 'Уведомления');
+    await expect(page).toHaveURL(/#\/settings\/notifications$/u);
     const row = page.getByRole('region', { name: 'Уведомления', exact: true });
     const toggle = row.getByRole('switch', { name: 'Уведомления', exact: true });
     await expect(row.locator('.settings-row__label-icon')).toBeVisible();

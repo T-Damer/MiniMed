@@ -1,5 +1,5 @@
 import { ContentPackSeedSchema } from '@localmed/contracts';
-import { normalizeForIndex } from '@localmed/search-lexical';
+import { buildNameVocabulary, normalizeForIndex } from '@localmed/search-lexical';
 import { InMemoryMedicalStore } from '@localmed/storage';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -73,6 +73,12 @@ const SEED = ContentPackSeedSchema.parse({
     fixtureDocument('med.metformin', 'МЕТФОРМИН', 'МЕТФОРМИН. Таблетки.', {
       catalogFamily: 'medication',
     }),
+    fixtureDocument(
+      'med.risperidone',
+      'Рисперидон: инструкция по медицинскому применению',
+      'Рисперидон. Таблетки.',
+      { catalogFamily: 'medication' },
+    ),
     fixtureDocument('med.paracetamol', 'ПАРАЦЕТАМОЛ', 'ПАРАЦЕТАМОЛ. Таблетки.', {
       catalogFamily: 'medication',
     }),
@@ -289,6 +295,82 @@ describe('a quick first answer (SearchRequest.quick)', () => {
       if (!quick.ok) throw new Error(quick.error.message);
       expect(quick.value.partial).toBe(true);
       expect(quick.value.groups[0]?.documentId).toBe('med.paracetamol');
+    } finally {
+      await core.close();
+    }
+  });
+
+  it.each([
+    ['пневмоня', 'ref.pneumonia'],
+    ['аменцця', 'ref.amentia'],
+    ['сумеречное помрачение сознаня', 'ref.twilight'],
+    ['метфрмин', 'med.metformin'],
+    ['рисперидн', 'med.risperidone'],
+  ])('previews a named document for %s using document-restricted search', async (query, id) => {
+    const store = new InMemoryMedicalStore();
+    const core = createMedicalCore({ store, seed: SEED, platform: 'test' });
+    try {
+      await core.initialize();
+      await core.warmUp();
+      const search = vi.spyOn(store, 'search');
+      const quick = await core.search({ ...request, query, quick: true });
+      if (!quick.ok) throw new Error(quick.error.message);
+      expect(quick.value.partial).toBe(true);
+      expect(quick.value.queryCorrection).toBeDefined();
+      expect(quick.value.groups[0]?.documentId).toBe(id);
+      expect(search.mock.calls.length).toBeGreaterThan(0);
+      expect(search.mock.calls.every(([call]) => call.filters.documentIds?.includes(id))).toBe(
+        true,
+      );
+      const full = await core.search({ ...request, query });
+      if (!full.ok) throw new Error(full.error.message);
+      expect(full.value.groups.some((group) => group.documentId === id)).toBe(true);
+    } finally {
+      await core.close();
+    }
+  });
+
+  it('uses a prebuilt dictionary on the very first discovery lookup without listing documents', async () => {
+    const store = new InMemoryMedicalStore();
+    const core = createMedicalCore({
+      store,
+      seed: SEED,
+      platform: 'test',
+      discoveryOnly: true,
+      loadPreparedNameIndex: async () => ({
+        vocabulary: buildNameVocabulary(['рисперидон']),
+        quickNameIds: (query: string) => new Set(query === 'рисперидон' ? ['med.risperidone'] : []),
+      }),
+    });
+    try {
+      await core.initialize();
+      const listing = vi.spyOn(store, 'listDocuments');
+      const search = vi.spyOn(store, 'search');
+      const document = vi.spyOn(store, 'getDocument');
+      const quick = await core.search({ ...request, query: 'рисперидн', quick: true });
+      if (!quick.ok) throw new Error(quick.error.message);
+      expect(quick.value.partial).toBe(true);
+      expect(quick.value.queryCorrection?.correctedQuery).toBe('рисперидон');
+      expect(quick.value.groups[0]?.documentId).toBe('med.risperidone');
+      expect(listing).not.toHaveBeenCalled();
+      expect(search).not.toHaveBeenCalled();
+      expect(document).toHaveBeenCalledWith('med.risperidone');
+    } finally {
+      await core.close();
+    }
+  });
+
+  it('warms only the discovery names and returns corrected cards without alias expansion', async () => {
+    const store = new InMemoryMedicalStore();
+    const core = createMedicalCore({ store, seed: SEED, platform: 'test', discoveryOnly: true });
+    try {
+      await core.initialize();
+      await core.warmUp();
+      const quick = await core.search({ ...request, query: 'пневмоня', quick: true });
+      if (!quick.ok) throw new Error(quick.error.message);
+      expect(quick.value.partial).toBe(true);
+      expect(quick.value.queryCorrection?.correctedQuery).toBe('пневмония');
+      expect(quick.value.matchedDocuments?.map((item) => item.id)).toContain('ref.pneumonia');
     } finally {
       await core.close();
     }

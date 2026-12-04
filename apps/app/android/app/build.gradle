@@ -16,11 +16,10 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     ndkVersion "27.3.13750724"
     defaultConfig {
-        // 2026-12-03: switch from debuggable org.med.web to signed, non-debuggable ru.minimed.app
-        // releases to avoid HyperOS 60 Hz throttling of debuggable and org/web package names.
+        // Great Gesture application identity; the Java namespace remains unchanged.
         // The Java namespace stays dev.localmed.search; -PlocalmedApplicationId=… still installs
         // a measurement build beside it.
-        applicationId findProperty('localmedApplicationId') ?: "ru.minimed.app"
+        applicationId findProperty('localmedApplicationId') ?: "gg.minimed.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode ((findProperty('localmedVersionCode') ?: releaseMetadata.androidVersionCode).toString().toInteger())

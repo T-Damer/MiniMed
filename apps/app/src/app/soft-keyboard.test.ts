@@ -92,6 +92,22 @@ describe('stepKeyboardTracker', () => {
     expect(closed.state.referenceHeight).toBe(FULL);
   });
 
+  it('restores the dock when the keyboard closes without blurring the search field', () => {
+    const start = initialKeyboardTracker(FULL, 375);
+    const opened = observe(start, { focused: true, viewportHeight: WITH_KEYBOARD });
+    expect(opened.hidden).toBe(true);
+    const closed = observe(opened.state, { focused: true, viewportHeight: FULL, now: 100 });
+    expect(closed.hidden).toBe(false);
+  });
+
+  it('recovers when a fast dismiss never caused a detectable viewport shrink', () => {
+    const focused = observe(initialKeyboardTracker(FULL, 375), { focused: true });
+    expect(focused.hidden).toBe(true);
+    expect(observe(focused.state, { focused: true, now: KEYBOARD_CLOSE_GRACE_MS + 1 }).hidden).toBe(
+      false,
+    );
+  });
+
   it('accepts a short viewport without a focused field as the new normal after the grace', () => {
     let state = initialKeyboardTracker(FULL, 375);
     state = observe(state, { focused: true, viewportHeight: WITH_KEYBOARD, now: 0 }).state;

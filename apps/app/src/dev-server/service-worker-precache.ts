@@ -53,6 +53,7 @@ export interface ServiceWorkerBuild {
 // downloadable regulatory module (docs/REGULATORY_PACK.md), kept in OPFS/IndexedDB, not here.
 export const BOOT_CONTENT_FILES: readonly string[] = [
   'content/core-report.json',
+  'content/core-name-index.json.gz',
   'content/reference.db',
   'content/regulatory.db',
 ];

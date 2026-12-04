@@ -133,6 +133,30 @@ test('keeps patient note records local, editable in nested routes, and findable 
   await expect(page.getByRole('heading', { name: 'Заметки' })).toBeVisible();
 });
 
+test('two quick notes in one notebook both appear in search and the cue stays at the viewport edge', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  for (const text of ['Синий маркер первой записи', 'Синий маркер второй записи']) {
+    await page.getByTestId('quick-note-create').click();
+    await page.getByLabel(/^Новая заметка для /u).fill(text);
+    await page.getByLabel('Назад к записям').click();
+    await expect(page.getByTestId('quick-note-create')).toBeVisible();
+  }
+  await waitForSearchEditable(page);
+  await page.getByTestId('search-input').fill('синий маркер');
+  await page.getByTestId('search-input').blur();
+  const personal = page.locator('.personal-note-matches');
+  await expect(personal).toBeVisible();
+  await personal.locator('.personal-note-matches__toggle').click();
+  await expect(personal.locator('.personal-note-matches__card--hit')).toHaveCount(2);
+  const cue = page.locator('.scroll-indicator--page .scroll-indicator__cue');
+  const cueBox = await cue.boundingBox();
+  expect(cueBox?.y ?? 0).toBeGreaterThan(794);
+  await page.screenshot({ path: 'playwright/home-followup-notes-search.png' });
+});
+
 test('reminders surface in the tab bar and close with a recorded condition', async ({ page }) => {
   test.setTimeout(150_000);
   const past = new Date(Date.now() - 3_600_000).toISOString();

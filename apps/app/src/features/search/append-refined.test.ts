@@ -31,6 +31,17 @@ describe('a later answer is added under the results on screen', () => {
     expect(merged.partial).toBeUndefined();
   });
 
+  it('removes an unconfirmed spelling candidate instead of pinning the wrong name', () => {
+    const queryCorrection = { correctedQuery: 'пневмония', corrections: [] };
+    const shown = response(['a', 'wrong'], { partial: true, queryCorrection });
+    const refined = response(['a', 'b'], { queryCorrection });
+    expect(
+      appendRefinedResponse(shown, refined).response.groups.map((group) => group.documentId),
+    ).toEqual(['a', 'b']);
+    const different = response(['c']);
+    expect(appendRefinedResponse(shown, different).response).toBe(different);
+  });
+
   it('takes the later answer whole when nothing was shown', () => {
     const refined = response(['a', 'b']);
     const { response: merged, appended } = appendRefinedResponse(response([]), refined);

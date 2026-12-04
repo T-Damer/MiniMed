@@ -65,3 +65,9 @@
 .scroll-indicator__cue--shown {
   opacity: 0.8;
 }
+
+/* The page indicator belongs to the viewport, not the scaled preview or keyboard. */
+.search-history-reveal-surface .scroll-indicator--page,
+.app-keyboard-open .scroll-indicator--page {
+  visibility: hidden;
+}

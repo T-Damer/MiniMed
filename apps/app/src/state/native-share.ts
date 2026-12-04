@@ -2,6 +2,11 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 
 interface LocalMedSharePlugin {
   shareText(options: { readonly title: string; readonly text: string }): Promise<void>;
+  saveFile(options: {
+    readonly fileName: string;
+    readonly mimeType: string;
+    readonly data: string;
+  }): Promise<void>;
   shareFile(options: {
     readonly title: string;
     readonly fileName: string;
@@ -41,6 +46,15 @@ function downloadFile(blob: Blob, fileName: string): 'downloaded' {
   return 'downloaded';
 }
 
+async function blobBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 32_768) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 32_768));
+  }
+  return btoa(binary);
+}
+
 export async function shareSystemFile(input: {
   readonly title: string;
   readonly fileName: string;
@@ -48,16 +62,11 @@ export async function shareSystemFile(input: {
   readonly blob: Blob;
 }): Promise<'shared' | 'cancelled' | 'downloaded'> {
   if (isAndroidNativeShareAvailable()) {
-    const bytes = new Uint8Array(await input.blob.arrayBuffer());
-    let binary = '';
-    for (let offset = 0; offset < bytes.length; offset += 32_768) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + 32_768));
-    }
     await localMedShare().shareFile({
       title: input.title,
       fileName: input.fileName,
       mimeType: input.mimeType || 'application/octet-stream',
-      data: btoa(binary),
+      data: await blobBase64(input.blob),
     });
     return 'shared';
   }
@@ -105,4 +114,17 @@ export async function saveBlobAsFile(blob: Blob, fileName: string, title?: strin
     mimeType: blob.type || 'application/octet-stream',
     blob,
   });
+}
+
+/** Backups must actually reach a chosen file on Android before success is reported. */
+export async function saveBackupBlobAsFile(blob: Blob, fileName: string): Promise<void> {
+  if (isAndroidNativeShareAvailable()) {
+    await localMedShare().saveFile({
+      fileName,
+      mimeType: blob.type || 'application/octet-stream',
+      data: await blobBase64(blob),
+    });
+    return;
+  }
+  await saveBlobAsFile(blob, fileName);
 }

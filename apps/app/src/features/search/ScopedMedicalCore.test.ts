@@ -1000,6 +1000,35 @@ describe('ScopedMedicalCore', () => {
     ]);
   });
 
+  it('keeps a dictionary-confirmed drug in a partial lookup while excluding unrelated mentions', async () => {
+    const named = pointerDocument('risperidone-pointer', 'medication', 'medication');
+    const mentioned = document('other-drug', 'official_registry_summary');
+    const base = coreWithDocuments([named, mentioned]);
+    const value = response();
+    base.search.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        ...value,
+        partial: true,
+        analysis: { ...value.analysis, originalQuery: 'рисперидн' },
+        queryCorrection: {
+          correctedQuery: 'рисперидон',
+          corrections: [{ original: 'рисперидн', corrected: 'рисперидон', score: 0.9 }],
+        },
+        groups: [
+          searchGroup(named.id, [searchResult(named.id, 'Рисперидон.')], 'РИСПЕРИДОН'),
+          searchGroup(
+            mentioned.id,
+            [searchResult(mentioned.id, 'Упоминается рисперидон.')],
+            'Другой препарат',
+          ),
+        ],
+      },
+    });
+    const result = await new ScopedMedicalCore(base.core, 'all').search(queryRequest('рисперидн'));
+    expect(result.ok && result.value.groups.map((group) => group.documentId)).toEqual([named.id]);
+  });
+
   it('keeps a medication named in an intent-free lookup query in free search', async () => {
     const named = pointerDocument('metformin-pointer', 'medication', 'medication');
     const mentioned = document('insulin-registry', 'official_registry_summary');

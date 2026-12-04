@@ -30,7 +30,7 @@ export const SearchRequestSchema = z.object({
    * waits for the indexes of the first search (aliases, name variants, typo matcher: seconds on a
    * phone). With `quick`, a core that has not built them yet searches the typed words as text and
    * marks the response `partial`; the caller repeats the search without `quick` for the full one.
-   * A core whose indexes are ready ignores the flag.
+   * A warmed core may return a partial, dictionary-confirmed spelling candidate before full text.
    */
   quick: z.boolean().optional(),
 });

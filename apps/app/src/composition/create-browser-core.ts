@@ -13,6 +13,7 @@ import { readBoundedResponse } from '@/composition/bounded-response';
 import { withCalmCoreErrors } from '@/composition/calm-core-errors';
 import { ANDROID_CORE_DOWNLOAD } from '@/composition/core-download';
 import { createRegisteredExternalMedicalCore } from '@/composition/external-medical-core';
+import { loadPreparedDiscoveryNames } from '@/composition/prepared-name-index-loader';
 import { withKeptListings } from '@/composition/store-listing-memo';
 import { WorkerOpfsMedicalStore } from '@/composition/worker-opfs-medical-store';
 import { getDownloadQueue } from '@/features/downloads/download-service';
@@ -695,6 +696,18 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
   const startWithBase = onDiscoveryReady !== undefined;
   let fallbackCoreUrl: string | undefined;
   if (platform === 'android' || platform === 'ios') {
+    const contentBaseUrl = getPackagedContentBaseUrl();
+    const prepared = startWithBase
+      ? (platform === 'android'
+          ? Promise.resolve(ANDROID_CORE_DOWNLOAD.checksum)
+          : readPackReport(contentBaseUrl).then((report) => report.outputChecksum)
+        )
+          .then((checksum) => loadPreparedDiscoveryNames(contentBaseUrl, checksum))
+          .catch((cause: unknown) => {
+            console.warn('Unable to read the discovery name index edition.', cause);
+            return undefined;
+          })
+      : undefined;
     let nativeStore: CapacitorMedicalStore | undefined;
     const mounts = startWithBase
       ? undefined
@@ -722,6 +735,7 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
         // Search must reuse the native bridge and its installed packs, not open a second WASM core.
         searchExecution: 'direct-only',
         discoveryOnly: startWithBase,
+        ...(prepared ? { loadPreparedNameIndex: () => prepared } : {}),
       });
       onDiscoveryReady?.();
       return core;
@@ -756,6 +770,12 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
   try {
     const contentBaseUrl = getPackagedContentBaseUrl();
     const report = await readPackReport(contentBaseUrl);
+    const prepared = startWithBase
+      ? loadPreparedDiscoveryNames(
+          contentBaseUrl,
+          fallbackCoreUrl ? ANDROID_CORE_DOWNLOAD.checksum : report.outputChecksum,
+        )
+      : undefined;
     const coreStore = await createRequiredWebCoreStore(
       contentBaseUrl,
       fallbackCoreUrl,
@@ -776,6 +796,7 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
       // SQL already runs in the OPFS owner worker. A second search core would reopen its
       // exclusive pool and wait on the live owner's lock.
       discoveryOnly: startWithBase,
+      ...(prepared ? { loadPreparedNameIndex: () => prepared } : {}),
       searchExecution:
         startWithBase || coreStore instanceof WorkerOpfsMedicalStore || companions?.medicationsStore
           ? 'direct-only'

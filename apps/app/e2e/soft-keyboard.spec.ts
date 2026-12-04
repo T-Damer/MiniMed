@@ -35,6 +35,26 @@ test('the bottom navigation steps aside while the keyboard is up and returns aft
   await expect(nav).toBeVisible();
 });
 
+test('rapid keyboard dismiss restores the dock even if the search field stays focused', async ({
+  page,
+}) => {
+  await mountBuiltApp(page, { splitNavigation: false, skipLargeCompanionPacks: true });
+  const field = page.locator('textarea.query-sheet__input').first();
+  const nav = page.locator('.app-bottom-nav');
+  await field.focus();
+  await expect(nav).toBeHidden();
+  await page.setViewportSize({ width: 375, height: 480 });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(field).toBeFocused();
+  await expect(nav).toBeVisible();
+  // Reopening and cancelling before any detectable resize must not leave it stuck either.
+  await field.blur();
+  await field.focus();
+  await expect(nav).toBeHidden();
+  await expect(nav).toBeVisible({ timeout: 2_000 });
+  await expect(field).toBeFocused();
+});
+
 test('a field under the keyboard is scrolled into view', async ({ page }) => {
   await mountBuiltApp(page, { splitNavigation: false, skipLargeCompanionPacks: true });
   // A text field far down the page, as in a long form.

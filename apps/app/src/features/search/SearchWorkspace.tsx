@@ -1555,13 +1555,6 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       setLoading(false);
       return;
     }
-    if (
-      coreIsBaseOnly() &&
-      (props.scope === 'all' || props.scope === 'medications') &&
-      /^\p{L}{3,32}$/u.test(trimmed)
-    ) {
-      prepareInstalledSubstanceReader(`esklp.mnn.${trimmed.toLocaleLowerCase('ru')}`);
-    }
     setTitleQuery(trimmed);
     // Local timing marks for the performance harness (`e2e/perf-baseline.spec.ts`); no query text.
     performance.mark('minimed:search:run');
@@ -2042,6 +2035,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
    * results get the whole screen. A tap on the field brings it back.
    */
   function submitSearch(): void {
+    // An early dictionary result can be edited while the full search is still running.
+    // An explicit resubmit must restore its correction even when runSearch deduplicates the request.
+    setCorrectionDismissed(false);
     if (window.matchMedia('(pointer: coarse)').matches) textarea?.blur();
     void runSearch(query(), true);
   }
@@ -2563,7 +2559,11 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           </Show>
 
           <Show
-            when={props.active !== false && props.scope !== 'personal' && (response() || loading())}
+            when={
+              props.active !== false &&
+              props.scope !== 'personal' &&
+              (response() || retainedTitles().length > 0)
+            }
           >
             <SearchMoreBelow
               active={props.active !== false}

@@ -14,6 +14,8 @@ describe('settings routing', () => {
     expect(readSettingsRoute('#/settings/downloads')).toBe('downloads');
     expect(readSettingsRoute('#/settings/downloads/extra')).toBe('downloads');
     expect(readSettingsRoute('#/settings/general')).toBe('general');
+    expect(readSettingsRoute('#/settings/notifications')).toBe('notifications');
+    expect(settingsParentHash('settings/notifications')).toBe('#/settings');
     expect(readSettingsRoute('#/settings/images/reference')).toBe('reference-images');
     expect(readSettingsRoute('#/settings/unknown')).toBe('index');
     expect(readSettingsRoute('#/settings/ai/reference')).toBe('ai');

@@ -4,6 +4,15 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.153] - 2026-12-04
+
+- **Search speed:** ship a checksum-bound, compressed name index compiled from the released discovery core (20,002 documents, 30,230 exact names and aliases, 37,876 weighted words). The first typo-corrected card reads the verified document directly, before attaching companion packs or running full-text/semantic ranking. Results cover terms, syndromes, diagnoses and medications; unavailable or mismatched indexes fall back to the normal offline search. Keep confirmed early cards, reject unconfirmed candidates, and restore correction when resubmitting a query.
+- **Search home and history:** share one video surface with the history drawer, honor battery saver/low battery and hidden routes, freeze the underlying scroll, and keep the page, drawer, shadow and bottom dock aligned during interrupted or slow swipes. Scope gesture progress to the moving layers and keep the viewport clip stable; remove the false overflow cue on short result lists and fix rapid keyboard dismissal.
+- **Interactive performance:** move comparison-index parsing into a worker, avoid building examples when recent comparisons exist, preserve file/settings content during entry, load the initial file list atomically, and centralize status-bar contrast across the search, reader and active routes. Remove the stray onboarding core progress line.
+- **Settings and personal data:** separate notification settings, swipe to dismiss toast, correct personal note search, and improve the local backup save/restore path.
+- **Android application ID:** Great Gesture uses gg.minimed.app. This is a separate installation from ru.minimed.app and org.med.web. Existing users should export their local notes/data backup and restore it in the new app before uninstalling an old package; data does not transfer automatically.
+
+
 ## [0.6.152] - 2026-12-03
 
 - Search home: silent, compact ink video with a static fallback; history opens by reducing the live page into rounded corners over one continuous wallpaper with a moving shadow. The drawer shows recent queries and the version only, with an overflow fade and themed scrollbar; clear history remains available in Settings.

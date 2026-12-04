@@ -68,6 +68,8 @@ export interface KeyboardTrackerState {
   readonly referenceWidth: number;
   /** Since when no field has focus although the viewport is still short (the keyboard closing). */
   readonly shrunkSince: number | undefined;
+  readonly focusedSince?: number | undefined;
+  readonly sawKeyboard?: boolean;
 }
 
 export interface KeyboardTrackerInput {
@@ -103,13 +105,21 @@ export function stepKeyboardTracker(
   const shrunk = reference - input.viewportHeight >= KEYBOARD_MIN_SHRINK_PX;
 
   if (input.focused) {
+    const focusedSince = state.focusedSince ?? input.now;
+    const sawKeyboard = Boolean(state.sawKeyboard || shrunk);
     return {
       state: {
         referenceHeight: reference,
         referenceWidth: input.viewportWidth,
         shrunkSince: undefined,
+        focusedSince,
+        sawKeyboard,
       },
-      hidden: input.coarsePointer || shrunk,
+      // Android Back may dismiss IME without blurring the field. Also bound the optimistic
+      // hide if a fast show/hide never produced a viewport resize.
+      hidden:
+        shrunk ||
+        (input.coarsePointer && !sawKeyboard && input.now - focusedSince < KEYBOARD_CLOSE_GRACE_MS),
     };
   }
   if (!shrunk) {
@@ -252,6 +262,7 @@ export function watchSoftKeyboard(root: HTMLElement = document.documentElement):
   };
 
   const onFocusIn = (): void => {
+    if (focused()) tracker = { ...tracker, focusedSince: undefined, sawKeyboard: false };
     sync();
     if (!focused()) return;
     scheduleReveal();
@@ -277,14 +288,28 @@ export function watchSoftKeyboard(root: HTMLElement = document.documentElement):
     if (focused()) scheduleReveal();
   };
 
+  const onPointerDown = (event: PointerEvent): void => {
+    // Tapping a still-focused field after Android Back may reopen the IME without focusin.
+    if (
+      event.target === document.activeElement &&
+      focused() &&
+      !root.classList.contains(OPEN_CLASS)
+    ) {
+      tracker = { ...tracker, focusedSince: undefined, sawKeyboard: false };
+      sync();
+    }
+  };
+
   document.addEventListener('focusin', onFocusIn);
   document.addEventListener('focusout', onFocusOut);
+  document.addEventListener('pointerdown', onPointerDown, { passive: true });
   viewport?.addEventListener('resize', onViewportResize);
   window.addEventListener('resize', onViewportResize);
   sync();
   return () => {
     document.removeEventListener('focusin', onFocusIn);
     document.removeEventListener('focusout', onFocusOut);
+    document.removeEventListener('pointerdown', onPointerDown);
     viewport?.removeEventListener('resize', onViewportResize);
     window.removeEventListener('resize', onViewportResize);
     if (focusOutFrame !== undefined) cancelAnimationFrame(focusOutFrame);

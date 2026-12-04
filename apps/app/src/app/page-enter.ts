@@ -15,6 +15,12 @@ const STAGGER_MS = 25;
 const MAX_BLOCKS = 8;
 const NO_PAGE_ENTER = '[data-no-page-enter="true"]';
 const MANAGED_PAGE_ENTER = '[data-page-enter-managed="true"]';
+const GENTLE_PAGE = '[data-page-enter-style="gentle"]';
+const PAGE_SKELETON = '.page-skeleton__paper, .page-skeleton__bar';
+const GENTLE_KEYFRAMES: Keyframe[] = [
+  { opacity: 1, transform: 'translate3d(0, 6px, 0)' },
+  { opacity: 1, transform: 'none' },
+];
 const KEYFRAMES: Keyframe[] = [
   { opacity: 0, transform: 'scale(0.94)' },
   { opacity: 1, transform: 'none' },
@@ -213,11 +219,15 @@ export function animatePageLeave(view: Element | null): boolean {
     ? searchPageBlocks(managed).filter(takesPart).slice(0, MAX_BLOCKS)
     : pageBlocks(view);
   if (blocks.length === 0) return false;
+  const gentle = view.matches(GENTLE_PAGE);
   const animations = blocks.map((block) => {
+    leavingAnimations.get(block)?.cancel();
     const animation = block.animate(
       [
         { opacity: 1, transform: 'none' },
-        { opacity: 0, transform: 'scale(0.97)' },
+        gentle
+          ? { opacity: 1, transform: 'translate3d(0, -3px, 0)' }
+          : { opacity: 0, transform: 'scale(0.97)' },
       ],
       { duration: LEAVE_MS, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
     );
@@ -236,12 +246,16 @@ export function animatePageLeave(view: Element | null): boolean {
 /** Starts the entry on the view's blocks; false when none has laid out yet (a lazy page). */
 export function animatePageEnter(view: Element | null): boolean {
   if (!view || !motionEnabled() || managedPage(view)) return true;
+  // A placeholder is already visible; animate only real content, not an intermediate skeleton.
+  if (view.querySelector(PAGE_SKELETON)) return false;
   const blocks = pageBlocks(view);
   if (blocks.length === 0) return false;
+  const gentle = view.matches(GENTLE_PAGE);
   blocks.forEach((block, index) => {
-    block.animate(KEYFRAMES, {
+    leavingAnimations.get(block)?.cancel();
+    block.animate(gentle ? GENTLE_KEYFRAMES : KEYFRAMES, {
       duration: DURATION_MS,
-      delay: index * STAGGER_MS,
+      delay: gentle ? Math.min(index * 8, 40) : index * STAGGER_MS,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       fill: 'backwards',
     });

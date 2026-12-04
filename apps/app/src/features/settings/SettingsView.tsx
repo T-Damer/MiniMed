@@ -12,6 +12,7 @@ import {
 } from 'solid-js';
 import { DownloadsPage } from '@/features/downloads/DownloadsPage';
 import { ClinicianProfileSettings } from '@/features/settings/ClinicianProfileSettings';
+import { NotificationSettings } from '@/features/settings/NotificationSettings';
 import { ReferenceImagesPage } from '@/features/settings/ReferenceImagesPage';
 import { SettingsAiHelp, SettingsAiPage } from '@/features/settings/SettingsAiPage';
 import { SettingsAppearancePage } from '@/features/settings/SettingsAppearancePage';
@@ -241,6 +242,11 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
               <Match when={current() === 'general'}>
                 {frame('general', () => (
                   <SettingsGeneralPage {...props} />
+                ))}
+              </Match>
+              <Match when={current() === 'notifications'}>
+                {frame('notifications', () => (
+                  <NotificationSettings />
                 ))}
               </Match>
               <Match when={current() === 'clinician'}>

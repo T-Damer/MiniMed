@@ -1,10 +1,19 @@
-import { createEffect, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import { Portal } from 'solid-js/web';
-import inkPoster from '@/assets/search-ink.jpg';
 import { AppGlyph } from '@/components/AppGlyph';
 import { ScrollIndicator } from '@/components/ScrollIndicator';
 import { searchGroupLabel } from '@/features/search/searchCatalog';
 import { hapticFeedback } from '@/state/haptics';
+import { setHistoryRevealVisible } from '@/state/history-reveal';
 import { createHorizontalGestureManager } from '@/state/horizontal-gesture';
 import { motionMs } from '@/state/motion';
 import {
@@ -62,9 +71,11 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
   const [entries, setEntries] = createSignal<readonly SearchHistoryEntry[]>([]);
   const [open, setOpen] = createSignal(false);
   const [closing, setClosing] = createSignal(false);
+  const [dragging, setDragging] = createSignal(false);
+  const visible = () => open() || dragging() || closing();
   const swipe = createHorizontalGestureManager({
-    thresholdPx: 64,
-    axisLockPx: 9,
+    thresholdPx: 5,
+    axisLockPx: 5,
     velocityThresholdPxPerMs: 0.5,
   });
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -73,32 +84,51 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
   /** The press began on the backdrop (not a swipe out of the panel that ended there). */
   let pressedBackdrop = false;
   let swipeMode: 'open' | 'close' | undefined;
+  let startX = 0;
+  let startedAt = 0;
+  let dragWidth = 1;
+  let fraction = 0;
+  let dragStartFraction = 0;
+  let pointerId: number | undefined;
+  let frame = 0;
+  let dragTargets: HTMLElement[] = [];
+  const clearDragStyles = (): void => {
+    for (const element of dragTargets) element.style.removeProperty('--history-reveal-fraction');
+    dragTargets = [];
+  };
 
   const refresh = (): void => {
     setEntries(loadSearchHistory().slice(0, HISTORY_LIMIT));
   };
-  const close = (): void => {
-    if (!open() || closing()) return;
+  const settleClosed = (): void => {
+    if (closing()) return;
     setClosing(true);
     closeTimer = setTimeout(() => {
       setOpen(false);
       setClosing(false);
-    }, motionMs(CLOSE_DURATION_MS));
+    }, motionMs(CLOSE_DURATION_MS) + 32);
+  };
+  const close = (): void => {
+    if (open()) settleClosed();
   };
   useHistoryLayer(() => open() && !closing(), close);
   // Scale the live screen rather than a screenshot; keep its scroll position and controls intact.
   createEffect(() => {
     const root = document.documentElement;
+    setHistoryRevealVisible(visible());
     const expanded = open() && !closing();
-    if (expanded) root.style.setProperty('--history-reveal-origin', `${window.scrollY}px`);
-    if (open()) root.style.setProperty('--history-reveal-art', `url("${inkPoster}")`);
-    else root.style.removeProperty('--history-reveal-art');
+    if (visible() && !root.classList.contains('search-history-reveal-surface')) {
+      root.style.setProperty('--history-reveal-origin', `${window.scrollY}px`);
+    }
+
     root.classList.toggle('search-history-reveal', expanded);
-    root.classList.toggle('search-history-reveal-surface', open());
-    document.body.classList.toggle('search-history-reveal-surface', open());
+    root.classList.toggle('search-history-reveal-surface', visible());
+    root.classList.toggle('search-history-reveal-dragging', dragging());
+    document.body.classList.toggle('search-history-reveal-surface', visible());
   });
   createEffect(() => {
-    if (!open()) return;
+    // Inert only after the opening gesture ends: changing its touch target mid-gesture cancels it.
+    if (!open() && !closing()) return;
     const targets = [
       document.querySelector<HTMLElement>('.app-shell'),
       document.querySelector<HTMLElement>('.app-bottom-dock'),
@@ -118,64 +148,153 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') close();
   };
-  const handlePointerDown = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse' || !(event.target instanceof Element)) return;
+  const handleTouchStart = (event: TouchEvent): void => {
+    if (event.touches.length !== 1 || closing() || !(event.target instanceof Element)) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
     if (open()) {
-      if (!event.target.closest('.search-history-panel')) return;
+      if (!event.target.closest('.search-history-drawer-backdrop--reveal')) return;
       swipeMode = 'close';
     } else {
-      if (event.clientX > HISTORY_EDGE_WIDTH_PX || !event.target.closest('.search-home')) return;
+      if (
+        props.back ||
+        touch.clientX > HISTORY_EDGE_WIDTH_PX ||
+        !event.target.closest('.search-home')
+      )
+        return;
+      if (event.target.closest('input, textarea, [contenteditable], .search-scope-radio')) return;
       swipeMode = 'open';
     }
-    swipe.start(event.pointerId, event.clientX, event.clientY, event.timeStamp);
+    pointerId = touch.identifier;
+    startX = touch.clientX;
+    startedAt = event.timeStamp;
+    dragWidth = Math.min(
+      22 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      window.innerWidth * 0.8,
+    );
+    swipe.start(touch.identifier, touch.clientX, touch.clientY, event.timeStamp);
+    // Only an edge/menu gesture needs a non-passive move listener; ordinary scrolling stays native.
+    window.addEventListener('touchmove', handleTouchMove, { passive: false, capture: true });
   };
-  const handlePointerMove = (event: PointerEvent): void => {
-    if (!swipeMode) return;
-    const direction = swipe.move(event.pointerId, event.clientX, event.clientY, event.timeStamp);
-    if (!direction) {
-      if (!swipe.active()) swipeMode = undefined;
-      return;
+  const paintDrag = (): void => {
+    frame = 0;
+    // A portal mounted by the first opening move may join one task later.
+    if (!dragTargets.some((element) => element.matches('.search-history-panel--reveal'))) {
+      for (const element of Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '.search-history-panel--reveal, .search-history-drawer-backdrop--reveal',
+        ),
+      )) {
+        if (!dragTargets.includes(element)) dragTargets.push(element);
+      }
     }
-    const mode = swipeMode;
-    swipeMode = undefined;
-    if (mode === 'close' && direction === 'left') {
-      close();
-      hapticFeedback('light');
-      return;
-    }
-    if (mode === 'open' && direction === 'right') {
-      setOpen(true);
-      hapticFeedback('medium');
+    // The value is non-inherited and scoped to the moving layers. Updating the root variable
+    // invalidated style across the entire live page on every touch frame.
+    for (const element of dragTargets) {
+      element.style.setProperty('--history-reveal-fraction', String(fraction));
     }
   };
-  const clearSwipe = (event?: PointerEvent): void => {
-    swipe.end(event?.pointerId);
+  const stopTracking = (): void => {
+    swipe.end(pointerId);
+    pointerId = undefined;
     swipeMode = undefined;
+    window.removeEventListener('touchmove', handleTouchMove, true);
+  };
+  const handleTouchMove = (event: TouchEvent): void => {
+    const touch = Array.from(event.changedTouches).find((item) => item.identifier === pointerId);
+    if (!swipeMode || !touch) return;
+    if (!dragging()) {
+      const direction = swipe.move(touch.identifier, touch.clientX, touch.clientY, event.timeStamp);
+      if (!direction) {
+        if (!swipe.active()) stopTracking();
+        return;
+      }
+      if (
+        (swipeMode === 'open' && direction !== 'right') ||
+        (swipeMode === 'close' && direction !== 'left')
+      ) {
+        stopTracking();
+        return;
+      }
+      // Opening competes with the home's native carousel. Closing is already over an inert page:
+      // touch-action permits vertical list scroll only, so an axis-locked horizontal swipe can
+      // close even if Chromium marked the event non-cancelable after a previous vertical fling.
+      if (!event.cancelable && swipeMode === 'open') {
+        stopTracking();
+        return;
+      }
+      // Interrupt an opening animation at its displayed position, not its eventual endpoint.
+      const shell = document.querySelector('.app-shell');
+      dragStartFraction =
+        swipeMode === 'close' && shell
+          ? Math.max(0, Math.min(1, shell.getBoundingClientRect().left / dragWidth))
+          : 0;
+      fraction = dragStartFraction;
+      setDragging(true);
+      dragTargets = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '.app-shell, .app-bottom-dock, .search-history-panel--reveal, .search-history-drawer-backdrop--reveal',
+        ),
+      );
+      paintDrag();
+    }
+    if (event.cancelable) event.preventDefault();
+    const offset = (touch.clientX - startX) / dragWidth;
+    fraction = Math.max(0, Math.min(1, dragStartFraction + offset));
+    if (!frame) frame = requestAnimationFrame(paintDrag);
+  };
+  const clearSwipe = (event: TouchEvent): void => {
+    const touch = Array.from(event.changedTouches).find((item) => item.identifier === pointerId);
+    if (!touch) return;
+    if (dragging()) {
+      if (event.cancelable) event.preventDefault();
+      cancelAnimationFrame(frame);
+      paintDrag();
+      const delta = touch.clientX - startX;
+      const fast =
+        Math.abs(delta) >= 24 && Math.abs(delta) / Math.max(1, event.timeStamp - startedAt) >= 0.5;
+      const commit =
+        event.type !== 'touchcancel' &&
+        (swipeMode === 'open'
+          ? fraction >= 0.35 || (fast && delta > 0)
+          : fraction <= 0.65 || (fast && delta < 0));
+      batch(() => {
+        if (swipeMode === 'open' && commit) setOpen(true);
+        else if ((swipeMode === 'open' && !commit) || (swipeMode === 'close' && commit))
+          settleClosed();
+        setDragging(false);
+        clearDragStyles();
+      });
+      if (commit) hapticFeedback(swipeMode === 'open' ? 'medium' : 'light');
+    }
+    stopTracking();
   };
 
   onMount(() => {
     refresh();
     window.addEventListener(SEARCH_HISTORY_EVENT, refresh);
     window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('pointerdown', handlePointerDown, { passive: true });
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    window.addEventListener('pointerup', clearSwipe, { passive: true });
-    window.addEventListener('pointercancel', clearSwipe, { passive: true });
+    window.addEventListener('touchstart', handleTouchStart, { passive: true, capture: true });
+    window.addEventListener('touchend', clearSwipe, { passive: false, capture: true });
+    window.addEventListener('touchcancel', clearSwipe, { passive: true, capture: true });
   });
   onCleanup(() => {
     window.removeEventListener(SEARCH_HISTORY_EVENT, refresh);
     window.removeEventListener('keydown', handleKeyDown);
-    window.removeEventListener('pointerdown', handlePointerDown);
-    window.removeEventListener('pointermove', handlePointerMove);
-    window.removeEventListener('pointerup', clearSwipe);
-    window.removeEventListener('pointercancel', clearSwipe);
+    window.removeEventListener('touchstart', handleTouchStart, true);
+    window.removeEventListener('touchend', clearSwipe, true);
+    window.removeEventListener('touchcancel', clearSwipe, true);
+    stopTracking();
+    setHistoryRevealVisible(false);
+    cancelAnimationFrame(frame);
     if (closeTimer) clearTimeout(closeTimer);
     document.documentElement.classList.remove(
       'search-history-reveal',
       'search-history-reveal-surface',
+      'search-history-reveal-dragging',
     );
+    clearDragStyles();
     document.documentElement.style.removeProperty('--history-reveal-origin');
-    document.documentElement.style.removeProperty('--history-reveal-art');
     document.body.classList.remove('search-history-reveal-surface');
   });
 
@@ -211,7 +330,7 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
         />
       </button>
 
-      <Show when={open()}>
+      <Show when={visible()}>
         <Portal>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: the dimmed area outside the drawer; Escape and browser Back are the keyboard path. */}
           <div

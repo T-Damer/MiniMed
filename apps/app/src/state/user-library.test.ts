@@ -335,6 +335,10 @@ describe('user-library storage', () => {
     const genericHits = await searchUserLibrary('парацетамол детям');
     expect(genericHits).toHaveLength(0);
 
+    await renameUserLibraryDocument(created.id, 'Пневмония у ребёнка');
+    const matchingTitleAndPage = await searchUserLibrary('пневмония ребенок');
+    expect(matchingTitleAndPage).toHaveLength(1);
+
     const searchable = await userLibrarySearchableCount();
     expect(searchable).toBe(1);
 

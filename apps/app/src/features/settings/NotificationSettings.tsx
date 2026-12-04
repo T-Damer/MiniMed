@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { type Accessor, createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { toast } from 'solid-sonner';
 
 import { AppGlyph } from '@/components/AppGlyph';
@@ -14,14 +14,19 @@ import {
   readAndroidNotificationSettings,
   requestAndroidNotifications,
 } from '@/features/conversations/native-recording-activity';
-import { setNotificationsEnabled, setRecordingActivityEnabled } from '@/state/app-preferences';
+import {
+  loadAppPreferences,
+  setNotificationsEnabled,
+  setRecordingActivityEnabled,
+  setShowPageRestoreNotice,
+  subscribeAppPreferences,
+} from '@/state/app-preferences';
 
 type AndroidSettings = Awaited<ReturnType<typeof readAndroidNotificationSettings>>;
 
-export function NotificationSettings(props: {
-  readonly enabled: Accessor<boolean>;
-  readonly recordingEnabled: Accessor<boolean>;
-}): JSX.Element {
+export function NotificationSettings(): JSX.Element {
+  const [preferences, setPreferences] = createSignal(loadAppPreferences());
+  onMount(() => onCleanup(subscribeAppPreferences(setPreferences)));
   const native = Capacitor.isNativePlatform();
   const recordingPlatform = nativeRecordingPlatform();
   const android = recordingPlatform === 'android';
@@ -116,10 +121,10 @@ export function NotificationSettings(props: {
   const recordingSetupNeeded = () => {
     const status = settings();
     return (
-      props.enabled() &&
+      preferences().notificationsEnabled &&
       status?.recordingSupported &&
       status.notificationsEnabled &&
-      props.recordingEnabled() &&
+      preferences().recordingActivityEnabled &&
       (!status.promotionEnabled || status.recordingChannelBlocked)
     );
   };
@@ -143,7 +148,7 @@ export function NotificationSettings(props: {
         </div>
         <Show when={permission() === 'granted'}>
           <Switch
-            checked={props.enabled()}
+            checked={preferences().notificationsEnabled}
             aria-label="Уведомления"
             onChange={(enabled) => {
               setNotificationsEnabled(enabled);
@@ -164,8 +169,8 @@ export function NotificationSettings(props: {
             Запись в системном индикаторе
           </span>
           <Switch
-            checked={props.recordingEnabled()}
-            disabled={!props.enabled()}
+            checked={preferences().recordingActivityEnabled}
+            disabled={!preferences().notificationsEnabled}
             aria-label="Запись в системном индикаторе"
             onChange={(enabled) => {
               setRecordingActivityEnabled(enabled);
@@ -187,6 +192,20 @@ export function NotificationSettings(props: {
           >
             Настроить
           </Button>
+        </div>
+      </Show>
+      <Show when={native}>
+        <div class="settings-row">
+          <span class="settings-row__label settings-row__label--with-icon">
+            <AppGlyph name="bell" class="settings-row__label-icon" aria-hidden="true" />
+            Сообщать о восстановлении страницы
+          </span>
+          <Switch
+            checked={preferences().showPageRestoreNotice}
+            disabled={!preferences().restoreLastPage}
+            aria-label="Сообщать о восстановлении страницы"
+            onChange={setShowPageRestoreNotice}
+          />
         </div>
       </Show>
     </section>

@@ -21,6 +21,11 @@
   animation: search-more-below-in var(--motion-base) var(--motion-ease-out);
 }
 
+/* Typing already reduces the viewport; never cover result previews with a floating arrow. */
+.app-keyboard-open .search-more-below {
+  display: none;
+}
+
 /* The recording button sits in the same place: this one stands above it. */
 :root:has(.recorder-fab:not(.recorder-fab--hidden)) .search-more-below {
   bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem + 2.75rem + 0.5rem);

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import { batch, createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
 import { toast } from 'solid-sonner';
@@ -14,6 +14,7 @@ import { NavBack } from '@/components/NavBack';
 import { notifyWithOpen } from '@/components/notify';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { Page } from '@/components/Page';
+import { SkeletonLines } from '@/components/SkeletonLines';
 import { Heading } from '@/components/Text';
 import { userQuestionnairePath } from '@/features/assessments/assessment-routing';
 import { SavedItemRow } from '@/features/collections/SavedItemRow';
@@ -450,6 +451,7 @@ export function UserLibraryPage(props: {
     documents: UserLibraryDocument[];
     folders: UserLibraryFolder[];
   }>({ documents: [], folders: [] });
+  const [libraryLoaded, setLibraryLoaded] = createSignal(false);
   const documents = (): readonly UserLibraryDocument[] => library.documents;
   const folders = (): readonly UserLibraryFolder[] => library.folders;
   const [vaultEncrypted, setVaultEncrypted] = createSignal(false);
@@ -548,16 +550,20 @@ export function UserLibraryPage(props: {
         listUserLibraryFolders(),
       ]);
       if (generation !== refreshGeneration) return;
-      setLibrary('documents', reconcile([...nextDocuments], { key: 'id' }));
-      setLibrary('folders', reconcile([...nextFolders], { key: 'id' }));
-      const current = currentFolderId();
-      if (current && !nextFolders.some((folder) => folder.id === current)) {
-        setCurrentFolderId(null);
-      }
+      batch(() => {
+        setLibrary('documents', reconcile([...nextDocuments], { key: 'id' }));
+        setLibrary('folders', reconcile([...nextFolders], { key: 'id' }));
+        const current = currentFolderId();
+        if (current && !nextFolders.some((folder) => folder.id === current)) {
+          setCurrentFolderId(null);
+        }
+        setLibraryLoaded(true);
+      });
     } catch (cause) {
       toast.error(
         cause instanceof Error ? cause.message : 'Не удалось прочитать личную библиотеку.',
       );
+      if (generation === refreshGeneration) setLibraryLoaded(true);
     }
   };
 
@@ -2246,104 +2252,111 @@ export function UserLibraryPage(props: {
           >
             <QuickNoteSplitTile class="quick-note-split--files" />
           </Show>
-          <Show when={showPlaces()}>
+          <Show when={libraryLoaded() && showPlaces()}>
             <UserLibraryPlaces kinds={kindCounts()} onOpen={navigate} />
           </Show>
         </div>
         <div class="user-library-page__items">
-          <Show when={showPlaces()}>
-            <div class="user-library-page__folders-summary">
-              <h2 class="list-group__heading user-library-page__folders-heading">Папки и файлы</h2>
-              <span class="user-library-page__document-count">
-                {documentCountLabel(documents().length)}
-              </span>
-            </div>
-          </Show>
-          <Show when={place().kind === 'computer'}>
-            <ComputerFolderView
-              onOpenFile={(file) => void openComputerFile(file)}
-              onPickFiles={() => {
-                if (!fileInputElement) return;
-                fileInputElement.accept = '';
-                fileInputElement.multiple = false;
-                fileInputElement.click();
-              }}
-            />
-          </Show>
-          <Show when={sourceView() === 'conversation-recordings'}>
-            <section class="user-library-page__recordings" aria-label="Записи бесед">
-              <ConversationRecordingList />
-            </section>
-          </Show>
-          <Show when={place().kind !== 'computer' && !sourceView()}>
-            <Show
-              when={visibleEntries().length > 0}
-              fallback={
-                <Show
-                  when={settledQuery().trim()}
-                  fallback={
-                    <div class="user-library-page__empty-context">
-                      <button
-                        type="button"
-                        class="user-library-page__empty-state"
-                        aria-label="Добавьте файлы"
-                        onClick={openFilePicker}
-                      >
-                        <AppGlyph name="file-plus" class="user-library-page__empty-icon" />
-                        <strong class="user-library-page__empty-title">Добавьте файлы</strong>
-                      </button>
-                    </div>
-                  }
-                >
-                  <Show when={savedMatches().length === 0}>
-                    <p class="user-library-page__empty">Ничего не найдено по вашему запросу.</p>
-                  </Show>
-                </Show>
-              }
-            >
-              <div
-                class="user-library-page__list"
-                classList={{
-                  'user-library-page__list--grid': viewMode() === 'grid',
-                  'user-library-page__list--list': viewMode() === 'list',
+          <Show
+            when={libraryLoaded() || place().kind === 'computer' || sourceView()}
+            fallback={<SkeletonLines label="Загружаем файлы" lines={5} />}
+          >
+            <Show when={showPlaces()}>
+              <div class="user-library-page__folders-summary">
+                <h2 class="list-group__heading user-library-page__folders-heading">
+                  Папки и файлы
+                </h2>
+                <span class="user-library-page__document-count">
+                  {documentCountLabel(documents().length)}
+                </span>
+              </div>
+            </Show>
+            <Show when={place().kind === 'computer'}>
+              <ComputerFolderView
+                onOpenFile={(file) => void openComputerFile(file)}
+                onPickFiles={() => {
+                  if (!fileInputElement) return;
+                  fileInputElement.accept = '';
+                  fileInputElement.multiple = false;
+                  fileInputElement.click();
                 }}
+              />
+            </Show>
+            <Show when={sourceView() === 'conversation-recordings'}>
+              <section class="user-library-page__recordings" aria-label="Записи бесед">
+                <ConversationRecordingList />
+              </section>
+            </Show>
+            <Show when={place().kind !== 'computer' && !sourceView()}>
+              <Show
+                when={visibleEntries().length > 0}
+                fallback={
+                  <Show
+                    when={settledQuery().trim()}
+                    fallback={
+                      <div class="user-library-page__empty-context">
+                        <button
+                          type="button"
+                          class="user-library-page__empty-state"
+                          aria-label="Добавьте файлы"
+                          onClick={openFilePicker}
+                        >
+                          <AppGlyph name="file-plus" class="user-library-page__empty-icon" />
+                          <strong class="user-library-page__empty-title">Добавьте файлы</strong>
+                        </button>
+                      </div>
+                    }
+                  >
+                    <Show when={savedMatches().length === 0}>
+                      <p class="user-library-page__empty">Ничего не найдено по вашему запросу.</p>
+                    </Show>
+                  </Show>
+                }
               >
-                <Show
-                  when={viewMode() === 'grid'}
-                  fallback={
+                <div
+                  class="user-library-page__list"
+                  classList={{
+                    'user-library-page__list--grid': viewMode() === 'grid',
+                    'user-library-page__list--list': viewMode() === 'list',
+                  }}
+                >
+                  <Show
+                    when={viewMode() === 'grid'}
+                    fallback={
+                      <LayoutVirtualizedGrid
+                        data={visibleEntries()}
+                        bufferSize={500}
+                        maxColumns={3}
+                        fitContainer
+                        preserveItemNodes
+                      >
+                        {(entry) => renderLibraryEntry(entry)}
+                      </LayoutVirtualizedGrid>
+                    }
+                  >
                     <LayoutVirtualizedGrid
                       data={visibleEntries()}
                       bufferSize={500}
-                      maxColumns={3}
+                      maxColumns={6}
+                      minColumns={2}
                       fitContainer
                       preserveItemNodes
                     >
                       {(entry) => renderLibraryEntry(entry)}
                     </LayoutVirtualizedGrid>
-                  }
-                >
-                  <LayoutVirtualizedGrid
-                    data={visibleEntries()}
-                    bufferSize={500}
-                    maxColumns={6}
-                    minColumns={2}
-                    fitContainer
-                    preserveItemNodes
-                  >
-                    {(entry) => renderLibraryEntry(entry)}
-                  </LayoutVirtualizedGrid>
-                </Show>
-              </div>
+                  </Show>
+                </div>
+              </Show>
             </Show>
-          </Show>
 
-          <Show when={savedMatches().length > 0}>
-            <section class="user-library-page__saved" aria-label="Избранное">
-              <h2 class="user-library-page__saved-heading">Избранное</h2>
-              <ul class="user-library-page__saved-list">
-                <For each={savedMatches()}>{(entry) => <SavedItemRow entry={entry} />}</For>
-              </ul>
-            </section>
+            <Show when={savedMatches().length > 0}>
+              <section class="user-library-page__saved" aria-label="Избранное">
+                <h2 class="user-library-page__saved-heading">Избранное</h2>
+                <ul class="user-library-page__saved-list">
+                  <For each={savedMatches()}>{(entry) => <SavedItemRow entry={entry} />}</For>
+                </ul>
+              </section>
+            </Show>
           </Show>
         </div>
 

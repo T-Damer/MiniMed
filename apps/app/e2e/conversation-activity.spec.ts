@@ -27,7 +27,7 @@ test('the floating button opens the window, survives a tab switch, pauses and st
 
   // The row only opens the window: nothing is recorded until the round button is tapped.
   const live = page.getByTestId('conversation-live');
-  const fab = page.getByTestId('recorder-fab');
+  const fab = page.getByTestId('tray-recorder-button');
   await expect(live).toBeVisible();
   await expect(fab).toHaveCount(0);
   await expect(live.locator('.recorder-window__time')).toHaveCount(0);
@@ -51,14 +51,16 @@ test('the floating button opens the window, survives a tab switch, pauses and st
   await expect(live).toHaveCount(0);
   await expect(fab).toBeVisible();
   await expect(fab).toHaveAccessibleName(/Идёт запись беседы/u);
-  await expect(fab.locator('.recorder-fab__time')).toHaveText(/\d{2}:\d{2}/u);
+  await expect(fab.locator('.app-bottom-tray__time')).toHaveText(/\d{2}:\d{2}/u);
   await page
     .locator('.app-bottom-nav')
     .getByRole('button', { name: /^Настройки/u })
     .click();
   await expect(fab).toBeVisible();
-  const before = await fab.locator('.recorder-fab__time').textContent();
-  await expect(fab.locator('.recorder-fab__time')).not.toHaveText(before ?? '', { timeout: 5_000 });
+  const before = await fab.locator('.app-bottom-tray__time').textContent();
+  await expect(fab.locator('.app-bottom-tray__time')).not.toHaveText(before ?? '', {
+    timeout: 5_000,
+  });
 
   // Back in the window: a pause stops the clock, «Продолжить» starts it again.
   await fab.click();
@@ -74,7 +76,7 @@ test('the floating button opens the window, survives a tab switch, pauses and st
   await live.getByRole('button', { name: 'Стоп' }).click();
   await expect(live).toHaveCount(0);
   await expect(fab).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: 'Запись сохранена' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: /^Запись беседы, \d{2}:\d{2}/u })).toBeVisible();
 });
 
 test('the saved recording shows its length and is filed through the patient picker', async ({

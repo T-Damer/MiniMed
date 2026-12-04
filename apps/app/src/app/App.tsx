@@ -203,6 +203,7 @@ export function App(): JSX.Element {
   const [onboardingOpen, setOnboardingOpen] = createSignal(
     !isSetupDismissed() && !activeProfile()?.skipOnboarding,
   );
+  const [onboardingFinished, setOnboardingFinished] = createSignal(false);
   // The first launch's onboarding introduces the app before the core download begins; the
   // onboarding lets it go, and so does any path on which the onboarding is not going to show.
   if (onboardingOpen() && !embeddedFloatingWindow) holdCoreStart();
@@ -278,6 +279,7 @@ export function App(): JSX.Element {
   const showingBootScreen = () =>
     !shellReady() ||
     (!onboardingVisible() &&
+      !onboardingFinished() &&
       coreStatus()?.kind === 'download-required' &&
       navigation.view() !== 'notes' &&
       navigation.view() !== 'news' &&
@@ -531,6 +533,9 @@ export function App(): JSX.Element {
     return (
       <section
         ref={setPaneEl}
+        data-page-enter-style={
+          id === 'settings' || id === 'notes' || id === 'modules' ? 'gentle' : undefined
+        }
         class="app-view"
         classList={{
           ...navigation.rootViewClasses(id),
@@ -594,6 +599,7 @@ export function App(): JSX.Element {
         <Toaster
           class="app-notification-host"
           position="top-center"
+          swipeDirections={['top', 'left', 'right']}
           closeButton
           duration={4200}
           containerAriaLabel="Уведомления"
@@ -611,7 +617,9 @@ export function App(): JSX.Element {
             <PatientVaultRecoveryHost />
           </Suspense>
         </Show>
-        <ScrollIndicator />
+        <Portal>
+          <ScrollIndicator />
+        </Portal>
       </Show>
       <Show when={onboardingVisible()}>
         <Suspense>
@@ -624,7 +632,10 @@ export function App(): JSX.Element {
             onDownloadCore={session.downloadCore}
             onContentChanged={session.connectInstalledModules}
             onNavigate={(view) => navigateTab(view === 'files' ? 'notes' : 'search')}
-            onClose={() => setOnboardingOpen(false)}
+            onClose={() => {
+              setOnboardingFinished(true);
+              setOnboardingOpen(false);
+            }}
           />
         </Suspense>
       </Show>

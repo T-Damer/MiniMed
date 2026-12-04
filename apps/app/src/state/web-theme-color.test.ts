@@ -33,6 +33,41 @@ describe('status bar surface watcher', () => {
     vi.unstubAllGlobals();
   });
 
+  it('uses the search hero band when the transparent native status cap is hidden', () => {
+    const band = 'rgb(36, 45, 45)';
+    const paper = 'rgb(240, 233, 214)';
+    const cap = { getClientRects: () => [] };
+    let readerOpen = false;
+    const search = {
+      closest: (selector: string) =>
+        readerOpen && selector.includes('.app-view--reader-underlay') ? {} : null,
+      getClientRects: () => [1],
+      getAttribute: () => null,
+    };
+    const body = { getAttribute: () => null };
+    vi.stubGlobal('window', {
+      location: { hash: '#/search' },
+      innerWidth: 390,
+      matchMedia: () => ({ matches: false }),
+    });
+    vi.stubGlobal('document', {
+      documentElement: { className: '', getAttribute: () => 'light' },
+      body,
+      querySelector: (selector: string) => (selector === '.app-shell__status-cap' ? cap : null),
+      querySelectorAll: (selector: string) => (selector.includes('.search-home') ? [search] : []),
+      // The artwork is pointer-events:none; the hit-test sees the light paper behind it.
+      elementFromPoint: () => body,
+    });
+    vi.stubGlobal('getComputedStyle', (element: unknown) => ({
+      backgroundColor: paper,
+      getPropertyValue: () => (element === search ? band : ''),
+    }));
+    expect(topEdgeColor()).toBe(band);
+    // The reader leaves the search pane mounted underneath for the back-swipe preview.
+    readerOpen = true;
+    expect(topEdgeColor()).toBe(paper);
+  });
+
   it.each([
     ['light', 'rgb(250, 247, 238)', true],
     ['dark', 'rgb(35, 31, 27)', false],
@@ -165,7 +200,19 @@ describe('status bar surface watcher', () => {
       setTimeout(() => callback(0), 1),
     );
     vi.stubGlobal('cancelAnimationFrame', clearTimeout);
-    const computed = vi.fn(() => ({ backgroundColor: 'rgb(0, 0, 0)', getPropertyValue: () => '' }));
+    let capChanged: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          capChanged = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    let color = 'rgb(0, 0, 0)';
+    const computed = vi.fn(() => ({ backgroundColor: color, getPropertyValue: () => '' }));
     vi.stubGlobal('getComputedStyle', computed);
     const apply = vi.fn();
     const stop = watchTopEdgeContrast(apply);
@@ -181,6 +228,12 @@ describe('status bar surface watcher', () => {
     vi.advanceTimersByTime(230);
     expect(capRects).toHaveBeenCalledTimes(2);
     expect(computed).toHaveBeenCalledTimes(2);
+    // Lazy page mounts can change the cap after the hashchange without another navigation.
+    color = 'rgb(240, 233, 214)';
+    capChanged();
+    vi.advanceTimersByTime(230);
+    expect(apply).toHaveBeenLastCalledWith(true, false);
+    expect(capRects).toHaveBeenCalledTimes(3);
     stop();
   });
 });

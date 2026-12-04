@@ -21,14 +21,24 @@ export function appendRefinedResponse(
 ): AppendedResponse {
   // Nothing was on screen: the later answer is simply the answer.
   if (shown.groups.length === 0) return { response: refined, appended: new Set() };
-  const present = new Set(shown.groups.map((group) => group.documentId));
+  // A provisional spelling answer is not authoritative. Keep only confirmed documents,
+  // and discard it entirely if the full search chose a different interpretation.
+  const corrected = shown.partial && shown.queryCorrection;
+  if (corrected && corrected.correctedQuery !== refined.queryCorrection?.correctedQuery) {
+    return { response: refined, appended: new Set() };
+  }
+  const confirmed = new Set(refined.groups.map((group) => group.documentId));
+  const retained = corrected
+    ? shown.groups.filter((group) => confirmed.has(group.documentId))
+    : shown.groups;
+  const present = new Set(retained.map((group) => group.documentId));
   const added = refined.groups.filter((group) => !present.has(group.documentId));
   return {
     response: {
       // What only the full answer knows (exact names, a corrected query, a drug class) comes with
       // it; the list keeps its order.
       ...refined,
-      groups: [...shown.groups, ...added],
+      groups: [...retained, ...added],
     },
     appended: new Set([...alreadyAppended, ...added.map((group) => group.documentId)]),
   };

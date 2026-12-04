@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 1 December 2026
-> Released version: `0.6.137` (public prerelease toward `1.0`)
+> Updated: 4 December 2026
+> Release version: `0.6.153` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -20,20 +20,222 @@ Detailed history, moved verbatim on 2026-09-24:
 - [state/ecg-research-log.md](state/ecg-research-log.md) — ECG digitizer, rule layer and every
   measured or rejected model/engine candidate.
 
-## Search home artwork and history reveal — local candidate (2026-12-03)
+## Prepared discovery name index and stable slow drawer — 0.6.153 (2026-12-04)
+
+The app build and dev startup now compile a deterministic, checksum-bound index from the restored
+discovery SQLite, without modifying the database. The gzip sidecar (999,436 bytes, 20,002 source
+documents, 30,230 names/aliases, 37,876 weighted words) includes sorted exact name targets and
+the same spelling vocabulary used by the full lookup. Native and browser discovery cores
+prefetch it; the service worker precaches it for offline use. A missing, invalid, oversized or
+different-edition file falls back to the previous sliced name preparation and text search.
+The prepared pass reads the first real eligible passage by verified document ID with no
+full-text scan or alias expansion; the full answer follows and confirms or discards the
+candidate. It does not substitute generated text for source material. The app no longer
+prefetches an installed substance for arbitrary single words; exact known titles still warm
+the reader. The all-sources filter now recognizes the corrected name in a provisional response
+instead of discarding a drug because the typed spelling differs. An explicit resubmit restores
+the correction even while the identical full request remains in flight.
+
+Measured on Chromium, two fresh contexts with the same uncached query «рисперидн»: **217 ms**
+to the first corrected card with the prepared asset versus 3,464 ms with its request blocked.
+The first card was mounted before the installed-module-ready mark. This is one paired
+desktop-browser sample, not a claim of 217 ms on Xiaomi. A local actual-corpus decode and
+validation took 29 ms on the Mac; five test misspellings matched the intended names in 14–48 ms
+per word. Earlier intermediate Xiaomi builds still delayed a corrected drug until the full
+answer; the final scope-filter fix is the additional change proven by the browser experiment.
+The owner confirmed they could no longer reproduce the slow-close flicker on the preceding
+device build. The final signed build assembled; its in-place install was canceled by Android
+with INSTALL_FAILED_USER_RESTRICTED, so the final physical search timing is not yet qualified.
+
+The slow history gesture no longer writes an inherited progress variable on the document root
+or changes the viewport clip at every frame. Non-inherited progress is scoped to the moving
+page, dock, drawer and shadow, with a fixed clip during reveal; a horizontal close after a
+vertical fling works even when Chromium marks the touch event non-cancelable. The normal
+opening gesture retains its native-scroll guard. The video stays playing under both layers.
+
+351 focused unit tests and seven Chromium flows passed (prepared/fallback cold search, two
+spelling flows, slow/fast swipe and scroll lock). Release qualification: full verify passed
+(20,268 TypeScript tests, 2,038 Python tests, both retrieval checks, native contract and secret
+scan); 23 targeted Chromium scenarios passed on 0.6.153, with the same fresh-context paired
+lookup at 236 ms with the sidecar and 4,099 ms without it. Forms: seven unchanged, no errors;
+regulatory: 25 confirmed and the same five previously documented not-checkable acts.
+WebGPU
+is not a replacement for the DOM, disk or SQLite; the existing WASM semantic model is a
+candidate for a separate GPU-versus-CPU benchmark using the same weights, not a prerequisite
+for this offline lexical optimization.
+
+## Progressive spelling lookup and stable file/settings transitions — local 0.6.152 (2026-12-04)
+
+Lookup now has a provisional dictionary stage after the existing immediate title lookup and before
+the unrestricted text and semantic passes. The prepared general medical name vocabulary includes
+terms, diagnoses, syndromes, drug names and source names, not just medications. The early pass
+restricts storage search to verified document names, aliases, and complete title subjects (e.g.
+a name followed by a colon). The discovery core builds these name indexes in time slices after
+the first screen, without opening companion packs or warming aliases/models. A later full response
+keeps confirmed early rows in place and rejects a provisional correction or document that the full
+lookup does not confirm. Search still works with an unprepared index and no network.
+
+On the connected Xiaomi, the new, uncached misspelling «пневмонмя» showed two named documents by
+the 1.62 s screenshot after submit, with companion attachment still at 0/3. The complete response
+subsequently added the definition and further sources. The earlier build's different pneumonia
+misspelling «пневмоня» still showed the skeleton at 4.32 s and first displayed results at 5.35 s;
+these are coarse screenshot samples of different spellings, not a controlled speedup ratio.
+An earlier cold «аменцця» still waited beyond 8.97 s before the discovery warm-up was added.
+Both supplied risperidone misspellings and the term correction resolve to the intended source;
+the warm intermediate «респеридон» still took between 2.90 and 4.52 s to show its first card.
+The final build (also covering complete title subjects) still showed a cold «рисперидн» skeleton
+at 6.90 s and the correct card at 8.41 s; a subsequent warm «рисперидонн» showed the correct
+card by 4.89 s (at 3.03 s it was still loading). The reader opened the actual drug source with
+dark status icons on its light paper. The short-query dictionary stage is an early answer, not a
+replacement for complete ranking. Cold-start spelling latency is not solved for all names: the
+next bottleneck to profile is building names and opening the installed search packs before
+the first usable correction; a compact prebuilt name-only index from the core builder is a
+candidate to avoid building it at launch. Do not treat the timings above as a controlled benchmark.
+
+The search workspace no longer forces a full additional viewport beneath its header, so a single
+result fits without a spurious scroll indicator. Files, the knowledge base and settings enter
+with a short translation rather than fading their content from zero; skeletons are not animated
+as finished pages. Kept-alive panes animate in the same route task, with stationary chrome.
+The file catalog publishes its initially loaded folders and documents together rather than
+flashing default folders with zero records. Background refreshes continue to preserve contents.
+Xiaomi before/after screen recordings of file/settings tab switches, opening the general settings
+subpage and returning confirm the old staggered disappearance is gone on those routes.
+
+283 focused unit tests (including the core suite), repository check, production app build and
+signed Android assembly passed. Focused Chromium (11 scenarios: typo correction, one-result
+overflow, file tab switches and a file kind/back flow, settings list/subpages and wide layout)
+passed on the preceding build; the three search/file scenarios passed again on the final build,
+which was installed in place on Xiaomi (gg.minimed.app, 0.6.152/168).
+The older separate files-places scenario still expects a removed «Мой компьютер» row; its upload,
+kind and return steps passed, but that stale selector timed out. This is not a new transition
+failure. Local signed app only; no publication.
+
+## Xiaomi 14 interactive polish — local 0.6.152 (2026-12-04)
+
+The shared top-edge contrast watcher now recognizes the transparent search hero, ignores the
+reader's retained underlay, and observes the active route's structural hosts and status-cap size
+so late-mounted screens recalculate their icon contrast without per-frame layout sampling. The
+search-results down arrow is hidden with the keyboard and absent on the initial loading skeleton.
+Drug comparison shows recent, unselected drugs immediately below the picker; the examples (now
+«Примеры») appear only with no history. Returning users do not build the example-name lookup;
+the first-run path retains only the eight required names instead of constructing thousands of
+display records. The comparison-index worker from the preceding local follow-up is also installed.
+
+Physical Xiaomi checks (signed `gg.minimed.app`, 0.6.152/168, in-place install): search by ICD code,
+keyboard dismissal, document open, inline link preview and linked document open, returning to search,
+and the comparison page with recent drugs. Screenshots confirm light status icons on the video and
+comparison hero, dark icons on both light reader pages. A real 60-second microphone recording
+continued through search, opening the document and its internal link; it stopped and saved normally,
+then only the test recording was deleted. ASR weights are absent, so live transcription was not tested.
+
+Short Android `gfxinfo` samples on the same device (p99 frame duration, not search latency): five
+history-drawer cycles 46 → 32 ms, ten home swipes 19 → 16 ms, comparison entry 48 → 34 ms.
+An intermediate comparison run reached 93 ms; these are single short samples, not a statistically
+qualified improvement. Search + reader while recording: 300 frames, 0 Android-reported janky frames,
+p95 24 ms / p99 40 ms. Three one-second idle CPU samples showed the app process at 0–5% and its
+WebView renderer at 4%, with the animated hero visible; this excludes media/system GPU cost and is
+not a battery benchmark. The reader's more complex long-document stalls from the earlier trace
+remain unqualified; do not equate these short ICD checks with resolution of all reader lag.
+
+Nine focused status-bar unit tests, repository check/typecheck, production app build, signed Android
+assembly and Chromium comparison, rapid keyboard dismissal and recorder-tab-switch scenarios
+passed (the latter now targets the current bottom tray and saved-recording sheet). Local build only;
+not published.
+
+## Search home artwork and history reveal — 0.6.152 and local follow-up (2026-12-04)
 
 The search home uses the owner-supplied ink clip, transcoded from 46.4 MB to 241 KB
-(360×800, 15 fps, 30 s, silent H.264), with a local JPEG poster. Playback stops after
-three seconds, when hidden, or when motion is disabled; it does not loop. Opening the
-search history shifts and scales the live application and its bottom dock, rounds the
-visible viewport corners and reveals one continuous full-viewport static poster under both panes.
+(360×800, 15 fps, 30 s, silent H.264), with a local JPEG poster. The local follow-up keeps the
+video looping on the visible home at normal power and extends it under the native status bar. It pauses at ≤20% battery, in system power-saving mode, when motion is
+disabled and when hidden/off-screen. Native power state is event-driven; the web uses the
+Battery API if available. Opening the search history shifts and scales the live application
+and bottom dock, rounds the viewport corners, and exposes the same playing video under both
+panes; the opaque search sheet cuts out the visible header when the drawer is closed.
 A separate moving shadow outside the clipped page follows its rounded silhouette.
 The drawer no longer has a heading, decorative wordmark or per-entry delete/close crosses;
 replay and Back remain available. The footer shows only the version; the list uses the shared
 scroll indicator and overflow fade. Clear history moved to Settings → «Пациенты и данные».
 Settings release links are pill tags.
 Closing restores full-size square corners, focus and the same route; browser/Android
-Back closes the history layer. This is a working-tree UI change, not a published APK.
+Back closes the history layer. The local follow-up locks page scrolling during the entire reveal,
+tracks horizontal touch drags using compositor transforms, pauses home carousel autoplay and leaves
+the history list vertically scrollable.
+Onboarding no longer leaves its core-progress line behind after dismissal; search keeps its own
+inline readiness and download controls. The signed local 0.6.152 (168) follow-up was installed
+in place and launched on Xiaomi 14. Check, typecheck, power-policy tests, native source checks,
+Android release assembly and eight focused Chromium scenarios passed. Physical gesture timing
+and live power-saving transitions still need verification; the follow-up is not published.
+Android Gradle builds now use two workers and two JVM-visible CPUs to reduce host CPU contention;
+the Gradle startup log confirms both limits.
+The next local follow-up synchronizes the drawer edge and live page even when opening is
+interrupted by a close, restores navigation after keyboard dismissal without a blur, keeps
+distinct personal note IDs in search results and anchors the page scroll cue to the viewport.
+Notification permissions, recording indicators and page-restore notices are in
+Settings → «Уведомления»; page restoration itself remains in «Основные».
+The updated signed 0.6.152 (168) candidate was installed in place on Xiaomi 14.
+46 focused unit tests and ten relevant Chromium scenarios passed, including two notes
+created through the search-home quick-note action, continuous video through the drawer,
+and rapid keyboard dismissal with the field still focused. The older patient-notes E2E
+stops on its obsolete greeting-card selector before reaching search; physical-device
+animation and IME timing have not been measured.
+
+### Great Gesture package migration and dark header follow-up (2026-12-04)
+
+Dark theme now paints the paper sheet below the hero rather than across its transparent video
+window. The toast card receives horizontal and upward dismiss gestures via Solid Sonner; its
+explicit action and close buttons remain operable. The Android backup controls use a system
+create-document picker and report success only after the backup bytes are written.
+The default Android application ID is now `gg.minimed.app`; Java namespace and iOS identity are
+unchanged. Both old Android packages (`org.med.web` and `ru.minimed.app`) were upgraded in place with the
+same persistent signing key so the corrected Android file picker could export their notes. Xiaomi
+rejected the new package over ADB; the normal system file installer installed the signed
+`gg.minimed.app` 0.6.152 (168). The old `ru` note store and patient vault were empty; the `org`
+backup contained the notes and their attachment and collections, including all favorites in the
+`ru` backup. The new app imported the backup, then re-exported it: snapshot, attachments,
+images, transcripts and collections matched exactly (attachment SHA-256 verified). Both old
+packages were uninstalled after the owner explicitly agreed to discard the remaining non-note
+items in `org`. The new app displayed the restored notes after uninstall; only `gg.minimed.app`
+remains installed on Xiaomi 14. Temporary plaintext backup copies were removed. Downloaded
+reference content is not migrated; the new app requires its own core and module downloads.
+Four final Chromium scenarios (dark video window, actual touch swipe dismissal, drawer playback
+and battery changes), six native-share unit tests, production build, lint and native source/Android
+assembly passed; the Android file-picker export/import was verified on the physical device.
+The local signed candidate is not published.
+
+## Xiaomi 14 performance trace of 0.6.152 — 2026-12-04
+
+The owner-supplied 5.8-minute log has two Android 16 / WebView 157 sessions at a measured 8.3 ms
+display interval. It records 211 long frames and 5,222 ms of blocking time. The document reader
+route accounts for 98 frames / 2,815 ms blocked, search for 60 / 1,286 ms. The worst reader frame
+is 531 ms while a worker reply resumes `reader.load` and `search.core`; a document-row click takes
+431 ms with 121 ms of forced layout. A cached instruction open spends 249 ms in a frame whose
+longest script is the `Response.json` continuation. Search typing has a 197 ms frame. The document
+screen settles in 1,166 ms median / 2,229 ms max. The index used by drug comparison appears in
+five long frames (139 ms blocked), including during a document load.
+
+The comparison index is now a local JSON asset loaded only when needed. A dedicated worker fetches
+and validates it off the UI thread, sends at most 128 cards or 256 document records per message,
+and the UI builds its lookup maps in time slices. A failed or unavailable worker falls back to a
+sliced fetch and validation on the UI thread. The production build no longer emits a second 2.4 MB
+JavaScript module for the same data. The generated index and medical content are unchanged. The
+asset and worker are in the offline service-worker precache. A production-bundle worker smoke check
+transferred all 3,324 cards and 9,187 documents in 62 bounded batches; the real-index unit test
+compares every transferred record and its order.
+
+The log's missed-refresh share is 50% on search and 50% on assessments even though the latter has
+only one >50 ms sampled scroll frame. The app already requests a high Android refresh category;
+the trace alone cannot tell whether HyperOS capped this new package at 60 Hz or WebView paced its
+frames at 60 Hz. No physical device was attached during this analysis. The new worker path has not
+been timed on that device, so no phone FPS or latency improvement is claimed. The larger reader
+reply, layout, and cached-instruction stalls remain for a device profile with call stacks.
+
+`bun run check`, `bun run typecheck`, `bun run build`, and `bun run native:source:check` passed.
+The first `bun run test` passed 20,250 unit tests and 32 diary-server tests but stopped before
+Python tests because the sandbox denied a lock in the home `uv` cache. Re-running the full command
+with a temporary writable `UV_CACHE_DIR` passed those suites and 2,038 Python tests (one skipped).
+The targeted Chromium comparison E2E could not launch: macOS denied Chrome's Mach-port registration
+before any scenario ran. The built worker was exercised against the served production JSON in Bun;
+the Android/WebView flow and physical 120 Hz pacing are still unverified.
 
 ## Local Android candidate 0.6.151 — 2026-12-03
 

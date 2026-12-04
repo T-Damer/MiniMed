@@ -13,6 +13,9 @@ describe('settings pages', () => {
     expect([...grouped].sort()).toEqual(SETTINGS_PAGES.map((page) => page.id).sort());
     expect(new Set(grouped).size).toBe(grouped.length);
     expect(settingsPage('ai').title).toBe('Функции ИИ');
+    expect(
+      filterSettingsPages('сообщать о восстановлении страницы').map((page) => page.id),
+    ).toEqual(['notifications']);
   });
 
   it('filters by title, description and card keywords', () => {

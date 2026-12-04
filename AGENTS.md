@@ -197,6 +197,9 @@ were not tested.
   screen is hidden or off screen (`IntersectionObserver`), not only while the tab is hidden.
   `e2e/perf-budget.spec.ts` fails on an endless animation on the main screens;
   `e2e/perf-idle.spec.ts` measures idle CPU per screen (`docs/research/perf-idle-2026-11.md`).
+  Exception (owner 2026-12-04): the search home ink video loops while visible at normal power;
+  share the same playing video surface with the open history menu; pause it off-screen, with
+  motion disabled, at ≤20% battery or when OS battery saver is enabled. Read native power events, not a periodic polling timer.
 
 ## Interface rules (user decisions, 2026-10-08)
 

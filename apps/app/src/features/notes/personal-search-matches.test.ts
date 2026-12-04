@@ -37,9 +37,14 @@ describe('personal-search-matches', () => {
       snippet: 'Критерии ПТРС и терапия первой линии',
     } as unknown as UserLibraryMatch;
 
-    const combined = combineAndDeduplicatePersonalHits([], [noteHit], [libraryMirror]);
-    expect(combined).toHaveLength(1);
-    expect(combined[0]?.kind).toBe('library');
+    if (!noteHit.note) throw new Error('Expected a note fixture');
+    const sibling = { ...noteHit, note: { ...noteHit.note, id: 'note-2' } };
+    const combined = combineAndDeduplicatePersonalHits([], [noteHit, sibling], [libraryMirror]);
+    expect(combined).toHaveLength(2);
+    expect(combined.some((hit) => hit.kind === 'note' && hit.match.note?.id === 'note-2')).toBe(
+      true,
+    );
+    expect(combined.some((hit) => hit.kind === 'library')).toBe(true);
   });
 
   it('distinguishes matches in the note name from matches only in the body text', () => {

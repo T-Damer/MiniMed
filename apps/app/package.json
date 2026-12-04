@@ -18,8 +18,8 @@
     "./features/network/mirrored-release-tags": "./src/features/network/mirrored-release-tags.ts"
   },
   "scripts": {
-    "dev": "bun ../../scripts/restore-core.mjs && VITE_USE_LOCAL_MODULE_ARTIFACTS=${VITE_USE_LOCAL_MODULE_ARTIFACTS:-true} vite",
-    "build": "bun ../../scripts/restore-core.mjs && tsc -p tsconfig.json && vite build",
+    "dev": "bun ../../scripts/restore-core.mjs && bun ../../scripts/build-core-name-index.ts && VITE_USE_LOCAL_MODULE_ARTIFACTS=${VITE_USE_LOCAL_MODULE_ARTIFACTS:-true} vite",
+    "build": "bun ../../scripts/restore-core.mjs && bun ../../scripts/build-core-name-index.ts && tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "cap:sync": "cap sync && bun ../../scripts/fetch-query-model.ts --stage android",
