@@ -702,7 +702,9 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
           ? Promise.resolve(ANDROID_CORE_DOWNLOAD.checksum)
           : readPackReport(contentBaseUrl).then((report) => report.outputChecksum)
         )
-          .then((checksum) => loadPreparedDiscoveryNames(contentBaseUrl, checksum))
+          .then((checksum) =>
+            loadPreparedDiscoveryNames(contentBaseUrl, checksum, platform === 'android'),
+          )
           .catch((cause: unknown) => {
             console.warn('Unable to read the discovery name index edition.', cause);
             return undefined;
@@ -774,6 +776,7 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
       ? loadPreparedDiscoveryNames(
           contentBaseUrl,
           fallbackCoreUrl ? ANDROID_CORE_DOWNLOAD.checksum : report.outputChecksum,
+          platform === 'android',
         )
       : undefined;
     const coreStore = await createRequiredWebCoreStore(

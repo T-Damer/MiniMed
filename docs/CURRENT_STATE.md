@@ -28,6 +28,11 @@ documents, 30,230 names/aliases, 37,876 weighted words) includes sorted exact na
 the same spelling vocabulary used by the full lookup. Native and browser discovery cores
 prefetch it; the service worker precaches it for offline use. A missing, invalid, oversized or
 different-edition file falls back to the previous sliced name preparation and text search.
+Android aapt expands the gzip asset into plain JSON in the APK. The loader selects that
+plain form first on Android and supports both encodings; the signed APK release gate compares
+the actual embedded bytes with the compiled index before publication. This was caught before
+the first draft release was published. The plain-asset regression test and all four focused
+Chromium searches passed after the packaging fix (397 ms prepared vs 3,528 ms fallback).
 The prepared pass reads the first real eligible passage by verified document ID with no
 full-text scan or alias expansion; the full answer follows and confirms or discards the
 candidate. It does not substitute generated text for source material. The app no longer

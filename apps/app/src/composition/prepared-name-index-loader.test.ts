@@ -33,6 +33,14 @@ describe('prepared discovery asset', () => {
     expect(fetcher.mock.calls).toHaveLength(1);
   });
 
+  it('reads the plain JSON emitted by Android aapt from a gzip asset', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(asset)));
+    vi.stubGlobal('fetch', fetcher);
+    const loaded = await loadPreparedDiscoveryNames('http://localhost/', checksum, true);
+    expect(loaded?.quickNameIds('пневмония')).toEqual(new Set(['ref.pneumonia']));
+    expect(fetcher.mock.calls).toHaveLength(1);
+  });
+
   it('falls back when the asset belongs to another core edition', async () => {
     vi.stubGlobal('fetch', async () => compressedResponse());
     expect(await loadPreparedDiscoveryNames('http://localhost/', 'sha256:other')).toBeUndefined();

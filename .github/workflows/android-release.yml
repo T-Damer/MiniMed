@@ -129,6 +129,7 @@ jobs:
           unzip_apk -l "$apk" | tee release-output/APK-CONTENTS.txt
           # The meaning-search model ships inside the APK (owner decision 2026-10-15).
           bun scripts/fetch-query-model.ts --check-apk "$apk"
+          python3 scripts/check-apk-name-index.py "$apk"
           embedded_path="$(awk '$(NF) ~ /(^|\/)core\.db$/ { print $NF; exit }' release-output/APK-CONTENTS.txt)"
           if [ -n "$embedded_path" ]; then
             echo "APK must download core.db at first launch" >&2

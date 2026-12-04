@@ -153,6 +153,7 @@ unzip_apk() {
 
 unzip_apk -l "$apk" > release-output/APK-CONTENTS.txt
 bun scripts/fetch-query-model.ts --check-apk "$apk"
+python3 scripts/check-apk-name-index.py "$apk"
 
 embedded_path="$(awk '$(NF) ~ /(^|\/)core\.db$/ { print $NF; exit }' release-output/APK-CONTENTS.txt)"
 if [ -n "$embedded_path" ]; then
