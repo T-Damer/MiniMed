@@ -49,8 +49,13 @@ validation took 29 ms on the Mac; five test misspellings matched the intended na
 per word. Earlier intermediate Xiaomi builds still delayed a corrected drug until the full
 answer; the final scope-filter fix is the additional change proven by the browser experiment.
 The owner confirmed they could no longer reproduce the slow-close flicker on the preceding
-device build. The final signed build assembled; its in-place install was canceled by Android
-with INSTALL_FAILED_USER_RESTRICTED, so the final physical search timing is not yet qualified.
+device build. The final signed APK (0.6.153, versionCode 169, `gg.minimed.app`, source commit
+`9fb37bd9d`) installed in place on the Xiaomi. A screen recording at 5 fps sampling of the
+fresh-version «рисперидн» query showed the first corrected card within approximately 0.4–0.8 s
+after submit/keyboard dismissal (previous 0.6.152 cold run: 8.41 s). The full source lookup
+continued in the background, with the instruction result visible around nine seconds after
+submit. This is a single device sample, not a full-search latency improvement claim. The phone
+was in use before a separate final reader/drawer repeat could be completed.
 
 The slow history gesture no longer writes an inherited progress variable on the document root
 or changes the viewport clip at every frame. Non-inherited progress is scoped to the moving
