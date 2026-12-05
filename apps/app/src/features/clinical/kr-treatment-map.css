@@ -66,12 +66,15 @@
   display: grid;
   grid-template-columns: 1.95rem minmax(0, 1fr);
   column-gap: 0.65rem;
-  position: relative;
 }
-.kr-path__phase:not(:last-child)::before {
+.kr-path__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.kr-path__phase:not(:last-child) > .kr-path__rail::after {
   content: "";
-  position: absolute;
-  inset: 1.65rem auto -0.2rem 0.95rem;
+  flex: 1;
   width: 2px;
   background: var(--theme-border);
 }
@@ -93,10 +96,39 @@
   margin-bottom: 0.4rem;
 }
 .kr-path__choices {
-  display: flex;
-  align-items: start;
-  flex-wrap: wrap;
-  gap: 0.3rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.kr-path__node {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kr-path__node--conditional {
+  grid-template-columns: 1rem minmax(0, 1fr);
+}
+.kr-path__content {
+  min-width: 0;
+  padding-block-end: 0.3rem;
+}
+.kr-path__condition {
+  display: block;
+  font-weight: 650;
+  margin-block-end: 0.12rem;
+}
+.kr-path__elbow {
+  display: grid;
+  grid-template-rows: 1rem 1fr;
+  color: var(--theme-border);
+}
+.kr-path__elbow::before {
+  content: "";
+  border-inline-start: 2px solid;
+  border-block-end: 2px solid;
+}
+.kr-path__node--conditional:has(+ .kr-path__node--conditional) > .kr-path__elbow::after {
+  content: "";
+  border-inline-start: 2px solid;
 }
 .kr-path__choice,
 .kr-path__more,
@@ -123,14 +155,14 @@
   background: transparent;
 }
 .kr-path__detail {
-  border-inline-start: 2px solid var(--theme-accent);
-  padding-inline-start: 0.65rem;
+  padding: 0.55rem;
+  border-radius: 0.55rem;
+  background: var(--theme-surface-raised);
   margin-block-start: 0.55rem;
 }
 .kr-path__statement {
   margin: 0 0 0.4rem;
 }
-.kr-path__quote,
 .kr-path__citation {
   display: block;
   margin-block: 0.35rem;
@@ -144,4 +176,13 @@
   .kr-map__summary:hover {
     text-decoration: underline;
   }
+}
+
+.kr-path__action + .kr-path__action {
+  margin-block-start: 0.3rem;
+}
+.kr-path__condition {
+  font-size: 0.85rem;
+  line-height: 1.35;
+  padding: 0.38rem 0.3rem;
 }

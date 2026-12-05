@@ -116,6 +116,33 @@ def stage_for(section_id: str) -> set[str]:
     return {stage for stage, pattern in STAGES if pattern.fullmatch(section_id)}
 
 
+def validate_map_caption(
+    item: dict[str, Any], quote: str, identity: str, errors: list[str]
+) -> bool:
+    caption = item.get("mapCaption")
+    condition = item.get("mapCondition")
+    additional = item.get("mapAdditionalCondition")
+    if additional and (not condition or additional not in quote):
+        errors.append(f"invalid additional condition for {identity}")
+    if not caption:
+        if condition:
+            errors.append(f"branch condition without caption for {identity}")
+        return False
+    if (
+        not isinstance(caption, str)
+        or not caption.strip()
+        or re.search(r"…|\.{3}", caption)
+    ):
+        errors.append(f"invalid map caption for {identity}")
+    if (
+        condition
+        and normalize_quote(condition).casefold()
+        not in normalize_quote(quote).casefold()
+    ):
+        errors.append(f"branch condition absent from source quotation for {identity}")
+    return True
+
+
 def main() -> int:
     errors: list[str] = []
     if not LEDGER.exists() or not PACK.exists() or not PER_DOCUMENT.is_dir():
@@ -147,6 +174,8 @@ def main() -> int:
             f"pack duplicates {len(duplicate)} current IDs: {', '.join(duplicate[:12])}"
         )
 
+    caption_count = 0
+    conditional_editions = 0
     point_count = 0
     pointless = 0
     invalid_quotes = 0
@@ -256,6 +285,8 @@ def main() -> int:
                         )
         normalized_sections: dict[str, str] = {}
         valid_by_stage: set[str] = set()
+        captions_in_edition = 0
+        contains_conditions = False
         for stage, section_id, point in brief_points:
             text = point.get("text")
             quote = point.get("quote")
@@ -285,8 +316,42 @@ def main() -> int:
                 invalid_quotes += 1
                 errors.append(f"point quote not found in source section for {identity}")
                 continue
+            if validate_map_caption(point, quote, identity, errors):
+                captions_in_edition += 1
+                contains_conditions |= bool(point.get("mapCondition"))
+            elif stage in {
+                "classification",
+                "diagnostics",
+                "treatment",
+                "timing",
+                "rehabilitation",
+            }:
+                errors.append(f"missing {stage} point caption for {identity}")
             point_count += 1
             valid_by_stage.add(stage)
+        for line in (brief or {}).get("treatmentLines", []):
+            quote = line.get("mapQuote") or ""
+            if validate_map_caption(line, quote, identity, errors):
+                section_id = line.get("sectionId")
+                if (
+                    section_id not in normalized_sections
+                    and section_id in source_sections
+                ):
+                    normalized_sections[section_id] = normalize_quote(
+                        strip_html(source_sections[section_id][1])
+                    )
+                if not quote or normalize_quote(quote) not in normalized_sections.get(
+                    section_id, ""
+                ):
+                    errors.append(
+                        f"treatment map quotation absent from section for {identity}"
+                    )
+                captions_in_edition += 1
+                contains_conditions |= bool(line.get("mapCondition"))
+        if not captions_in_edition:
+            errors.append(f"clinical pathway without captions for {identity}")
+        caption_count += captions_in_edition
+        conditional_editions += contains_conditions
         if not valid_by_stage:
             pointless += 1
         for stage, _ in STAGES:
@@ -314,6 +379,8 @@ def main() -> int:
                 "sourceFilesMissing": missing_source,
                 "briefingsWithoutEvidencePoints": pointless,
                 "validatedEvidencePoints": point_count,
+                "captionedRecords": caption_count,
+                "editionsWithExplicitConditions": conditional_editions,
                 "invalidEvidencePoints": invalid_quotes,
                 "sourceDigestMismatches": digest_mismatches,
                 "sourceStagesAbsent": stage_absent,

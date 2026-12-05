@@ -287,6 +287,13 @@ export interface KrBriefTreatmentLine {
   readonly state?: string | null | undefined;
   readonly drugs: readonly string[];
   readonly summary: string;
+  /** Short navigation topic, valid only for this source edition. */
+  readonly mapCaption?: string;
+  /** Verbatim condition from mapQuote; never an inferred decision branch. */
+  readonly mapCondition?: string;
+  readonly mapAdditionalCondition?: string;
+  /** Full original source passage for the map (not an encoded or condensed summary). */
+  readonly mapQuote?: string;
   readonly uur?: string | null | undefined;
   readonly udd?: number | null | undefined;
   readonly sectionId?: string | null | undefined;
@@ -327,7 +334,15 @@ export interface KrSchemeSection {
   readonly sourceTitle: string;
   readonly paragraphs: readonly string[];
   readonly links?: readonly { readonly title: string; readonly href: string }[];
-  readonly points?: readonly { readonly text: string; readonly quote: string }[];
+  readonly points?: readonly {
+    readonly text: string;
+    readonly quote: string;
+    /** Short navigation topic for the original passage. */
+    readonly mapCaption?: string;
+    /** Verbatim condition from quote; never an inferred decision branch. */
+    readonly mapCondition?: string;
+    readonly mapAdditionalCondition?: string;
+  }[];
 }
 
 export interface CompiledKrBriefing {

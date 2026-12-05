@@ -1,7 +1,4 @@
 import type { CompiledKrBriefing, KrSchemeSection } from '@localmed/contracts';
-import captions from '@/features/clinical/kr-map-captions.json';
-
-const editionLabels: Readonly<Record<string, readonly { cue: string; label: string }[]>> = captions;
 
 const phases = [
   { title: 'Оценка', stages: ['diagnostics', 'classification'], glyph: 'list-checks' },
@@ -12,70 +9,80 @@ const phases = [
 interface CareStatement {
   text: string;
   source: string;
-  quote?: string;
+  quote?: string | undefined;
 }
 
-function topic(text: string, names: readonly string[]) {
-  if (text.length <= 100) return text;
-  const term = names.find(
-    (name) =>
-      name.length >= 4 && text.toLocaleLowerCase('ru').includes(name.toLocaleLowerCase('ru')),
-  );
-  // A heading names the topic; the expanded node preserves the full recommendation and conditions.
-  const clause = text.match(/^(?:При |В случае |Если )[^,:;]{5,75}(?=[,:;])/u)?.[0];
-  if (clause) return clause;
-  const phrase = text
-    .match(
-      /(?:рекоменд(?:уется|овано|ована|ован|ованы)\s+(?:проводить |выполнять |проведение |проводится )?)([^,.();:]{5,80}?)(?=[,.();:])/iu,
-    )?.[1]
-    ?.trim();
-  if (
-    phrase &&
-    !/\d|пациент|больн|детям|взрослым|всем|^не |^с |^при /iu.test(phrase) &&
-    !/не рекоменд/iu.test(text)
-  )
-    return phrase[0]?.toLocaleUpperCase('ru') + phrase.slice(1);
-  if (term)
-    return /противопоказ|не рекоменду|следует избегать/iu.test(text)
-      ? `Ограничения · ${term}`
-      : term;
-  const excerpt = text.trim().split(/\s+/u).slice(0, 10).join(' ');
-  return excerpt.length < text.trim().length ? `«${excerpt}…»` : excerpt;
+interface PathNode {
+  label: string;
+  condition?: string | undefined;
+  statements: CareStatement[];
 }
 
-export function buildKrCarePath(brief: CompiledKrBriefing) {
-  const labels = editionLabels[brief.sourceSha256 ?? ''] ?? [];
+function groupByCondition(nodes: PathNode[]) {
+  const branches = new Map<string, PathNode[]>();
+  const general = [];
+  for (const node of nodes) {
+    if (node.condition) {
+      const branch = branches.get(node.condition) ?? [];
+      branch.push(node);
+      branches.set(node.condition, branch);
+    } else {
+      general.push({ condition: undefined, nodes: [node] });
+    }
+  }
+  return [...Array.from(branches, ([condition, nodes]) => ({ condition, nodes })), ...general];
+}
+
+export function buildKrCarePath(
+  brief: Pick<CompiledKrBriefing, 'schemeSections' | 'treatmentLines'>,
+) {
   const sources = brief.schemeSections ?? [];
+  const hasPreparedCaptions =
+    sources.some((s) => s.points?.some((p) => p.mapCaption)) ||
+    brief.treatmentLines.some((entry) => entry.mapCaption);
   return phases
     .map((phase) => {
-      const topics = new Map<string, CareStatement[]>();
-      const seen = new Set<string>();
+      const topics = new Map<string, PathNode>();
       const add = (
         text: string,
         section: Pick<KrSchemeSection, 'sectionId' | 'sourceTitle'>,
+        label?: string,
+        condition?: string,
         quote?: string,
-        drugs: readonly string[] = [],
       ) => {
-        const key = text
-          .replace(/[^\p{L}\p{N}]+/gu, ' ')
-          .toLowerCase()
-          .trim();
-        if (!key || seen.has(key)) return;
-        seen.add(key);
-        const names = [
-          ...drugs,
-          ...brief.crossLinks
-            .filter((link) => link.sectionId === section.sectionId)
-            .map((link) => link.canonical),
-        ];
-        const label = labels.find((entry) => text.includes(entry.cue))?.label ?? topic(text, names);
-        const statements = topics.get(label) ?? [];
-        statements.push({ text, source: section.sourceTitle, ...(quote ? { quote } : {}) });
-        topics.set(label, statements);
+        if (!label) return;
+        const key = JSON.stringify([condition ?? '', label]);
+        const node = topics.get(key) ?? { label, condition, statements: [] };
+        if (
+          !node.statements.some(
+            (entry) =>
+              (entry.quote ?? entry.text) === (quote ?? text) &&
+              entry.source === section.sourceTitle,
+          )
+        ) {
+          node.statements.push({ text, source: section.sourceTitle, quote });
+        }
+        topics.set(key, node);
       };
       for (const stage of phase.stages) {
         for (const section of sources.filter((s) => s.stage === stage)) {
-          for (const point of section.points ?? []) add(point.text, section, point.quote);
+          for (const point of section.points ?? []) {
+            if (
+              stage === 'classification' &&
+              /^Классификация (?:подробно приведена в исходном разделе КР|приведена в таблице исходного раздела)\.$/u.test(
+                point.text,
+              )
+            )
+              continue;
+            add(
+              point.text,
+              section,
+              point.mapCaption ?? (hasPreparedCaptions ? undefined : point.text),
+              [point.mapCondition, point.mapAdditionalCondition].filter(Boolean).join(' · ') ||
+                undefined,
+              point.quote,
+            );
+          }
         }
       }
       if (phase.stages[0] === 'treatment') {
@@ -83,13 +90,21 @@ export function buildKrCarePath(brief: CompiledKrBriefing) {
           const section = sources.find(
             (s) => s.stage === 'treatment' && s.sectionId === line.sectionId,
           );
-          if (section) add(line.summary, section, undefined, line.drugs);
+          if (section && (line.mapQuote || !hasPreparedCaptions))
+            add(
+              line.summary,
+              section,
+              line.mapCaption ?? (hasPreparedCaptions ? undefined : line.summary),
+              [line.mapCondition, line.mapAdditionalCondition].filter(Boolean).join(' · ') ||
+                undefined,
+              line.mapQuote,
+            );
         }
       }
       return {
         ...phase,
-        nodes: Array.from(topics, ([label, statements]) => ({ label, statements })),
+        groups: groupByCondition(Array.from(topics.values())),
       };
     })
-    .filter((phase) => phase.nodes.length > 0);
+    .filter((phase) => phase.groups.length > 0);
 }

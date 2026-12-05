@@ -390,6 +390,380 @@ function buildSchemeSections(
   return result;
 }
 
+// Captions describe the subject of the source, not a decision or a new recommendation.
+// No model inference, leading-word truncation, or guessed branch is needed for a rebuild.
+const manualMapCaptions: Record<string, readonly { cue: string; label: string }[]> = JSON.parse(
+  readFileSync('apps/app/src/features/clinical/kr-map-captions.json', 'utf8'),
+);
+const topicSpans: Record<string, [number, number]> = JSON.parse(
+  readFileSync('scripts/kr-path-topic-spans.json', 'utf8'),
+);
+const genericTopics = new Set([
+  'Лечение',
+  'Диагностика',
+  'Профилактика',
+  'Реабилитация',
+  'Сроки контроля',
+  'Классификационные признаки',
+  'Классификация',
+  'Прием',
+  'Приём',
+  'Консультации',
+]);
+
+function selectedTopic(quote: string): string | undefined {
+  const key = createHash('sha256').update(quote).digest('hex').slice(0, 24);
+  const span = topicSpans[key];
+  if (!span) return;
+  const chars = Array.from(quote);
+  if (span[0] < 0 || span[1] <= span[0] || span[1] > chars.length)
+    throw new Error(`Invalid clinical topic offsets for ${key}`);
+  return captionCase(chars.slice(span[0], span[1]).join(''));
+}
+
+const mapStages = new Set<SchemeStage>([
+  'classification',
+  'diagnostics',
+  'treatment',
+  'timing',
+  'rehabilitation',
+]);
+const topicBoundary =
+  /(?=\s*(?:[,.();:[\]–—]|\d|$)|\s+(?:у |для |при |с целью |в целях |в случае |в зависимости |в том числе |в качестве |пациент|больн|детям|взрослым|всем |согласно |котор|что |если |поскольку |перед |после |в течение |в срок|в дозе|через |продолжительностью |в количестве |по показаниям|по требованию|необходим|проводится|назначается|рекоменд|осуществля|позволяет|является|показан|имеет|включает|должен|может|могут))/iu;
+const actionTopic =
+  /(?:^|(?<=\s))(?:проведение|выполнение|применение|использование|назначение|определение|исследование|оценка|измерение|выявление|коррекция|рассмотрение|выбор|контроль|наблюдение|мониторинг|консультация|осмотр|анализ|забор|сбор|удаление|резекция|введение|прием|приём|отмена|замена|профилактика|обследование|обучение|соблюдение|подтверждение|оптимизация|трансплантация|восстановление|вакцинация|лечение|терапия|реабилитация)\s+/giu;
+const recommendedTopic = /рекоменд(?:уется|овано|уются|ованы)\s+/giu;
+const interventionTopic =
+  /(?:^|(?<=\s))(?:проводить|провести|выполнять|выполнить|применять|использовать|назначать|назначить|вводить|определять|выявлять|контролировать|регистрировать|рассматривать|соблюдать|оценить|оценивать|измерять)\s+/giu;
+
+const namedTopics: readonly [RegExp, string][] = [
+  [/гемотрансфузи|переливан.{0,5} крови/iu, 'Гемотрансфузии'],
+  [/ингаляци/iu, 'Ингаляции'],
+  [/массаж/iu, 'Массаж'],
+  [/вскрыти.{0,5} панарици/iu, 'Вскрытие панариция'],
+  [/некрэктоми/iu, 'Некрэктомия'],
+  [/малоинвазивн.{0,5} вмешательств|малоинвазивн.{0,5} лечени/iu, 'Малоинвазивное вмешательство'],
+  [/вакуумн.{0,5} терапи/iu, 'Вакуумная терапия'],
+  [/гестаген/iu, 'Гестагены'],
+  [/конкремент/iu, 'Конкременты'],
+  [/фиброз/iu, 'Фиброз'],
+  [/мертворожден/iu, 'Мертворождение'],
+  [/гемоглобин/iu, 'Гемоглобин'],
+  [/реконструкци/iu, 'Реконструкция'],
+  [/имплантаци/iu, 'Имплантация'],
+  [/реабилитационн.{0,5} команд/iu, 'Реабилитационная команда'],
+  [/тренировк/iu, 'Тренировки'],
+  [/гигиен/iu, 'Гигиена'],
+  [/рубцеван/iu, 'Рубцевание'],
+  [/гемостаз/iu, 'Гемостаз'],
+  [/психотерапи/iu, 'Психотерапия'],
+  [/иммунотерапи/iu, 'Иммунотерапия'],
+  [/дезинфекци/iu, 'Дезинфекция'],
+  [/дренирован/iu, 'Дренирование'],
+  [/инфузи/iu, 'Инфузии'],
+  [/психологическ.{0,5} помощ/iu, 'Психологическая помощь'],
+  [/антигистаминн/iu, 'Антигистаминные средства'],
+  [/функциональн.{0,5} исследован/iu, 'Функциональные исследования'],
+  [/анамнестическ.{0,5} данн/iu, 'Анамнестические данные'],
+  [/консультаци/iu, 'Консультации'],
+  [/критери.{0,5} установлени.{0,5} диагноз/iu, 'Критерии диагноза'],
+  [/длительност.{0,5} лечени/iu, 'Длительность лечения'],
+  [/частот.{0,5} обращен/iu, 'Частота обращений'],
+  [/приверженност/iu, 'Приверженность лечению'],
+  [/хелаторн/iu, 'Хелаторная терапия'],
+  [/эпидемиологическ.{0,5} анамнез/iu, 'Эпидемиологический анамнез'],
+  [/анамнез/iu, 'Анамнез'],
+  [/дифференциальн.{0,5} диагностик/iu, 'Дифференциальная диагностика'],
+  [/гистологическ.{0,5} исследован/iu, 'Гистологическое исследование'],
+  [/морфологическ.{0,5} исследован/iu, 'Морфологическое исследование'],
+  [/иммуногистохимическ.{0,5} исследован/iu, 'Иммуногистохимическое исследование'],
+  [/биохимическ.{0,5} анализ.{0,6} крови/iu, 'Биохимический анализ крови'],
+  [/общ.{0,4} анализ.{0,6} крови/iu, 'Общий анализ крови'],
+  [/общ.{0,4} анализ.{0,6} мочи/iu, 'Общий анализ мочи'],
+  [/лабораторн.{0,5} исследован/iu, 'Лабораторные исследования'],
+  [/рентгенограф/iu, 'Рентгенография'],
+  [/компьютерн.{0,5} томограф/iu, 'Компьютерная томография'],
+  [/магнитно.резонансн.{0,5} томограф/iu, 'Магнитно-резонансная томография'],
+  [/ультразвуков.{0,5} исследован/iu, 'Ультразвуковое исследование'],
+  [/электрокардиограф/iu, 'Электрокардиография'],
+  [/эхокардиограф/iu, 'Эхокардиография'],
+  [/эндоскоп/iu, 'Эндоскопия'],
+  [/биопси/iu, 'Биопсия'],
+  [/физикальн.{0,5} обследован/iu, 'Физикальное обследование'],
+  [/осмотр/iu, 'Осмотр'],
+  [/диспансерн.{0,5} наблюден/iu, 'Диспансерное наблюдение'],
+  [/эффективност.{0,3} терапи/iu, 'Эффективность терапии'],
+  [/побочн.{0,5} эффект|нежелательн.{0,5} реакци/iu, 'Нежелательные реакции'],
+  [/осложнени/iu, 'Осложнения'],
+  [/противопоказан/iu, 'Противопоказания'],
+  [/антибактериальн.{0,5} терапи/iu, 'Антибактериальная терапия'],
+  [/антикоагулянт/iu, 'Антикоагулянты'],
+  [/антибиотик/iu, 'Антибиотики'],
+  [/глюкокортикостероид/iu, 'Глюкокортикостероиды'],
+  [/химиотерапи/iu, 'Химиотерапия'],
+  [/лучев.{0,5} терапи/iu, 'Лучевая терапия'],
+  [/хирургическ.{0,5} лечени/iu, 'Хирургическое лечение'],
+  [/оперативн.{0,5} лечени/iu, 'Оперативное лечение'],
+  [/наркоз|анестези/iu, 'Анестезия'],
+  [/обезболивани/iu, 'Обезболивание'],
+  [/физиотерапи/iu, 'Физиотерапия'],
+  [/физическ.{0,5} активнос/iu, 'Физическая активность'],
+  [/лечебн.{0,5} физкультур/iu, 'Лечебная физкультура'],
+  [/вакцин/iu, 'Вакцинация'],
+  [/питани|диет/iu, 'Питание'],
+  [/личн.{0,5} гигиен/iu, 'Личная гигиена'],
+  [/отказ.{0,5} от курени|курени/iu, 'Курение'],
+  [/рецидив/iu, 'Рецидивы'],
+  [/госпитализац/iu, 'Госпитализация'],
+  [/групп.{0,5} риск/iu, 'Группы риска'],
+  [/критери.{0,5} диагностик|диагностическ.{0,5} критери/iu, 'Диагностические критерии'],
+  [/степен.{0,5} тяжест/iu, 'Степени тяжести'],
+  [/клиническ.{0,5} форм/iu, 'Клинические формы'],
+  [/морфологическ.{0,5} форм/iu, 'Морфологические формы'],
+  [/стади[яиюей]/iu, 'Стадии заболевания'],
+  [/локализац/iu, 'Локализация'],
+  [/фенотип/iu, 'Фенотипы'],
+  [/классификац/iu, 'Классификация'],
+];
+
+function captionCase(value: string) {
+  return value.charAt(0).toLocaleUpperCase('ru') + value.slice(1);
+}
+
+function completeTopic(value: string) {
+  return (
+    value.length >= 5 &&
+    value.length <= 76 &&
+    value.split(/\s+/u).length <= 9 &&
+    !/\d|…|\.\.\.|[#*<>«»]|^(?:не(?:\s|$)|всем|всех|взрослым|детям|пациент|больн|при |у |в |с |для |по |на |и |или |к |от |из |без )|\s(?:и|или|в|с|для|по|из|на|к|от|до|без|как|только|следующей|следующих|всех|через|каждые|более|менее|повторный|повторная|повторное|состоит)$/iu.test(
+      value,
+    ) &&
+    !/(?:\s|^)(?:целесообразно|необходимо|следует|можно|учитывать|каждому|обязательно|решение|проводится|назначается|проводить|выполнять|назначать|назначить|рассматривать|рекомендуется|составляет|осуществляется|должны|должен|является|могут|может|имеет|применяется|приводит|включает|состоит|обратить|соблюдать|учитывает|рассмотреть)(?:\s|$)/iu.test(
+      value,
+    )
+  );
+}
+
+// A complete explicit condition can occur in a leading subordinate clause or as
+// the recommendation's patient-group qualifier. It is never inferred from a drug.
+export function mapCondition(quote: string): string | undefined {
+  const patterns = [
+    /^\s*((?:При |В случае |Если )[^;.!?\n]{5,200}?)(?:,\s*)?(?=\s+(?:не\s+)?(?:рекоменд(?:уется|овано|ована|ованы|уются)|следует|необходимо|показан[оаы]?)(?=\s|[,.;]|$))/u,
+    /(?:^|(?<=\s))((?:пациент(?:ам|кам|ов|ок)|детям|взрослым)\s+(?:с|при|в возрасте)\s+[^;.!?\n]{5,170}?)(?=\s+(?:не\s+)?(?:рекоменд(?:уется|овано)|выполнить|выполнять|применять|использовать|проводить|провести|назначать|назначить|рассмотреть|необходимо|следует|показан[оаы]?)(?=\s|[,.;]|$))/iu,
+    /(?:^|(?<=\s))((?:при наличии|при отсутствии|при неэффективности|при невозможности|в случае)\s+[^;.!?\n]{5,170}?)(?:,\s*)?(?=\s+(?:не\s+)?(?:рекоменд(?:уется|овано)|выполнить|выполнять|применять|использовать|проводить|провести|назначать|назначить|рассмотреть|необходимо|следует|показан[оаы]?)(?=\s|[,.;]|$))/iu,
+    /(?:^|(?<=\s))(у\s+пациентов\s+с\s+[^;.!?\n]{5,170}?)(?=\s*\[\d|[.!?]\s*$)/iu,
+  ];
+  for (const pattern of patterns) {
+    const condition = quote.match(pattern)?.[1]?.trim().replace(/,$/u, '').trim();
+    if (
+      condition &&
+      !/[()[\]#*]|…|\.\.\./u.test(condition) &&
+      !/(?:возникает|включает|наблюдается|осуществляется|является|повышается|приводит|рекоменд|должен|должны|может|могут|выполнить|выполнять|проводить|проводится|необходимо|назначить|назначается)/iu.test(
+        condition,
+      ) &&
+      !/(?:\s|,)(?:N|M|и|или|либо|с|при|в|на|по|пациентам|пациенток|всем|не|наличии|отсутствии|неэффективности|невозможности|развитии|случае|возрасте|фоне|условии|доказанной|вероятной|сопутствующей)$/iu.test(
+        condition,
+      ) &&
+      !/не\s+(?:имеет|имеют|составляет|должен|должны|наблюдается|превышает|рекомендуется|проводится)(?:\s|$)/iu.test(
+        condition,
+      )
+    )
+      return condition;
+  }
+  return undefined;
+}
+
+// Preserve a second prerequisite placed after the treatment name in the same sentence.
+export function additionalCondition(quote: string, condition: string) {
+  const tail = quote.slice(quote.indexOf(condition) + condition.length).split(/[.!?;]/u)[0] ?? '';
+  return tail
+    .match(
+      /\s((?:только\s+)?(?:при отсутствии|при неэффективности|при невозможности|при наличии|в случае)\s+[^.[\];!?]{4,180}?)(?=\s*(?:\[|$))/iu,
+    )?.[1]
+    ?.trim();
+}
+
+export function sourceMapCaption(stage: SchemeStage, sourceTitle: string, quote: string): string {
+  const source = cleanSentence(quote).replace(/^Комментарии?[:.]\s*/iu, '');
+  const leadingCondition = mapCondition(quote);
+  const directive =
+    leadingCondition && quote.startsWith(leadingCondition)
+      ? quote.slice(leadingCondition.length).replace(/^[,\s]+/u, '')
+      : source;
+  const restricted =
+    /^(?:не рекоменду|противопоказан|не показан|следует избегать|не следует)/iu.test(directive);
+  const prefix = (topic: string) =>
+    restricted && !/^(?:Противопоказания|Ограничения)/u.test(topic)
+      ? `Ограничения · ${topic}`
+      : topic;
+  if (stage === 'classification') {
+    const axes = [
+      [/по степени тяжести|степени тяжести/iu, 'Степени тяжести'],
+      [/по течению|характеру течения/iu, 'Варианты течения'],
+      [/по локализации/iu, 'Локализация'],
+      [/по распростран[её]нности/iu, 'Распространённость'],
+      [/по этиологии|этиологическ/iu, 'Этиологические варианты'],
+      [/по стадиям|стадии/iu, 'Стадии заболевания'],
+      [/клиническ.{0,5} форм/iu, 'Клинические формы'],
+      [/механизму возникновения/iu, 'Механизм возникновения'],
+      [/объем.{0,3} циркулирующей крови/iu, 'Объём циркулирующей крови'],
+      [/длительности/iu, 'Длительность'],
+      [/подтип/iu, 'Подтипы'],
+      [/выделяют.{0,30} форм|следующие формы|различают.{0,30} форм/iu, 'Формы заболевания'],
+    ] as const;
+    const axis = axes.find(([pattern]) => pattern.test(source));
+    if (axis) return axis[1];
+    if (/^(?:не применим[оа]|отсутствует|не разработана)[.!]?$/iu.test(source))
+      return 'Классификация не предусмотрена';
+    const heading = quote.split(/[:\n]/u)[0]?.trim() ?? '';
+    if (
+      completeTopic(heading) &&
+      !/[,:;!?]/u.test(heading) &&
+      !/выделя|различа|подразделя|классифицир|делится|делятся|представля/iu.test(heading)
+    )
+      return captionCase(heading.replace(/[.]$/u, ''));
+    const named = namedTopics.find(([pattern]) => pattern.test(source));
+    return named?.[1] ?? 'Классификационные признаки';
+  }
+  // A nominal action in the source yields a complete topic only when bounded by
+  // punctuation or a grammatical qualifier. Don't truncate a missing boundary.
+  for (const pattern of [actionTopic, interventionTopic, recommendedTopic]) {
+    for (const match of source.matchAll(pattern)) {
+      const tail = source.slice(match.index + match[0].length);
+      const end = tail.search(topicBoundary);
+      if (end < 0) continue;
+      const subject = tail
+        .slice(0, end)
+        .trim()
+        .replace(/\s[-–—](?:\s*[AА])?$/u, '')
+        .trimEnd();
+      const proposal = pattern === actionTopic ? `${match[0].trim()} ${subject}` : subject;
+      if (!completeTopic(subject) || !completeTopic(proposal)) continue;
+      if (/^[а-яё]+(?:ое|ее|ая|яя|ую|юю|ые|ие|ого|его)$/iu.test(subject)) continue;
+      // Exclude dangling manner adverbs and purely generic short modifiers.
+      if (
+        /^(?:долгосрочно|своевременно|индивидуально|регулярно|тщательно|первично|повторно|активно|дополнительно|последующ|соответствующ|следующ|общих|наличие|отсутствие)/iu.test(
+          subject,
+        )
+      )
+        continue;
+      return prefix(captionCase(proposal));
+    }
+  }
+  // Prefer literal titles marked as a drug name in the source, not guessed from
+  // a different paragraph's medication list. The marker is part of the official text.
+  const drug = /#?([а-яёA-ZА-ЯЁa-z-]+(?:\s*\+\s*[а-яёA-ZА-ЯЁa-z-]+)*)\*\*/u.exec(source)?.[1];
+  if (drug && drug.length >= 5 && stage === 'treatment') return prefix(`Препарат · ${drug}`);
+  const named = namedTopics.find(([pattern]) => pattern.test(source));
+  if (named) return prefix(named[1]);
+  const heading = sourceTitle.replace(/^\d+(?:\.\d+)*\.?\s*/u, '').trim();
+  if (
+    /^(?:специфической реабилитации нет|медицинская реабилитация.{0,80}не разработана|реабилитация не предусмотрена)/iu.test(
+      source,
+    )
+  )
+    return 'Реабилитация не предусмотрена';
+  if (stage === 'timing') return 'Сроки контроля';
+  return prefix(heading);
+}
+
+function contextualHeading(quote: string, source: string): string | undefined {
+  // Numbered subheading in the same section preceding the original quote. Do not
+  // guess a new heading from neighboring instructions or table cells.
+  const excerpt = quote.split('\n')[0]?.trim();
+  if (!excerpt) return undefined;
+  const offset = source.indexOf(excerpt);
+  if (offset < 0) return undefined;
+  const headings = source
+    .slice(0, offset)
+    .matchAll(/(?:^|\n)\s*\d+(?:\.\d+)+\.?\s+([^\n]{5,90})\s*(?=\n|$)/gu);
+  let latest: string | undefined;
+  for (const match of headings) {
+    const title = match[1]?.trim().replace(/[:.]$/u, '') ?? '';
+    if (completeTopic(title) && !/[!?.,]|\d/u.test(title)) latest = captionCase(title);
+  }
+  return latest;
+}
+
+function mapFields(
+  stage: SchemeStage,
+  section: string,
+  text: string,
+  quote: string,
+  sourceSha256: string,
+  source = '',
+) {
+  const manual = manualMapCaptions[sourceSha256]?.find(({ cue }) => text.includes(cue));
+  const automatic = sourceMapCaption(stage, section, quote);
+  const restriction = 'Ограничения · ';
+  const base = automatic.startsWith(restriction) ? automatic.slice(restriction.length) : automatic;
+  const topic =
+    genericTopics.has(base) && (selectedTopic(quote) ?? contextualHeading(quote, source));
+  const caption =
+    manual?.label ?? (topic ? (base === automatic ? topic : restriction + topic) : automatic);
+  const condition = mapCondition(quote);
+  const additional = condition && additionalCondition(quote, condition);
+  return {
+    mapCaption: caption,
+    ...(condition ? { mapCondition: condition } : {}),
+    ...(additional ? { mapAdditionalCondition: additional } : {}),
+  };
+}
+
+/** A compact extra sample of explicit conditional treatment passages, including later
+ * source paragraphs beyond the legacy first-eight treatment lines. These remain citations,
+ * not an inferred sequence or decision tree. Existing selections are never removed. */
+function additionalConditionalPoints(
+  sections: readonly KrSchemeSection[],
+  sourceText: readonly string[],
+  lines: readonly KrBriefTreatmentLine[],
+  sourceSha256: string,
+) {
+  const normalized = (value: string) => cleanSentence(value).toLocaleLowerCase('ru');
+  const known = new Set([
+    ...sections.flatMap((section) =>
+      (section.points ?? []).map((point) => normalized(point.quote)),
+    ),
+    ...lines.flatMap((line) => (line.mapQuote ? [normalized(line.mapQuote)] : [])),
+  ]);
+  // Select only clinical patient-care instructions. No laboratory handling or pathogen procedures.
+  const isPatientCare = /(?:пациент|больн|детям|взрослым|беременн)/iu;
+  const notCare =
+    /культивирован|культур[аыуе] возбуд|штамм|инокуляц|генетическ.{0,8} модификац|пробирк|питательн.{0,8} сред|выращиван|аэрозол|посев|инфицирован.{0,12} животн/iu;
+  const recommendation =
+    /^(?:Рекомендуется|Не рекомендуется|Рекомендовано|Не рекомендовано|При |Если |В случае )/u;
+  const result: NonNullable<KrSchemeSection['points']>[number][] = [];
+  for (const source of sourceText) {
+    const quote = source.trim();
+    const key = normalized(quote);
+    if (
+      known.has(key) ||
+      quote.length < 45 ||
+      quote.length > 1300 ||
+      !/[.!?]$/u.test(quote) ||
+      !recommendation.test(quote) ||
+      !isPatientCare.test(quote) ||
+      notCare.test(quote)
+    )
+      continue;
+    const condition = mapCondition(quote);
+    if (!condition) continue;
+    const fields = mapFields(
+      'treatment',
+      'Лечение',
+      cleanSentence(quote),
+      quote,
+      sourceSha256,
+      sourceText.join('\n'),
+    );
+    if (fields.mapCaption === 'Лечение' || fields.mapCaption === 'Ограничения · Лечение') continue;
+    result.push({ text: cleanSentence(quote), quote, ...fields });
+    known.add(key);
+    if (result.length >= 3) break;
+  }
+  return result;
+}
+
 const ABBREV_END_RE =
   /(?:(?:^|[\s(])(?:см|ср|п|пп|г|гг|гл|ст|рис|табл|др|пр|млн|тыс|руб|мин|сек|сут|нед|мес|кг|мг|мкг|мл|ед|разд|прил|т\.д|т\.п|т\.е|т\.к|т\.н)|(?:^|[\s(])[А-ЯЁA-Z])\.$/u;
 
@@ -933,7 +1307,24 @@ function main(): void {
     const schemeSections = buildSchemeSections(
       sections,
       readDraft(officialId, sourceSha256, args.includes('--candidates')),
-    );
+    ).map((section) => ({
+      ...section,
+      ...(section.points && mapStages.has(section.stage)
+        ? {
+            points: section.points.map((point) => ({
+              ...point,
+              ...mapFields(
+                section.stage,
+                section.sourceTitle,
+                point.text,
+                point.quote,
+                sourceSha256,
+                secText.get(section.sectionId) ?? '',
+              ),
+            })),
+          }
+        : {}),
+    }));
     const definitionPoints = schemeSections
       .filter((section) => section.stage === 'definition')
       .flatMap((section) => section.points?.map((point) => point.text) ?? []);
@@ -995,6 +1386,11 @@ function main(): void {
 
     // Extract structured treatment lines from recommendation paragraphs in doc_3
     const treatmentLines: KrBriefTreatmentLine[] = [];
+    const sourceTreatLines = stripHtml(
+      (secHtml.get('doc_3') ?? '').replace(/<table\b[^>]*>[\s\S]*?<\/table>/giu, '\n'),
+    )
+      .split('\n')
+      .filter((text) => text.trim());
     const rawTreatLines = treatText
       .split('\n')
       .map(cleanSentence)
@@ -1051,7 +1447,22 @@ function main(): void {
         ? summary
         : summarizeCompleteParagraph(summary);
       if (condensed.endsWith(':')) continue;
+      const sourceQuote = sourceTreatLines.find(
+        (original) => cleanSentence(original) === rawTreatLines[i],
+      );
+      // A colon-led list in this legacy parser may have been clipped. Only expose
+      // whole standalone source paragraphs in the map.
+      const mapQuote =
+        sourceQuote && !sourceQuote.trim().endsWith(':') && /[.!?]\s*$/u.test(sourceQuote)
+          ? sourceQuote.trim()
+          : undefined;
       treatmentLines.push({
+        ...(mapQuote
+          ? {
+              mapQuote,
+              ...mapFields('treatment', 'Лечение', condensed, mapQuote, sourceSha256, treatText),
+            }
+          : {}),
         line: inferTreatmentLineKind(condensed),
         drugs: drugsInPara,
         summary: condensed,
@@ -1116,6 +1527,24 @@ function main(): void {
           sectionId: 'doc_3',
         });
       }
+    }
+
+    const mapExtras = additionalConditionalPoints(
+      schemeSections,
+      sourceTreatLines,
+      treatmentLines,
+      sourceSha256,
+    );
+    const treatmentSection = schemeSections.findIndex(
+      (section) => section.stage === 'treatment' && section.sectionId === 'doc_3',
+    );
+    if (mapExtras.length && treatmentSection >= 0) {
+      const section = schemeSections[treatmentSection];
+      if (section)
+        schemeSections[treatmentSection] = {
+          ...section,
+          points: [...(section.points ?? []), ...mapExtras],
+        };
     }
 
     // Enrich crossLinks with verified drug INNs from treatmentLines & encoded key_drugs
@@ -1254,4 +1683,4 @@ function main(): void {
   console.log(JSON.stringify(report, null, 2));
 }
 
-main();
+if (import.meta.main) main();
