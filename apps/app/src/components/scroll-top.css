@@ -1,4 +1,4 @@
-/* The diary uses the fixed fallback. The app mounts the control in the left dock column. */
+/* Shared by app routes, readers and the patient diary. */
 .ui-button.scroll-top-button {
   --ui-icon-button-size: var(--floating-window-control-size, 2.6875rem);
   display: grid;
@@ -27,7 +27,7 @@
 .ui-button.scroll-top-button--fixed {
   position: fixed;
   z-index: var(--z-scroll-top, 45);
-  left: max(0.75rem, var(--safe-left, 0px));
+  right: max(0.75rem, var(--safe-right, 0px));
   bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem);
 }
 

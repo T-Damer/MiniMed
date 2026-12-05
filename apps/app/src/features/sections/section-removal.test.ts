@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { FIXTURE_CATALOG, FIXTURE_MANIFEST } from './section-fixtures';
-import { buildSections } from './section-model';
-import { sectionRemovalPlan } from './section-removal';
+import { FIXTURE_CATALOG, FIXTURE_MANIFEST } from '@/features/sections/section-fixtures';
+import { buildSections } from '@/features/sections/section-model';
+import { sectionRemovalPlan, sectionsRemovalPlan } from '@/features/sections/section-removal';
 
 const sections = buildSections(
   FIXTURE_CATALOG,
@@ -43,5 +43,23 @@ describe('sectionRemovalPlan', () => {
 
   it('has nothing to remove for a section that is not on the device', () => {
     expect(sectionRemovalPlan(psychiatry, sections, () => false).modules).toEqual([]);
+  });
+});
+
+describe('sectionsRemovalPlan', () => {
+  it('removes shared packages once with both sections selected', () => {
+    const plan = sectionsRemovalPlan([psychiatry, cardiology], sections, everything);
+    const ids = plan.modules.map((module) => module.id);
+    expect(ids).toContain('kr.1');
+    expect(ids).toContain('kr.3');
+    expect(ids).toContain('minimed.medications.nervous-system.ru');
+    expect(ids.length).toBe(new Set(ids).size);
+    expect(plan.keptShared).toBe(0);
+  });
+
+  it('keeps packages required by unselected installed sections', () => {
+    expect(sectionsRemovalPlan([psychiatry], sections, everything)).toEqual(
+      sectionRemovalPlan(psychiatry, sections, everything),
+    );
   });
 });

@@ -1,7 +1,7 @@
 # Current state
 
 > Updated: 5 December 2026
-> Release version: `0.6.159` (public prerelease toward `1.0`)
+> Release version: `0.6.160` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -12,6 +12,8 @@ append dated measurements to `docs/state/` or `docs/research/`, and link them fr
 architecture and acceptance gates live in [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md).
 
 The dock keeps its centre when floating controls appear. Download progress uses the same passive mark on Settings and on its Downloads row. The catalog prepares the selected section first, and a search waiting for installed packs resumes on the replacement core. Discovery and full search share target document identities when merging results.
+
+Specialty rows combine the selection checkbox with the clinical icon. Removal is a single floating action for selected installed sections, with confirmation; batch removal preserves drug packages needed by unselected installed sections. The shared scroll-to-top control stays at the bottom right above the navigation in app routes, readers and the patient diary.
 
 The search home keeps quick notes above a two-line directory. Counts identify their units, and the second line lists tools. News is absent from the home directory, and the optional feature tour opens below the list.
 

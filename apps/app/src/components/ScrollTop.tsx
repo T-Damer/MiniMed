@@ -1,6 +1,5 @@
 import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { bottomTraySlots } from '@/app/AppBottomTray';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { motionMs } from '@/state/motion';
@@ -25,13 +24,7 @@ function withoutMotion(): boolean {
   return motionMs(1) === 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
-/**
- * «Наверх»: a round button at the left edge, beside the floating bottom bar, that fades in after
- * the page is scrolled down more than a screen and a half and scrolls back to the top. Mounted
- * once in the main app's shell and once in the patient diary. It joins the app's floating-controls
- * column when there is one (so it never overlaps the other floating buttons) and otherwise fixes
- * itself above the bar.
- */
+/** Shared scroll-to-top control, fixed above the bottom navigation at the right edge. */
 export function ScrollTop(props: ScrollTopProps): JSX.Element {
   const [far, setFar] = createSignal(false);
   const [mounted, setMounted] = createSignal(false);
@@ -100,11 +93,11 @@ export function ScrollTop(props: ScrollTopProps): JSX.Element {
     );
   };
 
-  const button = (inHost: boolean): JSX.Element => (
+  const button = (): JSX.Element => (
     <Button
       type="button"
       variant="icon"
-      class={`scroll-top-button${inHost ? '' : ' scroll-top-button--fixed'}${shown() ? ' scroll-top-button--shown' : ''}`}
+      class={`scroll-top-button scroll-top-button--fixed${shown() ? ' scroll-top-button--shown' : ''}`}
       aria-label="Наверх"
       title="Наверх"
       onClick={scrollToTop}
@@ -114,9 +107,7 @@ export function ScrollTop(props: ScrollTopProps): JSX.Element {
 
   return (
     <Show when={mounted()}>
-      <Show when={bottomTraySlots()} fallback={button(false)}>
-        {(mount) => <Portal mount={mount()}>{button(true)}</Portal>}
-      </Show>
+      <Portal>{button()}</Portal>
     </Show>
   );
 }

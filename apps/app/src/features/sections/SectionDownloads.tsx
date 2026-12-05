@@ -1,5 +1,8 @@
-import { createSignal, createUniqueId, For, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from 'solid-js';
 
+import { Portal } from 'solid-js/web';
+
+import { bottomTraySlots } from '@/app/AppBottomTray';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { ClinicalGlyph } from '@/components/ClinicalGlyph';
@@ -17,16 +20,16 @@ import {
   type SectionDrugGroup,
   sectionGlyph,
   substancesLabel,
-} from './section-model';
+} from '@/features/sections/section-model';
 import {
   pendingSizeLabel,
   type SectionStatus,
   sectionSummary,
   selectionTotalLabel,
-} from './section-plan';
-import { type SectionDownload, useSectionDownload } from './use-section-download';
+} from '@/features/sections/section-plan';
+import { type SectionDownload, useSectionDownload } from '@/features/sections/use-section-download';
 
-import './section-downloads.css';
+import '@/features/sections/section-downloads.css';
 
 /** Where the list sits: inside the tour card (its body scrolls) or on a settings page. */
 export type SectionDownloadsVariant = 'onboarding' | 'page';
@@ -41,7 +44,16 @@ export function SectionDownloads(props: {
   readonly variant?: SectionDownloadsVariant;
 }): JSX.Element {
   const download = useSectionDownload(props.onContentChanged);
-  const [pendingRemoval, setPendingRemoval] = createSignal<Section>();
+  const [pendingRemoval, setPendingRemoval] = createSignal<readonly Section[]>([]);
+  const removableSelection = createMemo(() =>
+    (download.sections() ?? []).filter(
+      (section) =>
+        download.isSelected(section.id) &&
+        download.status(section).queue === null &&
+        (section.clinical.some(download.isInstalled) ||
+          section.drugGroups.some((group) => group.modules.some(download.isInstalled))),
+    ),
+  );
   const variant = () => props.variant ?? 'page';
   const totalLabel = () => selectionTotalLabel(download.selectedCount(), download.plan());
   const startDisabled = () =>
@@ -87,32 +99,45 @@ export function SectionDownloads(props: {
             <Show when={variant() !== 'onboarding'}>{renderActionBar()}</Show>
             <ul class="section-downloads__list" aria-label="Разделы медицины">
               <For each={sections()}>
-                {(section) => (
-                  <SectionItem
-                    section={section}
-                    download={download}
-                    onRemove={() => setPendingRemoval(section)}
-                  />
-                )}
+                {(section) => <SectionItem section={section} download={download} />}
               </For>
             </ul>
             <Show when={variant() === 'onboarding'}>{renderActionBar()}</Show>
           </Show>
         )}
       </Show>
+      <Show
+        when={
+          download.removalPlan(removableSelection()).modules.length > 0 ||
+          download.removingIds().size > 0
+        }
+      >
+        <Portal mount={bottomTraySlots() ?? document.body}>
+          <Button
+            class="section-downloads__remove-selection"
+            classList={{ 'section-downloads__remove-selection--fixed': !bottomTraySlots() }}
+            variant="icon"
+            aria-label="Удалить выбранные разделы с устройства"
+            title="Удалить выбранное"
+            disabled={download.removingIds().size > 0}
+            icon={<AppGlyph name="trash" class="section-downloads__remove-glyph" />}
+            onClick={() => setPendingRemoval(removableSelection())}
+          />
+        </Portal>
+      </Show>
       <ConfirmationDialog
-        open={pendingRemoval() !== undefined}
-        title="Удалить раздел с устройства?"
+        open={pendingRemoval().length > 0}
+        title="Удалить выбранное с устройства?"
         description={removalDescription(pendingRemoval(), download)}
         confirmLabel="Удалить"
         danger
         onConfirm={() => {
-          const section = pendingRemoval();
-          setPendingRemoval(undefined);
-          if (section) void download.removeSection(section);
+          const sections = pendingRemoval();
+          setPendingRemoval([]);
+          void download.removeSections(sections);
         }}
         onOpenChange={(open) => {
-          if (!open) setPendingRemoval(undefined);
+          if (!open) setPendingRemoval([]);
         }}
       />
     </div>
@@ -120,27 +145,24 @@ export function SectionDownloads(props: {
 }
 
 /** «Кардиология»: рекомендации и препараты, нужные только ей. Освободится около 210 МБ. */
-function removalDescription(section: Section | undefined, download: SectionDownload): string {
-  if (!section) return '';
-  const plan = download.removalPlan(section);
+function removalDescription(sections: readonly Section[], download: SectionDownload): string {
+  if (sections.length === 0) return '';
+  const plan = download.removalPlan(sections);
   const freed = plan.bytes > 0 ? ` Освободится около ${formatModuleBytes(plan.bytes)}.` : '';
   const shared = plan.keptShared > 0 ? ' Препараты, нужные другим разделам, останутся.' : '';
-  return `«${section.title}» будет удалён с устройства.${freed}${shared} Скачать его можно снова.`;
+  const names = sections.map((section) => `«${section.title}»`).join(', ');
+  const action = sections.length === 1 ? 'будет удалён' : 'будут удалены';
+  return `${names} ${action} с устройства.${freed}${shared} Скачать можно снова.`;
 }
 
 function SectionItem(props: {
   readonly section: Section;
   readonly download: SectionDownload;
-  readonly onRemove: () => void;
 }): JSX.Element {
   const detailsId = createUniqueId();
   const [open, setOpen] = createSignal(false);
   const status = (): SectionStatus => props.download.status(props.section);
   const complete = () => status().install === 'complete';
-  const removing = () => props.download.removingIds().has(props.section.id);
-  // Anything of the section on the device can go, unless the section is downloading right now.
-  const removable = () =>
-    status().queue === null && props.download.removalPlan(props.section).modules.length > 0;
   const selected = () => props.download.isSelected(props.section.id);
   const queueText = (): string => {
     const { queue, progress } = status();
@@ -161,25 +183,20 @@ function SectionItem(props: {
     >
       <div class="section-downloads__row">
         <label class="section-downloads__select">
-          <Show
-            when={!complete()}
-            fallback={
-              <span class="section-downloads__done" aria-hidden="true">
-                <AppGlyph name="check" class="section-downloads__done-glyph" />
-              </span>
-            }
-          >
+          <span class="section-downloads__selection">
+            <ClinicalGlyph
+              class={`section-downloads__glyph${complete() ? ' section-downloads__glyph--muted' : ''}`}
+              name={sectionGlyph(props.section.id)}
+            />
             <input
-              class="section-downloads__check"
+              class="section-downloads__check section-downloads__check--section"
               type="checkbox"
               checked={selected()}
+              disabled={props.download.removingIds().size > 0}
+              aria-label={`Выбрать «${props.section.title}»`}
               onChange={() => props.download.toggleSection(props.section.id)}
             />
-          </Show>
-          <ClinicalGlyph
-            class={`section-downloads__glyph${complete() ? ' section-downloads__glyph--muted' : ''}`}
-            name={sectionGlyph(props.section.id)}
-          />
+          </span>
           <span class="section-downloads__copy">
             <span class="section-downloads__title">{props.section.title}</span>
             <span class="section-downloads__summary">
@@ -198,18 +215,6 @@ function SectionItem(props: {
             />
             <span class="section-downloads__queue-text">{queueText()}</span>
           </span>
-        </Show>
-        <Show when={removable()}>
-          <Button
-            class="section-downloads__remove"
-            variant="icon"
-            disabled={removing()}
-            aria-label={`Удалить «${props.section.title}» с устройства`}
-            title="Удалить с устройства"
-            data-testid={`section-remove-${props.section.id}`}
-            icon={<AppGlyph name="trash" class="section-downloads__remove-glyph" />}
-            onClick={props.onRemove}
-          />
         </Show>
         <button
           class="section-downloads__expand"

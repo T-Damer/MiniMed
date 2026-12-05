@@ -3,14 +3,13 @@ import {
   mountBuiltApp,
   waitForSearchEditable,
 } from '@localmed/app/e2e/mount-built-app';
-import { expect, type Page, test } from '@playwright/test';
-
 import {
   type ContrastFailure,
   contrastFailures,
   coveredByNavigation,
   smallTargets,
-} from './readability-audit';
+} from '@localmed/app/e2e/readability-audit';
+import { expect, type Page, test } from '@playwright/test';
 
 /** Screens that open without a download: each is audited in light and dark, on a phone and a desk. */
 const SCREENS: readonly { readonly name: string; readonly hash: string }[] = [
@@ -109,7 +108,7 @@ for (const viewport of CHROME_VIEWPORTS) {
   });
 }
 
-test('the scroll-to-top button stands beside the navigation, over no control', async ({ page }) => {
+test('the scroll-to-top button stays at the right edge above the navigation', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mountBuiltApp(page, {
     splitNavigation: false,
@@ -125,9 +124,9 @@ test('the scroll-to-top button stands beside the navigation, over no control', a
   const box = await button.boundingBox();
   const bar = await page.locator('.app-bottom-nav').boundingBox();
   if (!box || !bar) throw new Error('The button and the navigation are on screen.');
-  // Level with the navigation bar and clear of it: it never floats over the page's own content.
-  expect(box.x).toBeGreaterThanOrEqual(bar.x + bar.width);
-  expect(box.y + box.height).toBeGreaterThan(bar.y);
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
+  expect(box.x + box.width).toBeGreaterThanOrEqual(355);
+  expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
 });
 
 test('a long result title wraps inside its card and keeps «[НАБОР]» out of it', async ({

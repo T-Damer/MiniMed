@@ -108,7 +108,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-05 | ui-followup | Compact section selection and floating batch removal, global right scroll-to-top | `features/sections/SectionDownloads*`, `components/ScrollTop*`, `components/scroll-top.css`, related E2E and current state |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -190,6 +189,8 @@ Native requests are closed by the 2026-10-01 freeze.
 | 2026-10-15 | NOTE2 → VIS2 | typed text lost on reload in your paths: (1) `FormFillPage` and `prescription-controller` autosave after 700 ms but flush only on unmount, so a reload or hidden tab inside the debounce loses the last edits - add `onCleanup(registerNoteEditorFlush(() => void flushDraft()))` (`features/notes/note-editor-flush.ts`, fires on pagehide/beforeunload/freeze/hidden) or switch to `createDebouncedSaver` (`state/debounced-saver.ts`); a sealed write-ahead copy needs a blob variant of `state/draft-write-ahead.ts` `recover` (ask me); (2) the assessment result note («Сохранить в карточку пациента», `AssessmentResultPage`) keeps typed text only in memory. Details: `docs/CURRENT_STATE.md` «Typed text is never lost, part 2» | open |
 
 ## Recently done
+
+- 2026-12-05 · 0.6.160: compact icon/checkbox selection and one floating batch-removal action; shared scroll-to-top at the bottom right. Chromium checks cover 320/375/390 px, selection, cancellation, removal and reopening. Physical phone validation is pending.
 
 - 2026-12-05 · 0.6.159: Chromium verified one aripiprazole card, opening during transfer, passive download marks in both locations and the left scroll control at 320 and 390 px. Physical validation of the final build is pending.
 

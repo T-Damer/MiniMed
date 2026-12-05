@@ -7,12 +7,17 @@ import {
   moduleDownloadPlan,
 } from '@/features/onboarding/onboarding-downloads';
 import { noteSectionsInstalled } from '@/features/reference/doctor-profile-feeds';
+import { sectionManifest } from '@/features/sections/section-manifest';
+import {
+  buildSections,
+  type Section,
+  selectedModules,
+  skippedGroupKey,
+} from '@/features/sections/section-model';
+import { type SectionStatus, sectionStatus } from '@/features/sections/section-plan';
+import { type SectionRemovalPlan, sectionsRemovalPlan } from '@/features/sections/section-removal';
+import { useModuleInstaller } from '@/features/sections/use-module-installer';
 import { confirmBatchDownload } from '@/systems/download-system';
-import { sectionManifest } from './section-manifest';
-import { buildSections, type Section, selectedModules, skippedGroupKey } from './section-model';
-import { type SectionStatus, sectionStatus } from './section-plan';
-import { type SectionRemovalPlan, sectionRemovalPlan } from './section-removal';
-import { useModuleInstaller } from './use-module-installer';
 
 export interface SectionDownload {
   /** Undefined until the release catalog and the module runtime are loaded. */
@@ -34,11 +39,11 @@ export interface SectionDownload {
   /** Queues what the ticked sections still lack and clears the ticks. */
   readonly start: () => Promise<void>;
   /** What removing the section would take off the device. */
-  readonly removalPlan: (section: Section) => SectionRemovalPlan;
+  readonly removalPlan: (sections: readonly Section[]) => SectionRemovalPlan;
   /** Section ids being removed right now. */
   readonly removingIds: Accessor<ReadonlySet<string>>;
   /** Removes the section's downloaded recommendations and the drug groups only it needs. */
-  readonly removeSection: (section: Section) => Promise<void>;
+  readonly removeSections: (sections: readonly Section[]) => Promise<void>;
 }
 
 const EMPTY_PLAN: DrugDownloadPlan = { pending: [], bytes: 0, complete: false };
@@ -85,9 +90,9 @@ export function useSectionDownload(onContentChanged: () => Promise<void>): Secti
   };
 
   const [removingIds, setRemovingIds] = createSignal<ReadonlySet<string>>(new Set<string>());
-  const removalPlanOf = (section: Section): SectionRemovalPlan => {
+  const removalPlanOf = (chosen: readonly Section[]): SectionRemovalPlan => {
     const snapshot = installer.snapshot();
-    return sectionRemovalPlan(section, sections() ?? [], snapshot?.isInstalled ?? (() => false));
+    return sectionsRemovalPlan(chosen, sections() ?? [], snapshot?.isInstalled ?? (() => false));
   };
 
   return {
@@ -107,18 +112,24 @@ export function useSectionDownload(onContentChanged: () => Promise<void>): Secti
       setSkipped((current) => toggled(current, skippedGroupKey(sectionId, groupId))),
     removalPlan: removalPlanOf,
     removingIds,
-    removeSection: async (section) => {
-      const plan = removalPlanOf(section);
-      if (plan.modules.length === 0 || removingIds().has(section.id)) return;
-      setRemovingIds((current) => new Set(current).add(section.id));
+    removeSections: async (chosen) => {
+      if (removingIds().size > 0) return;
+      const snapshot = installer.snapshot();
+      const eligible = chosen.filter((section) => status(section).queue === null);
+      const plan = sectionsRemovalPlan(
+        eligible,
+        sections() ?? [],
+        snapshot?.isInstalled ?? (() => false),
+      );
+      if (plan.modules.length === 0) return;
+      const ids = new Set(eligible.map((section) => section.id));
+      setRemovingIds(ids);
       try {
-        await installer.remove(plan.modules);
+        if (await installer.remove(plan.modules)) {
+          setSelected((current) => new Set([...current].filter((id) => !ids.has(id))));
+        }
       } finally {
-        setRemovingIds((current) => {
-          const next = new Set(current);
-          next.delete(section.id);
-          return next;
-        });
+        setRemovingIds(new Set<string>());
       }
     },
     start: async () => {

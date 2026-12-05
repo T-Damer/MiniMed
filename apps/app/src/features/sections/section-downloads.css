@@ -106,27 +106,36 @@
   cursor: default;
 }
 
-.section-downloads__done {
+.section-downloads__selection {
+  position: relative;
   display: grid;
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 2rem;
+  height: 2rem;
   flex: 0 0 auto;
   place-items: center;
+}
+
+.section-downloads__check--section {
+  position: absolute;
+  right: -0.125rem;
+  bottom: -0.125rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  outline: 2px solid var(--theme-surface);
+}
+
+.ui-button.section-downloads__remove-selection {
+  flex: none;
   border-radius: 50%;
-  background: var(--theme-accent-soft);
-  color: var(--theme-accent);
+  color: var(--theme-danger);
+  background: var(--theme-surface);
 }
 
-.section-downloads__done-glyph {
-  width: 0.8rem;
-  height: 0.8rem;
-}
-
-.section-downloads__remove {
-  width: 2.75rem;
-  height: 2.75rem;
-  flex: 0 0 auto;
-  color: var(--theme-text-muted);
+.ui-button.section-downloads__remove-selection--fixed {
+  position: fixed;
+  z-index: var(--z-scroll-top, 45);
+  left: max(0.75rem, var(--safe-left, 0px));
+  bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem);
 }
 
 .section-downloads__remove-glyph {
