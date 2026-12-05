@@ -260,6 +260,7 @@
 
 .source-document-row {
   display: grid;
+  min-width: 0;
   grid-template-columns: 2.5rem minmax(0, 1fr);
   align-items: center;
   column-gap: 0.65rem;
@@ -279,6 +280,14 @@
   width: 2.5rem;
   height: 2.5rem;
   color: var(--theme-accent);
+}
+
+.source-document-row__title,
+.source-document-row__detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .source-document-row__detail {

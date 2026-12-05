@@ -362,6 +362,7 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
                       <button
                         type="button"
                         class="source-document-row"
+                        title={displayDocumentTitle(document)}
                         onClick={() =>
                           openDocumentOverlay(document.id, null, {
                             title: displayDocumentTitle(document),
