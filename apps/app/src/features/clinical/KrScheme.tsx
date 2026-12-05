@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { Button } from '@/components/Button';
 import { HorizontalScroller } from '@/components/HorizontalScroller';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { KrTreatmentMap } from '@/features/clinical/KrTreatmentMap';
 import { clinicalRecommendationSourceUrl } from '@/features/modules/clinical-registry-links';
 import '@/features/clinical/kr-briefing-panel.css';
 
@@ -67,7 +68,7 @@ export function KrScheme(props: {
         text.includes(' ' + words(link.canonical) + ' '),
     );
   });
-  const sourceAnchor = (source: KrSchemeSection) => {
+  const sourceAnchor = (source: Pick<KrSchemeSection, 'sourceTitle'>) => {
     const normalize = (value: string) =>
       value
         .toLocaleLowerCase('ru')
@@ -83,7 +84,12 @@ export function KrScheme(props: {
         aria-haspopup="dialog"
         aria-expanded={open()}
         onClick={() => {
-          setIndex(0);
+          setIndex(
+            Math.max(
+              0,
+              stages().findIndex((stage) => stage.id === 'treatment'),
+            ),
+          );
           setOpen(true);
         }}
       >
@@ -112,11 +118,35 @@ export function KrScheme(props: {
           {(stage) => (
             <section class="kr-scheme__detail">
               <h3 class="kr-scheme__stage-title">{stage().title}</h3>
-              <ul class="kr-brief__list">
-                <For each={items()}>
-                  {(item) => <li class="kr-brief__list-item">{props.renderText(item)}</li>}
-                </For>
-              </ul>
+              <Show
+                when={stage().id === 'treatment'}
+                fallback={
+                  <ul class="kr-brief__list">
+                    <For each={items()}>
+                      {(item) => <li class="kr-brief__list-item">{props.renderText(item)}</li>}
+                    </For>
+                  </ul>
+                }
+              >
+                <KrTreatmentMap
+                  briefing={props.briefing}
+                  onOpenTiming={
+                    stages().some((entry) => entry.id === 'timing')
+                      ? () => setIndex(stages().findIndex((entry) => entry.id === 'timing'))
+                      : undefined
+                  }
+                  items={items()}
+                  renderText={props.renderText}
+                  onOpenAppendix={(title) => {
+                    const anchor = sourceAnchor({ sourceTitle: title });
+                    if (anchor) {
+                      setOpen(false);
+                      props.onOpenSource(anchor);
+                    }
+                  }}
+                  hasAppendix={(title) => Boolean(sourceAnchor({ sourceTitle: title }))}
+                />
+              </Show>
               <For each={references()}>
                 {(link) => (
                   <Button onClick={() => props.openReference(link.canonical, link.targetId)}>

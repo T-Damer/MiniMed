@@ -331,6 +331,12 @@ export interface KrSchemeSection {
 }
 
 export interface CompiledKrBriefing {
+  readonly algorithms?: readonly {
+    readonly image: string;
+    readonly sourceTitle: string;
+    readonly sectionId: string;
+    readonly caption?: string;
+  }[];
   /** Official КР document ID (`kr.rf.<officialId>`). */
   readonly krId: string;
   readonly officialId: string;

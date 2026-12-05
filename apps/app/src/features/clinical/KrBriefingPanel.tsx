@@ -24,6 +24,7 @@ import {
   krDrugLinks,
   krSickLeaveResults,
 } from '@/features/clinical/kr-briefing-tabs';
+import { clinicalRecommendationSourceUrl } from '@/features/modules/clinical-registry-links';
 import { peekSickLeaveData } from '@/features/sick-leave/sick-leave-data';
 
 import '@/features/clinical/kr-briefing-panel.css';
@@ -60,6 +61,7 @@ function BriefBulletList(props: { readonly items: readonly string[] }): JSX.Elem
 export function KrBriefingPanel(props: {
   readonly briefing: CompiledKrBriefing;
   readonly availableDocuments?: readonly MedicalDocumentSummary[] | undefined;
+  readonly onClassificationSource?: (() => void) | undefined;
   readonly onOpenDrug?: ((drugName: string, targetId?: string | null) => void) | undefined;
   readonly onOpenIcd?: ((code: string) => void) | undefined;
 }): JSX.Element {
@@ -180,6 +182,36 @@ export function KrBriefingPanel(props: {
             </Match>
             <Match when={activeTab() === 'course'}>
               <BriefBulletList items={props.briefing.courseVariants} />
+              <Show
+                when={props.onClassificationSource}
+                fallback={
+                  <Show when={clinicalRecommendationSourceUrl(props.briefing.krId)}>
+                    {(url) => (
+                      <a
+                        class="kr-scheme__reference"
+                        href={url()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        К исходной рекомендации
+                      </a>
+                    )}
+                  </Show>
+                }
+              >
+                {(open) => (
+                  <button
+                    type="button"
+                    class="kr-brief__drug-chip"
+                    onClick={() => {
+                      setActiveTab(null);
+                      open()();
+                    }}
+                  >
+                    К разделу классификации
+                  </button>
+                )}
+              </Show>
             </Match>
             <Match when={activeTab() === 'urgent'}>
               <BriefBulletList items={props.briefing.nonDrugAndUrgent} />

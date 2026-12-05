@@ -692,6 +692,24 @@
       "note": "Local Apple Silicon Metal build of AtomicBot-ai/atomic-engine (codex/expert-weight-source) with managed expert-memory budgeting (--engine-budget-mib). Models live globally in ~/Models.",
       "bytes": 418044999,
       "modified": "2026-11-23"
+    },
+    {
+      "path": "apps/app/public/content/kr-algorithms",
+      "class": "REBUILDABLE",
+      "producer": "scripts/build-kr-algorithms.py",
+      "consumers": ["clinical briefings in Android and Pages"],
+      "rebuild": "python3 scripts/build-kr-algorithms.py",
+      "bytes": 118049046,
+      "modified": "2026-12-05"
+    },
+    {
+      "path": "data/build/kr-algorithms",
+      "class": "REBUILDABLE",
+      "producer": "scripts/build-kr-algorithms.py",
+      "consumers": ["clinical briefings in Android and Pages"],
+      "rebuild": "python3 scripts/build-kr-algorithms.py",
+      "bytes": 118766800,
+      "modified": "2026-12-05"
     }
   ]
 }

@@ -31,7 +31,7 @@ export function peekKrBriefings(): LoadedKrBriefings | null {
   return cachedValue;
 }
 
-function resolveContentUrl(filename: string): string {
+export function resolveContentUrl(filename: string): string {
   const base =
     typeof import.meta !== 'undefined' && typeof import.meta.env?.BASE_URL === 'string'
       ? import.meta.env.BASE_URL

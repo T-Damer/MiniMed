@@ -108,7 +108,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-05 | kr-briefs | Source-linked, stage-specific briefs for the entire current registry, coverage checks and release | briefing compiler, source extraction, release files |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -190,6 +189,8 @@ Native requests are closed by the 2026-10-01 freeze.
 | 2026-10-15 | NOTE2 → VIS2 | typed text lost on reload in your paths: (1) `FormFillPage` and `prescription-controller` autosave after 700 ms but flush only on unmount, so a reload or hidden tab inside the debounce loses the last edits - add `onCleanup(registerNoteEditorFlush(() => void flushDraft()))` (`features/notes/note-editor-flush.ts`, fires on pagehide/beforeunload/freeze/hidden) or switch to `createDebouncedSaver` (`state/debounced-saver.ts`); a sealed write-ahead copy needs a blob variant of `state/draft-write-ahead.ts` `recover` (ask me); (2) the assessment result note («Сохранить в карточку пациента», `AssessmentResultPage`) keeps typed text only in memory. Details: `docs/CURRENT_STATE.md` «Typed text is never lost, part 2» | open |
 
 ## Recently done
+
+- 2026-12-05: Source-linked briefs for all 763 active recommendations, shared classification groups and original Appendix Б algorithms linked to the source edition.
 
 - 2026-12-04 0.6.153 release: precompiled discovery names, direct source read, corrected-name scope filter, slow drawer stable clip and non-inherited progress. Chromium same-query first card 217 ms vs 3,464 ms without the sidecar; Full verify (20,268 TS + 2,038 Python), full-corpus benchmark and 23 browser scenarios passed; signed build, owner unable to reproduce drawer flicker. Final signed APK installed in place on Xiaomi: first corrected card ~0.4–0.8 s versus 8.41 s on 0.6.152; full source lookup continues in background (~9 s). Published v0.6.153 from 9fb37bd9d.
 - 2026-12-04 local 0.6.152: general dictionary-verified progressive spelling lookup (including discovery-name warm-up), no false single-result scroll indicator, non-blank file/settings entrance and atomic first file load; 283 focused units, Chromium and signed Xiaomi install, see CURRENT_STATE. Not committed/published.

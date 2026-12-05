@@ -113,6 +113,7 @@ if [ "$SKIP_TESTS" -eq 0 ]; then
   env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run test
 fi
 
+env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" python3 scripts/check-kr-brief-coverage.py --require-selection
 env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run build:app
 env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run native:sync:android
 
@@ -227,6 +228,10 @@ with ZipFile(apk) as archive:
             assert archive.read(path[:-3]) == gzip.decompress(expected), filename
     briefings = json.loads(gzip.decompress((content / 'kr-briefings.json.gz').read_bytes()))['briefings']
     assert briefings
+    images = {figure["image"] for briefing in briefings for figure in briefing.get("algorithms", [])}
+    for image in images:
+        filename = f"kr-algorithms/{image}"
+        assert archive.read(f"assets/public/content/{filename}") == (content / filename).read_bytes(), filename
     for briefing in briefings:
         filename = f"kr-briefings/{briefing['officialId']}.json"
         assert json.loads(archive.read(f'assets/public/content/{filename}')) == briefing, filename

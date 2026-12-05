@@ -19,7 +19,11 @@
  *   - report.json             (corpus metrics)
  *
  * Usage:
- *   bun scripts/compile-kr-briefings.ts [--out data/build/kr-briefs] [--publish-public]
+ *   bun scripts/compile-kr-briefings.ts --candidates --publish-public
+ *   python3 scripts/select-kr-brief-points.py
+ *   python3 scripts/build-kr-algorithms.py
+ *   bun scripts/compile-kr-briefings.ts --publish-public
+ *   python3 scripts/check-kr-brief-coverage.py --require-selection
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -70,6 +74,9 @@ function stripHtml(html: string): string {
     .trim();
 }
 
+const timingSignal =
+  /(?:кажд(?:ые?|ую|ый)|через|в течение|не реже|не позднее|раз в|интервалом)\s+(?:\d|недел|месяц|год|суток|сутки)|ежегодно|ежемесячно|еженедельно|ежедневно|\d+\s*(?:раза?|раз)\s+в\s+(?:год|месяц|недел|сутки)/iu;
+
 const SCHEME_STAGES: ReadonlyArray<{
   stage: KrSchemeSection['stage'];
   ids: RegExp;
@@ -91,8 +98,7 @@ const SCHEME_STAGES: ReadonlyArray<{
   {
     stage: 'timing',
     ids: /^doc_[3456]$/u,
-    prefer:
-      /(?:каждые?|через|в течение|не реже|раз в)\s+(?:\d|недел|месяц|год|суток)|ежегодно|ежемесячно/iu,
+    prefer: timingSignal,
     requireMatch: true,
   },
 ];
@@ -104,8 +110,16 @@ interface DraftPoint {
   quote: string;
 }
 
-function readDraft(officialId: string, sourceSha256: string): DraftPoint[] {
-  const path = join('data/intermediate/kr-brief-drafts', `${officialId}.json`);
+function readDraft(
+  officialId: string,
+  sourceSha256: string,
+  candidatesOnly: boolean,
+): DraftPoint[] {
+  const editorialPath = join('data/intermediate/kr-brief-drafts', `${officialId}.json`);
+  const path =
+    candidatesOnly || existsSync(editorialPath)
+      ? editorialPath
+      : join('data/intermediate/kr-brief-selections', `${officialId}.json`);
   if (!existsSync(path)) return [];
   const draft = JSON.parse(readFileSync(path, 'utf8'));
   if (draft.officialId !== officialId) return [];
@@ -121,6 +135,7 @@ function readDraft(officialId: string, sourceSha256: string): DraftPoint[] {
   return draft.stages.filter(
     (point: DraftPoint) =>
       point &&
+      (path === editorialPath || point.stage !== 'classification') &&
       ['stage', 'sectionId', 'text', 'quote'].every(
         (key) =>
           typeof point[key as keyof DraftPoint] === 'string' &&
@@ -152,19 +167,168 @@ function sourceLinks(html: string) {
   return [...links.values()];
 }
 
+type SchemeStage = KrSchemeSection['stage'];
+
+const stageSignals: Record<SchemeStage, RegExp> = {
+  definition: /(?:[—–]|характеризуется|представляет собой)/iu,
+  etiology: /причин|обусловлен|фактор.{0,12}риска|патогенез|возникает вследствие/iu,
+  classification: /классификац|подразделяют|различают|выделяют|степен.{0,8}тяжест|стади[ия]/iu,
+  epidemiology: /распростран[её]нност|заболеваемост|на 100|%/iu,
+  diagnostics: /диагноз|критери|для (?:подтверждения|выявления)|рекомендуется/iu,
+  treatment: /первой линии|терапи[яию] выбора|рекомендуется|рекомендуют|показан[оа]? /iu,
+  rehabilitation: /реабилитац|диспансерн|наблюдени|контрол/iu,
+  timing: timingSignal,
+};
+
+function evidencePoints(lines: readonly string[], stage: SchemeStage) {
+  const candidates: { text: string; quote: string; score: number; order: number }[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index] ?? '';
+    if (
+      /^(?:уровень |убедительность |достоверность |таблиц[аы] \d|рисунок |приложение |см\. |https?:)/iu.test(
+        line,
+      )
+    )
+      continue;
+    let quote = line;
+    // Keep the introduction and its dependent list together. Never select an
+    // isolated dose, a subordinate clause, or the first members of a longer list.
+    if (line.endsWith(':')) {
+      const list = [];
+      for (let next = index + 1; next < lines.length; next++) {
+        const item = lines[next] ?? '';
+        if (!item || item.endsWith(':') || /^(?:Комментари|Уровень |Рекомендуется)/iu.test(item))
+          break;
+        list.push(item);
+        if (/[.!?]$/u.test(item)) break;
+      }
+      if (!list.length || !/[.!?]$/u.test(list.at(-1) ?? '')) continue;
+      quote = [line, ...list].join('\n');
+      index += list.length;
+    }
+    if (!/^(?:[•–—-]\s*)?(?:[А-ЯЁA-Z«]|\d+[а-яА-Яa-zA-Z-])/u.test(quote) || /[;:,…]$/u.test(quote))
+      continue;
+    const whole = cleanSentence(quote).replace(/^Комментарии?[:.]\s*/iu, '');
+    const sentences = segmentSentences(quote);
+    // Keep instructions and all their qualifications together. In descriptive
+    // sections a self-contained opening sentence can stand for a long paragraph.
+    const text =
+      ['definition', 'etiology', 'epidemiology'].includes(stage) &&
+      sentences.length > 1 &&
+      !/^(?:однако|кроме|за исключением|только|при этом)/iu.test(sentences[1] ?? '')
+        ? (sentences[0] ?? whole)
+        : whole;
+    if (text.length < 8 || text.length > 1700 || quote.length > 3600 || seen.has(text)) continue;
+    const signal = stageSignals[stage].test(text);
+    if (stage === 'timing' && !signal) continue;
+    seen.add(text);
+    candidates.push({
+      text,
+      quote,
+      order: index,
+      score:
+        (signal ? 6 : 0) +
+        (text.length < 650 ? 2 : 0) +
+        (/^(?:Рекомендуется|Не рекомендуется)/iu.test(text) ? 1 : 0),
+    });
+  }
+  return candidates
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .slice(0, stage === 'treatment' ? 4 : stage === 'diagnostics' ? 1 : 2)
+    .sort((a, b) => a.order - b.order)
+    .map(({ text, quote }) => ({ text, quote }));
+}
+
+/** Preserve explicit axes and their lists; words such as «формирование» are not diagnoses. */
+function classificationPoints(html: string, lines: readonly string[]) {
+  const axis =
+    /(?:подразделя|делится на|делятся на|разделяют на|различают |выделяют |классифицир|классификац.{0,50}(?:по |включает)|форм[ыау].{0,18}(?:различают|выделяют)|по (?:степени тяжести|течению|этиологии|локализации).{0,50}:)/iu;
+  const points: { text: string; quote: string }[] = [];
+  const add = (text: string, quote: string) => {
+    if (text.length >= 10 && !points.some((point) => point.text === text))
+      points.push({ text, quote });
+  };
+  for (const [index, line] of lines.entries()) {
+    if (line.endsWith(':') && axis.test(line)) {
+      const members: string[] = [];
+      for (const member of lines.slice(index + 1)) {
+        if (member.endsWith(':') || member.length > 500) break;
+        members.push(member);
+        if (/[.!?]$/u.test(member)) break;
+      }
+      if (members.length && /[.!?]$/u.test(members.at(-1) ?? '')) {
+        const group = [line, ...members].join('\n');
+        add(group, group);
+      }
+    } else {
+      for (const sentence of segmentSentences(line)) {
+        if (axis.test(sentence) && /[.!?]$/u.test(sentence) && line.includes(sentence))
+          add(sentence, sentence);
+      }
+    }
+  }
+  // Unnumbered lists and lists with punctuation on every item still belong to the same axis.
+  for (const list of html.matchAll(/<(ul|ol)\b[^>]*>([\s\S]*?)<\/\1>/giu)) {
+    const items = Array.from((list[2] ?? '').matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/giu), (match) =>
+      stripHtml(match[1] ?? '').trim(),
+    );
+    if (items.length < 2 || items.some((item) => !item || item.length > 260)) continue;
+    const lead = stripHtml(html.slice(0, list.index)).split('\n').filter(Boolean).at(-1)?.trim();
+    const group = [
+      ...(lead && lead.length <= 220 && lead.endsWith(':') ? [lead] : []),
+      ...items,
+    ].join('\n');
+    if (group.length <= 2200) add(group, group);
+  }
+  if (!points.length && /<table\b/iu.test(html)) {
+    const caption = lines.find(
+      (line) => /(?:классификац|стади|степени тяжести)/iu.test(line) && line.length <= 240,
+    );
+    const heading =
+      caption ?? stripHtml(html.match(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/iu)?.[1] ?? '').trim();
+    if (heading) add('Классификация приведена в таблице исходного раздела.', heading);
+  }
+  if (
+    !points.length &&
+    lines.length > 1 &&
+    lines.join(' ').length <= 1600 &&
+    lines.some((line) => /^[•–—-]|^\d+[.)]|;$/u.test(line))
+  ) {
+    const group = lines.join('\n');
+    add(group, group);
+  }
+  if (!points.length) {
+    const excerpt = lines.find((line) => line.length >= 12);
+    if (excerpt) add('Классификация подробно приведена в исходном разделе КР.', excerpt);
+  }
+  return points;
+}
+
 function buildSchemeSections(
   sections: readonly { id?: string; title?: string; content?: string }[],
   draft: readonly DraftPoint[],
 ): KrSchemeSection[] {
   const result: KrSchemeSection[] = [];
   for (const rule of SCHEME_STAGES) {
+    const stageDraft = draft.filter((point) => point.stage === rule.stage);
+    const presented = new Set(stageDraft.map((point) => point.text));
+    let additionalTreatment = 0;
     for (const section of sections) {
-      if (!section.id || !section.title || !section.content || !rule.ids.test(section.id)) continue;
+      if (!section.id || !section.title || !section.content) continue;
+      const mapped = rule.ids.test(section.id);
+      const explicit = draft.filter(
+        (point) => point.stage === rule.stage && point.sectionId === section.id,
+      );
+      if (!mapped && !explicit.length) continue;
       // Keep paragraphs whole; never turn table cells into a prose dose or join a
       // dose in one paragraph to a subgroup mentioned only in another.
       const prose = section.content.replace(/<table\b[^>]*>[\s\S]*?<\/table>/giu, '\n');
-      const paragraphs = stripHtml(prose)
+      const sourceLines = stripHtml(prose)
         .split('\n')
+        .map((text) => text.trim())
+        .filter(Boolean);
+      const paragraphs = sourceLines
         .map((text) => text.trim())
         .filter(
           (text) =>
@@ -179,12 +343,36 @@ function buildSchemeSections(
         ),
       );
       const normalizeQuote = (text: string) => text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
-      const points = draft.filter(
-        (point) =>
-          point.stage === rule.stage &&
-          point.sectionId === section.id &&
-          normalizeQuote(stripHtml(section.content ?? '')).includes(normalizeQuote(point.quote)),
+      const normalizedSource = normalizeQuote(stripHtml(section.content));
+      const authored = explicit.filter((point) =>
+        normalizedSource.includes(normalizeQuote(point.quote)),
       );
+      if (authored.length !== explicit.length)
+        throw new Error(`Unmatched editorial quote in ${section.id}`);
+      const stageHasDraft = stageDraft.length > 0;
+      const points = authored.length
+        ? authored.map(({ text, quote }) => ({ text, quote }))
+        : stageHasDraft
+          ? []
+          : (rule.stage === 'classification'
+              ? classificationPoints(section.content, sourceLines)
+              : evidencePoints(sourceLines, rule.stage)
+            ).filter((point) => normalizedSource.includes(normalizeQuote(point.quote)));
+      if (mapped && rule.stage === 'treatment' && stageHasDraft && additionalTreatment < 2) {
+        for (const point of evidencePoints(sourceLines, rule.stage)) {
+          if (presented.has(point.text) || !normalizedSource.includes(normalizeQuote(point.quote)))
+            continue;
+          if (
+            !/(?:первой линии|терапи[яию] выбора|при тяж[её]лом|в дозе|мг\/кг|противопоказан)/iu.test(
+              point.text,
+            )
+          )
+            continue;
+          points.push(point);
+          presented.add(point.text);
+          if (++additionalTreatment === 2) break;
+        }
+      }
       const links = sourceLinks(section.content);
       if (chosen.size || points.length)
         result.push({
@@ -193,7 +381,9 @@ function buildSchemeSections(
           sourceTitle: section.title,
           ...(links.length ? { links } : {}),
           ...(points.length ? { points: points.map(({ text, quote }) => ({ text, quote })) } : {}),
-          paragraphs: [...new Set(paragraphs.filter((text) => chosen.has(text)))],
+          paragraphs: mapped
+            ? [...new Set(paragraphs.filter((text) => chosen.has(text)))]
+            : authored.map((point) => point.quote),
         });
     }
   }
@@ -590,6 +780,11 @@ function main(): void {
   const existingKrDrugs = loadExistingKrDrugs();
   const encodedKrMap = loadEncodedKrMap();
   const activeIds = loadActiveKrIds();
+  const manifestPath = 'data/build/kr-algorithms/manifest.json';
+  const algorithms: Record<
+    string,
+    { sourceSha256: string; figures: NonNullable<CompiledKrBriefing['algorithms']> }
+  > = args.includes('--candidates') ? {} : JSON.parse(readFileSync(manifestPath, 'utf8'));
   console.log(
     `  Active КР IDs: ${activeIds.size}, drug stems: ${drugVocab.length}, encoded КР overlays: ${encodedKrMap.size}`,
   );
@@ -676,8 +871,6 @@ function main(): void {
       (secText.get('doc_1') ?? '').trim() ||
       (secText.get('doc_terms') ?? '').trim();
     const epiText = secText.get('doc_crat_info_1_3') ?? '';
-    const classText = secText.get('doc_crat_info_1_5') ?? '';
-    const clinicText = secText.get('doc_crat_info_1_6') ?? '';
     const diagText = [
       secText.get('doc_diag_2'),
       secText.get('doc_diag_2_1'),
@@ -737,23 +930,16 @@ function main(): void {
       detEpidemiology.length > 0
         ? detEpidemiology
         : cleanNonEmpty(encoded?.epidemiology).slice(0, 3);
-    const detCourseFromClass = pickKeyBullets(
-      classText,
-      4,
-      /форм|стади|степен|течени|остр|хроническ|классификац|тип/iu,
+    const schemeSections = buildSchemeSections(
+      sections,
+      readDraft(officialId, sourceSha256, args.includes('--candidates')),
     );
-    const detCourseVariants =
-      detCourseFromClass.length > 0
-        ? detCourseFromClass
-        : pickKeyBullets(
-            clinicText,
-            4,
-            /форм|стади|степен|течени|остр|хроническ|классификац|тип|симптом|проявлен/iu,
-          );
-    const courseVariants =
-      detCourseVariants.length > 0
-        ? detCourseVariants
-        : cleanNonEmpty(encoded?.course_variants).slice(0, 4);
+    const definitionPoints = schemeSections
+      .filter((section) => section.stage === 'definition')
+      .flatMap((section) => section.points?.map((point) => point.text) ?? []);
+    const courseVariants = schemeSections
+      .filter((section) => section.stage === 'classification')
+      .flatMap((section) => section.points?.map((point) => point.text) ?? []);
     const detDiagnostics = pickKeyBullets(
       diagText,
       5,
@@ -969,7 +1155,12 @@ function main(): void {
       flawRecords.push({ krId, title, flaws: dedupedFlaws });
     }
 
+    const original = algorithms[officialId];
+    if (!args.includes('--candidates') && original?.sourceSha256 !== sourceSha256) {
+      throw new Error(`Rebuild source figures for ${officialId}`);
+    }
     briefings.push({
+      ...(original?.figures.length ? { algorithms: original.figures } : {}),
       krId,
       officialId,
       sourceSha256,
@@ -978,8 +1169,8 @@ function main(): void {
       population,
       icd10,
       icd11: [...icd11Set],
-      definition,
-      schemeSections: buildSchemeSections(sections, readDraft(officialId, sourceSha256)),
+      definition: definitionPoints.join(' ') || definition,
+      schemeSections,
       etiology: pickKeyBullets(secText.get('doc_crat_info_1_2') ?? '', 3),
       followUpTiming: splitSentences(rehabText)
         .filter((sentence) =>
@@ -997,6 +1188,17 @@ function main(): void {
       needsRepair,
     });
   }
+
+  const covered = new Set(
+    briefings
+      .filter((brief) => brief.schemeSections?.some((section) => section.points?.length))
+      .map((brief) => brief.officialId),
+  );
+  const missing = [...activeIds].filter((id) => !covered.has(id));
+  if (missing.length)
+    throw new Error(
+      `Missing source-linked briefs for ${missing.length} active recommendations: ${missing.join(', ')}`,
+    );
 
   const pack: CompiledKrBriefingsPack = {
     schemaVersion: 1,

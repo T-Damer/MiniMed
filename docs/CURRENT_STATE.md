@@ -1,7 +1,7 @@
 # Current state
 
 > Updated: 5 December 2026
-> Release version: `0.6.154` (public prerelease toward `1.0`)
+> Release version: `0.6.155` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -19,7 +19,10 @@ on the left and active transfers show their known progress along the bottom. The
 sections or the full plan, and cancelling preserves the selection. New module and search-model
 files use resumable WebView transfers; previously queued Android transfers retain their native owner. Dictionary lookup exposes exact alias expansions.
 The local КР briefing compiler extracts etiology and follow-up timing when present in the source,
-and the reader exposes the available sections under «Схемы». All 763 briefings have individual payloads. Two include 19 additional source-checked points (655_2 and 283_2).
+and the reader exposes the available sections under «Схемы». All 763 active КР have individual payloads and source-linked theses. Nine include editorial drafts;
+the rest use a local model to select among source statements for each available stage. The classification tile and scheme share the same source groups. Extracted lists preserve their axis, and tables link to the full section. Treatment shows independent branches and the original Appendix Б figures in 753 recommendations; pictures open on demand in the zoomable viewer. The Android reader includes the figures offline.
+The release gate checks the registry set, individual payloads, selected theses, section identity, source checksum and quoted text.
+This is an extraction and provenance check. It does not establish independent clinical review.
 
 Detailed history, moved verbatim on 2026-09-24:
 

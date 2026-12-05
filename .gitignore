@@ -115,6 +115,7 @@ apps/app/public/content/core.db.restoring
 apps/app/public/content/drug-codebook.json.gz
 apps/app/public/content/kr-briefings.json.gz
 /apps/app/public/content/kr-briefings/
+/apps/app/public/content/kr-algorithms/
 apps/app/public/content/minimed-kb.db.gz
 
 # Owner-local reference edition; never a release asset or committed corpus.

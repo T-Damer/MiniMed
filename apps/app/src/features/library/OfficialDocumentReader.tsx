@@ -2349,6 +2349,15 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                       <KrBriefingPanel
                         briefing={briefing()}
                         availableDocuments={props.availableDocuments}
+                        onClassificationSource={(() => {
+                          const source = briefing().schemeSections?.find(
+                            (section) => section.stage === 'classification',
+                          );
+                          const anchor = orderedSections().find(
+                            (section) => section.title.trim() === source?.sourceTitle.trim(),
+                          )?.anchor;
+                          return anchor ? () => chrome.scrollTo(anchor) : undefined;
+                        })()}
                         onOpenDrug={openBriefReference}
                         onOpenIcd={(code) => {
                           const normalizedId = `rls.mkb.node.${code.toLowerCase().replaceAll('.', '-')}`;

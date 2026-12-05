@@ -52,14 +52,17 @@ jobs:
         run: |
           version="$(bun -p "require('./release.json').version")"
           mkdir -p apps/app/public/content
-          gh release download clinical-briefings-2026.12.05 --repo "$GITHUB_REPOSITORY" \
-            --pattern kr-briefings.json.gz --pattern drug-codebook.json.gz --dir apps/app/public/content
+          gh release download clinical-briefings-2026.12.05-r2 --repo "$GITHUB_REPOSITORY" \
+            --pattern kr-briefings.json.gz --pattern drug-codebook.json.gz --pattern kr-algorithms.zip --dir apps/app/public/content
           (
             cd apps/app/public/content
             sha256sum -c <<'SUMS'
-          a25066080a4c7527dcee7c840b3a191850c692b5595b0aa851343de0a0feffd3  kr-briefings.json.gz
+          f062b15174e484ead18965dbe1e732de5838ee23d6fb82c8b85bd744cd2b93d9  kr-briefings.json.gz
           f0326addd2eb35ed06c162da6e5588e1c45c8b92c2cf393a56d610e5c6f2067a  drug-codebook.json.gz
+          5703d4d91bd62bad4b55ecf4b4b9cdc9df0f84ebe393fac28279b8ed18c82676  kr-algorithms.zip
           SUMS
+            unzip -q kr-algorithms.zip
+            rm kr-algorithms.zip
             python3 - <<'PYTHON'
           import gzip, json, pathlib, re
           directory = pathlib.Path("kr-briefings")
