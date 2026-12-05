@@ -29,6 +29,24 @@ afterEach(() => {
 });
 
 describe('WorkerSearchMedicalCore', () => {
+  it('sends the pending lookup to the replacement core after installation', async () => {
+    const lookup = vi.fn(async () => RESPONSE);
+    const oldLookup = vi.fn(async () => RESPONSE);
+    const previous = { listSearchDocuments: oldLookup } as unknown as MedicalCore;
+    const replacement = { listSearchDocuments: lookup } as unknown as MedicalCore;
+    let active = previous;
+    const core = new WorkerSearchMedicalCore(
+      previous,
+      async () => {
+        active = replacement;
+      },
+      () => active,
+    );
+    await expect(core.listSearchDocuments()).resolves.toEqual(RESPONSE);
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(oldLookup).not.toHaveBeenCalled();
+  });
+
   it('falls back to the application core when Web Workers are unavailable', async () => {
     vi.stubGlobal('Worker', undefined);
     const search = vi.fn(async () => RESPONSE);

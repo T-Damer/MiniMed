@@ -305,6 +305,8 @@ export interface SearchDrugClass {
 }
 
 export interface SearchResultGroup {
+  /** Full document represented by a discovery pointer, available before the UI loads its catalog. */
+  readonly targetDocumentId?: string;
   /** Present only when every grouped hit resolves to the same canonical concept. */
   readonly conceptId?: string;
   readonly terminologyMatch?: TerminologyMatchKind;

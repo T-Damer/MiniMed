@@ -134,7 +134,7 @@ describe('page entry and exit', () => {
     expect(animatePageLeave(element(root))).toBe(true);
     for (const block of [first, second]) {
       for (const [frames] of block.animate.mock.calls as unknown as [Keyframe[]][]) {
-        expect(frames.every((frame) => frame['opacity'] === 1)).toBe(true);
+        expect(frames.every((frame) => Number(frame['opacity']) >= 0.8)).toBe(true);
       }
     }
   });

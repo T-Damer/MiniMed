@@ -891,7 +891,10 @@ describe('collapseGroupsByTargetDocument', () => {
         ),
         group('drug.allmed.1977', 'Терафлю', 2),
       ];
-      expect(collapseGroupsByTargetDocument(groups, documentsById)).toEqual(groups);
+      expect(collapseGroupsByTargetDocument(groups, documentsById)).toEqual([
+        { ...groups[0], targetDocumentId: 'esklp.mnn.парацетамол-фенилэфрин-фенирамин' },
+        groups[1],
+      ]);
     });
 
     it('keeps the monograph when the substance is not among the results', () => {

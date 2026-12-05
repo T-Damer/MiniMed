@@ -46,7 +46,11 @@ export function SearchSectionWait(props: {
           <p class="search-section-wait__copy">
             <strong class="search-section-wait__title">Открываем раздел…</strong>
             <Show
-              when={props.installedProgress}
+              when={
+                props.installedProgress &&
+                props.installedProgress.processed < props.installedProgress.total &&
+                props.installedProgress
+              }
               fallback={
                 <Show when={props.status}>
                   {(status) => (

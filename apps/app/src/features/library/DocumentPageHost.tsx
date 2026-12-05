@@ -721,9 +721,8 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     // A stuck worker/reload must never leave the reader without a way out.
     const openingTimeout = window.setTimeout(() => {
       if (!current() || document() || modulePointer()) return;
-      officialLoadGeneration += 1;
-      loadingDocumentId = null;
-      setOpenError('Не удалось открыть документ. Повторите попытку.');
+      // Keep the pending read alive: native storage may be busy installing another pack.
+      setOpenError('Чтение занимает больше времени. Можно подождать или повторить попытку.');
     }, 12_000);
     try {
       // Read the selected document before queuing catalog SQL on the same worker/native owner.
@@ -774,6 +773,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         endRead();
       }
       if (!current()) return;
+      setOpenError(null);
       // Missing medication links use the exact bundled indexes, not the navigation list.
       if (!requested.ok && !expectedIdentity && isMedicationReaderId(documentId)) {
         const canonical = canonicalDocumentId(documentId);
@@ -1328,6 +1328,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     } finally {
       window.clearTimeout(openingTimeout);
       if (current()) {
+        if (document() || modulePointer()) setOpenError(null);
         loadingDocumentId = null;
       }
     }

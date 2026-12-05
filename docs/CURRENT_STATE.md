@@ -1,7 +1,7 @@
 # Current state
 
 > Updated: 5 December 2026
-> Release version: `0.6.157` (public prerelease toward `1.0`)
+> Release version: `0.6.159` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -10,6 +10,8 @@
 This file records what exists now, its trust boundaries and the ordered next work. Keep it short:
 append dated measurements to `docs/state/` or `docs/research/`, and link them from here. The target
 architecture and acceptance gates live in [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md).
+
+The dock keeps its centre when floating controls appear. Download progress uses the same passive mark on Settings and on its Downloads row. The catalog prepares the selected section first, and a search waiting for installed packs resumes on the replacement core. Discovery and full search share target document identities when merging results.
 
 The search home keeps quick notes above a two-line directory. Counts identify their units, and the second line lists tools. News is absent from the home directory, and the optional feature tour opens below the list.
 

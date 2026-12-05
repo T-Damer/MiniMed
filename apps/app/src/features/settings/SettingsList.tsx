@@ -1,10 +1,10 @@
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { claimPageEnter } from '@/app/page-enter';
 import { PAGE_HEROES } from '@/app/page-heroes';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { Page } from '@/components/Page';
+import { QueueProgressBadge } from '@/features/downloads/QueueProgressBadge';
 import {
   filterSettingsPages,
   SETTINGS_GROUPS,
@@ -42,6 +42,9 @@ function SettingsRow(props: {
   readonly compact: boolean;
 }): JSX.Element {
   const status = () => props.statuses()[props.page.id];
+  const statusDot = () => (
+    <span class={`settings-list__dot settings-list__dot--${status().tone}`} aria-hidden="true" />
+  );
   return (
     <li class="settings-list__item">
       <a
@@ -64,10 +67,9 @@ function SettingsRow(props: {
         </span>
         <span class="settings-list__title">{props.page.title}</span>
         <span class={`settings-list__status settings-list__status--${status().tone}`}>
-          <span
-            class={`settings-list__dot settings-list__dot--${status().tone}`}
-            aria-hidden="true"
-          />
+          <Show when={props.page.id === 'downloads'} fallback={statusDot()}>
+            <QueueProgressBadge fallback={statusDot()} />
+          </Show>
           <span class="settings-list__status-text" data-testid={`settings-status-${props.page.id}`}>
             {status().label}
           </span>

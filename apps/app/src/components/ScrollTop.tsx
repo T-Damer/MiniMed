@@ -1,9 +1,8 @@
 import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
-
+import { bottomTraySlots } from '@/app/AppBottomTray';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
-import { FLOATING_CONTROLS_HOST_ID } from '@/components/FloatingActionButton';
 import { motionMs } from '@/state/motion';
 
 import '@/components/scroll-top.css';
@@ -27,14 +26,13 @@ function withoutMotion(): boolean {
 }
 
 /**
- * «Наверх»: a round button at the bottom-right, above the floating bottom bar, that fades in after
+ * «Наверх»: a round button at the left edge, beside the floating bottom bar, that fades in after
  * the page is scrolled down more than a screen and a half and scrolls back to the top. Mounted
  * once in the main app's shell and once in the patient diary. It joins the app's floating-controls
  * column when there is one (so it never overlaps the other floating buttons) and otherwise fixes
  * itself above the bar.
  */
 export function ScrollTop(props: ScrollTopProps): JSX.Element {
-  const [host, setHost] = createSignal<HTMLElement | null | undefined>(undefined);
   const [far, setFar] = createSignal(false);
   const [mounted, setMounted] = createSignal(false);
   const [shown, setShown] = createSignal(false);
@@ -52,7 +50,6 @@ export function ScrollTop(props: ScrollTopProps): JSX.Element {
   };
 
   onMount(() => {
-    setHost(document.getElementById(FLOATING_CONTROLS_HOST_ID));
     let frame: number | undefined;
     const check = (): void => {
       if (frame !== undefined) return;
@@ -116,8 +113,8 @@ export function ScrollTop(props: ScrollTopProps): JSX.Element {
   );
 
   return (
-    <Show when={mounted() && host() !== undefined}>
-      <Show when={host()} fallback={button(false)}>
+    <Show when={mounted()}>
+      <Show when={bottomTraySlots()} fallback={button(false)}>
         {(mount) => <Portal mount={mount()}>{button(true)}</Portal>}
       </Show>
     </Show>

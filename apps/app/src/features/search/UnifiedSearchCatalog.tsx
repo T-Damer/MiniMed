@@ -1,7 +1,6 @@
 import type { MedicalCore, MedicalDocumentSummary } from '@localmed/contracts';
 import { type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
-import { ClinicalTags } from '@/components/ClinicalTags';
 import { LayoutVirtualizedGrid } from '@/components/LayoutVirtualizedGrid';
 import { DocumentLibrary } from '@/features/library/DocumentLibrary';
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
@@ -40,7 +39,7 @@ export function UnifiedSearchCatalog(props: {
     <section class="unified-catalog" aria-label="Каталог выбранного раздела">
       <Show when={tools() || (props.scope === 'all' && props.tools.length > 0)}>
         <div class="unified-catalog__tools">
-          <LayoutVirtualizedGrid data={props.tools}>
+          <LayoutVirtualizedGrid data={props.tools} columns={1} rowSize={64}>
             {(entry) => (
               <div class="unified-catalog__tool-shell">
                 <Show
@@ -61,17 +60,16 @@ export function UnifiedSearchCatalog(props: {
                   }
                 >
                   <a
-                    class="unified-catalog__tool catalog-card paper-card"
+                    class="source-document-row unified-catalog__tool-link"
                     href={entry.href}
                     aria-label={entry.title}
                     onClick={props.onOpenTool}
                   >
-                    <span class="catalog-card__tags">
+                    <span class="source-document-row__icon">
                       <AppGlyph name={entry.icon} class="unified-catalog__icon" />
-                      <ClinicalTags title={entry.title} specialties={[entry.group]} />
                     </span>
-                    <strong class="catalog-card__title">{entry.title}</strong>
-                    <span class="catalog-card__description">{entry.description}</span>
+                    <strong class="source-document-row__title">{entry.title}</strong>
+                    <span class="source-document-row__detail">{entry.description}</span>
                     <ToolAgeBadge scope={entry.ageScope} class="unified-catalog__age-badge" />
                   </a>
                   {/* Siblings of the link, layered over its corner: buttons cannot nest in <a>. */}

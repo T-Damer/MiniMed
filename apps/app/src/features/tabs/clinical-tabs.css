@@ -28,8 +28,8 @@
   padding: 0;
   border: 1px solid var(--theme-accent);
   border-radius: 50%;
-  color: #f8f0dd;
-  background: rgb(58 57 51 / 94%);
+  color: #304739;
+  background: #f3ecd9;
   box-shadow: 0 0.625rem 1.875rem rgb(38 32 24 / 30%);
   backdrop-filter: blur(1rem);
   pointer-events: auto;
@@ -51,7 +51,6 @@
 }
 
 .platform-android .clinical-tabs-drop {
-  background: rgb(58 57 51 / 97%);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -98,7 +97,7 @@ html.app-keyboard-open .clinical-tabs-drop--docked {
 
 @media (hover: hover) {
   .clinical-tabs-drop:hover {
-    background: rgb(74 73 66 / 96%);
+    background: #e4dac0;
   }
 }
 
@@ -285,6 +284,8 @@ html.app-keyboard-open .clinical-tabs-drop--docked {
 }
 
 .clinical-tabs-card__snapshot {
+  grid-row: 3;
+  align-self: start;
   position: relative;
   display: grid;
   gap: 0.22rem;
@@ -329,7 +330,8 @@ html.app-keyboard-open .clinical-tabs-drop--docked {
 }
 
 .clinical-tabs-card__state {
-  justify-self: start;
+  grid-row: 4;
+  place-self: end start;
   margin-top: 0.2rem;
   padding: 0.08rem 0.42rem;
   border-radius: 999px;

@@ -27,12 +27,14 @@ export function appendRefinedResponse(
   if (corrected && corrected.correctedQuery !== refined.queryCorrection?.correctedQuery) {
     return { response: refined, appended: new Set() };
   }
-  const confirmed = new Set(refined.groups.map((group) => group.documentId));
+  const identity = (group: SearchResponse['groups'][number]) =>
+    group.targetDocumentId ?? group.documentId;
+  const confirmed = new Set(refined.groups.map(identity));
   const retained = corrected
-    ? shown.groups.filter((group) => confirmed.has(group.documentId))
+    ? shown.groups.filter((group) => confirmed.has(identity(group)))
     : shown.groups;
-  const present = new Set(retained.map((group) => group.documentId));
-  const added = refined.groups.filter((group) => !present.has(group.documentId));
+  const present = new Set(retained.map(identity));
+  const added = refined.groups.filter((group) => !present.has(identity(group)));
   return {
     response: {
       // What only the full answer knows (exact names, a corrected query, a drug class) comes with

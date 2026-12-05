@@ -295,6 +295,9 @@ export class DownloadQueue {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
+  public subscribeProgress(listener: () => void): () => void {
+    return this.viewBroadcaster.subscribe(listener);
+  }
   public subscribeView(listener: () => void): () => void {
     return subscribeRouteView((sync) => this.viewBroadcaster.subscribe(sync), listener);
   }

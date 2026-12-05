@@ -31,6 +31,17 @@ describe('a later answer is added under the results on screen', () => {
     expect(merged.partial).toBeUndefined();
   });
 
+  it('shows one card when discovery and the installed search return the same medication', () => {
+    const target = 'esklp.mnn.арипипразол';
+    const pointer = { ...group('pointer'), targetDocumentId: target };
+    const first = response([], { groups: [pointer], partial: true });
+    const next = response([target, 'independent']);
+    expect(appendRefinedResponse(first, next).response.groups).toEqual([
+      pointer,
+      group('independent'),
+    ]);
+  });
+
   it('removes an unconfirmed spelling candidate instead of pinning the wrong name', () => {
     const queryCorrection = { correctedQuery: 'пневмония', corrections: [] };
     const shown = response(['a', 'wrong'], { partial: true, queryCorrection });

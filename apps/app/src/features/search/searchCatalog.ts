@@ -471,6 +471,8 @@ export async function searchCatalogSectionsSliced(
   signal?: AbortSignal,
   modules: readonly ContentModuleCatalogEntry[] = loadedModuleCatalog()?.modules ?? [],
   documentsByScope?: Map<SearchScope, readonly MedicalDocumentSummary[]>,
+  preferredScope?: SearchScope,
+  onScopeReady?: (scope: SearchScope) => void,
 ): Promise<readonly SearchCatalogSection[] | undefined> {
   if (signal?.aborted) return undefined;
   const slice = createTimeSlicer(4);
@@ -480,6 +482,8 @@ export async function searchCatalogSectionsSliced(
     catalogCounts,
     modules,
     documentsByScope,
+    preferredScope,
+    onScopeReady,
   );
   let step = steps.next();
   while (!step.done) {
@@ -497,12 +501,19 @@ function* searchCatalogSectionSteps(
   catalogCounts: Readonly<Partial<Record<SearchScope, number>>> | undefined,
   modules: readonly ContentModuleCatalogEntry[],
   documentsByScope?: Map<SearchScope, readonly MedicalDocumentSummary[]>,
+  preferredScope?: SearchScope,
+  onScopeReady?: (scope: SearchScope) => void,
 ): Generator<undefined, readonly SearchCatalogSection[], undefined> {
   const sections: SearchCatalogSection[] = [];
   const experimentalEnabled = getExperimentalModulesEnabled();
-  for (const section of SEARCH_SECTIONS) {
+  const preferred = SEARCH_SECTIONS.find((section) => section.id === preferredScope);
+  const order = preferred
+    ? [preferred, ...SEARCH_SECTIONS.filter((section) => section !== preferred)]
+    : SEARCH_SECTIONS;
+  for (const section of order) {
     if (section.id === 'diagnosis' || section.id === 'personal') {
       sections.push({ ...section, groups: [] });
+      onScopeReady?.(section.id);
       continue;
     }
     const toolScope = section.id === 'assessments' || section.id === 'calculators';
@@ -552,6 +563,7 @@ function* searchCatalogSectionSteps(
       }
     }
     if (sectionDocuments) documentsByScope?.set(section.id, sectionDocuments);
+    onScopeReady?.(section.id);
     if (section.id === 'medications') {
       for (const module of modules) {
         yield;
@@ -590,6 +602,12 @@ function* searchCatalogSectionSteps(
             .toSorted((a, b) => a.label.localeCompare(b.label, 'ru')),
     });
     yield;
+  }
+  if (preferred) {
+    const originalOrder = SEARCH_SECTIONS.map((section) => section.id);
+    sections.sort(
+      (left, right) => originalOrder.indexOf(left.id) - originalOrder.indexOf(right.id),
+    );
   }
   if (!catalogCounts) return sections;
   // The all-sources count is the sum of the sections below it. Installed packs do not change it.

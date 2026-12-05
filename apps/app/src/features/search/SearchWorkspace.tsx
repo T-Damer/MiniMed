@@ -761,13 +761,28 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     readonly specialty: string | undefined;
     readonly documents: readonly MedicalDocumentSummary[];
   }>();
+  const resultIdentity = (id: string, document: MedicalDocumentSummary | undefined): string => {
+    const target = document?.metadata?.['targetDocumentId'];
+    const family = document?.metadata?.['catalogFamily'];
+    return typeof target === 'string' &&
+      target.trim() &&
+      document?.sourceType === 'core_catalog_pointer' &&
+      (family === 'reference' ||
+        family === 'clinical' ||
+        family === 'medication' ||
+        family === 'legal')
+      ? target
+      : id;
+  };
   const retainedTitles = createMemo(() => {
     const first = firstTitles();
     return first?.query === titleQuery() &&
       first.query === searchableQuery(query()) &&
       first.scope === props.scope &&
       first.specialty === props.specialty
-      ? first.documents
+      ? Array.from(
+          new Map(first.documents.map((doc) => [resultIdentity(doc.id, doc), doc])).values(),
+        )
       : [];
   });
   createEffect(() => {
@@ -793,10 +808,6 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       setFirstTitles(undefined);
     }
   });
-  const resultIdentity = (id: string, document: MedicalDocumentSummary | undefined): string => {
-    const target = document?.metadata?.['targetDocumentId'];
-    return typeof target === 'string' ? target : id;
-  };
   const titleKeys = createMemo(
     () => new Set(retainedTitles().map((document) => resultIdentity(document.id, document))),
   );
@@ -856,7 +867,8 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         : visibleGroups().filter(
             (group) =>
               !titles.has(
-                resultIdentity(group.documentId, contextDocumentsById().get(group.documentId)),
+                group.targetDocumentId ??
+                  resultIdentity(group.documentId, contextDocumentsById().get(group.documentId)),
               ),
           );
     const next =
@@ -957,7 +969,8 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const documents = contextDocumentsById();
     const results = new Map<string, SearchResultGroup>();
     for (const group of visibleGroups()) {
-      const key = resultIdentity(group.documentId, documents.get(group.documentId));
+      const key =
+        group.targetDocumentId ?? resultIdentity(group.documentId, documents.get(group.documentId));
       if (keys.has(key) && !results.has(key)) results.set(key, group);
     }
     return results;
@@ -1092,6 +1105,14 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     (response()?.identities ?? []).filter((hit) => {
       const target = hit.target;
       if (target.type !== 'document') return true;
+      if (
+        retainedTitles().some(
+          (doc) =>
+            resultIdentity(doc.id, doc) === target.documentId &&
+            doc.versionId === target.documentVersionId,
+        )
+      )
+        return false;
       const local = contextDocumentsById().get(target.documentId);
       return (
         local?.versionId !== target.documentVersionId ||
@@ -1738,6 +1759,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     setLoading(false);
     setRefreshing(false);
     if (!result.ok) {
+      if (props.core !== core) return;
       setError(result.error.message);
       return;
     }

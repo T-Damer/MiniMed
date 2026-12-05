@@ -671,7 +671,10 @@ export function collapseGroupsByTargetDocument(
     if (seenIdentities.has(identity)) continue;
     seenIdentities.add(identity);
     const group = groups[index];
-    if (group) uniqueByIdentity.push(group);
+    if (group)
+      uniqueByIdentity.push(
+        identity !== group.documentId ? { ...group, targetDocumentId: identity } : group,
+      );
   }
 
   // Second pass: collapse duplicate medication cards with the same canonical trade name

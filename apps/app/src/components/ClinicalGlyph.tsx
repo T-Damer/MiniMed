@@ -123,7 +123,17 @@ export function documentClinicalSignals(
   } else if (includesAny(value, ['pediatrics', 'педиатр', 'детск', 'детей', 'ребён', 'ребен'])) {
     add({ icon: 'baby', label: 'Педиатрия', tone: 'amber', strength: 'primary' });
   }
-  if (includesAny(value, ['cardiology', 'кардио', 'серд', 'сосуд', 'гипертенз'])) {
+  if (
+    includesAny(value, [
+      'cardiology',
+      'кардио',
+      'экг',
+      'электрокардио',
+      'серд',
+      'сосуд',
+      'гипертенз',
+    ])
+  ) {
     add({ icon: 'heart', label: 'Сердце и сосуды', tone: 'red', strength: 'primary' });
   }
   if (includesAny(value, ['orthopedics', 'traumatology', 'сустав', 'кост', 'перелом', 'ортопед'])) {

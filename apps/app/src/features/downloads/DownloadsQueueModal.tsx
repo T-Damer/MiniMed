@@ -4,6 +4,7 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { ContentDownloadStatus } from '@/features/modules/ContentDownloadStatus';
+import { SETTINGS_DOWNLOADS_HASH } from '@/features/settings/settings-routing';
 import { visitRoute } from '@/state/app-back';
 
 import './DownloadsQueueModal.css';
@@ -33,8 +34,8 @@ export function DownloadsQueueModal(props: {
           data-testid="downloads-queue-modal-settings"
           icon={<AppGlyph name="gear" class="downloads-queue-modal__settings-icon" />}
           onClick={() => {
+            visitRoute(SETTINGS_DOWNLOADS_HASH);
             props.onClose();
-            visitRoute('#/downloads');
           }}
         />
       }

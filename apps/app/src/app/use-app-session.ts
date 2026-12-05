@@ -754,6 +754,7 @@ function createAppSession() {
       const initializedSearchCore = new WorkerSearchMedicalCore(
         initialized.core,
         startedWithDiscovery ? ensureInstalledModules : undefined,
+        searchCore,
       );
       coreToClose = initialized.core;
       publishCoreDataVersion(initialVersion, servesBaseOnly);

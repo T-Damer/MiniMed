@@ -14,6 +14,7 @@ import { PAGE_HEROES } from '@/app/page-heroes';
 
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { ClinicalGlyph, documentClinicalSignals } from '@/components/ClinicalGlyph';
 import { ClinicalTags } from '@/components/ClinicalTags';
 import { IcdText } from '@/components/IcdText';
 import { OverlayDialog } from '@/components/OverlayDialog';
@@ -347,10 +348,40 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
             </div>
           </Show>
           <Show when={visibleDocuments()?.length}>
-            <div class="layout-card-grid">
+            <div class={props.embedded ? 'source-document-list' : 'layout-card-grid'}>
               <For each={visibleDocuments()}>
                 {(document, index) => {
                   const visual = RESULT_KIND_VISUALS[searchResultDocumentKind(document)];
+                  if (props.embedded) {
+                    const signal = documentClinicalSignals(document).find(
+                      (item) => item.icon !== 'overview',
+                    );
+                    const detail =
+                      specialtyLabels(document.specialties).join(' · ') || visual.label;
+                    return (
+                      <button
+                        type="button"
+                        class="source-document-row"
+                        onClick={() =>
+                          openDocumentOverlay(document.id, null, {
+                            title: displayDocumentTitle(document),
+                          })
+                        }
+                      >
+                        <span class="source-document-row__icon">
+                          {signal ? (
+                            <ClinicalGlyph name={signal.icon} />
+                          ) : (
+                            <AppGlyph name={visual.icon} />
+                          )}
+                        </span>
+                        <strong class="source-document-row__title">
+                          <IcdText text={displayDocumentTitle(document)} />
+                        </strong>
+                        <span class="source-document-row__detail">{detail}</span>
+                      </button>
+                    );
+                  }
                   return (
                     <button
                       class="document-library-card catalog-card paper-card"

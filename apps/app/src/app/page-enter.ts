@@ -11,21 +11,15 @@ import { motionMs } from '@/state/motion';
 
 // 0.2 s: the owner found 160 ms too abrupt (2026-10-31).
 const DURATION_MS = 200;
-const STAGGER_MS = 25;
 const MAX_BLOCKS = 8;
 const NO_PAGE_ENTER = '[data-no-page-enter="true"]';
 const MANAGED_PAGE_ENTER = '[data-page-enter-managed="true"]';
 const GENTLE_PAGE = '[data-page-enter-style="gentle"]';
 const PAGE_SKELETON = '.page-skeleton__paper, .page-skeleton__bar';
 const GENTLE_KEYFRAMES: Keyframe[] = [
-  { opacity: 1, transform: 'translate3d(0, 6px, 0)' },
+  { opacity: 0.82, transform: 'translate3d(0, 6px, 0)' },
   { opacity: 1, transform: 'none' },
 ];
-const KEYFRAMES: Keyframe[] = [
-  { opacity: 0, transform: 'scale(0.94)' },
-  { opacity: 1, transform: 'none' },
-];
-
 /** The element that holds a page's blocks: single-child wrappers are looked through. */
 function contentRoot(view: Element): Element {
   let root = view;
@@ -253,9 +247,9 @@ export function animatePageEnter(view: Element | null): boolean {
   const gentle = view.matches(GENTLE_PAGE);
   blocks.forEach((block, index) => {
     leavingAnimations.get(block)?.cancel();
-    block.animate(gentle ? GENTLE_KEYFRAMES : KEYFRAMES, {
-      duration: DURATION_MS,
-      delay: gentle ? Math.min(index * 8, 40) : index * STAGGER_MS,
+    block.animate(gentle ? GENTLE_KEYFRAMES : SEARCH_KEYFRAMES, {
+      duration: gentle ? DURATION_MS : SEARCH_DURATION_MS,
+      delay: gentle ? Math.min(index * 8, 40) : index * SEARCH_STAGGER_MS,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       fill: 'backwards',
     });

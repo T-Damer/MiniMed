@@ -252,3 +252,48 @@
     animation: none;
   }
 }
+
+.source-document-list {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.source-document-row {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.75rem;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  text-align: start;
+  cursor: pointer;
+}
+
+.source-document-row__icon {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--theme-accent);
+}
+
+.source-document-row__detail {
+  color: var(--theme-text-muted);
+  font-size: 0.8125rem;
+}
+
+@media (hover: hover) {
+  .source-document-row:hover {
+    border-color: var(--theme-accent);
+  }
+}
+
+.unified-catalog__tool-link {
+  position: relative;
+  padding-inline-end: 4.25rem;
+  text-decoration: none;
+}

@@ -1,0 +1,26 @@
+.queue-progress-badge {
+  --download-progress-mark-size: 0.75rem;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 0.75rem;
+  height: 0.75rem;
+  pointer-events: none;
+}
+.queue-progress-badge--dock {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.queue-progress-badge__download {
+  width: 100%;
+  height: 100%;
+}
+.queue-progress-badge__pause {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 0.45rem;
+  height: 0.45rem;
+  background: var(--theme-surface-raised);
+}

@@ -1,10 +1,4 @@
-/*
- * «Наверх» (`ScrollTop`): a round button in the look of the floating bottom bar (dark glass, accent
- * rim), shared by the main app and the patient diary. Inside the app's floating-controls column
- * (floating-windows.css sizes it and stands it above the bar) it is a plain item; without that
- * column it fixes itself to the bottom-right corner above the bar. It fades and rises in while
- * `--shown` is set and the component removes it after the fade.
- */
+/* The diary uses the fixed fallback. The app mounts the control in the left dock column. */
 .ui-button.scroll-top-button {
   --ui-icon-button-size: var(--floating-window-control-size, 2.6875rem);
   display: grid;
@@ -33,7 +27,7 @@
 .ui-button.scroll-top-button--fixed {
   position: fixed;
   z-index: var(--z-scroll-top, 45);
-  right: max(0.75rem, var(--safe-right, 0px));
+  left: max(0.75rem, var(--safe-left, 0px));
   bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem);
 }
 

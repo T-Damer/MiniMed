@@ -265,6 +265,20 @@ describe('unified tool catalog', () => {
     const counts = { medications: 3324, guidelines: 763 };
     const before = searchCatalogSections(mounted, [], counts);
     expect(await searchCatalogSectionsSliced(mounted, [], counts)).toEqual(before);
+    const ready: string[] = [];
+    expect(
+      await searchCatalogSectionsSliced(
+        mounted,
+        [],
+        counts,
+        undefined,
+        [],
+        new Map(),
+        'medications',
+        (id) => ready.push(id),
+      ),
+    ).toEqual(before);
+    expect(ready[0]).toBe('medications');
     const cancelled = new AbortController();
     cancelled.abort();
     expect(

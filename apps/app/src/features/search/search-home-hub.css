@@ -365,9 +365,10 @@
 
 .search-home-status--pending {
   animation: search-status-fade var(--motion-base) var(--motion-ease-out) both;
-  flex: 1 1 auto;
+  flex: 1 0 100%;
+  min-height: 1.2em;
   min-width: 0;
-  width: auto;
+  width: 100%;
   font-size: 0.8rem;
   line-height: 1.2;
 }
@@ -377,7 +378,8 @@
   flex: 0 1 auto;
 }
 
-.search-source-controls--pending {
+.search-source-controls.search-source-controls--pending {
+  flex-wrap: wrap;
   gap: 0.375rem;
 }
 

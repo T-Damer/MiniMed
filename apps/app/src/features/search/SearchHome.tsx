@@ -158,6 +158,7 @@ const isSearchSection = (value: string): value is SearchScope =>
 
 interface SearchHomeProps {
   /** Absent while the core opens, downloads or waits for another tab; the page stays usable. */
+  readonly navigationCore?: MedicalCore | undefined;
   readonly baseCore?: MedicalCore | undefined;
   /** Why search is not ready yet; undefined once it is. */
   readonly coreStatus?: SearchCoreStatus | undefined;
@@ -222,8 +223,16 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     ReadonlyMap<SearchScope, readonly MedicalDocumentSummary[]>
   >(new Map());
   const [listedDocuments, setListedDocuments] = createSignal<readonly MedicalDocumentSummary[]>();
-  const [catalogLoading, setCatalogLoading] = createSignal(true);
+  const [catalogPending, setCatalogLoading] = createSignal(true);
   const [catalogError, setCatalogError] = createSignal<string>();
+  const catalogLoading = () =>
+    catalogPending() ||
+    (listedDocuments() !== undefined &&
+      !catalogError() &&
+      scope() !== 'all' &&
+      scope() !== 'diagnosis' &&
+      scope() !== 'personal' &&
+      !documentsByScope().has(scope()));
   const [toolRevision, setToolRevision] = createSignal(0);
   const toolRows = createMemo(() => {
     toolRevision();
@@ -248,6 +257,11 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     const pending = new AbortController();
     const scopedDocuments = new Map<SearchScope, readonly MedicalDocumentSummary[]>();
     onCleanup(() => pending.abort());
+    const preferred = untrack(scope);
+    if (sources.documents) {
+      setDocuments(sources.documents);
+      setCatalogLoading(false);
+    }
     void searchCatalogSectionsSliced(
       sources.documents ?? [],
       sources.tools,
@@ -255,6 +269,12 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       pending.signal,
       sources.modules ?? [],
       scopedDocuments,
+      preferred,
+      (ready) => {
+        if (!sources.documents || pending.signal.aborted) return;
+        const entries = scopedDocuments.get(ready);
+        if (entries) setDocumentsByScope((previous) => new Map(previous).set(ready, entries));
+      },
     )
       .then((next) => {
         if (!next || pending.signal.aborted) return;
@@ -870,7 +890,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   let listedVersion: string | undefined;
   let listedCore: MedicalCore | undefined;
   createEffect(() => {
-    const core = props.baseCore;
+    const core = props.navigationCore ?? props.baseCore;
     if (!needsCatalog() || !core) return;
     if (coreIsBaseOnly()) {
       let current = true;
@@ -883,7 +903,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       onCleanup(() => {
         current = false;
       });
-      return;
+      // Discovery pointers can already populate the section while installed packs attach.
     }
     const version = coreServesInstalledSet() ? readInstalledDataVersion() : undefined;
     if (listedCore === core || (version !== undefined && version === listedVersion)) return;
@@ -918,7 +938,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   });
   const navigationDocumentsForCore = () => {
     const docs = listedDocuments();
-    const core = props.baseCore;
+    const core = props.navigationCore ?? props.baseCore;
     if (!docs || !core) return undefined;
     if (
       listedCore === core ||
@@ -1349,7 +1369,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     scope() !== 'personal' && props.coreStatus?.kind === 'download-required';
   const pendingSearchStatus = (): string | undefined => {
     const progress = props.installedProgress;
-    if (progress && progress.total > 0)
+    if (progress && progress.processed < progress.total)
       return `Подключаем модули · ${progress.processed} / ${progress.total}`;
     const status = waitingCoreStatus();
     if (
@@ -1364,7 +1384,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   };
   const pendingSearchProgress = (): number | null => {
     const progress = props.installedProgress;
-    if (progress && progress.total > 0) return Math.min(1, progress.processed / progress.total);
+    if (progress && progress.processed < progress.total)
+      return Math.min(1, progress.processed / progress.total);
     const status = waitingCoreStatus();
     return status ? searchCoreProgress(status) : null;
   };

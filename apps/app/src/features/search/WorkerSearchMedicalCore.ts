@@ -70,6 +70,7 @@ export class WorkerSearchMedicalCore implements MedicalCore {
   public constructor(
     private readonly base: MedicalCore,
     private readonly attachInstalled?: () => Promise<void>,
+    private readonly currentCore?: () => MedicalCore | undefined,
   ) {}
 
   public get isDiscoveryOnly(): boolean {
@@ -77,7 +78,7 @@ export class WorkerSearchMedicalCore implements MedicalCore {
   }
 
   private async withInstalled<T>(
-    run: () => Promise<Result<T, LocalMedError>>,
+    run: (core: MedicalCore) => Promise<Result<T, LocalMedError>>,
   ): Promise<Result<T, LocalMedError>> {
     if (this.isDiscoveryOnly) {
       try {
@@ -87,7 +88,8 @@ export class WorkerSearchMedicalCore implements MedicalCore {
         return err(localMedError('DATABASE_UNAVAILABLE', CORE_READ_FAILED_MESSAGE));
       }
     }
-    return run();
+    const current = this.currentCore?.();
+    return run(current && current !== this ? current : this.base);
   }
 
   private startWorker(): void {
@@ -152,10 +154,8 @@ export class WorkerSearchMedicalCore implements MedicalCore {
   public reference(
     request: DefinitionReferenceRequest,
   ): Promise<Result<DefinitionReferenceReply, LocalMedError>> {
-    return this.withInstalled(() =>
-      this.base.reference
-        ? this.base.reference(request)
-        : Promise.resolve(ok({ op: 'unavailable' })),
+    return this.withInstalled((core) =>
+      core.reference ? core.reference(request) : Promise.resolve(ok({ op: 'unavailable' })),
     );
   }
 
@@ -184,15 +184,16 @@ export class WorkerSearchMedicalCore implements MedicalCore {
   public listSearchDocuments(): Promise<
     Result<readonly SearchDocumentDescriptor[], LocalMedError>
   > {
-    return this.withInstalled(() =>
-      this.base.listSearchDocuments ? this.base.listSearchDocuments() : this.base.listDocuments(),
+    return this.withInstalled((core) =>
+      core.listSearchDocuments ? core.listSearchDocuments() : core.listDocuments(),
     );
   }
 
   public async analyzeQuery(
     request: AnalyzeQueryRequest,
   ): Promise<Result<QueryAnalysis, LocalMedError>> {
-    return this.withInstalled(async () => {
+    return this.withInstalled(async (core) => {
+      if (core !== this.base) return core.analyzeQuery(request);
       if (!(await this.canUseWorker())) return this.base.analyzeQuery(request);
       try {
         return (await this.request({ method: 'analyzeQuery', request })) as Result<
@@ -209,7 +210,9 @@ export class WorkerSearchMedicalCore implements MedicalCore {
     const result =
       request.quick && request.analysisMode === 'lookup'
         ? await this.searchOnce(request)
-        : await this.withInstalled(() => this.searchOnce(request));
+        : await this.withInstalled((core) =>
+            core === this.base ? this.searchOnce(request) : core.search(request),
+          );
     return rememberSearchedDocuments(result);
   }
 
@@ -255,7 +258,7 @@ export class WorkerSearchMedicalCore implements MedicalCore {
   }
 
   public ask(request: AskRequest): Promise<Result<AskResponse, LocalMedError>> {
-    return this.withInstalled(() => this.base.ask(request));
+    return this.withInstalled((core) => core.ask(request));
   }
 
   public installContentPack(

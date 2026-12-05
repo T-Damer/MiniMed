@@ -1,7 +1,7 @@
 import { type Accessor, type JSX, Show } from 'solid-js';
-
 import type { RootView, RootViewItem } from '@/app/root-view';
 import { BottomNav } from '@/components/BottomNav';
+import { QueueProgressBadge } from '@/features/downloads/QueueProgressBadge';
 
 function compactCount(value: number, cap: number): string {
   return value > cap ? `${cap}+` : String(value);
@@ -54,6 +54,9 @@ export function AppBottomNav(props: {
       }}
       badges={(item) => (
         <>
+          <Show when={item.id === 'settings'}>
+            <QueueProgressBadge dock />
+          </Show>
           <Show when={item.id === 'settings' && props.appUpdateReady()}>
             <span class="app-nav-badge app-nav-badge--app-update" aria-hidden="true" />
           </Show>

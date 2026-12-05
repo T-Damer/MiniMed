@@ -147,23 +147,15 @@ describe('bottom-tray-state', () => {
     expect(trayCss).not.toContain('margin-left: -1.15rem');
   });
 
-  it('keeps the status indicator icon-only and preserves the circular mark dimensions', () => {
-    const tray = readFileSync(resolve(__dirname, 'AppBottomTray.tsx'), 'utf8');
-    expect(tray).toContain(
-      'class="app-bottom-tray__btn app-bottom-tray__btn--status app-bottom-tray__btn--icon"',
+  it('shares a compact passive progress mark between settings and its dock button', () => {
+    for (const file of ['AppBottomNav.tsx', '../features/settings/SettingsList.tsx']) {
+      expect(readFileSync(resolve(__dirname, file), 'utf8')).toContain('<QueueProgressBadge');
+    }
+    const css = readFileSync(
+      resolve(__dirname, '../features/downloads/queue-progress-badge.css'),
+      'utf8',
     );
-    expect(tray).toContain('class="app-bottom-tray__progress"');
-    expect(tray).not.toContain('app-bottom-tray__label');
-    expect(tray).toContain('aria-label={pill().ariaLabel}');
-    const css = readFileSync(resolve(__dirname, '../styles/bottom-tray.css'), 'utf8');
-    expect(css).toMatch(
-      /\.app-bottom-tray__btn--icon\s*\{[^}]*width: 2\.2rem;[^}]*height: 2\.2rem;/u,
-    );
-    expect(css).toMatch(
-      /\.app-bottom-tray__progress\s*\{[^}]*--download-progress-mark-size: 1\.25rem;/u,
-    );
-    expect(css).toMatch(
-      /\.app-bottom-wing--right\s*\{[^}]*display: flex;[^}]*border-inline-start:/u,
-    );
+    expect(css).toContain('--download-progress-mark-size: 0.75rem');
+    expect(css).toContain('pointer-events: none');
   });
 });

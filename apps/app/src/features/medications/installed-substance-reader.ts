@@ -81,6 +81,7 @@ interface InstalledSubstanceRead {
   readonly source: MedicalDocument;
   readonly instruction: { readonly product: MedicationProduct; readonly document: MedicalDocument };
   readonly fromDisk?: true;
+  readonly stillInstalled?: () => boolean;
 }
 
 const READER_CACHE = 'minimed-last-installed-instruction-v1';
@@ -211,7 +212,18 @@ async function readSubstance(id: string): Promise<InstalledSubstanceRead | undef
       : undefined;
   });
   const [source, instruction] = await Promise.all([sourceRead, instructionRead]);
-  return source && instruction ? { source, instruction } : undefined;
+  if (!source || !instruction) return undefined;
+  return {
+    source,
+    instruction,
+    stillInstalled: () => {
+      const current = runtime.listInstalled();
+      return Boolean(
+        installedModuleVersion(substanceModule, current) &&
+          installedModuleVersion(companion, current),
+      );
+    },
+  };
 }
 
 function guardedRead(id: string, dataVersion: string): Promise<InstalledSubstanceRead | undefined> {
@@ -251,7 +263,7 @@ export function readInstalledSubstance(
   if (pending) prepared = undefined;
   const read = pending?.dataVersion === dataVersion ? pending.read : guardedRead(id, dataVersion);
   return read.then((result) => {
-    if (readInstalledDataVersion() !== dataVersion) return undefined;
+    if (readInstalledDataVersion() !== dataVersion && !result?.stillInstalled?.()) return undefined;
     // A speculative search result can warm the read, but only an opened card takes the disk slot.
     if (result && !result.fromDisk) {
       setTimeout(() => {

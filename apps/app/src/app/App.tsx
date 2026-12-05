@@ -710,6 +710,7 @@ export function App(): JSX.Element {
         {/* Mounted before the core is ready and kept when it arrives: no remount, no lost state. */}
         {rootPane('search', () => (
           <SearchHome
+            navigationCore={session.ready()?.core}
             baseCore={session.ready() ? (session.searchCore() ?? session.ready()?.core) : undefined}
             coreStatus={coreStatus()}
             installedProgress={session.installedProgress()}
@@ -831,8 +832,6 @@ export function App(): JSX.Element {
             class="app-bottom-dock"
           >
             <AppBottomTray
-              coreStatus={coreStatus}
-              installedProgress={session.installedProgress}
               recorderEnabled={() => !activeProfile()}
               showFloatingWindowToggle={() =>
                 Boolean(
@@ -848,8 +847,6 @@ export function App(): JSX.Element {
                   toast('Открыто максимум маленьких окон — закройте одно, чтобы добавить новое.');
                 }
               }}
-              onRetryCore={() => window.location.reload()}
-              onDownloadCore={session.downloadCore}
             >
               <AppBottomNav
                 class="app-bottom-dock__nav"

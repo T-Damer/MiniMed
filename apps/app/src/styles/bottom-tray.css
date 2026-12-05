@@ -71,33 +71,34 @@
   pointer-events: auto;
 }
 
-.app-bottom-dock__bar--status {
-  border: 1px solid var(--theme-accent);
-  border-radius: 999px;
-  background: var(--theme-nav-surface, #3a3933);
-  box-shadow: 0 0.625rem 1.875rem rgb(38 32 24 / 30%);
-}
-
-.app-bottom-dock__bar--status .app-bottom-dock__nav {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
+/* Satellites never participate in the width of the centered tab bar. */
 .app-bottom-wing--right {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% - 0.25rem);
+  inset-inline-end: 0.35rem;
   display: flex;
-  align-items: center;
-  padding-inline: 0.15rem 0.3rem;
-  border-inline-start: 1px solid rgb(255 255 255 / 20%);
-  color: #f8f0dd;
+  color: var(--theme-text);
 }
 
 .app-bottom-tray__btn.app-bottom-tray__btn--status {
-  width: 2.6rem;
-  height: 2.6rem;
-  border: 0;
-  background: transparent;
+  position: relative;
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--theme-surface-raised);
+}
+
+.app-bottom-tray__pause-mark {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  color: var(--theme-surface-raised);
+  background: var(--theme-text);
 }
 
 .app-bottom-wing--empty {
@@ -123,10 +124,7 @@
   min-height: 2.2rem;
   max-width: 7.5rem;
   padding: 0 0.55rem;
-  border: 1px solid rgb(58 57 51 / 12%);
   border-radius: 999px;
-  color: inherit;
-  background: rgb(58 57 51 / 7%);
   font: inherit;
   font-size: 0.75rem;
   font-weight: 650;
@@ -278,10 +276,7 @@ html.app-keyboard-open .app-bottom-nav.app-bottom-dock__nav {
   min-width: 2.2rem;
   height: 2.2rem;
   padding: 0 0.5rem;
-  border: 1px solid rgb(58 57 51 / 12%);
   border-radius: 999px;
-  color: inherit;
-  background: rgb(58 57 51 / 7%);
   box-shadow: none;
   backdrop-filter: none;
   animation: none;
@@ -298,13 +293,6 @@ html.app-keyboard-open .app-bottom-nav.app-bottom-dock__nav {
   height: 1.05rem;
   border: 0;
   font-size: 0.68rem;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .clinical-tabs-drop--tray:hover {
-    border-color: rgb(58 57 51 / 24%);
-    background: rgb(58 57 51 / 14%);
-  }
 }
 
 /* Two independent vertical tracks on phones: one circular control per row. */
@@ -378,14 +366,8 @@ html:has(.app-bottom-wing:not(.app-bottom-wing--empty))
     border-color: rgb(68 64 57);
   }
 
-  .clinical-tabs-drop.clinical-tabs-drop--tray {
-    border-color: rgb(255 255 255 / 12%);
-    background: rgb(255 255 255 / 8%);
-  }
-
   @media (hover: hover) and (pointer: fine) {
-    .app-bottom-tray__btn:hover:not(:disabled),
-    .clinical-tabs-drop--tray:hover {
+    .app-bottom-tray__btn:hover:not(:disabled) {
       border-color: rgb(255 255 255 / 24%);
       background: rgb(255 255 255 / 16%);
     }
@@ -409,28 +391,6 @@ html:has(.app-bottom-wing:not(.app-bottom-wing--empty))
   }
 }
 
-.app-download-edge {
-  position: fixed;
-  z-index: var(--z-bottom-nav);
-  inset-inline: 0;
-  bottom: env(safe-area-inset-bottom, 0px);
-  width: 100%;
-  height: 3px;
-  border: 0;
-  appearance: none;
-  pointer-events: none;
-  color: var(--theme-accent);
-}
-.app-download-edge::-webkit-progress-bar {
-  background: var(--theme-border);
-}
-.app-download-edge::-webkit-progress-value {
-  background: var(--theme-accent);
-}
-.app-download-edge::-moz-progress-bar {
-  background: var(--theme-accent);
-}
-
 html:has(.app-bottom-dock) .floating-window-controls:not(.floating-window-controls--no-nav) {
   right: auto;
   left: max(var(--safe-left, 0px), calc((100% - var(--bottom-dock-width)) / 2));
@@ -450,13 +410,23 @@ html:has(.app-bottom-dock) .floating-window-controls:not(.floating-window-contro
   min-width: 2.75rem;
   height: 2.75rem;
   border-radius: 50%;
+}
+
+.app-bottom-wing--left .app-bottom-tray__btn {
   color: var(--theme-text);
   background: var(--theme-surface-raised);
 }
 
-@media (max-width: 380px) {
-  .app-bottom-dock__bar--status .app-nav-button {
-    width: min(2.5rem, 10vw);
-    min-width: 0;
+.app-bottom-wing--left {
+  position: absolute;
+  inset-inline-end: calc(100% + 0.35rem);
+  bottom: 0;
+}
+
+@media (max-width: 299px) {
+  .app-bottom-wing--left {
+    inset-inline-end: auto;
+    inset-inline-start: 0;
+    bottom: calc(100% + 0.25rem);
   }
 }
