@@ -20,7 +20,7 @@ sections or the full plan, and cancelling preserves the selection. New module an
 files use resumable WebView transfers; previously queued Android transfers retain their native owner. Dictionary lookup exposes exact alias expansions.
 The local КР briefing compiler extracts etiology and follow-up timing when present in the source,
 and the reader exposes the available sections under «Схемы». All 763 active КР have individual payloads and source-linked theses. Nine include editorial drafts;
-the rest use a local model to select among source statements for each available stage. The classification tile and scheme share the same source groups. Extracted lists preserve their axis, and tables link to the full section. Treatment shows independent branches and the original Appendix Б figures in 753 recommendations; pictures open on demand in the zoomable viewer. The Android reader includes the figures offline.
+the rest use a local model to select among source statements for each available stage. The classification tile and scheme share the same source groups. Extracted lists preserve their axis, and tables link to the full section. Treatment opens a MiniMed diagram for the current edition. Assessment, therapeutic options and follow-up nodes expand to show their source conditions. Original Appendix Б figures in 753 recommendations sit behind a separate disclosure with a single-row pager and zoom. The Android reader includes the figures offline.
 The release gate checks the registry set, individual payloads, selected theses, section identity, source checksum and quoted text.
 This is an extraction and provenance check. It does not establish independent clinical review.
 

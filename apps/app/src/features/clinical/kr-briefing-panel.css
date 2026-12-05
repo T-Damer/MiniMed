@@ -373,3 +373,7 @@
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
+
+.kr-scheme__viewport {
+  margin-inline: 1.65rem;
+}

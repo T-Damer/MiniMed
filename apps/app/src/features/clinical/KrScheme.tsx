@@ -97,8 +97,24 @@ export function KrScheme(props: {
       </Button>
       <OverlayDialog open={open()} title="Схемы" onClose={() => setOpen(false)}>
         <p class="kr-scheme__title">{props.briefing.title}</p>
-        <HorizontalScroller class="kr-scheme__scroller" controlLabel="Этапы схемы" light>
-          <div class="kr-scheme__track">
+        <HorizontalScroller
+          viewportClass="kr-scheme__viewport"
+          class="kr-scheme__scroller"
+          controlLabel="Этапы схемы"
+          light
+        >
+          <div
+            class="kr-scheme__track"
+            ref={(el) =>
+              requestAnimationFrame(() => {
+                const active = el.querySelector<HTMLElement>('.kr-scheme__step--active');
+                const viewport = el.parentElement;
+                if (active && viewport)
+                  viewport.scrollLeft +=
+                    active.getBoundingClientRect().left - viewport.getBoundingClientRect().left;
+              })
+            }
+          >
             <For each={stages()}>
               {(stage, i) => (
                 <button
@@ -116,8 +132,7 @@ export function KrScheme(props: {
         </HorizontalScroller>
         <Show when={current()}>
           {(stage) => (
-            <section class="kr-scheme__detail">
-              <h3 class="kr-scheme__stage-title">{stage().title}</h3>
+            <section class="kr-scheme__detail" aria-label={stage().title}>
               <Show
                 when={stage().id === 'treatment'}
                 fallback={
@@ -130,21 +145,15 @@ export function KrScheme(props: {
               >
                 <KrTreatmentMap
                   briefing={props.briefing}
-                  onOpenTiming={
-                    stages().some((entry) => entry.id === 'timing')
-                      ? () => setIndex(stages().findIndex((entry) => entry.id === 'timing'))
-                      : undefined
-                  }
-                  items={items()}
                   renderText={props.renderText}
-                  onOpenAppendix={(title) => {
+                  onOpenSource={(title) => {
                     const anchor = sourceAnchor({ sourceTitle: title });
                     if (anchor) {
                       setOpen(false);
                       props.onOpenSource(anchor);
                     }
                   }}
-                  hasAppendix={(title) => Boolean(sourceAnchor({ sourceTitle: title }))}
+                  hasSource={(title) => Boolean(sourceAnchor({ sourceTitle: title }))}
                 />
               </Show>
               <For each={references()}>
