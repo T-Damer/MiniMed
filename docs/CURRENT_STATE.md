@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 4 December 2026
-> Release version: `0.6.153` (public prerelease toward `1.0`)
+> Updated: 5 December 2026
+> Release version: `0.6.154` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -10,6 +10,16 @@
 This file records what exists now, its trust boundaries and the ordered next work. Keep it short:
 append dated measurements to `docs/state/` or `docs/research/`, and link them from here. The target
 architecture and acceptance gates live in [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md).
+
+The search home keeps quick notes above a two-line directory. Counts identify their units, and the second line lists tools. News is absent from the home directory, and the optional feature tour opens below the list.
+
+The catalog shares a task index across rows. Secondary tray actions sit
+on the left and active transfers show their known progress along the bottom. The first-run
+«Скачать всё» choice covers the whole plan. In Settings a single prompt covers the selected
+sections or the full plan, and cancelling preserves the selection. New module and search-model
+files use resumable WebView transfers; previously queued Android transfers retain their native owner. Dictionary lookup exposes exact alias expansions.
+The local КР briefing compiler extracts etiology and follow-up timing when present in the source,
+and the reader exposes the available sections under «Схемы». All 763 briefings have individual payloads. Two include 19 additional source-checked points (655_2 and 283_2).
 
 Detailed history, moved verbatim on 2026-09-24:
 

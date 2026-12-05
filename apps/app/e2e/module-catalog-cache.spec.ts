@@ -168,16 +168,25 @@ async function seedRecord(page: Page, record: Record<string, unknown>): Promise<
 }
 
 async function reload(page: Page): Promise<void> {
+  // The full catalog is deferred until the catalog route opens. Reload that route on
+  // subsequent visits to exercise the same cache and revalidation contract.
   await page.reload();
-  await page.getByTestId('search-input').waitFor();
+  if (!new URL(page.url()).hash.startsWith('#/modules')) {
+    await page.locator('[data-tour="nav-modules"]').click();
+  }
 }
 
 /** Starts the app with the catalog unreachable: the database exists but is empty. Returns the badge count of the bundled catalog. */
 async function mountWithCatalogUnreachable(page: Page): Promise<number> {
   const matches = (url: URL): boolean => url.href.startsWith(CATALOG_URL);
+  const offlineRequest = page.waitForEvent('requestfailed', (request) =>
+    matches(new URL(request.url())),
+  );
   await page.route(matches, (route) => route.abort('internetdisconnected'));
   await mountBuiltApp(page);
   await waitForSearchReady(page);
+  await page.locator('[data-tour="nav-modules"]').click();
+  await offlineRequest;
   // Bundled modules plus the terminology the app merges in: what the badge shows without a remote.
   await expect.poll(() => availableCount(page)).toBeGreaterThan(0);
   const baseline = (await availableCount(page)) ?? 0;

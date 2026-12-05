@@ -92,6 +92,8 @@ function waitForRetry(delayMs: number, signal: AbortSignal | undefined): Promise
 export interface RetryingDownloadOptions extends ResumableDownloadOptions {
   /** Logical job whose owner includes validation/installation after this transfer. */
   readonly jobId?: string;
+  /** Fetch internal content through the app queue, without a new OS download for every file. */
+  readonly appManaged?: boolean;
   /** Multi-artifact owners report aggregate progress themselves. */
   readonly trackProgress?: boolean;
   /** Overridable so tests do not have to wait out the real backoff. */
@@ -108,9 +110,10 @@ export interface RetryingDownloadOptions extends ResumableDownloadOptions {
  * Only an exhausted retry budget, an abort, or a non-transient cause reaches the caller.
  */
 export function downloadWithRetry(options: RetryingDownloadOptions): Promise<Uint8Array> {
-  return queuedTransfer(
-    options,
-    shouldUseNativeDownload(options.url) ? downloadNativeBytes : downloadWithResume,
+  return queuedTransfer(options, (request, retained) =>
+    shouldUseNativeDownload(request.url) && (!options.appManaged || retained)
+      ? downloadNativeBytes(request)
+      : downloadWithResume(request),
   );
 }
 
@@ -132,7 +135,7 @@ export function downloadFileWithRetry<T>(
 
 async function queuedTransfer<T>(
   options: RetryingDownloadOptions,
-  transfer: (request: ResumableDownloadOptions) => Promise<T>,
+  transfer: (request: ResumableDownloadOptions, retained: boolean) => Promise<T>,
 ): Promise<T> {
   if (options.jobId) return retryTransfer(options, transfer);
   // A legacy caller still participates in global admission. No URLs/headers enter the UI journal.
@@ -149,7 +152,7 @@ async function queuedTransfer<T>(
 
 async function retryTransfer<T>(
   options: RetryingDownloadOptions,
-  transfer: (request: ResumableDownloadOptions) => Promise<T>,
+  transfer: (request: ResumableDownloadOptions, retained: boolean) => Promise<T>,
 ): Promise<T> {
   const {
     retryDelaysMs = DOWNLOAD_RETRY_DELAYS_MS,
@@ -174,27 +177,30 @@ async function retryTransfer<T>(
       let requiresNetwork =
         /^https?:\/\//u.test(options.url) &&
         (typeof window === 'undefined' || new URL(options.url).origin !== window.location.origin);
-      if (
+      // Adopt work already queued by an older Android build, even while offline.
+      const retained =
         requiresNetwork &&
         shouldUseNativeDownload(options.url) &&
-        (await hasRetainedNativeDownload(downloadOptions))
-      )
-        requiresNetwork = false;
+        (await hasRetainedNativeDownload(downloadOptions));
+      if (retained) requiresNetwork = false;
       return await getDownloadQueue().transfer(
         jobId,
         `${options.cacheKey}:${options.url}`,
         signal,
         (attempt) =>
-          transfer({
-            ...downloadOptions,
-            // The queue aborts `attempt` to pause: the partial bytes stay, «Продолжить» resumes.
-            signal: attempt,
-            onProgress: (progress) => {
-              if (trackProgress)
-                getDownloadQueue().progress(jobId, progress.downloadedBytes, progress.totalBytes);
-              downloadOptions.onProgress?.(progress);
+          transfer(
+            {
+              ...downloadOptions,
+              // The queue aborts `attempt` to pause: the partial bytes stay, «Продолжить» resumes.
+              signal: attempt,
+              onProgress: (progress) => {
+                if (trackProgress)
+                  getDownloadQueue().progress(jobId, progress.downloadedBytes, progress.totalBytes);
+                downloadOptions.onProgress?.(progress);
+              },
             },
-          }),
+            retained,
+          ),
         requiresNetwork,
       );
     } catch (cause) {

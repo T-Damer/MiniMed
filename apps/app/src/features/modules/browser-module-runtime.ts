@@ -614,6 +614,7 @@ class BrowserModuleDownloader implements ContentModuleArtifactDownloader {
       'download',
       () =>
         downloadWithRetry({
+          appManaged: true,
           ...(module
             ? { jobId: `module:${module.id}@${module.version}`, trackProgress: false }
             : {}),

@@ -810,8 +810,9 @@ export function App(): JSX.Element {
             ref={(element) => {
               const root = document.documentElement;
               const syncClearance = (): void => {
-                const height = Math.ceil(element.getBoundingClientRect().height);
+                const { height, width } = element.getBoundingClientRect();
                 if (height > 0) {
+                  root.style.setProperty('--bottom-dock-width', `${width}px`);
                   root.style.setProperty(
                     '--bottom-nav-clearance',
                     `calc(${Math.max(76, height + 16)}px + var(--nav-safe-bottom, 0px))`,
@@ -824,6 +825,7 @@ export function App(): JSX.Element {
               onCleanup(() => {
                 observer.disconnect();
                 root.style.removeProperty('--bottom-nav-clearance');
+                root.style.removeProperty('--bottom-dock-width');
               });
             }}
             class="app-bottom-dock"

@@ -100,6 +100,7 @@ test('the carousel closes with an icon, says where to undo it, and Settings brin
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  await page.locator('.search-home-hub__extras-title').click();
   const carousel = page.getByRole('region', { name: 'Полезные функции' });
   await expect(carousel).toBeVisible();
   // An icon beside the arrows and dots, not a text button.
@@ -127,7 +128,7 @@ test('the carousel closes with an icon, says where to undo it, and Settings brin
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   expect(await hiddenPreference()).toBe(false);
   await page.goBack();
-  await expect(page.getByRole('region', { name: 'Полезные функции' })).toBeVisible();
+  await expect(page.locator('.search-home-hub__extras-title')).toBeVisible();
 });
 
 test('a stored «hidden» preference starts the home without the block', async ({ page }) => {

@@ -212,6 +212,25 @@ try:
 finally:
     db.close()
 
+# Android packaging may store gzip companions under their decoded name.
+import gzip
+from zipfile import ZipFile
+content = Path('apps/app/public/content')
+with ZipFile(apk) as archive:
+    for name in ('kr-briefings', 'drug-codebook'):
+        filename = f'{name}.json.gz'
+        expected = (content / filename).read_bytes()
+        path = f'assets/public/content/{filename}'
+        if path in archive.namelist():
+            assert archive.read(path) == expected, filename
+        else:
+            assert archive.read(path[:-3]) == gzip.decompress(expected), filename
+    briefings = json.loads(gzip.decompress((content / 'kr-briefings.json.gz').read_bytes()))['briefings']
+    assert briefings
+    for briefing in briefings:
+        filename = f"kr-briefings/{briefing['officialId']}.json"
+        assert json.loads(archive.read(f'assets/public/content/{filename}')) == briefing, filename
+
 apk_sha = hashlib.sha256(apk.read_bytes()).hexdigest()
 db_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
 assert f'sha256:{db_sha}' == report['outputChecksum']

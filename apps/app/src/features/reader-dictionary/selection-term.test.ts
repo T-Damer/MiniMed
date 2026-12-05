@@ -192,6 +192,22 @@ describe('resolveSelectionTerm', () => {
     });
   });
 
+  it.each([
+    ['БАР', 'Биполярное аффективное расстройство'],
+    ['ПВ', 'Привычный выкидыш'],
+  ])('keeps the document named by the dictionary expansion of %s', async (alias, title) => {
+    const found = group(title);
+    const result = response({ groups: [found, group('Лечение боли')] });
+    const lookup = await resolveSelectionTerm(alias, async () => ({
+      ok: true,
+      value: {
+        ...result,
+        diagnostics: { ...result.diagnostics, aliasMatches: [alias + ' → ' + title] },
+      },
+    }));
+    expect(lookup?.groups).toEqual([found]);
+  });
+
   it('matches title words by form, not by a shared beginning', () => {
     expect(titleNamesWords('Болиголов пятнистый', 'боли')).toBe(false);
     expect(titleNamesWords('Боли в животе', 'боли')).toBe(true);

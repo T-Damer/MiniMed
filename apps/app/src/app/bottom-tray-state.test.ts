@@ -141,7 +141,7 @@ describe('bottom-tray-state', () => {
     const trayCss = readFileSync(resolve(__dirname, '../styles/bottom-tray.css'), 'utf8');
     expect(trayCss).toContain('.app-bottom-nav.app-bottom-dock__nav');
     expect(trayCss).toContain('html.app-chrome-hidden .app-bottom-nav.app-bottom-dock__nav');
-    expect(trayCss).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);');
+    expect(trayCss).toMatch(/\.app-bottom-dock\s*\{[^}]*display: flex;[^}]*width: max-content;/u);
     expect(trayCss).toContain('flex-direction: column-reverse;');
     expect(trayCss).not.toContain('margin-right: -1.15rem');
     expect(trayCss).not.toContain('margin-left: -1.15rem');
@@ -162,6 +162,8 @@ describe('bottom-tray-state', () => {
     expect(css).toMatch(
       /\.app-bottom-tray__progress\s*\{[^}]*--download-progress-mark-size: 1\.25rem;/u,
     );
-    expect(css).toMatch(/\.app-bottom-wing--right\s*\{[^}]*width: max-content;/u);
+    expect(css).toMatch(
+      /\.app-bottom-wing--right\s*\{[^}]*display: flex;[^}]*border-inline-start:/u,
+    );
   });
 });

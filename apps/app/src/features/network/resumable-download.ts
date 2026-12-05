@@ -282,6 +282,7 @@ async function downloadWithResumeOnce(
     return bytes;
   }
 
+  let lastProgressAt = performance.now();
   const reader = response.body.getReader();
   try {
     while (true) {
@@ -291,7 +292,11 @@ async function downloadWithResumeOnce(
       pendingParts.push(result.value);
       downloadedBytes += result.value.byteLength;
       bytesSinceFlush += result.value.byteLength;
-      reportProgress();
+      const now = performance.now();
+      if (now - lastProgressAt >= 100) {
+        reportProgress();
+        lastProgressAt = now;
+      }
       if (storePartials && bytesSinceFlush >= flushBytes) {
         try {
           await flushPartial();

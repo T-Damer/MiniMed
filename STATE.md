@@ -108,7 +108,7 @@ WebView: `apps/app/**` boot, motion and reader work â€” claude-coordinator (W1â€
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-05 | phone-log | 0.6.153 catalog, tray, dictionary, indications and KR schemes | catalog header, tray CSS, dictionary lookup, briefing compiler and reader |
+| 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
 | 2026-11-26 | Signum | New patient profile opens clinician chat. Dictated prescriptions stay in a local draft until the clinician edits and confirms it. Local Chromium flow, draft reload, profile and patient diary tests, and production app build passed. | `apps/app/src/features/diary/`, `apps/app/src/features/notes/notes-routing.ts`, `apps/app/src/app/full-screen-routes.ts`, diary E2E specs |

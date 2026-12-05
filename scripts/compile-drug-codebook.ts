@@ -1544,7 +1544,11 @@ class CodebookBuilder {
       }
     }
 
-    // 4. Custom condition dictionary (deduplicated across all drugs!)
+    return this.verbatimCondition(trimmed);
+  }
+
+  verbatimCondition(trimmed: string): string {
+    const norm = normalizeText(trimmed);
     const existing = this.condNormToId.get(norm);
     if (existing) return existing;
     const id = `C${this.nextCondId++}`;
@@ -1737,6 +1741,28 @@ interface RawInklingRecord {
   readonly meta_dosage_form?: string;
   readonly verification?: { readonly status?: string };
   readonly data?: Record<string, unknown>;
+}
+
+/** Recover clipped encoder output from the same edition's prepared instruction. */
+function fullInstructionIndication(rec: RawInklingRecord): string | undefined {
+  const items = rec.data?.['indications'];
+  if (!Array.isArray(items)) return undefined;
+  const labels = items.filter((item): item is string => typeof item === 'string');
+  if (!labels.some((label) => label.length === 60 && /[а-яё]$/iu.test(label))) return undefined;
+  if (!/^drug\.rf\.[a-f0-9]+\.instruction$/u.test(rec.doc_id)) return undefined;
+  const file = join('data/intermediate/grls-full-final', rec.doc_id + '.md');
+  if (!existsSync(file)) return undefined;
+  const section = readFileSync(file, 'utf8')
+    .split(/^#{1,6}\s+/mu)
+    .find((block) => /^Показания(?: к применению)?\s*\n/iu.test(block));
+  if (!section) return undefined;
+  const body = section
+    .slice(section.indexOf('\n'))
+    .replace(/<!--.*?-->/gsu, '')
+    .replace(/\s+/gu, ' ')
+    .replace(/([а-яё])- (?=[а-яё])/giu, '$1-')
+    .trim();
+  return body || undefined;
 }
 
 function main(): void {
@@ -1971,8 +1997,14 @@ function main(): void {
 
       // Clinical arrays
       const formInds: CodedTermRef[] = [];
-      for (const s of Array.isArray(d['indications']) ? (d['indications'] as string[]) : []) {
-        const ref = builder.encodeClinicalTerm(s);
+      const fullIndication = fullInstructionIndication(rec);
+      const labels = fullIndication
+        ? [fullIndication]
+        : Array.isArray(d['indications'])
+          ? (d['indications'] as string[])
+          : [];
+      for (const s of labels) {
+        const ref = fullIndication ? builder.verbatimCondition(s) : builder.encodeClinicalTerm(s);
         if (ref) {
           allIndications.push(ref);
           formInds.push(ref);

@@ -2775,11 +2775,21 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         const parsed = DefinitionReferenceRequestSchema.safeParse(request);
         if (!parsed.success)
           return err(localMedError('INVALID_REQUEST', 'Invalid reference request.'));
-        return ok(
-          options.store.reference
-            ? await options.store.reference(parsed.data)
-            : { op: 'unavailable' as const },
-        );
+        const reply = await options.store.reference?.(parsed.data);
+        if (parsed.data.op === 'search' && reply?.op === 'search') {
+          const typed = parsed.data.query.trim();
+          const terms =
+            (await options.store.lookupAliasTerms?.([
+              typed,
+              typed.toUpperCase(),
+              typed.toLowerCase(),
+            ])) ?? (await quickCanonicalTerms(typed));
+          const aliasTerms = [...new Set(terms)].filter(
+            (term) => normalizeSurfaceText(term) !== normalizeSurfaceText(typed),
+          );
+          if (aliasTerms.length) return ok({ ...reply, aliasTerms });
+        }
+        return ok(reply ?? { op: 'unavailable' as const });
       } catch (error) {
         return err(asLocalMedError(error));
       }

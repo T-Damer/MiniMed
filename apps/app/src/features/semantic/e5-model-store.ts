@@ -62,6 +62,7 @@ export async function installE5Model(signal?: AbortSignal): Promise<void> {
           // Each file or part is verified as soon as it arrives; the next one is a download again.
           context.phase('downloading');
           const bytes = await downloadWithRetry({
+            appManaged: true,
             jobId: context.id,
             trackProgress: false,
             url: e5FileUrl(part.path),

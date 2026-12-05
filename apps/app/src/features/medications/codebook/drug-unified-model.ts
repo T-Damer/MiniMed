@@ -647,6 +647,7 @@ const LEAD_IN_RE =
 function splitInstructionItems(rawText: string): readonly string[] {
   const normalized = rawText
     .replace(/\r\n?/gu, '\n')
+    .replace(/(?<=[а-яё,])\n+(?=[а-яё])/gu, ' ')
     .replace(/[ \t]+/gu, ' ')
     .trim();
   if (!normalized) return [];

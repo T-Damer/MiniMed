@@ -17,7 +17,7 @@ export interface FullDownload {
   /** The module queue is held by «Пауза»: {@link FullDownload.active} stays true, nothing moves. */
   readonly paused: Accessor<boolean>;
   /** Queues every pending module and the meaning-search model; resolves when queued. */
-  readonly start: () => Promise<void>;
+  readonly start: (options?: { readonly confirmed: boolean }) => Promise<void>;
 }
 
 /**
@@ -77,9 +77,13 @@ export function useFullDownload(
     });
   });
 
-  const start = async (): Promise<void> => {
+  const start: FullDownload['start'] = async (options): Promise<void> => {
     const current = plan();
-    if (!current || !confirmBatchDownload(current.pending, undefined, current.modelBytes)) return;
+    if (
+      !current ||
+      (!options?.confirmed && !confirmBatchDownload(current.pending, undefined, current.modelBytes))
+    )
+      return;
     if (current.modelBytes > 0) {
       void import('@/features/semantic/e5-model-store').then(({ installE5Model }) =>
         installE5Model().catch((cause: unknown) => {

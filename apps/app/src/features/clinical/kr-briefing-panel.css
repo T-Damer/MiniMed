@@ -322,3 +322,54 @@
   flex-wrap: wrap;
   gap: 0.35rem;
 }
+
+.kr-scheme__track {
+  display: flex;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+.kr-scheme__step {
+  flex: none;
+  border-radius: 1rem;
+  border: 1px solid var(--theme-border);
+  padding: 0.55rem 0.8rem;
+  background: var(--theme-surface-raised);
+  color: var(--theme-text);
+  font: inherit;
+}
+.kr-scheme__step--active {
+  background: var(--theme-accent);
+  color: var(--theme-accent-contrast);
+}
+.kr-scheme__detail {
+  margin-block: 1rem;
+}
+@media (hover: hover) {
+  .kr-scheme__step:hover {
+    border-color: var(--theme-accent);
+  }
+}
+
+.kr-scheme__source {
+  border-top: 1px solid var(--theme-border);
+  margin-top: 0.5rem;
+}
+.kr-scheme__source-title {
+  padding-block: 0.7rem;
+  color: var(--theme-link);
+  cursor: pointer;
+}
+.kr-scheme__excerpt {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.kr-scheme__reference,
+.kr-scheme__registry {
+  display: block;
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}

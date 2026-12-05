@@ -1,24 +1,15 @@
-/*
- * Horizontal Flanking Bottom Bar ("Bottom Bar 2", owner 2026-12-01):
- * - `.app-bottom-dock` arranges the primary navigation capsule (`.app-bottom-nav`, z-index 2)
- *   in the center with independent, non-overlapping wings (`.app-bottom-wing--left` and
- *   `.app-bottom-wing--right`, z-index 1) only when contextual controls are needed
- *   (active recording, 2+ tabs, download status,
- *   or floating-window toggle).
- * - In idle state, both wings collapse cleanly so only the primary bar is shown.
- */
-
 .app-bottom-dock {
   position: fixed;
   z-index: var(--z-bottom-nav);
   right: var(--safe-right, 0px);
   bottom: var(--bottom-nav-offset);
   left: var(--safe-left, 0px);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   align-items: end;
-  gap: 0.25rem;
-  width: 100%;
+  gap: 0.45rem;
+  width: max-content;
   max-width: calc(100% - 0.75rem - var(--safe-left, 0px) - var(--safe-right, 0px));
   margin-inline: auto;
   pointer-events: none;
@@ -34,8 +25,7 @@
 .app-bottom-nav.app-bottom-dock__nav {
   position: relative;
   z-index: 2;
-  grid-column: 2;
-  justify-self: center;
+
   right: auto;
   bottom: auto;
   left: auto;
@@ -66,6 +56,7 @@
 }
 
 .app-bottom-wing--left {
+  flex-direction: column-reverse;
   grid-column: 1;
   justify-self: end;
   max-width: 100%;
@@ -73,20 +64,40 @@
   border-radius: 999px;
 }
 
-.app-bottom-wing--right {
-  grid-column: 3;
-  justify-self: start;
-  justify-content: center;
-  width: max-content;
-  min-width: 2.85rem;
-  padding: 0.25rem;
-  border-radius: 999px;
+.app-bottom-dock__bar {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  pointer-events: auto;
 }
 
-.app-bottom-wing--above-nav {
-  grid-row: 1;
-  grid-column: 1 / -1;
-  justify-self: end;
+.app-bottom-dock__bar--status {
+  border: 1px solid var(--theme-accent);
+  border-radius: 999px;
+  background: var(--theme-nav-surface, #3a3933);
+  box-shadow: 0 0.625rem 1.875rem rgb(38 32 24 / 30%);
+}
+
+.app-bottom-dock__bar--status .app-bottom-dock__nav {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.app-bottom-wing--right {
+  display: flex;
+  align-items: center;
+  padding-inline: 0.15rem 0.3rem;
+  border-inline-start: 1px solid rgb(255 255 255 / 20%);
+  color: #f8f0dd;
+}
+
+.app-bottom-tray__btn.app-bottom-tray__btn--status {
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 0;
+  background: transparent;
 }
 
 .app-bottom-wing--empty {
@@ -255,7 +266,7 @@ html.app-keyboard-open .app-bottom-nav.app-bottom-dock__nav {
 }
 
 /* Clinical tabs button when portaled inside the left wing */
-.clinical-tabs-drop--tray {
+.clinical-tabs-drop.clinical-tabs-drop--tray {
   position: relative;
   left: auto;
   bottom: auto;
@@ -304,7 +315,7 @@ html.app-keyboard-open .app-bottom-nav.app-bottom-dock__nav {
   }
 
   .app-bottom-tray__btn,
-  .clinical-tabs-drop--tray {
+  .clinical-tabs-drop.clinical-tabs-drop--tray {
     position: relative;
     flex: none;
     width: 2.2rem;
@@ -367,7 +378,7 @@ html:has(.app-bottom-wing:not(.app-bottom-wing--empty))
     border-color: rgb(68 64 57);
   }
 
-  .clinical-tabs-drop--tray {
+  .clinical-tabs-drop.clinical-tabs-drop--tray {
     border-color: rgb(255 255 255 / 12%);
     background: rgb(255 255 255 / 8%);
   }
@@ -395,5 +406,57 @@ html:has(.app-bottom-wing:not(.app-bottom-wing--empty))
   .app-bottom-wing,
   .app-bottom-tray__btn {
     transition: none;
+  }
+}
+
+.app-download-edge {
+  position: fixed;
+  z-index: var(--z-bottom-nav);
+  inset-inline: 0;
+  bottom: env(safe-area-inset-bottom, 0px);
+  width: 100%;
+  height: 3px;
+  border: 0;
+  appearance: none;
+  pointer-events: none;
+  color: var(--theme-accent);
+}
+.app-download-edge::-webkit-progress-bar {
+  background: var(--theme-border);
+}
+.app-download-edge::-webkit-progress-value {
+  background: var(--theme-accent);
+}
+.app-download-edge::-moz-progress-bar {
+  background: var(--theme-accent);
+}
+
+html:has(.app-bottom-dock) .floating-window-controls:not(.floating-window-controls--no-nav) {
+  right: auto;
+  left: max(var(--safe-left, 0px), calc((100% - var(--bottom-dock-width)) / 2));
+  bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem);
+}
+
+.app-bottom-wing.app-bottom-wing--left {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.app-bottom-wing--left .app-bottom-tray__btn,
+.app-bottom-wing--left .clinical-tabs-drop--tray {
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+}
+
+@media (max-width: 380px) {
+  .app-bottom-dock__bar--status .app-nav-button {
+    width: min(2.5rem, 10vw);
+    min-width: 0;
   }
 }

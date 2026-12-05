@@ -128,7 +128,7 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
     setChosen(choice);
     if (choice === 'later') return;
     props.onDownloadCore();
-    if (choice === 'all') void fullDownload.start();
+    if (choice === 'all') void fullDownload.start({ confirmed: true });
   };
 
   const introPhase = (): IntroPhase => {

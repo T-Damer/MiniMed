@@ -7,6 +7,7 @@ import {
   moduleDownloadPlan,
 } from '@/features/onboarding/onboarding-downloads';
 import { noteSectionsInstalled } from '@/features/reference/doctor-profile-feeds';
+import { confirmBatchDownload } from '@/systems/download-system';
 import { sectionManifest } from './section-manifest';
 import { buildSections, type Section, selectedModules, skippedGroupKey } from './section-model';
 import { type SectionStatus, sectionStatus } from './section-plan';
@@ -122,7 +123,7 @@ export function useSectionDownload(onContentChanged: () => Promise<void>): Secti
     },
     start: async () => {
       const pending = plan().pending;
-      if (pending.length === 0) return;
+      if (pending.length === 0 || !confirmBatchDownload(pending)) return;
       const chosen = selected();
       noteSectionsInstalled(
         (sections() ?? [])
@@ -130,7 +131,7 @@ export function useSectionDownload(onContentChanged: () => Promise<void>): Secti
           .map((section) => section.title),
       );
       setSelected(new Set<string>());
-      await installer.start(pending);
+      await installer.start(pending, { confirmed: true });
     },
   };
 }

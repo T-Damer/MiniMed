@@ -270,8 +270,13 @@ export async function resolveSelectionTerm(
   if (!answered && lastError) throw new Error(lastError.message);
   // The words the documents must carry in their titles: the selection, or what the core corrected it to.
   const titleWords = fallback?.queryCorrection ? fallback.queryCorrection.correctedQuery : text;
+  const names = [titleWords];
+  for (const match of fallback?.diagnostics.aliasMatches ?? []) {
+    const [alias, canonical] = match.split(' → ');
+    if (canonical && alias?.toLowerCase() === text.toLowerCase()) names.push(canonical);
+  }
   const groups = (fallback?.groups ?? []).filter((group) =>
-    titleNamesWords(group.title, titleWords),
+    names.some((name) => titleNamesWords(group.title, name)),
   );
   return {
     text,

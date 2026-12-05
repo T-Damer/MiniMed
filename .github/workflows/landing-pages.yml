@@ -52,6 +52,25 @@ jobs:
         run: |
           version="$(bun -p "require('./release.json').version")"
           mkdir -p apps/app/public/content
+          gh release download clinical-briefings-2026.12.05 --repo "$GITHUB_REPOSITORY" \
+            --pattern kr-briefings.json.gz --pattern drug-codebook.json.gz --dir apps/app/public/content
+          (
+            cd apps/app/public/content
+            sha256sum -c <<'SUMS'
+          a25066080a4c7527dcee7c840b3a191850c692b5595b0aa851343de0a0feffd3  kr-briefings.json.gz
+          f0326addd2eb35ed06c162da6e5588e1c45c8b92c2cf393a56d610e5c6f2067a  drug-codebook.json.gz
+          SUMS
+            python3 - <<'PYTHON'
+          import gzip, json, pathlib, re
+          directory = pathlib.Path("kr-briefings")
+          directory.mkdir(exist_ok=True)
+          with gzip.open("kr-briefings.json.gz", "rt", encoding="utf-8") as source:
+              for briefing in json.load(source)["briefings"]:
+                  identifier = briefing["officialId"]
+                  assert re.fullmatch(r"[0-9]+(?:_[0-9]+)?", identifier)
+                  (directory / f"{identifier}.json").write_text(json.dumps(briefing, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+          PYTHON
+          )
           # Matching tag is created later by the Android release job; ship without the
           # optional companion packs when this version is not published yet.
           gh release download "v$version" --repo "$GITHUB_REPOSITORY" \

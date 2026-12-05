@@ -44,7 +44,8 @@ async function fetchGzipJson<T>(url: string): Promise<T | null> {
   const response = await fetch(url);
   if (!response.ok) return null;
   const contentType = response.headers.get('content-type') ?? '';
-  if (contentType.includes('application/json')) {
+  if (contentType.includes('text/html')) return null;
+  if (contentType.includes('application/json') || url.endsWith('.json')) {
     return (await response.json()) as T;
   }
   if (typeof DecompressionStream !== 'undefined' && response.body) {
@@ -107,4 +108,30 @@ export function lookupKrBriefing(
     if (byOff) return byOff;
   }
   return null;
+}
+
+/** Each reader opens only its own compact document. Older installs may have only the aggregate pack. */
+export async function loadKrBriefing(officialId: string): Promise<CompiledKrBriefing | null> {
+  if (!/^\d+(?:_\d+)?$/u.test(officialId)) return null;
+  const cached = cachedValue?.byOfficialId.get(officialId);
+  if (cached) return cached;
+  const briefing = await fetchGzipJson<CompiledKrBriefing>(
+    resolveContentUrl(`kr-briefings/${officialId}.json`),
+  ).catch((error: unknown) => {
+    console.warn(
+      'Не удалось открыть файл схемы КР.',
+      error instanceof Error ? error.name : 'unknown',
+    );
+    return null;
+  });
+  if (briefing?.officialId === officialId && Array.isArray(briefing.treatmentLines)) {
+    await loadSickLeaveData().catch((failure: unknown) => {
+      console.warn(
+        'Сроки нетрудоспособности не загрузились.',
+        failure instanceof Error ? failure.name : 'unknown',
+      );
+    });
+    return briefing;
+  }
+  return lookupKrBriefing(await loadKrBriefings(), null, officialId);
 }

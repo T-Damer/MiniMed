@@ -78,6 +78,7 @@ export function DefinitionReferencePanel(props: {
   const [selection, setSelection] = createSignal('');
   const [query, setQuery] = createSignal('');
   const [hits, setHits] = createSignal<readonly DefinitionReferenceHit[]>([]);
+  const [aliasTerms, setAliasTerms] = createSignal<readonly string[]>([]);
   const [searched, setSearched] = createSignal(false);
   const [article, setArticle] = createSignal<TermArticle | null>(null);
   const [abbreviation, setAbbreviation] = createSignal<AbbreviationView | null>(null);
@@ -128,6 +129,7 @@ export function DefinitionReferencePanel(props: {
     const activeCore = props.core;
     const module = selected();
     generation += 1;
+    setAliasTerms([]);
     setHits([]);
     setSearched(false);
     setArticle(null);
@@ -200,6 +202,7 @@ export function DefinitionReferencePanel(props: {
       if (result.op !== 'search') throw new Error('Некорректный ответ справочника.');
       if (token !== generation) return;
       setHits(result.hits);
+      setAliasTerms(result.aliasTerms ?? []);
       setSearched(true);
       setArticle(null);
       setAbbreviation(null);
@@ -213,6 +216,9 @@ export function DefinitionReferencePanel(props: {
       ([text, ready]) => {
         clearTimeout(pending);
         if (!ready || props.initialCard) return;
+        generation += 1;
+        setBusy(false);
+        setAliasTerms([]);
         if (text.length < MIN_QUERY_LENGTH) {
           setHits([]);
           setSearched(false);
@@ -351,10 +357,24 @@ export function DefinitionReferencePanel(props: {
               disabled={!connected()}
             />
           </form>
-          <Show when={searched() && hits().length === 0}>
+          <Show when={searched() && hits().length === 0 && aliasTerms().length === 0}>
             <p class="reference-panel__description">Ничего не найдено.</p>
           </Show>
           <ul class="reference-panel__hits">
+            <For each={aliasTerms()}>
+              {(term) => (
+                <li class="reference-panel__hit">
+                  <button
+                    class="reference-panel__hit-button"
+                    type="button"
+                    onClick={() => setQuery(term)}
+                  >
+                    {term}
+                    <span class="reference-panel__hit-kind">расшифровка</span>
+                  </button>
+                </li>
+              )}
+            </For>
             <For each={groups()}>
               {(group) => (
                 <li class="reference-panel__hit">

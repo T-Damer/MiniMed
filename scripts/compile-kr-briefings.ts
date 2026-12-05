@@ -32,6 +32,7 @@ import type {
   KrBriefCrossLink,
   KrBriefTreatmentLine,
   KrDocumentFlaw,
+  KrSchemeSection,
 } from '@localmed/contracts';
 
 const LEDGER_PATH = 'data/build/official-clinical-coverage-ledger.json';
@@ -67,6 +68,136 @@ function stripHtml(html: string): string {
     .replace(/\n[ \t]+/gu, '\n')
     .replace(/\n{3,}/gu, '\n\n')
     .trim();
+}
+
+const SCHEME_STAGES: ReadonlyArray<{
+  stage: KrSchemeSection['stage'];
+  ids: RegExp;
+  prefer?: RegExp;
+  requireMatch?: boolean;
+}> = [
+  { stage: 'definition', ids: /^doc_crat_info_1_1$/u },
+  { stage: 'etiology', ids: /^doc_crat_info_1_2$/u },
+  { stage: 'classification', ids: /^doc_crat_info_1_5$/u },
+  { stage: 'epidemiology', ids: /^doc_crat_info_1_3$/u },
+  { stage: 'diagnostics', ids: /^doc_diag_2(?:_\d+)?$/u, prefer: /рекоменду|критери/iu },
+  {
+    stage: 'treatment',
+    ids: /^doc_3(?:_\d+)*$/u,
+    prefer:
+      /\d[\s–—.,/\d-]*(?:мг|мкг|мл|МЕ)|при тяж[её]лом|при л[её]гком|терапи[яию] первой линии/iu,
+  },
+  { stage: 'rehabilitation', ids: /^doc_[45]$/u, prefer: /рекоменду|контрол|наблюдени/iu },
+  {
+    stage: 'timing',
+    ids: /^doc_[3456]$/u,
+    prefer:
+      /(?:каждые?|через|в течение|не реже|раз в)\s+(?:\d|недел|месяц|год|суток)|ежегодно|ежемесячно/iu,
+    requireMatch: true,
+  },
+];
+
+interface DraftPoint {
+  stage: string;
+  sectionId: string;
+  text: string;
+  quote: string;
+}
+
+function readDraft(officialId: string, sourceSha256: string): DraftPoint[] {
+  const path = join('data/intermediate/kr-brief-drafts', `${officialId}.json`);
+  if (!existsSync(path)) return [];
+  const draft = JSON.parse(readFileSync(path, 'utf8'));
+  if (draft.officialId !== officialId) return [];
+  if (draft.sourceSha256 !== sourceSha256) {
+    const original = join(RAW_KR_DIR, `${officialId}.json`);
+    if (
+      !existsSync(original) ||
+      createHash('sha256').update(readFileSync(original)).digest('hex') !== draft.sourceSha256
+    )
+      return [];
+  }
+  if (!Array.isArray(draft.stages)) throw new Error(`Invalid draft for ${officialId}`);
+  return draft.stages.filter(
+    (point: DraftPoint) =>
+      point &&
+      ['stage', 'sectionId', 'text', 'quote'].every(
+        (key) =>
+          typeof point[key as keyof DraftPoint] === 'string' &&
+          point[key as keyof DraftPoint].trim().length > 0,
+      ),
+  );
+}
+
+function sourceLinks(html: string) {
+  const links = new Map<string, { title: string; href: string }>();
+  let active: { href: string; start: number; host: string } | undefined;
+  for (const tag of html.matchAll(/<a(?=[\s>])[^>]*>|<\/a\s*>/giu)) {
+    if (!tag[0].startsWith('</')) {
+      active = undefined;
+      const attr = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/iu.exec(tag[0]);
+      const href = (attr?.[1] ?? attr?.[2] ?? '').replaceAll('&amp;', '&');
+      if (!/^https?:\/\//iu.test(href) || !URL.canParse(href)) continue;
+      const url = new URL(href);
+      if (!url.username && !url.password)
+        active = { href, host: url.hostname, start: tag.index + tag[0].length };
+      continue;
+    }
+    if (!active) continue;
+    const { href, host, start } = active;
+    active = undefined;
+    const label = stripHtml(html.slice(start, tag.index)).trim();
+    links.set(href, { title: label && !/^https?:\/\//iu.test(label) ? label : host, href });
+  }
+  return [...links.values()];
+}
+
+function buildSchemeSections(
+  sections: readonly { id?: string; title?: string; content?: string }[],
+  draft: readonly DraftPoint[],
+): KrSchemeSection[] {
+  const result: KrSchemeSection[] = [];
+  for (const rule of SCHEME_STAGES) {
+    for (const section of sections) {
+      if (!section.id || !section.title || !section.content || !rule.ids.test(section.id)) continue;
+      // Keep paragraphs whole; never turn table cells into a prose dose or join a
+      // dose in one paragraph to a subgroup mentioned only in another.
+      const prose = section.content.replace(/<table\b[^>]*>[\s\S]*?<\/table>/giu, '\n');
+      const paragraphs = stripHtml(prose)
+        .split('\n')
+        .map((text) => text.trim())
+        .filter(
+          (text) =>
+            text.length >= 12 &&
+            !/^(?:уровень убедительности|уровень достоверности|таблица \d|рисунок \d)/iu.test(text),
+        );
+      const preferred = paragraphs.filter((text) => rule.prefer?.test(text));
+      const chosen = new Set(
+        (rule.requireMatch ? preferred : [...preferred, ...paragraphs]).slice(
+          0,
+          rule.stage === 'treatment' ? 6 : 3,
+        ),
+      );
+      const normalizeQuote = (text: string) => text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+      const points = draft.filter(
+        (point) =>
+          point.stage === rule.stage &&
+          point.sectionId === section.id &&
+          normalizeQuote(stripHtml(section.content ?? '')).includes(normalizeQuote(point.quote)),
+      );
+      const links = sourceLinks(section.content);
+      if (chosen.size || points.length)
+        result.push({
+          stage: rule.stage,
+          sectionId: section.id,
+          sourceTitle: section.title,
+          ...(links.length ? { links } : {}),
+          ...(points.length ? { points: points.map(({ text, quote }) => ({ text, quote })) } : {}),
+          paragraphs: [...new Set(paragraphs.filter((text) => chosen.has(text)))],
+        });
+    }
+  }
+  return result;
 }
 
 const ABBREV_END_RE =
@@ -729,7 +860,10 @@ function main(): void {
           .trim(),
       );
       if (summary.length < 25 || summary.endsWith(':')) continue;
-      const condensed = summarizeCompleteParagraph(summary);
+      // Keep the complete source paragraph when a dose occurs, including its population and limits.
+      const condensed = /\d\s*(?:мкг|мг|мл|МЕ|ЕД|г\/кг)/iu.test(summary)
+        ? summary
+        : summarizeCompleteParagraph(summary);
       if (condensed.endsWith(':')) continue;
       treatmentLines.push({
         line: inferTreatmentLineKind(condensed),
@@ -845,6 +979,13 @@ function main(): void {
       icd10,
       icd11: [...icd11Set],
       definition,
+      schemeSections: buildSchemeSections(sections, readDraft(officialId, sourceSha256)),
+      etiology: pickKeyBullets(secText.get('doc_crat_info_1_2') ?? '', 3),
+      followUpTiming: splitSentences(rehabText)
+        .filter((sentence) =>
+          /(?:через|каждые|в течение|не реже|раз в|ежегодно|ежемесячно)/iu.test(sentence),
+        )
+        .slice(0, 4),
       epidemiology,
       courseVariants,
       diagnostics,
@@ -898,6 +1039,13 @@ function main(): void {
   if (publishPublic) {
     mkdirSync('apps/app/public/content', { recursive: true });
     writeFileSync('apps/app/public/content/kr-briefings.json.gz', gzBuf);
+    const directory = 'apps/app/public/content/kr-briefings';
+    mkdirSync(directory, { recursive: true });
+    for (const briefing of briefings) {
+      if (!/^\d+(?:_\d+)?$/u.test(briefing.officialId))
+        throw new Error('Invalid official КР identifier');
+      writeFileSync(join(directory, `${briefing.officialId}.json`), JSON.stringify(briefing));
+    }
   }
 
   console.log('[compile-kr-briefings] Done!');

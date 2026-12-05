@@ -17,6 +17,7 @@ import {
   Show,
 } from 'solid-js';
 import { PAGE_HEROES } from '@/app/page-heroes';
+import { countPublishedCatalogModules } from '@/app/root-view';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
@@ -122,7 +123,7 @@ import {
   returnToControlIcon,
   returnToControlLabel,
 } from '@/state/return-navigation';
-import { getDownloadUploadManager } from '@/systems/download-system';
+import { confirmBatchDownload, getDownloadUploadManager } from '@/systems/download-system';
 import { currentViewRoute } from '@/systems/performance-system';
 
 interface ModuleCatalogViewProps {
@@ -144,12 +145,6 @@ const INDIVIDUAL_RECOMMENDATION_TAG = 'individual-recommendation';
 
 function downloadProgressPercent(progress: ReturnType<typeof moduleGroupDownloadProgress>): number {
   return Math.round((progress.byteProgress ?? progress.installedFraction) * 100);
-}
-
-function availableCount(catalog: ContentModuleCatalog): number {
-  return catalog.modules.filter(
-    (module) => isModuleReleased(module) && !module.tags.includes(INDIVIDUAL_RECOMMENDATION_TAG),
-  ).length;
 }
 
 /**
@@ -641,8 +636,11 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
 
   const installedModule = (moduleId: string): InstalledContentModule | undefined =>
     installedById().get(moduleId);
+  const latestTaskByModule = createMemo(
+    () => new Map(tasks().map((task) => [task.moduleId, task])),
+  );
   const moduleTask = (moduleId: string): ContentModuleDownloadTask | undefined => {
-    const latest = tasks().findLast((task) => task.moduleId === moduleId);
+    const latest = latestTaskByModule().get(moduleId);
     return latest && !['completed', 'cancelled'].includes(latest.state) ? latest : undefined;
   };
   const moduleRetryScheduled = (moduleId: string): boolean => {
@@ -686,7 +684,10 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
     title?: string,
   ): Promise<void> => {
     await withCategoryBusy(groupId, async () => {
-      if (modules.length === 0) return;
+      const pending = modules.filter(
+        (module) => isModuleReleased(module) && !installedModuleIds().has(module.id),
+      );
+      if (!pending.length || !confirmBatchDownload(pending)) return;
 
       setWarning(null);
       try {
@@ -961,7 +962,7 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
   };
 
   createEffect(() => {
-    props.onAvailableUpdates?.(availableCount(catalog()));
+    props.onAvailableUpdates?.(countPublishedCatalogModules(catalog().modules));
   });
 
   createEffect(() => {
@@ -1058,11 +1059,50 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
           }
         />
       </Show>
-      {/* The legacy catalog toolbar is retained for the other catalog routes. */}
       <Show
         when={
           props.embedded &&
+          barTitle() &&
           regularCollection() !== 'reference' &&
+          !lawsSpecialty() &&
+          !singleRegularSectionModule(regularCollection())
+        }
+      >
+        <Page
+          hero={PAGE_HEROES.modules}
+          class="module-page-header"
+          navigation={
+            <NavBackWithReturnTo
+              catalogLabel="Назад"
+              catalogDetail="К предыдущему разделу"
+              catalogAriaLabel="Назад"
+              onBackToCatalog={() =>
+                catalogQuery() && catalogSearchHasBack()
+                  ? setCatalogQuery('')
+                  : coreLibraryOpen()
+                    ? closeCoreLibrary()
+                    : props.onBack?.()
+              }
+            />
+          }
+          title={<Heading depth={1}>{barTitle()}</Heading>}
+          actions={
+            <SearchField
+              class="route-search module-page-header__search"
+              value={catalogQuery()}
+              onInput={setCatalogQuery}
+              onClear={() => setCatalogQuery('')}
+              label="Поиск по текущему разделу"
+              hideLabel
+              placeholder="Поиск в текущем разделе"
+            />
+          }
+        />
+      </Show>
+      <Show
+        when={
+          props.embedded &&
+          !barTitle() &&
           !lawsSpecialty() &&
           !singleRegularSectionModule(regularCollection())
         }
@@ -1072,51 +1112,23 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
           class="module-catalog-toolbar route-sticky-chrome route-sticky-chrome--transparent"
           classList={{ 'knowledge-subroute-heading--blurred': !catalogOverviewVisible() }}
         >
-          <div
-            class="knowledge-subroute-heading module-catalog-heading module-catalog-heading--in-toolbar"
-            classList={{ 'knowledge-subroute-heading--titled': barTitle() !== undefined }}
-          >
+          <div class="knowledge-subroute-heading module-catalog-heading module-catalog-heading--in-toolbar">
             <Show
               when={catalogQuery().length > 0 && catalogSearchHasBack()}
               fallback={
-                <>
-                  <Show
-                    when={
-                      coreLibraryOpen() ||
-                      recommendationBrowserOpen() ||
-                      Boolean(regularCollection())
-                    }
-                  >
-                    <NavBackWithReturnTo
-                      catalogLabel="Назад"
-                      catalogDetail="К предыдущему разделу"
-                      catalogAriaLabel="Назад"
-                      buttonClass="knowledge-back-button knowledge-subroute-heading__control knowledge-subroute-heading__back"
-                      onBackToCatalog={() =>
-                        coreLibraryOpen() ? closeCoreLibrary() : props.onBack?.()
-                      }
+                <Show when={returnTo()}>
+                  {(location) => (
+                    <Button
+                      type="button"
+                      variant="icon"
+                      class="knowledge-back-button return-navigation-button knowledge-subroute-heading__control knowledge-subroute-heading__back"
+                      aria-label={returnToControlLabel(location())}
+                      title={returnToControlLabel(location())}
+                      onClick={() => consumeAndRestoreReturnTo()}
+                      icon={<AppGlyph name={returnToControlIcon(location())} />}
                     />
-                  </Show>
-                  <Show when={returnTo()}>
-                    {(location) => (
-                      <Show
-                        when={
-                          !coreLibraryOpen() && !recommendationBrowserOpen() && !regularCollection()
-                        }
-                      >
-                        <Button
-                          type="button"
-                          variant="icon"
-                          class="knowledge-back-button return-navigation-button knowledge-subroute-heading__control knowledge-subroute-heading__back"
-                          aria-label={returnToControlLabel(location())}
-                          title={returnToControlLabel(location())}
-                          onClick={() => consumeAndRestoreReturnTo()}
-                          icon={<AppGlyph name={returnToControlIcon(location())} />}
-                        />
-                      </Show>
-                    )}
-                  </Show>
-                </>
+                  )}
+                </Show>
               }
             >
               <Button
@@ -1128,13 +1140,6 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
                 onClick={() => setCatalogQuery('')}
                 icon={<AppGlyph name="close" />}
               />
-            </Show>
-            <Show when={barTitle()}>
-              {(title) => (
-                <Heading depth={1} class="knowledge-subroute-heading__title">
-                  {title()}
-                </Heading>
-              )}
             </Show>
             <SearchField
               class="route-search knowledge-subroute-heading__control knowledge-subroute-heading__search"
@@ -1522,14 +1527,17 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
             <div class="recommendation-section-grid recommendation-section-grid-compact">
               <For each={catalog().categories}>
                 {(category) => {
-                  const modules = () => categoryModules(category.id);
-                  const stats = () =>
-                    recommendationCategoryStats(recommendationModules(), category, installedById());
+                  const modules = createMemo(() => categoryModules(category.id));
+                  const stats = createMemo(() =>
+                    recommendationCategoryStats(recommendationModules(), category, installedById()),
+                  );
                   const categoryBusy = () => isCategoryBusy(category.id);
-                  const downloadProgress = () =>
-                    moduleGroupDownloadProgress(modules(), installedModuleIds(), tasks());
-                  const taskState = () =>
-                    moduleGroupTaskState(modules(), tasks(), downloadsPause.paused());
+                  const downloadProgress = createMemo(() =>
+                    moduleGroupDownloadProgress(modules(), installedModuleIds(), tasks()),
+                  );
+                  const taskState = createMemo(() =>
+                    moduleGroupTaskState(modules(), tasks(), downloadsPause.paused()),
+                  );
                   const selectedByBulk = () =>
                     modules().some((module) => bulkInstallingModuleIds().has(module.id));
                   const categoryWorking = () =>

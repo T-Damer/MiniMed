@@ -1,4 +1,5 @@
 import type {
+  CompiledKrBriefing,
   MedicalCore,
   MedicalDocument,
   MedicalDocumentSummary,
@@ -30,11 +31,7 @@ import { DocumentText } from '@/components/DocumentText';
 import { QueryHighlightedText } from '@/components/HighlightedText';
 import { PageSkeletonBody, PageSkeletonOutline, SkeletonLines } from '@/components/PageSkeleton';
 import { SegmentedControl } from '@/components/SegmentedControl';
-import {
-  loadKrBriefings,
-  lookupKrBriefing,
-  peekKrBriefings,
-} from '@/features/clinical/kr-briefings-load';
+import { loadKrBriefing } from '@/features/clinical/kr-briefings-load';
 import {
   createReaderBookmark,
   ReaderActionsMenu,
@@ -193,6 +190,9 @@ import { holdReaderChrome } from '@/state/reader-chrome-hold';
 
 import '@/features/modules/module-download-offer.css';
 
+const KrScheme = lazy(() =>
+  import('@/features/clinical/KrScheme').then(({ KrScheme }) => ({ default: KrScheme })),
+);
 const KrBriefingPanel = lazy(() =>
   import('@/features/clinical/KrBriefingPanel').then(({ KrBriefingPanel }) => ({
     default: KrBriefingPanel,
@@ -1119,29 +1119,26 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     return Boolean(target?.startsWith('kr.rf.'));
   });
   // Non-suspending async hydration so KR briefings never blink the reader back to a skeleton.
-  const [krBriefings, setKrBriefings] = createSignal(peekKrBriefings());
+  const [activeKrBriefing, setActiveKrBriefing] = createSignal<CompiledKrBriefing | null>(null);
   createEffect(() => {
-    if (!isClinicalRecommendationDoc() || krBriefings()) return;
+    const doc = props.document;
+    setActiveKrBriefing(null);
+    if (!doc || !isClinicalRecommendationDoc()) return;
+    const target = parseModulePointerMetadata(doc.metadata)?.targetDocumentId ?? doc.id;
+    const id =
+      /^kr\.rf\.(\d+(?:_\d+)?)(?:\.|$)/u.exec(target)?.[1] ??
+      textOf(doc.metadata['officialClinicalId']);
+    if (!id) return;
     let cancelled = false;
     onCleanup(() => {
       cancelled = true;
     });
-    void loadKrBriefings().then(
-      (loaded) => {
-        if (!cancelled && loaded) setKrBriefings(loaded);
+    void loadKrBriefing(id).then(
+      (briefing) => {
+        if (!cancelled) setActiveKrBriefing(briefing);
       },
-      (cause: unknown) => {
-        console.warn('Не удалось загрузить краткие справки КР.', cause);
-      },
+      (cause: unknown) => console.warn('Не удалось загрузить краткую справку КР.', cause),
     );
-  });
-  const activeKrBriefing = createMemo(() => {
-    const loaded = krBriefings();
-    const doc = props.document;
-    if (!loaded || !doc) return null;
-    const pointerTarget = parseModulePointerMetadata(doc.metadata)?.targetDocumentId;
-    const officialId = textOf(doc.metadata['officialClinicalId']);
-    return lookupKrBriefing(loaded, pointerTarget ?? doc.id, officialId);
   });
 
   const findUnits = createMemo((): readonly DocumentFindUnit[] => {
@@ -1451,6 +1448,13 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     }
     return documentLinkMatcherFor(documents, document.id);
   });
+  const openBriefReference = (name: string, targetId?: string | null) => {
+    if (targetId && props.availableDocuments?.some((document) => document.id === targetId)) {
+      openDocumentOverlay(targetId, null, { preferSummary: true });
+    } else {
+      props.onNavigate(`#/search?q=${encodeURIComponent(name)}`);
+    }
+  };
   const isClinicalSummary = createMemo(
     () => props.document?.sourceType === 'clinical_recommendation_summary',
   );
@@ -1964,6 +1968,28 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                             {readerMetaParts(documentValue()).join(' · ')}
                           </p>
                         </Show>
+                        <Show when={activeKrBriefing()}>
+                          {(briefing) => (
+                            <Suspense>
+                              <KrScheme
+                                briefing={briefing()}
+                                openReference={openBriefReference}
+                                renderText={(text) => (
+                                  <DocumentText
+                                    text={text}
+                                    core={props.core}
+                                    documentLinkMatcher={documentLinkMatcher() ?? undefined}
+                                    onDocumentLink={(id) =>
+                                      openDocumentOverlay(id, null, { preferSummary: true })
+                                    }
+                                  />
+                                )}
+                                sections={orderedSections()}
+                                onOpenSource={(anchor) => chrome.scrollTo(anchor)}
+                              />
+                            </Suspense>
+                          )}
+                        </Show>
                       </ReaderHero>
                       <SameTitleDocuments
                         document={documentValue()}
@@ -2323,16 +2349,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                       <KrBriefingPanel
                         briefing={briefing()}
                         availableDocuments={props.availableDocuments}
-                        onOpenDrug={(drugName, targetId) => {
-                          if (
-                            targetId &&
-                            props.availableDocuments?.some((d) => d.id === targetId)
-                          ) {
-                            openDocumentOverlay(targetId, null, { preferSummary: true });
-                          } else {
-                            props.onNavigate(`#/search?q=${encodeURIComponent(drugName)}`);
-                          }
-                        }}
+                        onOpenDrug={openBriefReference}
                         onOpenIcd={(code) => {
                           const normalizedId = `rls.mkb.node.${code.toLowerCase().replaceAll('.', '-')}`;
                           const known = props.availableDocuments?.find(

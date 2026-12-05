@@ -120,7 +120,11 @@ export type DefinitionReferenceRequest = z.infer<typeof DefinitionReferenceReque
 export type DefinitionReferenceReply =
   | { readonly op: 'unavailable' }
   | { readonly op: 'status'; readonly editionId: string; readonly entries: number }
-  | { readonly op: 'search'; readonly hits: readonly DefinitionReferenceHit[] }
+  | {
+      readonly op: 'search';
+      readonly hits: readonly DefinitionReferenceHit[];
+      readonly aliasTerms?: readonly string[];
+    }
   | { readonly op: 'card'; readonly card: DefinitionReferenceHit | null }
   | { readonly op: 'blocks'; readonly page: DefinitionReferencePage }
   | { readonly op: 'text'; readonly block: DefinitionReferenceText | null }

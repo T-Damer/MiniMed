@@ -201,6 +201,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     toast(gate.message, { id: SECTION_WAIT_NOTICE_ID });
     return false;
   };
+  const [featuresExpanded, setFeaturesExpanded] = createSignal(false);
   const [featuresHidden, setFeaturesHidden] = createSignal(getUsefulFeaturesHidden());
   onCleanup(
     subscribeAppPreferences((preferences) => setFeaturesHidden(preferences.usefulFeaturesHidden)),
@@ -540,6 +541,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       </fieldset>
       <SearchHomeHub
         totalDocuments={totalKnowledgeDocuments()}
+        tools={toolRows()}
         sectionRows={sectionsOverviewRows(sourceSections())}
         sectionShortcuts={sectionShortcutRows(downloads.catalog().modules)}
         sectionLocked={sectionLocked}
@@ -548,6 +550,34 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         onOpenImaging={() => setImagingOpen(true)}
         onStartConversation={() => conversationSession.prepare()}
       />
+      <Show when={!featuresHidden()}>
+        <details
+          class="search-home-hub__extras"
+          open={featuresExpanded()}
+          onToggle={(event) => setFeaturesExpanded(event.currentTarget.open)}
+        >
+          <summary class="search-home-hub__extras-title">Полезные функции</summary>
+          <Show when={featuresExpanded()}>
+            <SearchHomeIntro
+              active={props.active}
+              features={homeFeatures()}
+              onHideFeatures={() =>
+                hideUsefulFeatures((message) =>
+                  toast(message, {
+                    id: USEFUL_FEATURES_NOTICE_ID,
+                    action: {
+                      label: 'Настройки',
+                      onClick: () => {
+                        window.location.hash = settingsPageHash('appearance');
+                      },
+                    },
+                  }),
+                )
+              }
+            />
+          </Show>
+        </details>
+      </Show>
     </Show>
   );
   /** Default graph: the current results and their neighbours, not the whole scope. */
@@ -1341,7 +1371,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
 
   // The catalog has one Solid owner even when it moves below the results.
   const catalog = <CatalogView />;
-  const showIntro = createMemo(() => !featuresHidden() && openSectionId() === undefined);
   let searchPage: HTMLElement | undefined;
   onMount(() => {
     if (searchPage) onCleanup(observeSearchPageEntrance(searchPage, () => props.active));
@@ -1519,6 +1548,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
               }
             />
           )}
+          catalog={catalog}
+          catalogAfterResults={toolsAfterResults()}
           catalogOnly={catalogOnly()}
           showExamples
           toolStrip={
@@ -1528,31 +1559,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
               onOpenChange={setToolsSheetOpen}
             />
           }
-          // An open section (calculators, questionnaires, ...) starts at its own list: the promo
-          // carousel belongs to the section list only.
-          intro={
-            showIntro() ? (
-              <SearchHomeIntro
-                active={props.active}
-                features={homeFeatures()}
-                onHideFeatures={() =>
-                  hideUsefulFeatures((message) =>
-                    toast(message, {
-                      id: USEFUL_FEATURES_NOTICE_ID,
-                      action: {
-                        label: 'Настройки',
-                        onClick: () => {
-                          window.location.hash = settingsPageHash('appearance');
-                        },
-                      },
-                    }),
-                  )
-                }
-              />
-            ) : undefined
-          }
-          catalog={catalog}
-          catalogAfterResults={toolsAfterResults()}
           // The field stays usable while the core opens; its status is a line at the block's bottom.
           // One line on a 375 px phone: a textarea placeholder cannot end with «…».
           placeholder={

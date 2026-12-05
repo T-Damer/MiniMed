@@ -133,10 +133,14 @@ export function moduleGroupDownloadProgress(
     (module) => module.sizes.downloadBytes !== null && module.sizes.downloadBytes > 0,
   );
   const totalBytes = published.reduce((sum, module) => sum + (module.sizes.downloadBytes ?? 0), 0);
+  const firstTaskByModule = new Map<string, ContentModuleDownloadTask>();
+  for (const task of activeTasks) {
+    if (!firstTaskByModule.has(task.moduleId)) firstTaskByModule.set(task.moduleId, task);
+  }
   const downloadedBytes = published.reduce((sum, module) => {
     const moduleBytes = module.sizes.downloadBytes ?? 0;
     if (installedModuleIds.has(module.id)) return sum + moduleBytes;
-    const task = activeTasks.find((candidate) => candidate.moduleId === module.id);
+    const task = firstTaskByModule.get(module.id);
     if (!task?.totalBytes || task.totalBytes <= 0) return sum;
     const taskFraction = Math.max(0, Math.min(1, task.downloadedBytes / task.totalBytes));
     return sum + moduleBytes * taskFraction;

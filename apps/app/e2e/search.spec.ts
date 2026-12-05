@@ -200,6 +200,7 @@ for (const width of [375, 1280]) {
   }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
     await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+    await page.locator('.search-home-hub__extras-title').click();
     const carousel = page.getByRole('region', { name: 'Полезные функции' });
     await expect(carousel).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Добр(ое|ый|ой)/u })).toHaveCount(0);
@@ -278,14 +279,8 @@ for (const width of [375, 1280]) {
 
     // Everything under the field folds away completely while typing.
     await page.getByTestId('search-input').fill('пнев');
-    await expect(page.locator('.search-heading')).toHaveClass(/search-heading--hidden/u);
-    await expect
-      .poll(() =>
-        page
-          .locator('.search-heading')
-          .evaluate((element) => element.getBoundingClientRect().height),
-      )
-      .toBe(0);
+    await expect(page.locator('.search-home-hub')).toBeHidden();
+    await expect(carousel).toBeHidden();
   });
 
   test(`the field holds only input, source, clinical switch and send at ${width}px`, async ({
@@ -369,6 +364,7 @@ for (const width of [375, 1280]) {
     await page.clock.install();
     await page.setViewportSize({ width, height: 844 });
     await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+    await page.locator('.search-home-hub__extras-title').click();
     const carousel = page.getByRole('region', { name: 'Полезные функции' });
     await expect(carousel.locator('.carousel__dot--active')).toBeVisible();
     await page.mouse.move(0, 0);
@@ -393,6 +389,7 @@ for (const width of [375, 1280]) {
     await page.clock.install();
     await page.setViewportSize({ width, height: 844 });
     await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+    await page.locator('.search-home-hub__extras-title').click();
     await expect(
       page.getByRole('region', { name: 'Полезные функции' }).locator('.carousel__dot--active'),
     ).toBeVisible();

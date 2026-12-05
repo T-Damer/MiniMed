@@ -4,6 +4,13 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## [Unreleased]
 
+## [0.6.154] - 2026-12-05
+
+- Главная показывает разделы компактным списком. Во второй строке доступны инструменты, рядом с названием виден счётчик. Заметки остаются сверху.
+- В 763 клинических рекомендациях кнопка «Схемы» открывает доступные этапы, выдержки и ссылки на источники. Для одной рекомендации загружается отдельный файл. Для двух рекомендаций добавлены краткие тезисы с цитатами.
+- Словарь находит точные сокращения, в карточках препаратов доступны полные показания. Обновлены заголовок каталога, кнопки удаления и расположение вспомогательных кнопок нижней панели.
+- Одно подтверждение загрузки действует на весь выбранный набор разделов.
+
 ## [0.6.153] - 2026-12-04
 
 - **Search speed:** ship a checksum-bound, compressed name index compiled from the released discovery core (20,002 documents, 30,230 exact names and aliases, 37,876 weighted words). The first typo-corrected card reads the verified document directly, before attaching companion packs or running full-text/semantic ranking. Results cover terms, syndromes, diagnoses and medications; unavailable or mismatched indexes fall back to the normal offline search. Keep confirmed early cards, reject unconfirmed candidates, and restore correction when resubmitting a query.

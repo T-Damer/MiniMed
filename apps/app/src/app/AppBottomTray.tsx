@@ -10,6 +10,7 @@ import {
   Switch,
 } from 'solid-js';
 
+import { Portal } from 'solid-js/web';
 import {
   type BottomTrayDownloadSnapshot,
   type BottomTrayStatusPill,
@@ -31,13 +32,6 @@ export const BOTTOM_TRAY_SLOTS_ID = 'app-bottom-tray-slots';
 
 const DOWNLOAD_REFRESH_MS = 250;
 
-/**
- * Horizontal flanking wings around the primary bottom navigation bar ("Bottom Bar 2"):
- * - Left wing appears ONLY when an active recording or multi-tab switcher is present.
- * - Right wing appears ONLY when a download/indexing/core status indicator or floating-window
- *   toggle is needed.
- * - In the idle state, neither wing renders so the primary capsule stays uncluttered.
- */
 export function AppBottomTray(props: {
   readonly coreStatus: Accessor<SearchCoreStatus | undefined>;
   readonly installedProgress: Accessor<InstalledPackProgress | undefined>;
@@ -55,9 +49,7 @@ export function AppBottomTray(props: {
   );
   const [slotCount, setSlotCount] = createSignal(0);
   const [queueModalOpen, setQueueModalOpen] = createSignal(false);
-  const [rightWingAboveNav, setRightWingAboveNav] = createSignal(false);
   let slotsEl: HTMLDivElement | undefined;
-  let rightWingEl: HTMLDivElement | undefined;
 
   onMount(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -81,45 +73,12 @@ export function AppBottomTray(props: {
 
     if (slotsEl) {
       const updateSlots = (): void => {
-        setSlotCount(slotsEl?.childElementCount ?? 0);
+        setSlotCount(slotsEl?.querySelectorAll('button').length ?? 0);
       };
       updateSlots();
       const observer = new MutationObserver(updateSlots);
-      observer.observe(slotsEl, { childList: true });
+      observer.observe(slotsEl, { childList: true, subtree: true });
       onCleanup(() => observer.disconnect());
-    }
-
-    const wing = rightWingEl;
-    const dock = wing?.parentElement;
-    const nav = dock?.querySelector<HTMLElement>('.app-bottom-dock__nav');
-    if (wing && dock && nav) {
-      // Keep the circular wing intact even when a six-tab bar leaves too little room beside it.
-      const widths = new Map<Element, number>();
-      let frame: number | undefined;
-      const observer = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          widths.set(entry.target, entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width);
-        }
-        const dockWidth = widths.get(dock);
-        const navWidth = widths.get(nav);
-        const wingWidth = widths.get(wing);
-        if (dockWidth === undefined || navWidth === undefined || wingWidth === undefined) return;
-        const gap = Number.parseFloat(getComputedStyle(dock).columnGap) || 0;
-        const available = (dockWidth - navWidth) / 2 - gap;
-        if (frame !== undefined) cancelAnimationFrame(frame);
-        // ResizeObserver already has the measurements; publish the layout change in the next frame.
-        frame = requestAnimationFrame(() => {
-          frame = undefined;
-          setRightWingAboveNav(wingWidth > 0 && wingWidth > available);
-        });
-      });
-      observer.observe(dock, { box: 'border-box' });
-      observer.observe(nav, { box: 'border-box' });
-      observer.observe(wing, { box: 'border-box' });
-      onCleanup(() => {
-        observer.disconnect();
-        if (frame !== undefined) cancelAnimationFrame(frame);
-      });
     }
   });
 
@@ -136,8 +95,10 @@ export function AppBottomTray(props: {
   const recordingPaused = (): boolean => conversationSession.paused();
   const recordingTime = (): string => formatRecordingDuration(conversationSession.elapsedMs());
 
-  const hasLeftWing = createMemo(() => recordingActive() || slotCount() > 0);
-  const hasRightWing = createMemo(() => Boolean(statusPill()) || props.showFloatingWindowToggle());
+  const hasLeftWing = createMemo(
+    () => props.showFloatingWindowToggle() || recordingActive() || slotCount() > 0,
+  );
+  const hasRightWing = createMemo(() => Boolean(statusPill() && statusPill()?.action !== 'none'));
 
   const handleStatusClick = (pill: BottomTrayStatusPill): void => {
     switch (pill.action) {
@@ -164,10 +125,29 @@ export function AppBottomTray(props: {
         class="app-bottom-wing app-bottom-wing--left"
         classList={{ 'app-bottom-wing--empty': !hasLeftWing() }}
         role="toolbar"
-        aria-label="Активная запись и вкладки"
+        aria-label="Дополнительные действия"
         aria-hidden={!hasLeftWing()}
         data-testid="app-bottom-wing-left"
       >
+        <Show when={props.showFloatingWindowToggle()}>
+          <button
+            type="button"
+            class="app-bottom-tray__btn app-bottom-tray__btn--icon"
+            data-testid="tray-floating-window-button"
+            aria-label={
+              props.floatingWindowActive()
+                ? 'Вернуть страницу в обычный режим'
+                : 'Открыть страницу в маленьком окне'
+            }
+            title={props.floatingWindowActive() ? 'Вернуть в обычный режим' : 'Маленькое окно'}
+            onClick={props.onToggleFloatingWindow}
+          >
+            <AppGlyph
+              name={props.floatingWindowActive() ? 'browsers' : 'frame-corners'}
+              class="app-bottom-tray__icon"
+            />
+          </button>
+        </Show>
         <Show when={recordingActive()}>
           <button
             type="button"
@@ -201,90 +181,73 @@ export function AppBottomTray(props: {
         />
       </div>
 
-      {props.children}
-
       <div
-        ref={(element) => {
-          rightWingEl = element;
-        }}
-        class="app-bottom-wing app-bottom-wing--right"
-        classList={{
-          'app-bottom-wing--empty': !hasRightWing(),
-          'app-bottom-wing--above-nav': rightWingAboveNav(),
-        }}
-        role="toolbar"
-        aria-label="Статус загрузки и дополнительные действия"
-        aria-hidden={!hasRightWing()}
-        data-testid="app-bottom-wing-right"
+        class="app-bottom-dock__bar"
+        classList={{ 'app-bottom-dock__bar--status': hasRightWing() }}
       >
-        <Show when={statusPill()}>
-          {(pill) => (
-            <button
-              type="button"
-              class="app-bottom-tray__btn app-bottom-tray__btn--status app-bottom-tray__btn--icon"
-              classList={{
-                'app-bottom-tray__btn--attention': pill().tone === 'attention',
-                'app-bottom-tray__btn--passive': pill().action === 'none',
-              }}
-              data-testid="tray-status-button"
-              disabled={pill().action === 'none'}
-              aria-label={pill().ariaLabel}
-              aria-haspopup={pill().action === 'downloads' ? 'dialog' : undefined}
-              aria-expanded={pill().action === 'downloads' ? queueModalOpen() : undefined}
-              title={pill().ariaLabel}
-              onClick={() => handleStatusClick(pill())}
-            >
-              <Switch>
-                <Match when={pill().markState === 'paused'}>
-                  <AppGlyph name="pause-fill" class="app-bottom-tray__icon" />
-                </Match>
-                <Match when={pill().markState === 'download'}>
-                  <AppGlyph name="download" class="app-bottom-tray__icon" />
-                </Match>
-                <Match
-                  when={
-                    pill().markState === 'running' ||
-                    pill().markState === 'queued' ||
-                    pill().markState === 'failed'
-                  }
-                >
-                  <DownloadProgressMark
-                    class="app-bottom-tray__progress"
-                    state={pill().markState as 'running' | 'queued' | 'failed'}
-                    progress={pill().progress}
-                  />
-                </Match>
-              </Switch>
-              <Show when={(pill().badgeCount ?? 0) > 1}>
-                <span class="app-bottom-tray__badge" aria-hidden="true">
-                  {pill().badgeCount}
-                </span>
-              </Show>
-            </button>
-          )}
-        </Show>
-
-        <Show when={props.showFloatingWindowToggle()}>
-          <button
-            type="button"
-            class="app-bottom-tray__btn app-bottom-tray__btn--icon"
-            data-testid="tray-floating-window-button"
-            aria-label={
-              props.floatingWindowActive()
-                ? 'Вернуть страницу в обычный режим'
-                : 'Открыть страницу в маленьком окне'
-            }
-            title={props.floatingWindowActive() ? 'Вернуть в обычный режим' : 'Маленькое окно'}
-            onClick={props.onToggleFloatingWindow}
-          >
-            <AppGlyph
-              name={props.floatingWindowActive() ? 'browsers' : 'frame-corners'}
-              class="app-bottom-tray__icon"
-            />
-          </button>
-        </Show>
+        {props.children}
+        <div
+          class="app-bottom-wing--right"
+          classList={{ 'app-bottom-wing--empty': !hasRightWing() }}
+          role="toolbar"
+          aria-label="Статус загрузки и дополнительные действия"
+          aria-hidden={!hasRightWing()}
+          data-testid="app-bottom-wing-right"
+        >
+          <Show when={hasRightWing() && statusPill()}>
+            {(pill) => (
+              <button
+                type="button"
+                class="app-bottom-tray__btn app-bottom-tray__btn--status app-bottom-tray__btn--icon"
+                classList={{
+                  'app-bottom-tray__btn--attention': pill().tone === 'attention',
+                  'app-bottom-tray__btn--passive': pill().action === 'none',
+                }}
+                data-testid="tray-status-button"
+                disabled={pill().action === 'none'}
+                aria-label={pill().ariaLabel}
+                aria-haspopup={pill().action === 'downloads' ? 'dialog' : undefined}
+                aria-expanded={pill().action === 'downloads' ? queueModalOpen() : undefined}
+                title={pill().ariaLabel}
+                onClick={() => handleStatusClick(pill())}
+              >
+                <Switch>
+                  <Match when={pill().markState === 'paused'}>
+                    <AppGlyph name="pause-fill" class="app-bottom-tray__icon" />
+                  </Match>
+                  <Match when={pill().markState === 'download'}>
+                    <AppGlyph name="download" class="app-bottom-tray__icon" />
+                  </Match>
+                  <Match
+                    when={
+                      pill().markState === 'running' ||
+                      pill().markState === 'queued' ||
+                      pill().markState === 'failed'
+                    }
+                  >
+                    <DownloadProgressMark
+                      class="app-bottom-tray__progress"
+                      state={pill().markState as 'running' | 'queued' | 'failed'}
+                      progress={pill().progress}
+                    />
+                  </Match>
+                </Switch>
+              </button>
+            )}
+          </Show>
+        </div>
       </div>
 
+      <Show when={downloads().running > 0 && downloads().fraction !== null}>
+        <Portal>
+          <progress
+            class="app-download-edge"
+            aria-label="Загрузка файлов"
+            max={1}
+            value={downloads().fraction ?? 0}
+          />
+        </Portal>
+      </Show>
       <DownloadsQueueModal open={queueModalOpen()} onClose={() => setQueueModalOpen(false)} />
     </>
   );

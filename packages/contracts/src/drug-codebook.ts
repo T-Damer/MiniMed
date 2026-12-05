@@ -313,6 +313,23 @@ export interface KrDocumentFlaw {
   readonly note: string;
 }
 
+export interface KrSchemeSection {
+  readonly stage:
+    | 'definition'
+    | 'etiology'
+    | 'classification'
+    | 'epidemiology'
+    | 'diagnostics'
+    | 'treatment'
+    | 'rehabilitation'
+    | 'timing';
+  readonly sectionId: string;
+  readonly sourceTitle: string;
+  readonly paragraphs: readonly string[];
+  readonly links?: readonly { readonly title: string; readonly href: string }[];
+  readonly points?: readonly { readonly text: string; readonly quote: string }[];
+}
+
 export interface CompiledKrBriefing {
   /** Official КР document ID (`kr.rf.<officialId>`). */
   readonly krId: string;
@@ -330,6 +347,9 @@ export interface CompiledKrBriefing {
   readonly definition: string;
   /** Who gets it most often / key risk groups & epidemiology. */
   readonly epidemiology: readonly string[];
+  readonly etiology?: readonly string[];
+  readonly followUpTiming?: readonly string[];
+  readonly schemeSections?: readonly KrSchemeSection[];
   /** Clinical course variants / phenotypes / stages. */
   readonly courseVariants: readonly string[];
   /** Key diagnostic steps, criteria, labs, imaging, scales. */
