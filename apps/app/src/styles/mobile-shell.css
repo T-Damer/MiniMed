@@ -53,6 +53,7 @@ body {
 .app-shell {
   --shell-top-inset: var(--safe-top);
   position: relative;
+  z-index: 1;
   min-height: 100dvh;
   padding-top: var(--shell-top-inset);
   /* No side or bottom padding on the shell: page surfaces and dark header bands extend
@@ -127,7 +128,9 @@ body {
   opacity: 0;
 }
 
-.app-shell--native:has(.app-view.active .search-mode-tools.sticky-surface--stuck)::before {
+.app-shell--native:has(
+  .app-view.active:not(.app-view--reader-underlay) .search-mode-tools.sticky-surface--stuck
+)::before {
   opacity: 1;
 }
 

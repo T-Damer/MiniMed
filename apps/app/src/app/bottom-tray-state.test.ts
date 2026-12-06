@@ -142,7 +142,7 @@ describe('bottom-tray-state', () => {
     expect(trayCss).toContain('.app-bottom-nav.app-bottom-dock__nav');
     expect(trayCss).toContain('html.app-chrome-hidden .app-bottom-nav.app-bottom-dock__nav');
     expect(trayCss).toMatch(/\.app-bottom-dock\s*\{[^}]*display: flex;[^}]*width: max-content;/u);
-    expect(trayCss).toContain('flex-direction: column-reverse;');
+    expect(trayCss).toContain('flex-direction: row;');
     expect(trayCss).not.toContain('margin-right: -1.15rem');
     expect(trayCss).not.toContain('margin-left: -1.15rem');
   });

@@ -32,14 +32,21 @@ test('history reveals the live page, closes with Back and preserves the search s
   await mountBuiltApp(page, { skipLargeCompanionPacks: true });
   await expect(page.getByRole('textbox', { name: 'Поисковый запрос' })).toBeVisible();
   const shell = page.locator('.app-shell');
-  const video = page.locator('.page-hero-video');
-  await expect(video).toHaveCount(1);
-  await expect
-    .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime), { timeout: 8000 })
-    .toBeGreaterThan(0.1);
+  const layer = page.locator('.page-hero-video-layer');
+  const artwork = page.locator('.page-hero-video');
+  await expect(artwork).toHaveCount(1);
+  // The ink artwork stays static at rest on Search Home (preserving 120 Hz and battery) and
+  // mounts its WebGL shader once the history drawer reveals it.
+  await expect(layer).toHaveAttribute('data-playing', 'false');
   await page.getByRole('button', { name: 'Показать историю поиска', exact: true }).tap();
   const panel = page.getByRole('complementary', { name: 'Недавние поисковые запросы' });
   await expect(panel).toBeVisible();
+  await expect(layer).toHaveAttribute('data-playing', 'true');
+  await expect
+    .poll(() => layer.evaluate((el) => Number(el.getAttribute('data-shader-frames') ?? '0')), {
+      timeout: 8000,
+    })
+    .toBeGreaterThan(2);
   await expect
     .poll(() => shell.evaluate((el) => el.getBoundingClientRect().left))
     .toBeGreaterThan(250);
@@ -47,12 +54,14 @@ test('history reveals the live page, closes with Back and preserves the search s
     .poll(() => shell.evaluate((el) => el.getBoundingClientRect().width))
     .toBeLessThan(390);
   await expect(shell).toHaveAttribute('inert', '');
-  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(false);
-  await expect(video).toHaveCount(1);
-  const openingTime = await video.evaluate((el) => (el as HTMLVideoElement).currentTime);
+  await expect(layer).toHaveAttribute('data-playing', 'true');
+  await expect(artwork).toHaveCount(1);
+  const openingFrames = await layer.evaluate((el) =>
+    Number(el.getAttribute('data-shader-frames') ?? '0'),
+  );
   await expect
-    .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime))
-    .toBeGreaterThan(openingTime);
+    .poll(() => layer.evaluate((el) => Number(el.getAttribute('data-shader-frames') ?? '0')))
+    .toBeGreaterThan(openingFrames);
   const scrollY = await page.evaluate(() => window.scrollY);
   await page.mouse.move(385, 550);
   await page.mouse.wheel(0, 500);
@@ -80,9 +89,8 @@ test('history reveals the live page, closes with Back and preserves the search s
     .poll(() => shell.evaluate((el) => getComputedStyle(el).borderTopLeftRadius))
     .toBe('0px');
   await expect(page).toHaveURL(/#\/search$/u);
-  await expect
-    .poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused), { timeout: 8000 })
-    .toBe(false);
+  await expect(layer).toHaveAttribute('data-playing', 'false');
+  await expect(page.locator('.page-hero-video__shader')).toHaveCount(0);
   await waitForSearchReady(page);
   await page.screenshot({ path: 'playwright/search-ink-home.png' });
 });
@@ -246,9 +254,10 @@ test('the home video respects battery changes without leaving the route', async 
     Object.defineProperty(navigator, 'getBattery', { value: () => Promise.resolve(battery) });
   });
   await mountBuiltApp(page, { skipLargeCompanionPacks: true });
-  const video = page.locator('.page-hero-video');
-  await expect(video).toBeVisible();
-  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(true);
+  const layer = page.locator('.page-hero-video-layer');
+  const artwork = page.locator('.page-hero-video');
+  await expect(artwork).toBeVisible();
+  await expect(layer).toHaveAttribute('data-playing', 'false');
   const setLevel = (level: number) =>
     page.evaluate(async (value) => {
       const battery = await (
@@ -258,15 +267,18 @@ test('the home video respects battery changes without leaving the route', async 
       battery.dispatchEvent(new Event('levelchange'));
     }, level);
   await setLevel(0.8);
-  await expect
-    .poll(() => video.evaluate((el) => (el as HTMLVideoElement).currentTime))
-    .toBeGreaterThan(0.1);
+  // At rest on the home screen the artwork stays static to preserve 120 Hz and battery; the shader
+  // runs while the history drawer is revealed and still respects battery changes there.
+  await expect(layer).toHaveAttribute('data-playing', 'false');
   await page.getByRole('button', { name: 'Показать историю поиска', exact: true }).tap();
-  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(false);
+  await expect(layer).toHaveAttribute('data-playing', 'true');
+  await expect
+    .poll(() => layer.evaluate((el) => Number(el.getAttribute('data-shader-frames') ?? '0')))
+    .toBeGreaterThan(2);
   await setLevel(0.2);
-  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(true);
+  await expect(layer).toHaveAttribute('data-playing', 'false');
   await setLevel(0.8);
-  await expect.poll(() => video.evaluate((el) => (el as HTMLVideoElement).paused)).toBe(false);
+  await expect(layer).toHaveAttribute('data-playing', 'true');
 });
 
 test('slow closing drag keeps one stable clip and only moves the reveal layers', async ({

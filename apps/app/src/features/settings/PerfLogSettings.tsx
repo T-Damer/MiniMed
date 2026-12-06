@@ -41,14 +41,17 @@ export function PerfLogSettings(): JSX.Element {
     }
     const collector = await import('@/state/perf-log-collector');
     const running = collector.perfLogProgress();
+    const sessions = await collector.readPerfSessions();
+    const entries = sessions.reduce(
+      (sum, item) => sum + item.entries.length + item.droppedEntries,
+      0,
+    );
+    const minutes = sessions.reduce((sum, item) => sum + item.durationMs / 60_000, 0);
     if (running) {
-      setProgress(perfLogProgressText(running.entries, running.minutes));
-      setHasLog(running.entries > 0);
+      setProgress(perfLogProgressText(entries, minutes));
+      setHasLog(entries > 0);
       return;
     }
-    const sessions = await collector.readPerfSessions();
-    const entries = sessions.reduce((sum, item) => sum + item.entries.length, 0);
-    const minutes = sessions.reduce((sum, item) => sum + item.durationMs / 60_000, 0);
     setHasLog(entries > 0);
     setProgress(entries > 0 ? `Сохранено: ${perfLogProgressText(entries, minutes)}` : '');
   };

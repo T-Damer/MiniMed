@@ -103,11 +103,11 @@ function motionEnabled(): boolean {
   );
 }
 
-const SEARCH_DURATION_MS = 220;
-const SEARCH_STAGGER_MS = 32;
-const SEARCH_MAX_DELAY_MS = 352;
+const SEARCH_DURATION_MS = 180;
+const SEARCH_STAGGER_MS = 18;
+const SEARCH_MAX_DELAY_MS = 120;
 const SEARCH_KEYFRAMES: Keyframe[] = [
-  { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.985)' },
+  { opacity: 0.82, transform: 'translate3d(0, 6px, 0)' },
   { opacity: 1, transform: 'none' },
 ];
 const SEARCH_RESULT_WRAPPERS =

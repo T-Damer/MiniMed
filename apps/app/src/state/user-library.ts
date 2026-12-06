@@ -173,6 +173,8 @@ export interface UserLibraryExampleSlot {
   /** CORS-safe copy of the same release source for browser fetches. */
   readonly browserUrl: string;
   readonly expectedBytes: number;
+  /** Bundled lightweight preview image relative to app public base. */
+  readonly previewPath: string;
 }
 
 const USER_LIBRARY_EXAMPLE_RELEASE_BASE_URL = `${GITHUB_REPOSITORY_URL}/releases/download/${RELEASE_TAG}`;
@@ -188,6 +190,7 @@ export const USER_LIBRARY_EXAMPLE_SLOTS = [
     url: `${USER_LIBRARY_EXAMPLE_RELEASE_BASE_URL}/example-ct.dcm`,
     browserUrl: `${USER_LIBRARY_EXAMPLE_BROWSER_BASE_URL}/apps/app/src/assets/example-ct.dcm`,
     expectedBytes: 18_225_324,
+    previewPath: 'imaging/example-ct-preview.webp',
   },
   {
     id: 'mri',
@@ -198,6 +201,7 @@ export const USER_LIBRARY_EXAMPLE_SLOTS = [
     url: `${USER_LIBRARY_EXAMPLE_RELEASE_BASE_URL}/example-mri.nii`,
     browserUrl: `${USER_LIBRARY_EXAMPLE_BROWSER_BASE_URL}/apps/app/src/assets/example-mri.nii`,
     expectedBytes: 17_039_712,
+    previewPath: 'imaging/example-mri-preview.webp',
   },
 ] as const satisfies readonly UserLibraryExampleSlot[];
 

@@ -5,7 +5,6 @@ import { RangeSlider } from '@/components/RangeSlider';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { StepSlider } from '@/components/StepSlider';
 import { Switch } from '@/components/Switch';
-import { setUsefulFeaturesShown, usefulFeaturesShown } from '@/features/search/useful-features';
 import { THEME_LABELS } from '@/features/settings/settings-status';
 import {
   getClinicalTabsEnabled,
@@ -51,7 +50,6 @@ export function SettingsAppearancePage(): JSX.Element {
     getFloatingWindowsEnabled(),
   );
   const [clinicalTabsEnabled, setClinicalTabsEnabledState] = createSignal(getClinicalTabsEnabled());
-  const [usefulFeatures, setUsefulFeaturesState] = createSignal(usefulFeaturesShown());
   const [theme, setTheme] = createSignal(getThemePreference());
 
   onMount(() => {
@@ -62,7 +60,6 @@ export function SettingsAppearancePage(): JSX.Element {
       setMotionSpeedState(preferences.motionSpeed);
       setFloatingWindowsEnabledState(preferences.floatingWindowsEnabled);
       setClinicalTabsEnabledState(preferences.clinicalTabsEnabled);
-      setUsefulFeaturesState(!preferences.usefulFeaturesHidden);
     });
     const unsubscribeTheme = subscribeTheme(() => setTheme(getThemePreference()));
     onCleanup(() => {
@@ -158,25 +155,6 @@ export function SettingsAppearancePage(): JSX.Element {
             checked={splitNavigation()}
             aria-label="Отдельные вкладки разделов"
             onChange={setSplitNavigation}
-          />
-        </div>
-      </Show>
-
-      <Show when={settingShown('useful-features')}>
-        <div class="settings-row">
-          <div class="settings-row__text">
-            <span class="settings-row__label settings-row__label--with-icon">
-              <AppGlyph name="lightbulb" class="settings-row__label-icon" aria-hidden="true" />
-              Полезные функции на главной
-            </span>
-            <p class="settings-row__helper">
-              Карточки с возможностями приложения под строкой поиска.
-            </p>
-          </div>
-          <Switch
-            checked={usefulFeatures()}
-            aria-label="Полезные функции на главной"
-            onChange={setUsefulFeaturesShown}
           />
         </div>
       </Show>

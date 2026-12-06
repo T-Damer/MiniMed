@@ -103,6 +103,48 @@
   --kr-circle-tone: var(--theme-danger);
 }
 
+.kr-briefing-grid__circle--schemes {
+  border-color: var(--theme-accent);
+  color: var(--theme-accent-contrast);
+  background: var(--theme-accent);
+  box-shadow: 0 0.2rem 0.65rem color-mix(in srgb, var(--theme-accent) 34%, transparent);
+}
+
+.kr-briefing-grid__label--schemes {
+  color: var(--theme-accent-text, var(--theme-accent));
+  font-weight: 700;
+}
+
+.kr-brief--skeleton {
+  min-height: 12.5rem;
+}
+
+.kr-brief__skeleton-pill {
+  width: 5.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--theme-surface-muted, var(--theme-border));
+}
+
+.kr-brief__skeleton-pill--short {
+  width: 3.2rem;
+}
+
+.kr-brief__skeleton-definition {
+  height: 4.5rem;
+  border-inline-start: 3px solid color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border));
+  border-radius: var(--theme-radius-control);
+  background: var(--theme-surface-muted, var(--theme-border));
+}
+
+.kr-brief__skeleton-circle {
+  width: 2.4rem;
+  height: 2.4rem;
+  margin-inline: auto;
+  border-radius: 50%;
+  background: var(--theme-surface-muted, var(--theme-border));
+}
+
 .kr-briefing-grid__glyph {
   width: 1.12rem;
   height: 1.12rem;
@@ -343,6 +385,17 @@
 }
 .kr-scheme__detail {
   margin-block: 1rem;
+}
+
+.kr-scheme__references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.kr-scheme__source-action {
+  margin-top: 0.6rem;
 }
 @media (hover: hover) {
   .kr-scheme__step:hover {

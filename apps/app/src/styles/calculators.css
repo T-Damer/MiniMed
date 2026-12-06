@@ -67,8 +67,8 @@ html.calculator-route-open body {
   display: grid;
   align-content: start;
   align-items: start;
-  gap: 1rem;
-  padding: 1rem 1rem 7rem;
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem 7rem;
 }
 
 .calculator-search,
@@ -982,25 +982,35 @@ html.calculator-route-open body {
 
 .calculator-history {
   display: grid;
-  gap: 0.7rem;
-  margin-top: 1rem;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.calculator-history > h2 {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .calculator-history > div {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .calculator-history button {
   display: grid;
-  grid-template-columns: minmax(10rem, 0.4fr) minmax(12rem, 1fr) auto;
-  gap: 0.5rem;
+  grid-template-columns: minmax(9rem, 0.4fr) minmax(10rem, 1fr) auto;
+  gap: 0.35rem;
   align-items: center;
   width: 100%;
-  padding: 0.75rem;
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-  border-radius: 0.65rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 0.6rem;
   color: inherit;
+  font-size: 0.875rem;
   text-align: left;
   background: var(--theme-surface-raised);
   cursor: pointer;
@@ -1026,15 +1036,21 @@ html.calculator-route-open body {
   }
 }
 
-/* Recently opened calculators: one quiet row above the sections. It scrolls sideways on a narrow
-   screen and rises in with the list instead of popping. */
+/* Recently opened calculators: compact labelled strip at the top of the calculators list. */
 .recent-calculators {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  display: grid;
+  gap: 0.2rem;
   min-width: 0;
-  margin-block: 0.25rem 0.75rem;
+  margin-block: 0;
   animation: recent-calculators-in var(--motion-base) var(--motion-ease-out) both;
+}
+
+.recent-calculators__label {
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
 }
 
 .recent-calculators__icon {
@@ -1047,9 +1063,9 @@ html.calculator-route-open body {
 .recent-calculators__list {
   display: flex;
   min-width: 0;
-  gap: 0.4rem;
+  gap: 0.35rem;
   margin: 0;
-  padding: 0.15rem 0.15rem 0.35rem;
+  padding: 0.1rem 0.1rem 0.2rem;
   overflow-x: auto;
   list-style: none;
   scrollbar-width: none;
@@ -1064,9 +1080,9 @@ html.calculator-route-open body {
 }
 
 .recent-calculators__chip {
-  max-width: 14rem;
-  min-height: 2.25rem;
-  padding: 0.3rem 0.8rem;
+  max-width: 13.5rem;
+  min-height: 1.95rem;
+  padding: 0.22rem 0.68rem;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--theme-accent) 35%, var(--theme-border));
   border-radius: 999px;
@@ -1074,7 +1090,7 @@ html.calculator-route-open body {
   background: var(--theme-surface-raised);
   font: inherit;
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;

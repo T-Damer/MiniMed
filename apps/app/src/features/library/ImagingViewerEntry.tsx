@@ -118,7 +118,15 @@ export function ImagingViewerEntry(props: { readonly onOpened: () => void }): JS
                     disabled={busy() || loadingExample() !== null}
                     onClick={() => void openExample(slot)}
                   >
-                    <AppGlyph name="image" class="imaging-entry__study-icon" />
+                    <img
+                      class="imaging-entry__preview"
+                      src={`${import.meta.env.BASE_URL}${slot.previewPath}`}
+                      alt=""
+                      width={48}
+                      height={48}
+                      loading="lazy"
+                      decoding="async"
+                    />
                     <span class="imaging-entry__study-copy">
                       <span class="imaging-entry__study-title">{slot.title}</span>
                       <span class="imaging-entry__study-meta">

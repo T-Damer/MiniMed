@@ -27,6 +27,7 @@ import { VACCINATION_TOOL } from '@/features/vaccination/vaccination-tool';
 import { formatCount } from '@/i18n/format-count';
 import { pluralRu } from '@/i18n/labels';
 import { experimentalModulesEnabled } from '@/state/experimental-modules';
+import { afterLayersClosed } from '@/state/history-layer';
 import { USER_LIBRARY_EXAMPLE_SLOTS } from '@/state/user-library';
 import '@/features/search/search-home-hub.css';
 
@@ -162,6 +163,13 @@ export function buildHomeHubGroupSheet(
         title: 'Препараты',
         items: [
           {
+            id: 'search-medications',
+            icon: 'search',
+            title: 'Поиск по препаратам',
+            description: 'Поиск по названиям, МНН и показаниям',
+            run: () => options.onSelectSection('medications'),
+          },
+          {
             id: 'prescription',
             icon: 'prescription',
             title: 'Дозы и рецепт',
@@ -283,7 +291,10 @@ export function SearchHomeHub(props: {
       window.location.hash = item.href;
       return;
     }
-    item.run?.();
+    if (item.run) {
+      const action = item.run;
+      afterLayersClosed(() => action());
+    }
   };
 
   const displayedSheet = (): HomeHubGroupSheet =>
@@ -563,7 +574,7 @@ export function SearchHomeHub(props: {
           waitMark={props.sectionWaitMark}
           onSelect={(next) => {
             setKnowledgeOpen(false);
-            props.onSelectSection(next);
+            afterLayersClosed(() => props.onSelectSection(next));
           }}
         />
       </OverlayDialog>

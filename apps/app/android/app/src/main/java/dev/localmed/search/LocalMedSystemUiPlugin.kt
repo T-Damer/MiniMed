@@ -1,12 +1,15 @@
 package dev.localmed.search
 
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.os.BatteryManager
+import android.os.Bundle
 import android.os.PowerManager
 import android.webkit.JavascriptInterface
 import androidx.core.content.ContextCompat
@@ -114,6 +117,68 @@ class LocalMedSystemUiPlugin : Plugin() {
             hostActivity.window.statusBarColor = parsedBackgroundColor
             controller.setAppearanceLightStatusBars(darkIcons ?: !darkMode)
             call.resolve()
+        }
+    }
+
+    /**
+     * Opens an http(s) URL in Android's native Custom Tabs in-app browser so the user never leaves
+     * MiniMed and Back returns straight to the current reader scroll position. Uses the standard
+     * Custom Tabs intent extras directly (no extra Gradle dependency needed) with plain ACTION_VIEW
+     * fallback when no Custom-Tabs-capable browser is installed.
+     */
+    @PluginMethod
+    fun openInAppBrowser(call: PluginCall) {
+        val rawUrl = call.getString("url")?.trim()
+        if (rawUrl.isNullOrEmpty()) {
+            call.reject("URL is required.")
+            return
+        }
+        val uri = Uri.parse(rawUrl)
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") {
+            call.reject("Only http and https URLs are supported.")
+            return
+        }
+        val toolbarColor = call.getString("toolbarColor")?.let { color ->
+            try {
+                Color.parseColor(color)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+        val dark = call.getBoolean("dark")
+        val hostActivity = activity ?: run {
+            call.reject("Activity is not available.")
+            return
+        }
+        hostActivity.runOnUiThread {
+            val customTabIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                val sessionExtras = Bundle().apply {
+                    putBinder("android.support.customtabs.extra.SESSION", null)
+                }
+                putExtras(sessionExtras)
+                if (toolbarColor != null) {
+                    putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", toolbarColor)
+                }
+                if (dark != null) {
+                    putExtra("androidx.browser.customtabs.extra.COLOR_SCHEME", if (dark) 2 else 1)
+                }
+                putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1)
+                putExtra("android.support.customtabs.extra.SHARE_STATE", 1)
+                putExtra("androidx.browser.customtabs.extra.SHARE_STATE", 1)
+                putExtra("android.support.customtabs.extra.ENABLE_URLBAR_HIDING", true)
+            }
+            try {
+                hostActivity.startActivity(customTabIntent)
+                call.resolve()
+            } catch (_: ActivityNotFoundException) {
+                try {
+                    hostActivity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    call.resolve()
+                } catch (cause: ActivityNotFoundException) {
+                    call.reject("No browser available to open URL.", cause)
+                }
+            }
         }
     }
 }

@@ -187,7 +187,7 @@ function currentPressScale(press: Press): number {
   return 1 + (targetScale - 1) * eased;
 }
 
-function release(press: Press): void {
+function release(press: Press, cancelled = false): void {
   if (current === press) current = undefined;
   window.clearTimeout(press.releaseTimer);
   if (press.peakFrame !== undefined) {
@@ -195,8 +195,9 @@ function release(press: Press): void {
     press.peakFrame = undefined;
   }
   const { element, animation } = press;
-  if (!animation) {
+  if (!animation || cancelled) {
     element.removeAttribute(PRESSED_ATTRIBUTE);
+    animation?.cancel();
     return;
   }
   if (!element.isConnected) {
@@ -266,11 +267,13 @@ function onPointerDown(event: PointerEvent): void {
 function onPointerEnd(event: PointerEvent): void {
   const press = current;
   if (!press || press.pointerId !== event.pointerId) return;
-  // A cancelled touch is a scroll, not a tap: it lets go at once. A lift waits out the hold.
-  const wait =
-    event.type === 'pointercancel'
-      ? 0
-      : Math.max(0, PRESS_HOLD_MS - (performance.now() - press.startedAt));
+  // A cancelled touch is a scroll, not a tap: let go at once without starting a spring-back
+  // WAAPI animation mid-scroll (avoids forced style/layout during 120 Hz flings).
+  if (event.type === 'pointercancel') {
+    release(press, true);
+    return;
+  }
+  const wait = Math.max(0, PRESS_HOLD_MS - (performance.now() - press.startedAt));
   if (wait === 0) {
     release(press);
     return;

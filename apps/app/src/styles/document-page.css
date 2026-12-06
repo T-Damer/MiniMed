@@ -696,6 +696,13 @@
   pointer-events: none;
 }
 
+/* Keep the underlay unrendered outside an active edge swipe-back so it never peeks through during
+   fast reader scrolls, never keeps the home ink video decoding, and never hurts iOS bar tinting. */
+.app-view--reader-underlay:not(.app-view--reader-underlay-swiping),
+.app-main > .app-view.app-view--reader-underlay:not(.app-view--reader-underlay-swiping) {
+  display: none;
+}
+
 .app-view--reader-underlay-swiping {
   transform: translate3d(var(--document-underlay-shift, 0px), 0, 0);
 }
@@ -703,6 +710,8 @@
 .app-view--document-read,
 .app-main > .app-view.app-view--document-read {
   position: relative;
+  z-index: 2;
+  isolation: isolate;
   display: block;
   width: 100%;
   min-height: 100dvh;
@@ -710,7 +719,7 @@
   margin-inline: 0;
   padding: 0;
   overscroll-behavior-x: none;
-  background: var(--paper-surface, var(--theme-surface-raised));
+  background: var(--paper-surface, var(--theme-surface));
 }
 
 .app-view--document-read.app-view--back-swipe {

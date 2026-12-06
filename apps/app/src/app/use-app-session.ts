@@ -877,6 +877,6 @@ function createAppSession() {
     checkAvailableUpdate,
     connectInstalledModules,
     ensureInstalledModules,
-    stagedModuleReader: () => (servesBaseOnly ? readInstalledModuleDocument : undefined),
+    stagedModuleReader: () => readInstalledModuleDocument,
   };
 }

@@ -2,7 +2,6 @@ import type { CompiledKrBriefing } from '@localmed/contracts';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { buildKrCarePath } from '@/features/clinical/clinicalPathNodes';
-import { clinicalRecommendationSourceUrl } from '@/features/modules/clinical-registry-links';
 
 export function KrCarePath(props: {
   briefing: CompiledKrBriefing;
@@ -74,27 +73,9 @@ export function KrCarePath(props: {
                                           <Show
                                             when={props.hasSource(statement.source)}
                                             fallback={
-                                              <Show
-                                                when={clinicalRecommendationSourceUrl(
-                                                  props.briefing.krId,
-                                                )}
-                                                fallback={
-                                                  <small class="kr-path__citation">
-                                                    {statement.source}
-                                                  </small>
-                                                }
-                                              >
-                                                {(url) => (
-                                                  <a
-                                                    class="kr-path__source"
-                                                    href={url()}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                  >
-                                                    {statement.source} · КР Минздрава ↗
-                                                  </a>
-                                                )}
-                                              </Show>
+                                              <small class="kr-path__citation">
+                                                {statement.source}
+                                              </small>
                                             }
                                           >
                                             <button

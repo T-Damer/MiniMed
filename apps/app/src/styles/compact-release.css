@@ -85,7 +85,7 @@
 }
 
 /* The video lives behind the live page, so the same frame is exposed by the drawer. */
-.app-shell:has(.app-view.active .search-home) {
+.app-shell:has(.app-view.active:not(.app-view--reader-underlay) .search-home) {
   z-index: 1;
   background: transparent;
 }
@@ -440,22 +440,34 @@
   font-size: clamp(1.5rem, 2.6vw, 2.1875rem);
 }
 
+/* Compact, soft AI-composer card: rounded surface, unified bottom row with section selector on the
+   left and thin clinical-reasoning capsule + circular submit button on the right. */
 .search-workspace-main .query-sheet {
-  border-color: var(--theme-accent);
-  border-radius: 0.4375rem;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 88%, var(--theme-accent) 12%);
+  border-radius: 1.35rem;
   background: var(--theme-search-surface);
-  box-shadow: 0 0.5625rem 1.5625rem rgb(58 46 24 / 16%);
+  box-shadow: 0 0.45rem 1.35rem rgb(36 30 20 / 12%);
+  overflow: hidden;
+}
+
+.search-workspace-main .query-sheet:focus-within {
+  border-color: color-mix(in srgb, var(--theme-accent) 55%, var(--theme-border));
+  box-shadow: 0 0.5rem 1.5rem rgb(36 30 20 / 16%);
 }
 
 .search-workspace-main .query-sheet textarea {
-  /* One clean line that grows with the query: no notebook ruling or margin line in the field. */
-  min-height: 3.25rem;
-  max-height: 16.25rem;
-  /* The right inset leaves room for the clear button layered over the field. */
-  padding: 0.875rem 2.875rem 0.625rem 1rem;
-  background: var(--theme-search-surface);
-  font-size: clamp(1rem, 1.5vw, 1.125rem);
-  line-height: 1.4;
+  /* Two comfortable lines by default so long clinical-case placeholders never clip. */
+  min-height: 3.75rem;
+  max-height: 14rem;
+  padding: 0.68rem 0.95rem 0.2rem;
+  background: transparent;
+  font-size: clamp(0.95rem, 1.5vw, 1.05rem);
+  line-height: 1.38;
+}
+
+.search-workspace-main .query-sheet .query-sheet__input--filled {
+  /* Leave room for the × clear button only while text is present. */
+  padding-right: 2.6rem;
 }
 
 .search-workspace-main .query-sheet::before {
@@ -463,11 +475,21 @@
 }
 
 .search-workspace-main .query-actions {
-  /* Painted above the field's clear button layer and the textarea's own surface. */
+  /* Unified soft surface with the textarea above, like a modern AI chat composer. */
   position: relative;
   z-index: 1;
-  padding: 0.375rem 0.5rem 0.4375rem 0.625rem;
-  background: var(--theme-search-surface-muted);
+  padding: 0.25rem 0.45rem 0.45rem 0.55rem;
+  border-top: 0;
+  background: transparent;
+}
+
+.search-workspace-main .query-actions .search-button {
+  width: 2.15rem;
+  height: 2.15rem;
+  min-width: 2.15rem;
+  min-height: 2.15rem;
+  padding: 0;
+  border-radius: 50%;
 }
 
 .search-workspace-main .query-mode-actions {
@@ -486,6 +508,7 @@
 .search-workspace-main .query-actions:not(.query-mode-actions) .query-buttons {
   flex: 1 1 auto;
   justify-content: flex-end;
+  gap: 0.4rem;
   min-width: 0;
   margin-left: 0;
 }
@@ -509,7 +532,7 @@
 .search-submit-reveal__content {
   min-height: 0;
   overflow: hidden;
-  padding: 0.25rem;
+  padding: 0.15rem 0;
 }
 
 .search-submit-reveal.visible {
@@ -1725,12 +1748,12 @@ fieldset.search-mode-picker {
 }
 
 .workspace .query-sheet textarea {
-  min-height: 3.25rem;
-  font-size: 1rem;
+  min-height: 3.75rem;
+  font-size: 0.95rem;
 }
 
 .workspace .query-sheet {
-  border-radius: 0.75rem;
+  border-radius: 1.35rem;
 }
 
 .workspace .example-scroll-content__chip {
@@ -1741,12 +1764,15 @@ fieldset.search-mode-picker {
 }
 
 .workspace .query-sheet textarea {
-  /* No margin line in the field; the right inset keeps text clear of the × layered over it. */
-  padding: 0.625rem 2.875rem 0.5rem 1rem;
+  padding: 0.68rem 0.95rem 0.2rem;
+}
+
+.workspace .query-sheet .query-sheet__input--filled {
+  padding-right: 2.6rem;
 }
 
 .workspace .query-actions {
-  padding-top: 0.25rem;
+  padding-top: 0.2rem;
 }
 
 .results-refreshing-note {
@@ -3670,7 +3696,7 @@ html:root > body {
 }
 
 /* A real element: Safari's probe reads a pseudo-element as its (unfixed) parent. */
-.app-shell:has(.app-view.active :is(.page--hero, .search-home))
+.app-shell:has(.app-view.active:not(.app-view--reader-underlay) :is(.page--hero, .search-home))
 > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
   display: block;
   position: fixed;
@@ -3683,7 +3709,7 @@ html:root > body {
   pointer-events: none;
 }
 
-.app-shell--native:has(.app-view.active .search-home)
+.app-shell--native:has(.app-view.active:not(.app-view--reader-underlay) .search-home)
   > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
   height: calc(var(--safe-top) + 0.375rem);
 }
@@ -3693,8 +3719,16 @@ html:root > body {
    the dark hero with light status-bar icons instead of painting a beige `--folder-light` haze over
    it, and cover `--safe-top` with an opaque cap on both hero and non-hero routes. */
 @media (display-mode: standalone), (display-mode: fullscreen) {
-  html:root:has(.app-shell:not(.app-shell--native) .app-view.active :is(.page--hero, .search-home)),
-  html:root:has(.app-shell:not(.app-shell--native) .app-view.active :is(.page--hero, .search-home))
+  html:root:has(
+    .app-shell:not(.app-shell--native)
+      .app-view.active:not(.app-view--reader-underlay)
+      :is(.page--hero, .search-home)
+  ),
+  html:root:has(
+      .app-shell:not(.app-shell--native)
+        .app-view.active:not(.app-view--reader-underlay)
+        :is(.page--hero, .search-home)
+    )
     > body {
     background-color: var(--page-hero-band);
   }
@@ -3704,12 +3738,16 @@ html:root > body {
     background-color: var(--document-paper-fill, var(--paper-light));
   }
 
-  .app-shell:not(.app-shell--native):has(.app-view.active :is(.page--hero, .search-home))
+  .app-shell:not(.app-shell--native):has(
+      .app-view.active:not(.app-view--reader-underlay) :is(.page--hero, .search-home)
+    )
     > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
     height: calc(var(--safe-top) + 0.375rem);
   }
 
-  .app-shell:not(.app-shell--native):not(:has(.app-view.active :is(.page--hero, .search-home)))
+  .app-shell:not(.app-shell--native):not(
+      :has(.app-view.active:not(.app-view--reader-underlay) :is(.page--hero, .search-home))
+    )
     > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
     display: block;
     position: fixed;
@@ -3761,9 +3799,9 @@ html:root > body {
   height: 1rem;
 }
 
-/* At rest the hero already reaches the top of the native WebView. Do not mask its artwork. */
-.app-shell--native:has(.app-view.active .search-home):not(
-  :has(.app-view.active .search-home__backdrop-blur--visible)
+/* At rest the search hero artwork already reaches the top edge; do not paint a grey cap over it. */
+.app-shell:has(.app-view.active:not(.app-view--reader-underlay) .search-home):not(
+  :has(.app-view.active:not(.app-view--reader-underlay) .search-home__backdrop-blur--visible)
 ) > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
   display: none;
 }

@@ -25,7 +25,9 @@
 }
 
 .search-history-reveal-surface {
-  overflow: hidden;
+  /* `clip` blocks viewport scroll without creating a scroll container, so sticky route headers
+     stay pinned in place inside the scaled preview instead of vanishing and popping back on close. */
+  overflow: clip;
   overscroll-behavior: none;
   /* The iOS status-cap route rules otherwise keep the exposed frame in the paper colour. */
   background: transparent !important;

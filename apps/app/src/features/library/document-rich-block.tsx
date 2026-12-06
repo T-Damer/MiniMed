@@ -139,7 +139,7 @@ export function MediaViewer(props: {
 }): JSX.Element {
   const pinch = usePinchZoom(
     props.zoomMode === 'image'
-      ? { ...IMAGE_ZOOM_OPTIONS, expandScrollPort: true }
+      ? { ...IMAGE_ZOOM_OPTIONS }
       : { expandScrollPort: true, wheelZoom: 'ctrl' },
   );
   // A full-screen preview is one history layer: back closes it, not the reader under it.
@@ -184,10 +184,7 @@ export function MediaViewer(props: {
             class="media-viewer__backdrop"
             classList={{ 'media-viewer__backdrop--image': props.zoomMode === 'image' }}
             aria-label="Закрыть просмотр"
-            onClick={() => {
-              if (props.zoomMode === 'image' && pinch.scale() > 1) pinch.reset({ animated: true });
-              else props.onClose();
-            }}
+            onClick={() => props.onClose()}
           />
           <div
             class="media-viewer__panel"
@@ -279,7 +276,11 @@ export function MediaViewer(props: {
             >
               <PinchZoomSurface
                 pinch={pinch}
-                class="media-viewer__pinch"
+                class={
+                  props.zoomMode === 'image'
+                    ? 'media-viewer__pinch media-viewer__pinch--image'
+                    : 'media-viewer__pinch'
+                }
                 contentClass={
                   props.zoomMode === 'image'
                     ? 'media-viewer__pinch-content media-viewer__pinch-content--image'

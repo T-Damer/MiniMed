@@ -108,7 +108,7 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-06 09:40 | antigravity | Fix 0.6.160 phone & UX batch: search sections/composer/virtualizer, reader/nav bleed-through & 120Hz perf, Propazin pointer, perf log persistence, KR schemes/zoom/preload, BottomBar, calculators, files, drugs modal & CT/MRI previews | `apps/app/src/**`, `apps/app/public/imaging/**`, `apps/app/e2e/**`, `docs/CURRENT_STATE.md` |
+| 2026-12-06 12:05 | antigravity | Wave 2 UX & specialty personalization: multi-select specialty profile onboarding (even on skip) + Settings, search/home/calculator profile ranking, merged Patients+Forms + canonical Recorder/ECG entries, hub plain subtitles + in-modal bookmark/star, calculator decimal inputmode | `apps/app/src/features/onboarding/**`, `apps/app/src/features/search/**`, `apps/app/src/features/calculators/**`, `apps/app/src/features/settings/**`, `apps/app/src/state/**`, `docs/CURRENT_STATE.md` |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -190,6 +190,8 @@ Native requests are closed by the 2026-10-01 freeze.
 | 2026-10-15 | NOTE2 → VIS2 | typed text lost on reload in your paths: (1) `FormFillPage` and `prescription-controller` autosave after 700 ms but flush only on unmount, so a reload or hidden tab inside the debounce loses the last edits - add `onCleanup(registerNoteEditorFlush(() => void flushDraft()))` (`features/notes/note-editor-flush.ts`, fires on pagehide/beforeunload/freeze/hidden) or switch to `createDebouncedSaver` (`state/debounced-saver.ts`); a sealed write-ahead copy needs a blob variant of `state/draft-write-ahead.ts` `recover` (ask me); (2) the assessment result note («Сохранить в карточку пациента», `AssessmentResultPage`) keeps typed text only in memory. Details: `docs/CURRENT_STATE.md` «Typed text is never lost, part 2» | open |
 
 ## Recently done
+
+- 2026-12-06 · 0.6.161: static hero image at rest + lazy seamless WebGL1 ink shader in history drawer, sticky header `overflow: clip`, removed top 6px status cap, 2-line composer with right-aligned «Разбор», removed «Полезные функции», lazy mini-preview popovers on all inline КР/document links, Android Custom Tabs in-app browser (`LocalMedSystemUi.openInAppBrowser`), `VirtualWindowList`, reader underlay/120 Hz Xiaomi fix, КР schemes/zoom/briefing skeleton, Propazin pointer reconnect, real CT/MRI preview thumbnails, and perf-log persistence.
 
 - 2026-12-05 · 0.6.160: compact icon/checkbox selection and one floating batch-removal action; shared scroll-to-top at the bottom right. Chromium checks cover 320/375/390 px, selection, cancellation, removal and reopening. Physical phone validation is pending.
 

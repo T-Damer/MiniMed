@@ -2236,6 +2236,16 @@ export function CalculatorsView(): JSX.Element {
                           </p>
                         </Show>
 
+                        <Show when={showMyCalculatorsCard()}>
+                          <MyCalculatorsCard
+                            count={userCalculatorCount()}
+                            onOpen={() => {
+                              setQuery('');
+                              window.location.hash = userCalculatorsPath();
+                            }}
+                          />
+                        </Show>
+
                         <Show when={settledQuery().trim() === ''}>
                           <RecentCalculatorsRow
                             calculators={recentCalculators()}
@@ -2278,15 +2288,6 @@ export function CalculatorsView(): JSX.Element {
                               )}
                             </For>
                           </ListGroup>
-                          <Show when={showMyCalculatorsCard()}>
-                            <MyCalculatorsCard
-                              count={userCalculatorCount()}
-                              onOpen={() => {
-                                setQuery('');
-                                window.location.hash = userCalculatorsPath();
-                              }}
-                            />
-                          </Show>
                         </Show>
 
                         <Show when={history().length > 0}>

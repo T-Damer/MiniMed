@@ -573,8 +573,9 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    queueMicrotask(() => panel?.focus({ preventScroll: true }));
+    const focusFrame = requestAnimationFrame(() => panel?.focus({ preventScroll: true }));
     onCleanup(() => {
+      cancelAnimationFrame(focusFrame);
       drag = undefined;
       setDragging(false);
       setDarkHeaderStatusBar(false);

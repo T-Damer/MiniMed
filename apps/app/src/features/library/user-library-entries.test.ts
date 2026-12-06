@@ -5,7 +5,11 @@ import {
   reuseLibraryEntries,
   sortLibraryEntries,
 } from '@/features/library/user-library-entries';
-import type { UserLibraryDocument, UserLibraryFolder } from '@/state/user-library';
+import {
+  USER_LIBRARY_NOTES_FOLDER_ID,
+  type UserLibraryDocument,
+  type UserLibraryFolder,
+} from '@/state/user-library';
 
 function documentRecord(
   id: string,
@@ -79,6 +83,23 @@ describe('sortLibraryEntries', () => {
       'older',
       'image',
     ]);
+  });
+
+  it('pins the notes folder to the top across every sort order', () => {
+    const notesFolder: UserLibraryFolder = {
+      id: USER_LIBRARY_NOTES_FOLDER_ID,
+      title: 'Заметки',
+      parentId: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const withNotes: readonly LibraryEntry[] = [
+      ...entries,
+      { key: notesFolder.id, kind: 'folder', folder: notesFolder },
+    ];
+    expect(sortLibraryEntries(withNotes, 'time')[0]?.key).toBe(USER_LIBRARY_NOTES_FOLDER_ID);
+    expect(sortLibraryEntries(withNotes, 'name')[0]?.key).toBe(USER_LIBRARY_NOTES_FOLDER_ID);
+    expect(sortLibraryEntries(withNotes, 'type')[0]?.key).toBe(USER_LIBRARY_NOTES_FOLDER_ID);
   });
 });
 

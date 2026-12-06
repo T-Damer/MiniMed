@@ -92,7 +92,11 @@ export function ScrollIndicator(props: {
 
   const isHiddenInInactiveView = (): boolean => {
     const view = track?.closest('.app-view');
-    return Boolean(view && !view.classList.contains('active'));
+    return Boolean(
+      view &&
+        (!view.classList.contains('active') ||
+          view.classList.contains('app-view--reader-underlay')),
+    );
   };
 
   const applyDraw = (): void => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { UserLibraryDocument } from '@/state/user-library';
+import { USER_LIBRARY_EXAMPLE_SLOTS, type UserLibraryDocument } from '@/state/user-library';
 import { findExampleStudy, imagingFileProblem, selectImagingStudies } from './imaging-entry';
 
 function doc(overrides: Partial<UserLibraryDocument>): UserLibraryDocument {
@@ -46,5 +46,12 @@ describe('imaging entry', () => {
     expect(imagingFileProblem({ name: 'head.nii.gz', type: '' })).toBeUndefined();
     expect(imagingFileProblem({ name: 'slice.dcm', type: 'application/dicom' })).toBeUndefined();
     expect(imagingFileProblem({ name: 'notes.pdf', type: 'application/pdf' })).toContain('DICOM');
+  });
+
+  it('ships static preview thumbnails for both CT and MRI examples', () => {
+    expect(USER_LIBRARY_EXAMPLE_SLOTS.map((slot) => [slot.id, slot.previewPath])).toEqual([
+      ['ct', 'imaging/example-ct-preview.webp'],
+      ['mri', 'imaging/example-mri-preview.webp'],
+    ]);
   });
 });

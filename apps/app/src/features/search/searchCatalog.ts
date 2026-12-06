@@ -52,7 +52,7 @@ export const SEARCH_SECTIONS: readonly {
   countNoun?: CountNounForms;
 }[] = [
   { id: 'all', label: 'Все источники', icon: 'books' },
-  { id: 'personal', label: 'Ваши источники', icon: 'books' },
+  { id: 'personal', label: 'Ваши источники', icon: 'folder-open' },
   {
     id: 'conditions',
     label: 'МКБ, симптомы и состояния',

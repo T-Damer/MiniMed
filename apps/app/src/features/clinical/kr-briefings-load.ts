@@ -12,23 +12,36 @@ export interface LoadedKrBriefings {
 const ESTIMATED_KR_BRIEFINGS_BYTES = 14 * 1024 * 1024;
 let cachedPromise: Promise<LoadedKrBriefings | null> | null = null;
 let cachedValue: LoadedKrBriefings | null = null;
+const cachedByOfficialId = new Map<string, CompiledKrBriefing | null>();
 
 /** Drops the in-memory KR briefings pack under memory pressure; reloaded lazily on next read. */
 export function evictKrBriefingsCache(): void {
   cachedValue = null;
   cachedPromise = null;
+  cachedByOfficialId.clear();
 }
 
 registerMemoryConsumer({
   id: 'kr-briefings-cache',
   priority: 'cache',
-  estimatedBytes: () => (cachedValue ? ESTIMATED_KR_BRIEFINGS_BYTES : 0),
+  estimatedBytes: () =>
+    (cachedValue ? ESTIMATED_KR_BRIEFINGS_BYTES : 0) + cachedByOfficialId.size * 24_000,
   evict: evictKrBriefingsCache,
 });
 
 /** Synchronous peek of already-loaded KR briefings so opening a recommendation has zero async pop-in. */
 export function peekKrBriefings(): LoadedKrBriefings | null {
   return cachedValue;
+}
+
+/**
+ * Synchronous peek for a single КР briefing: returns `undefined` if not fetched yet,
+ * `null` if confirmed absent, or the cached briefing.
+ */
+export function peekKrBriefing(officialId: string): CompiledKrBriefing | null | undefined {
+  const fromPack = cachedValue?.byOfficialId.get(officialId);
+  if (fromPack) return fromPack;
+  return cachedByOfficialId.get(officialId);
 }
 
 export function resolveContentUrl(filename: string): string {
@@ -113,8 +126,8 @@ export function lookupKrBriefing(
 /** Each reader opens only its own compact document. Older installs may have only the aggregate pack. */
 export async function loadKrBriefing(officialId: string): Promise<CompiledKrBriefing | null> {
   if (!/^\d+(?:_\d+)?$/u.test(officialId)) return null;
-  const cached = cachedValue?.byOfficialId.get(officialId);
-  if (cached) return cached;
+  const cached = peekKrBriefing(officialId);
+  if (cached !== undefined) return cached;
   const briefing = await fetchGzipJson<CompiledKrBriefing>(
     resolveContentUrl(`kr-briefings/${officialId}.json`),
   ).catch((error: unknown) => {
@@ -131,7 +144,10 @@ export async function loadKrBriefing(officialId: string): Promise<CompiledKrBrie
         failure instanceof Error ? failure.name : 'unknown',
       );
     });
+    cachedByOfficialId.set(officialId, briefing);
     return briefing;
   }
-  return lookupKrBriefing(await loadKrBriefings(), null, officialId);
+  const fallback = lookupKrBriefing(await loadKrBriefings(), null, officialId);
+  cachedByOfficialId.set(officialId, fallback);
+  return fallback;
 }

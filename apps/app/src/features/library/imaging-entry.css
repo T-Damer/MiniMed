@@ -130,6 +130,16 @@
   color: var(--theme-accent);
 }
 
+.imaging-entry__preview {
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.5rem;
+  background: #101214;
+  object-fit: cover;
+}
+
 .imaging-entry__study-copy {
   display: grid;
   flex: 1 1 auto;

@@ -37,7 +37,12 @@ function setBackShift(host: HTMLElement, shiftPx: number): void {
   const underlay = swipeUnderlay(host);
   if (underlay) {
     const width = host.getBoundingClientRect().width || window.innerWidth;
+    const wasSwiping = underlay.classList.contains('app-view--reader-underlay-swiping');
     underlay.classList.add('app-view--reader-underlay-swiping');
+    if (!wasSwiping) {
+      const savedScroll = Number(underlay.dataset['readerUnderlayScroll'] ?? '0');
+      if (Number.isFinite(savedScroll) && savedScroll > 0) underlay.scrollTop = savedScroll;
+    }
     underlay.style.setProperty(
       '--document-underlay-shift',
       `${underlayOffsetPx(clamped, width)}px`,

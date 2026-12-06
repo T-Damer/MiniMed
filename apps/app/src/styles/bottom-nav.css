@@ -185,7 +185,8 @@
 }
 
 .app-bottom-nav {
-  padding-inline: max(0.375rem, var(--safe-left)) max(0.375rem, var(--safe-right));
+  gap: 0.15rem;
+  padding: 0.25rem max(0.3rem, var(--safe-right)) 0.25rem max(0.3rem, var(--safe-left));
 }
 
 .app-bottom-nav .app-nav-item {
@@ -230,8 +231,8 @@ html:not(:has(.app-bottom-nav)) .bottom-left-controls {
 @media (max-width: 760px) {
   .app-bottom-nav .app-nav-button,
   .app-bottom-nav .app-nav-button--active {
-    width: clamp(2rem, 13vw, 2.75rem);
-    height: clamp(2rem, 13vw, 2.75rem);
+    width: clamp(2.1rem, 11vw, 2.4rem);
+    height: clamp(2.1rem, 11vw, 2.4rem);
     aspect-ratio: 1;
   }
 }

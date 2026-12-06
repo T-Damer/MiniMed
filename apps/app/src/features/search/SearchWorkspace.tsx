@@ -618,8 +618,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   let lastAnalyzedQuery = '';
   let searchWasAllowed = props.searchAllowed !== false;
   let activeScope = props.scope;
+  let activeScopeKey = `${props.scope}:${props.specialty ?? ''}`;
   const sectionState = new Map<
-    SearchScope,
+    string,
     {
       query: string;
       response: SearchResponse | undefined;
@@ -1192,20 +1193,23 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
 
   createEffect(() => {
     const allowed = props.searchAllowed !== false;
-    const scopeChanged = activeScope !== props.scope;
+    const scopeKey = `${props.scope}:${props.specialty ?? ''}`;
+    const scopeChanged = activeScope !== props.scope || activeScopeKey !== scopeKey;
     if (scopeChanged) {
       const previousScope = activeScope;
-      sectionState.set(previousScope, {
+      const previousKey = activeScopeKey;
+      sectionState.set(previousKey, {
         query: query(),
         response: response(),
         fallback: fallbackResult(),
         scrollTop: window.scrollY,
       });
-      const saved = sectionState.get(props.scope);
+      const saved = sectionState.get(scopeKey);
       const clinicalToggle =
         (previousScope === 'all' && props.scope === 'diagnosis') ||
         (previousScope === 'diagnosis' && props.scope === 'all');
       activeScope = props.scope;
+      activeScopeKey = scopeKey;
       searchGeneration += 1;
       if (searchTimer) clearTimeout(searchTimer);
       setSearchQueued(false);
@@ -1222,13 +1226,14 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         ? previousQuery
         : (saved?.query ?? (clinicalToggle ? previousQuery : (urlQuery ?? '')));
       const savedMatchesNextQuery =
+        !props.catalogOnly &&
         saved &&
         searchableQuery(saved.query) === searchableQuery(nextQuery) &&
         saved.response?.analysis.originalQuery === searchableQuery(nextQuery)
           ? saved
           : undefined;
       const narrowedPreview =
-        !savedMatchesNextQuery && keepActiveQuery
+        !props.catalogOnly && !savedMatchesNextQuery && keepActiveQuery
           ? narrowSearchResponseForScope(
               previousResponse,
               props.scope,
@@ -1236,9 +1241,15 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             )
           : undefined;
       setQuery(nextQuery);
-      setResponse(savedMatchesNextQuery?.response ?? narrowedPreview);
-      setFallbackResult(savedMatchesNextQuery?.fallback);
-      setDraftAnalysis((savedMatchesNextQuery?.response ?? narrowedPreview)?.analysis);
+      setResponse(
+        props.catalogOnly ? undefined : (savedMatchesNextQuery?.response ?? narrowedPreview),
+      );
+      setFallbackResult(props.catalogOnly ? undefined : savedMatchesNextQuery?.fallback);
+      setDraftAnalysis(
+        props.catalogOnly
+          ? undefined
+          : (savedMatchesNextQuery?.response ?? narrowedPreview)?.analysis,
+      );
       setContext(undefined);
       setLoading(false);
       setError(undefined);
@@ -1256,8 +1267,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         );
     }
     activeScope = props.scope;
+    activeScopeKey = scopeKey;
     const trimmed = searchableQuery(query());
-    if (allowed && trimmed.length >= 2) {
+    if (allowed && !props.catalogOnly && trimmed.length >= 2) {
       const cached = response();
       const hasMatchingCache = Boolean(cached && cached.analysis.originalQuery === trimmed);
       if (hasMatchingCache && !cached?.partial) {
@@ -2144,8 +2156,11 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
               }}
               id="clinical-query"
               class="query-sheet__input"
-              classList={{ 'query-sheet__input--corrected': correction() !== null }}
-              rows={1}
+              classList={{
+                'query-sheet__input--corrected': correction() !== null,
+                'query-sheet__input--filled': query().length > 0,
+              }}
+              rows={2}
               data-testid="search-input"
               data-search-ready={props.searchAllowed === false ? 'false' : 'true'}
               data-search-focus-target="true"

@@ -2,6 +2,7 @@ import type {
   CompiledKrBriefing,
   KrBriefTreatmentLine,
   MedicalDocumentSummary,
+  MedicalSection,
 } from '@localmed/contracts';
 import {
   createEffect,
@@ -9,8 +10,10 @@ import {
   createSignal,
   For,
   type JSX,
+  lazy,
   Match,
   Show,
+  Suspense,
   Switch,
 } from 'solid-js';
 
@@ -24,10 +27,14 @@ import {
   krDrugLinks,
   krSickLeaveResults,
 } from '@/features/clinical/kr-briefing-tabs';
-import { clinicalRecommendationSourceUrl } from '@/features/modules/clinical-registry-links';
 import { peekSickLeaveData } from '@/features/sick-leave/sick-leave-data';
+import { afterLayersClosed } from '@/state/history-layer';
 
 import '@/features/clinical/kr-briefing-panel.css';
+
+const KrScheme = lazy(() =>
+  import('@/features/clinical/KrScheme').then((module) => ({ default: module.KrScheme })),
+);
 
 const POP_LABELS: Readonly<Record<CompiledKrBriefing['population'], string>> = {
   adult: 'Взрослые',
@@ -61,11 +68,17 @@ function BriefBulletList(props: { readonly items: readonly string[] }): JSX.Elem
 export function KrBriefingPanel(props: {
   readonly briefing: CompiledKrBriefing;
   readonly availableDocuments?: readonly MedicalDocumentSummary[] | undefined;
+  readonly sections?: readonly Pick<MedicalSection, 'anchor' | 'title'>[] | undefined;
+  readonly renderText?: ((text: string) => JSX.Element) | undefined;
+  readonly onOpenSource?: ((anchor: string) => void) | undefined;
   readonly onClassificationSource?: (() => void) | undefined;
   readonly onOpenDrug?: ((drugName: string, targetId?: string | null) => void) | undefined;
   readonly onOpenIcd?: ((code: string) => void) | undefined;
 }): JSX.Element {
   const [activeTab, setActiveTab] = createSignal<KrBriefingTabId | null>(null);
+  const [schemesOpen, setSchemesOpen] = createSignal(false);
+  const hasSchemes = () =>
+    Boolean(props.sections && props.renderText && props.onOpenSource && props.onOpenDrug);
   const letter = peekSickLeaveData();
   const sickLeave = createMemo(() => krSickLeaveResults(props.briefing, letter));
   const tabs = createMemo(() => krBriefingTabs(props.briefing, sickLeave()));
@@ -78,6 +91,7 @@ export function KrBriefingPanel(props: {
     // Reset open drawer when switching to another КР document.
     props.briefing.krId;
     setActiveTab(null);
+    setSchemesOpen(false);
   });
 
   return (
@@ -99,8 +113,25 @@ export function KrBriefingPanel(props: {
         <p class="kr-brief__definition">{props.briefing.definition}</p>
       </Show>
 
-      <Show when={tabs().length > 0}>
+      <Show when={tabs().length > 0 || hasSchemes()}>
         <nav class="kr-briefing-grid" aria-label="Разделы брифинга">
+          <Show when={hasSchemes()}>
+            <button
+              type="button"
+              class="kr-briefing-grid__btn kr-briefing-grid__btn--schemes"
+              classList={{ 'menu-owner--open': schemesOpen() }}
+              aria-label="Схемы и маршрут ведения"
+              aria-haspopup="dialog"
+              aria-expanded={schemesOpen()}
+              data-testid="kr-brief-tab-schemes"
+              onClick={() => setSchemesOpen(true)}
+            >
+              <span class="kr-briefing-grid__circle kr-briefing-grid__circle--schemes">
+                <AppGlyph name="graph" class="kr-briefing-grid__glyph" />
+              </span>
+              <span class="kr-briefing-grid__label kr-briefing-grid__label--schemes">Схемы</span>
+            </button>
+          </Show>
           <For each={tabs()}>
             {(tab) => (
               <button
@@ -182,30 +213,16 @@ export function KrBriefingPanel(props: {
             </Match>
             <Match when={activeTab() === 'course'}>
               <BriefBulletList items={props.briefing.courseVariants} />
-              <Show
-                when={props.onClassificationSource}
-                fallback={
-                  <Show when={clinicalRecommendationSourceUrl(props.briefing.krId)}>
-                    {(url) => (
-                      <a
-                        class="kr-scheme__reference"
-                        href={url()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        К исходной рекомендации
-                      </a>
-                    )}
-                  </Show>
-                }
-              >
+              <Show when={props.onClassificationSource}>
                 {(open) => (
                   <button
                     type="button"
                     class="kr-brief__drug-chip"
                     onClick={() => {
                       setActiveTab(null);
-                      open()();
+                      afterLayersClosed(() => {
+                        open()();
+                      });
                     }}
                   >
                     К разделу классификации
@@ -241,6 +258,36 @@ export function KrBriefingPanel(props: {
           </Switch>
         </div>
       </OverlayDialog>
+      <Show
+        when={
+          schemesOpen() &&
+          props.sections &&
+          props.renderText &&
+          props.onOpenSource &&
+          props.onOpenDrug
+            ? {
+                sections: props.sections,
+                renderText: props.renderText,
+                onOpenSource: props.onOpenSource,
+                onOpenDrug: props.onOpenDrug,
+              }
+            : undefined
+        }
+      >
+        {(binding) => (
+          <Suspense>
+            <KrScheme
+              open={schemesOpen()}
+              onClose={() => setSchemesOpen(false)}
+              briefing={props.briefing}
+              sections={binding().sections}
+              renderText={binding().renderText}
+              openReference={binding().onOpenDrug}
+              onOpenSource={binding().onOpenSource}
+            />
+          </Suspense>
+        )}
+      </Show>
     </section>
   );
 }

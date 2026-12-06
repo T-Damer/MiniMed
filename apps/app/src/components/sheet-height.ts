@@ -35,7 +35,7 @@ export function followSheetHeight(
   }
   const quiet = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   /** The height the content gave the sheet last time, where the next change starts from. */
-  let settled = panel.offsetHeight;
+  let settled: number | undefined;
   let running: Animation | undefined;
 
   const stop = (): void => {
@@ -45,6 +45,12 @@ export function followSheetHeight(
   };
 
   const follow = (): void => {
+    // Capture the initial settled height on the first ResizeObserver pass instead of forcing a
+    // synchronous offsetHeight layout read during the click that mounted the sheet.
+    if (settled === undefined) {
+      settled = panel.offsetHeight;
+      return;
+    }
     // Mid-way through an earlier change the sheet is where its animation has taken it.
     const visible = running ? panel.offsetHeight : settled;
     stop();

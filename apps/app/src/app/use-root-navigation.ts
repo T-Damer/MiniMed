@@ -363,7 +363,7 @@ export function useRootNavigation() {
         stopTreeWatcher();
         return;
       }
-      const view = document.querySelector('.app-view.active');
+      const view = document.querySelector('.app-view.active:not(.app-view--reader-underlay)');
       // A skeleton is the page's placeholder: its entry is the real content's, when that arrives.
       if (view?.querySelector('.page-skeleton__paper, .page-skeleton__bar')) return;
       if (animatePageEnter(view)) {
@@ -391,7 +391,7 @@ export function useRootNavigation() {
     // for the first time by the next frame: the entry starts there. A page that has not mounted by
     // then (a lazy chunk) is waited for, two frames at least, and tried again until it is there.
     const changedAt = performance.now();
-    const activeView = document.querySelector('.app-view.active');
+    const activeView = document.querySelector('.app-view.active:not(.app-view--reader-underlay)');
     // Files/settings are intentionally never faded to zero. Hand off their small translation
     // before paint on the same task as a tab switch, when its content is already present.
     if (activeView?.matches('[data-page-enter-style="gentle"]') && animatePageEnter(activeView)) {
@@ -406,7 +406,9 @@ export function useRootNavigation() {
         enterFrame = requestAnimationFrame(tick);
         return;
       }
-      const started = animatePageEnter(document.querySelector('.app-view.active'));
+      const started = animatePageEnter(
+        document.querySelector('.app-view.active:not(.app-view--reader-underlay)'),
+      );
       if (started || frames >= 20) {
         enterWaitsUntil = Number.NEGATIVE_INFINITY;
         stopEnter();

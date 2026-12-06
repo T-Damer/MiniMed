@@ -34,9 +34,11 @@ import { screenOf } from './perf-log-screen';
  */
 
 export const MAX_ENTRIES = 8_000;
-const KEEP_SESSIONS = 3;
+const KEEP_SESSIONS = 16;
+const MAX_STORED_ENTRIES = 24_000;
 const TICK_MS = 15_000;
-const FLUSH_MS = 60_000;
+const EARLY_FLUSH_MS = 5_000;
+const FLUSH_MS = 30_000;
 const NATIVE_INTERVAL_MS = 5_000;
 const INTERACTION_WINDOW_MS = 1_500;
 const SETTLE_QUIET_MS = 500;
@@ -286,17 +288,10 @@ function sampleFramesOnInteraction(): void {
   let over50 = 0;
   let over33 = 0;
   let worst = 0;
-  // How far the page moved in the window: tracked on passive scroll events rather than inside
-  // `requestAnimationFrame` so the collector never forces synchronous layout after DOM writes.
+  // How far the page moved in the window: sampled once per interaction rAF rather than on capture
+  // `#document.onscroll` where reading `scrollingElement.scrollTop` can force synchronous layout.
   let scrolled = 0;
   let lastTop = -1;
-  const pageTop = (): number => document.scrollingElement?.scrollTop ?? 0;
-  const onScroll = (): void => {
-    if (frame === 0 && until <= 0) return;
-    const top = pageTop();
-    if (lastTop >= 0) scrolled += Math.abs(top - lastTop);
-    lastTop = top;
-  };
   const deltas: number[] = [];
   const finish = (): void => {
     if (frames >= 3) {
@@ -355,6 +350,9 @@ function sampleFramesOnInteraction(): void {
     } else {
       windowStart = time;
     }
+    const top = window.scrollY;
+    if (lastTop >= 0) scrolled += Math.abs(top - lastTop);
+    lastTop = top;
     last = time;
     if (time < until) {
       frame = requestAnimationFrame(tick);
@@ -370,7 +368,6 @@ function sampleFramesOnInteraction(): void {
   const options = { capture: true, passive: true } as const;
   const events = ['pointerdown', 'keydown', 'wheel', 'scroll', 'touchmove'] as const;
   for (const name of events) document.addEventListener(name, arm, options);
-  document.addEventListener('scroll', onScroll, options);
   const endWindow = (): void => {
     if (frame !== 0) cancelAnimationFrame(frame);
     frame = 0;
@@ -383,7 +380,6 @@ function sampleFramesOnInteraction(): void {
   document.addEventListener('visibilitychange', onVisibility);
   stopFns.push(() => {
     for (const name of events) document.removeEventListener(name, arm, options);
-    document.removeEventListener('scroll', onScroll, options);
     document.removeEventListener('visibilitychange', onVisibility);
     endWindow();
   });
@@ -534,8 +530,11 @@ function tick(): void {
 }
 
 function startTicks(): void {
-  // A first sample soon after the start, then every 15 s.
+  // A first sample soon after the start, then every 15 s; early flush so short reloads persist.
   const first = setTimeout(tick, 1_000);
+  const earlyFlush = setTimeout(() => {
+    void flushPerfSession();
+  }, EARLY_FLUSH_MS);
   const timer = setInterval(tick, TICK_MS);
   let flushIdle: number | undefined;
   const flushTimer = setInterval(() => {
@@ -556,13 +555,21 @@ function startTicks(): void {
     push({ t: perfNow(), k: 'vis', n: hidden ? 'hidden' : 'visible', s: screen });
     if (hidden) void flushPerfSession();
   };
+  const onPageHide = (): void => {
+    void flushPerfSession();
+  };
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('beforeunload', onPageHide);
   stopFns.push(() => {
     clearTimeout(first);
+    clearTimeout(earlyFlush);
     clearInterval(timer);
     clearInterval(flushTimer);
     if (flushIdle !== undefined) cancelIdleCallback(flushIdle);
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('beforeunload', onPageHide);
   });
 }
 
@@ -613,14 +620,15 @@ async function withStore<T>(
 }
 
 let flushing: Promise<void> | undefined;
-let lastFlushedEntries = -1;
+let lastFlushedTotal = -1;
 
 /** Writes the current session (its newest entries) to IndexedDB. */
 export async function flushPerfSession(): Promise<void> {
   const current = session;
   if (!current) return;
   if (flushing) return flushing;
-  if (current.entries.length === lastFlushedEntries) return;
+  const totalRecorded = current.entries.length + current.droppedEntries;
+  if (totalRecorded === lastFlushedTotal) return;
   const started = performance.now();
   current.durationMs = Math.round(perfNow());
   const copy: PerfSession = { ...current, entries: current.entries.slice() };
@@ -632,7 +640,7 @@ export async function flushPerfSession(): Promise<void> {
     return request;
   })
     .then(() => {
-      lastFlushedEntries = copy.entries.length;
+      lastFlushedTotal = totalRecorded;
       push({
         t: started - origin,
         k: 'span',
@@ -666,21 +674,47 @@ export async function readPerfSessions(): Promise<PerfSession[]> {
 
 export async function clearPerfSessions(): Promise<void> {
   await withStore('readwrite', (store) => store.clear());
-  lastFlushedEntries = -1;
+  lastFlushedTotal = -1;
   if (session) {
     session.entries = [];
     session.droppedEntries = 0;
   }
 }
 
+export function selectPerfSessionsToDelete(
+  stored: readonly Pick<PerfSession, 'id' | 'startedAt' | 'version' | 'entries'>[],
+  currentVersion: string,
+  maxStoredSessions = Math.max(1, KEEP_SESSIONS - 1),
+  maxStoredEntries = MAX_STORED_ENTRIES,
+): string[] {
+  const toDelete: string[] = [];
+  const sameVersion: Pick<PerfSession, 'id' | 'startedAt' | 'version' | 'entries'>[] = [];
+  for (const item of stored) {
+    // Drop logs from earlier app versions on upgrade while preserving current-version sessions.
+    if (item.version !== currentVersion) {
+      toDelete.push(item.id);
+    } else {
+      sameVersion.push(item);
+    }
+  }
+  sameVersion.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
+  let keptEntries = 0;
+  sameVersion.forEach((item, index) => {
+    if (index >= maxStoredSessions || keptEntries + item.entries.length > maxStoredEntries) {
+      toDelete.push(item.id);
+      return;
+    }
+    keptEntries += item.entries.length;
+  });
+  return toDelete;
+}
+
 async function pruneSessions(): Promise<void> {
   const stored = (await withStore<PerfSession[]>('readonly', (store) => store.getAll())) ?? [];
-  const old = stored
-    .sort((left, right) => left.startedAt.localeCompare(right.startedAt))
-    .slice(0, Math.max(0, stored.length - (KEEP_SESSIONS - 1)));
-  if (old.length === 0) return;
+  const toDelete = selectPerfSessionsToDelete(stored, RELEASE_VERSION);
+  if (toDelete.length === 0) return;
   await withStore('readwrite', (store) => {
-    for (const item of old) store.delete(item.id);
+    for (const id of toDelete) store.delete(id);
     return undefined;
   });
 }
@@ -699,7 +733,7 @@ export function startPerfCollector(logOrigin: number): void {
   if (session) return;
   origin = logOrigin;
   lastTickAt = 0;
-  lastFlushedEntries = -1;
+  lastFlushedTotal = -1;
   screen = screenOf(window.location.hash);
   session = {
     id: `${new Date()

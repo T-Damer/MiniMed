@@ -1,4 +1,5 @@
 import {
+  USER_LIBRARY_NOTES_FOLDER_ID,
   type UserLibraryDocument,
   type UserLibraryExampleSlot,
   type UserLibraryFileKind,
@@ -67,7 +68,12 @@ export function sortLibraryEntries(
 ): readonly LibraryEntry[] {
   const byTitle = (left: LibraryEntry, right: LibraryEntry): number =>
     libraryEntryTitle(left).localeCompare(libraryEntryTitle(right), 'ru-RU');
+  const isNotesFolder = (entry: LibraryEntry): boolean =>
+    entry.kind === 'folder' && entry.folder?.id === USER_LIBRARY_NOTES_FOLDER_ID;
   return entries.toSorted((left, right) => {
+    // Keep «Заметки» pinned at the top of «Мои файлы» for quick clinical access.
+    const notesDiff = Number(isNotesFolder(right)) - Number(isNotesFolder(left));
+    if (notesDiff !== 0) return notesDiff;
     if (mode === 'name') return byTitle(left, right);
     if (mode === 'type') {
       return libraryEntryRank(left) - libraryEntryRank(right) || byTitle(left, right);

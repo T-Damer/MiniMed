@@ -24,41 +24,102 @@ function withoutMotion(): boolean {
   return motionMs(1) === 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Coalesce scroll checks so fast 120 Hz flings never trigger forced layout on every frame. */
+const SCROLL_CHECK_THROTTLE_MS = 140;
+/** Re-measure document scrollHeight at most twice per second when showAfterScreens is set. */
+const SCROLL_HEIGHT_TTL_MS = 500;
+
 /** Shared scroll-to-top control, fixed above the bottom navigation at the right edge. */
 export function ScrollTop(props: ScrollTopProps): JSX.Element {
   const [far, setFar] = createSignal(false);
   const [mounted, setMounted] = createSignal(false);
   const [shown, setShown] = createSignal(false);
 
+  let cachedWindowHeight = typeof window === 'undefined' ? 800 : window.innerHeight;
+  let cachedScrollHeight = 0;
+  let scrollHeightMeasuredAt = 0;
+
   const scrolledFar = (): boolean => {
     const scroller = props.scroller?.();
-    const height = scroller?.clientHeight ?? window.innerHeight;
-    const top = scroller?.scrollTop ?? window.scrollY;
+    const height = scroller ? scroller.clientHeight : cachedWindowHeight;
+    const top = scroller ? scroller.scrollTop : window.scrollY;
     const distance = props.showAfterScreens;
     if (distance === undefined) return top > height * SHOW_AFTER_SCREENS;
     if (top <= 0) return false;
     // A short feed can reach its end before it has moved even half a screen.
-    const scrollHeight = scroller?.scrollHeight ?? document.documentElement.scrollHeight;
+    const now = performance.now();
+    let scrollHeight: number;
+    if (scroller) {
+      scrollHeight = scroller.scrollHeight;
+    } else {
+      if (now - scrollHeightMeasuredAt > SCROLL_HEIGHT_TTL_MS || cachedScrollHeight <= 0) {
+        cachedScrollHeight = document.documentElement.scrollHeight;
+        scrollHeightMeasuredAt = now;
+      }
+      scrollHeight = cachedScrollHeight;
+    }
     return top > Math.min(height * distance, Math.max(0, (scrollHeight - height) / 2));
   };
 
   onMount(() => {
     let frame: number | undefined;
-    const check = (): void => {
-      if (frame !== undefined) return;
-      frame = requestAnimationFrame(() => {
-        frame = undefined;
-        setFar(scrolledFar());
-      });
+    let throttleTimer: number | undefined;
+    let lastCheckedAt = 0;
+    const runCheck = (): void => {
+      frame = undefined;
+      lastCheckedAt = performance.now();
+      setFar(scrolledFar());
+    };
+    const schedule = (): void => {
+      if (frame !== undefined || throttleTimer !== undefined) return;
+      const elapsed = performance.now() - lastCheckedAt;
+      if (elapsed >= SCROLL_CHECK_THROTTLE_MS) {
+        frame = requestAnimationFrame(runCheck);
+      } else {
+        throttleTimer = window.setTimeout(() => {
+          throttleTimer = undefined;
+          if (frame === undefined) frame = requestAnimationFrame(runCheck);
+        }, SCROLL_CHECK_THROTTLE_MS - elapsed);
+      }
+    };
+    const onScroll = (event: Event): void => {
+      const target = event.target;
+      const scroller = props.scroller?.();
+      if (scroller) {
+        if (target !== scroller) return;
+      } else if (
+        target !== document &&
+        target !== document.documentElement &&
+        target !== document.body &&
+        target !== window
+      ) {
+        return;
+      }
+      schedule();
+    };
+    const onResize = (): void => {
+      cachedWindowHeight = window.innerHeight;
+      scrollHeightMeasuredAt = 0;
+      schedule();
+    };
+    const onScrollEnd = (): void => {
+      if (throttleTimer !== undefined) {
+        window.clearTimeout(throttleTimer);
+        throttleTimer = undefined;
+      }
+      if (frame === undefined) frame = requestAnimationFrame(runCheck);
     };
     // Capture: a full-screen reader scrolls inside itself and its scroll events do not bubble.
-    document.addEventListener('scroll', check, { capture: true, passive: true });
-    window.addEventListener('resize', check, { passive: true });
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('scrollend', onScrollEnd, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
     setFar(scrolledFar());
     onCleanup(() => {
-      document.removeEventListener('scroll', check, { capture: true });
-      window.removeEventListener('resize', check);
+      document.removeEventListener('scroll', onScroll, { capture: true });
+      window.removeEventListener('scrollend', onScrollEnd);
+      window.removeEventListener('resize', onResize);
       if (frame !== undefined) cancelAnimationFrame(frame);
+      if (throttleTimer !== undefined) window.clearTimeout(throttleTimer);
     });
   });
 

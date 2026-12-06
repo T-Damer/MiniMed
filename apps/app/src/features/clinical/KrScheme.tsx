@@ -1,10 +1,10 @@
 import type { CompiledKrBriefing, KrSchemeSection, MedicalSection } from '@localmed/contracts';
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { Button } from '@/components/Button';
 import { HorizontalScroller } from '@/components/HorizontalScroller';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { KrTreatmentMap } from '@/features/clinical/KrTreatmentMap';
-import { clinicalRecommendationSourceUrl } from '@/features/modules/clinical-registry-links';
+import { afterLayersClosed } from '@/state/history-layer';
 import '@/features/clinical/kr-briefing-panel.css';
 
 export function KrScheme(props: {
@@ -13,8 +13,17 @@ export function KrScheme(props: {
   renderText: (text: string) => JSX.Element;
   openReference: (name: string, id?: string | null) => void;
   onOpenSource: (anchor: string) => void;
+  /** Controlled modal state when opened from the briefing icon-button row. */
+  open?: boolean;
+  onClose?: () => void;
 }) {
-  const [open, setOpen] = createSignal(false);
+  const [internalOpen, setInternalOpen] = createSignal(false);
+  const controlled = () => props.open !== undefined;
+  const isOpen = () => (controlled() ? Boolean(props.open) : internalOpen());
+  const close = (): void => {
+    if (controlled()) props.onClose?.();
+    else setInternalOpen(false);
+  };
   const [index, setIndex] = createSignal(0);
   const stages = createMemo(() => {
     const b = props.briefing;
@@ -37,6 +46,15 @@ export function KrScheme(props: {
         sources: b.schemeSections?.filter((section) => section.stage === stage.id) ?? [],
       }))
       .filter((stage) => stage.items.length || stage.sources.length);
+  });
+  createEffect(() => {
+    if (!isOpen()) return;
+    setIndex(
+      Math.max(
+        0,
+        stages().findIndex((stage) => stage.id === 'treatment'),
+      ),
+    );
   });
   const current = () => stages()[index()];
   const items = createMemo(() => {
@@ -77,25 +95,27 @@ export function KrScheme(props: {
     const target = normalize(source.sourceTitle);
     return props.sections.find((section) => normalize(section.title) === target)?.anchor;
   };
+  const jumpToAnchor = (anchor: string): void => {
+    close();
+    // Wait until OverlayDialog releases body scroll lock and pops its history layer; otherwise
+    // history.back() triggers reader-jump-history restore and snaps scroll back to the top.
+    afterLayersClosed(() => {
+      props.onOpenSource(anchor);
+    });
+  };
   return (
     <>
-      <Button
-        class="kr-scheme__trigger"
-        aria-haspopup="dialog"
-        aria-expanded={open()}
-        onClick={() => {
-          setIndex(
-            Math.max(
-              0,
-              stages().findIndex((stage) => stage.id === 'treatment'),
-            ),
-          );
-          setOpen(true);
-        }}
-      >
-        Схемы
-      </Button>
-      <OverlayDialog open={open()} title="Схемы" onClose={() => setOpen(false)}>
+      <Show when={!controlled()}>
+        <Button
+          class="kr-scheme__trigger"
+          aria-haspopup="dialog"
+          aria-expanded={isOpen()}
+          onClick={() => setInternalOpen(true)}
+        >
+          Схемы
+        </Button>
+      </Show>
+      <OverlayDialog open={isOpen()} title="Схемы" onClose={close}>
         <p class="kr-scheme__title">{props.briefing.title}</p>
         <HorizontalScroller
           viewportClass="kr-scheme__viewport"
@@ -148,21 +168,22 @@ export function KrScheme(props: {
                   renderText={props.renderText}
                   onOpenSource={(title) => {
                     const anchor = sourceAnchor({ sourceTitle: title });
-                    if (anchor) {
-                      setOpen(false);
-                      props.onOpenSource(anchor);
-                    }
+                    if (anchor) jumpToAnchor(anchor);
                   }}
                   hasSource={(title) => Boolean(sourceAnchor({ sourceTitle: title }))}
                 />
               </Show>
-              <For each={references()}>
-                {(link) => (
-                  <Button onClick={() => props.openReference(link.canonical, link.targetId)}>
-                    {link.canonical}
-                  </Button>
-                )}
-              </For>
+              <Show when={references().length > 0}>
+                <div class="kr-scheme__references">
+                  <For each={references()}>
+                    {(link) => (
+                      <Button onClick={() => props.openReference(link.canonical, link.targetId)}>
+                        {link.canonical}
+                      </Button>
+                    )}
+                  </For>
+                </div>
+              </Show>
               <For each={stage().sources}>
                 {(source) => {
                   const [expanded, setExpanded] = createSignal(false);
@@ -178,28 +199,13 @@ export function KrScheme(props: {
                             <div class="kr-scheme__excerpt">{props.renderText(paragraph)}</div>
                           )}
                         </For>
-                        <For each={source.links}>
-                          {(link) => (
-                            <a
-                              class="kr-scheme__reference"
-                              href={link.href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              {link.title}
-                            </a>
-                          )}
-                        </For>
                         <Show when={sourceAnchor(source)}>
                           {(anchor) => (
-                            <Button
-                              onClick={() => {
-                                setOpen(false);
-                                props.onOpenSource(anchor());
-                              }}
-                            >
-                              К разделу рекомендации
-                            </Button>
+                            <div class="kr-scheme__source-action">
+                              <Button onClick={() => jumpToAnchor(anchor())}>
+                                К разделу рекомендации
+                              </Button>
+                            </div>
                           )}
                         </Show>
                       </Show>
@@ -208,13 +214,6 @@ export function KrScheme(props: {
                 }}
               </For>
             </section>
-          )}
-        </Show>
-        <Show when={clinicalRecommendationSourceUrl(props.briefing.krId)}>
-          {(url) => (
-            <a class="kr-scheme__registry" href={url()} target="_blank" rel="noopener noreferrer">
-              Открыть КР на сайте Минздрава
-            </a>
           )}
         </Show>
       </OverlayDialog>

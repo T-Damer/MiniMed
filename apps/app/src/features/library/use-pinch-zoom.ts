@@ -190,9 +190,14 @@ export function usePinchZoom(options: PinchZoomOptions = {}): PinchZoomControls 
       scale = PINCH_ZOOM_MIN;
       translateX = 0;
       translateY = 0;
-      content.style.transform = '';
-      content.style.transformOrigin = '';
-      if (expandScrollPort) clearScrollPort();
+      if (expandScrollPort) {
+        content.style.transform = '';
+        content.style.transformOrigin = '';
+        clearScrollPort();
+      } else {
+        content.style.transformOrigin = '0 0';
+        content.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
+      }
       setScaleSignal(PINCH_ZOOM_MIN);
       syncAffordances();
       return;
@@ -202,7 +207,7 @@ export function usePinchZoom(options: PinchZoomOptions = {}): PinchZoomControls 
       content.style.transform = `scale(${scale})`;
     } else {
       content.style.transformOrigin = '0 0';
-      content.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+      content.style.transform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale})`;
     }
     setScaleSignal(scale);
     syncAffordances();
@@ -228,6 +233,11 @@ export function usePinchZoom(options: PinchZoomOptions = {}): PinchZoomControls 
   /** Zoom to `nextScale` with the content point `at` staying under `client`. */
   const placeAt = (at: PinchPoint, nextScale: number, client: PinchPoint): void => {
     if (!root) return;
+    if (resetTimer !== undefined) {
+      window.clearTimeout(resetTimer);
+      resetTimer = undefined;
+      if (content) content.style.transition = '';
+    }
     const next = clampPinchScale(nextScale);
     if (expandScrollPort) {
       if (scale <= PINCH_ZOOM_MIN + 0.001) measureNatural();
@@ -514,19 +524,17 @@ export function usePinchZoom(options: PinchZoomOptions = {}): PinchZoomControls 
       window.clearTimeout(resetTimer);
       resetTimer = undefined;
     }
-    if (resetOptions?.animated) {
-      content.style.transition = 'transform 200ms ease';
+    if (resetOptions?.animated && !expandScrollPort && !prefersReducedMotion()) {
+      content.style.transition = 'transform 180ms ease-out';
       scale = PINCH_ZOOM_MIN;
       translateX = 0;
       translateY = 0;
-      content.style.transform = expandScrollPort
-        ? `scale(${PINCH_ZOOM_MIN})`
-        : `translate(0px, 0px) scale(${PINCH_ZOOM_MIN})`;
+      content.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
       resetTimer = window.setTimeout(() => {
         if (content) content.style.transition = '';
         resetTimer = undefined;
         applyTransform();
-      }, 200);
+      }, 190);
       setScaleSignal(PINCH_ZOOM_MIN);
       syncAffordances();
       return;

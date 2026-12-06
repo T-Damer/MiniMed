@@ -49,6 +49,10 @@ export function DocumentModulePointer(props: DocumentModulePointerProps): JSX.El
             : 0);
         const canInstall = () =>
           resolution().state === 'available' && Boolean(props.onInstallModulePointer);
+        const canRetryInstalled = () =>
+          resolution().state === 'installed' &&
+          Boolean(props.modulePointerInstallError) &&
+          Boolean(props.onInstallModulePointer);
         return (
           <section
             class="document-module-pointer"
@@ -67,7 +71,9 @@ export function DocumentModulePointer(props: DocumentModulePointerProps): JSX.El
                     resolution().state === 'unavailable'
                       ? 'Полный документ пока недоступен'
                       : resolution().state === 'installed'
-                        ? 'Подключаем полный документ…'
+                        ? props.modulePointerInstallError
+                          ? 'Полный документ недоступен'
+                          : 'Подключаем полный документ…'
                         : 'Полный документ доступен после загрузки'
                   }
                 >
@@ -101,6 +107,30 @@ export function DocumentModulePointer(props: DocumentModulePointerProps): JSX.El
                     Минздрав
                   </a>
                 )}
+              </Show>
+              <Show when={canRetryInstalled()}>
+                <button
+                  type="button"
+                  class="document-module-pointer__action"
+                  classList={{
+                    'document-module-pointer__action--pending': props.modulePointerPending,
+                  }}
+                  aria-label="Повторить подключение набора"
+                  disabled={props.modulePointerPending}
+                  onClick={() => void props.onInstallModulePointer?.()}
+                >
+                  <AppGlyph
+                    name="refresh"
+                    class={`document-module-pointer__action-icon${
+                      props.modulePointerPending === true
+                        ? ' document-module-pointer__action-icon--spinning'
+                        : ''
+                    }`}
+                  />
+                  <span class="document-module-pointer__action-label">
+                    {props.modulePointerPending ? 'Подключаем…' : 'Повторить'}
+                  </span>
+                </button>
               </Show>
               <Show when={canInstall()}>
                 <button

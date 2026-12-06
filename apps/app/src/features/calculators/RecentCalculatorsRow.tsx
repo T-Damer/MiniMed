@@ -13,9 +13,10 @@ export function RecentCalculatorsRow(props: {
     <Show when={props.calculators.length > 0}>
       <nav
         class="recent-calculators"
-        aria-label="Недавние калькуляторы"
+        aria-label="История калькуляторов"
         data-testid="recent-calculators"
       >
+        <span class="recent-calculators__label">История</span>
         <div class="scroll-strip">
           <ul ref={setStrip} class="recent-calculators__list">
             <For each={props.calculators}>

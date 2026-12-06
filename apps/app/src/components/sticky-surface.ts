@@ -37,8 +37,12 @@ function flushStickyEntries(): void {
   }> = [];
   // Phase 1 (reads only): measure every visible sticky surface before any DOM class mutation.
   for (const entry of activeEntries) {
-    // Keep-alive panes stay mounted while hidden; skip their layout reads completely at 120 Hz.
-    if (entry.view && !entry.view.classList.contains('active')) {
+    // Keep-alive panes and reader underlays stay mounted while hidden; skip layout reads at 120 Hz.
+    if (
+      entry.view &&
+      (!entry.view.classList.contains('active') ||
+        entry.view.classList.contains('app-view--reader-underlay'))
+    ) {
       if (entry.stuck) {
         const hiddenNode = entry.element();
         if (hiddenNode) toApply.push({ node: hiddenNode, entry, stuck: false });
@@ -85,7 +89,19 @@ function attachSharedListeners(): void {
   window.addEventListener('resize', invalidateStickyTop, { passive: true });
   window.visualViewport?.addEventListener('resize', invalidateStickyTop, { passive: true });
   if (typeof MutationObserver !== 'undefined') {
-    rootClassObserver = new MutationObserver(invalidateStickyTop);
+    const IGNORED_ROOT_CLASSES = new Set(['app-chrome-hidden', 'ui-using-pointer']);
+    const structuralRootClass = (): string =>
+      Array.from(document.documentElement.classList)
+        .filter((name) => !IGNORED_ROOT_CLASSES.has(name))
+        .sort()
+        .join(' ');
+    let lastRootClass = structuralRootClass();
+    rootClassObserver = new MutationObserver(() => {
+      const next = structuralRootClass();
+      if (next === lastRootClass) return;
+      lastRootClass = next;
+      invalidateStickyTop();
+    });
     rootClassObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['class'],

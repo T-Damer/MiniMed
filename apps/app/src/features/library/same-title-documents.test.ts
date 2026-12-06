@@ -53,4 +53,20 @@ describe('sameTitleDocuments', () => {
       ),
     ).toEqual(['ref.krasota.schizo', 'core.catalog.pointer.kr.rf.700_1-abc']);
   });
+
+  it('matches allmed documents whose Latin shortTitle differs from the Cyrillic title', () => {
+    const documents = [
+      {
+        id: 'drug.theraflu',
+        title: 'Терафлю',
+        shortTitle: 'Theraflu',
+        sourceType: 'allmed_reference',
+        metadata: {},
+      },
+      doc('ref.theraflu', 'Терафлю'),
+    ] as const;
+    expect(sameTitleDocuments(documents, documents[1]).map((item) => item.id)).toEqual([
+      'drug.theraflu',
+    ]);
+  });
 });

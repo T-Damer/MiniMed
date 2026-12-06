@@ -21,16 +21,42 @@
 
 .page-hero-video-layer--visible {
   display: block;
+  animation: page-hero-video-in var(--motion-base, 180ms) var(--motion-ease-out, ease-out) both;
 }
 
-.page-hero-video {
+@keyframes page-hero-video-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.page-hero-video__poster,
+.page-hero-video__shader {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center 48%;
-  opacity: 0.92;
   pointer-events: none;
+}
+
+.page-hero-video__poster {
+  opacity: 0.92;
+}
+
+.page-hero-video__shader {
+  opacity: 0;
+  transition: opacity var(--motion-slow, 240ms) var(--motion-ease-out, ease-out);
+}
+
+.page-hero-video__shader--ready {
+  opacity: 0.92;
 }
 
 @media (orientation: landscape) and (min-width: 640px) and (max-height: 550px) {

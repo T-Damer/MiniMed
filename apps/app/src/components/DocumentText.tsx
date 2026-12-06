@@ -7,6 +7,7 @@ import {
   For,
   type JSX,
   lazy,
+  onMount,
   Show,
   Suspense,
 } from 'solid-js';
@@ -20,8 +21,11 @@ import { HorizontalScroller } from '@/components/HorizontalScroller';
 import { stripKnownHtmlMarkup } from '@/components/html-markup';
 import { createLineClamp } from '@/components/line-clamp';
 import { useInlinePreviewBounds } from '@/components/useInlinePreviewBounds';
+import { findAssessmentBySlug } from '@/features/assessments/assessment-catalog';
 import { openAssessment } from '@/features/assessments/assessment-links';
+import { assessmentPath } from '@/features/assessments/assessment-routing';
 import { openCalculator } from '@/features/calculators/calculator-links';
+import { findCalculator } from '@/features/calculators/calculator-registry';
 import {
   type LoadedInlineDocumentPreview,
   loadInlineDocumentPreview,
@@ -48,6 +52,7 @@ import { openClinicalTabInBackground } from '@/state/clinical-tabs';
 import { openDocumentOverlay } from '@/state/document-navigation';
 import { buildOfficialDocumentHash } from '@/state/document-route';
 import { requestFloatingWindow } from '@/state/floating-windows';
+import { openExternalUrl } from '@/state/native-system-ui';
 import { useHistoryLayer } from '@/state/use-history-layer';
 
 import '@/components/menu-owner.css';
@@ -253,7 +258,7 @@ function PreviewOpenButton(props: {
   );
 }
 
-function InlineDocumentLink(props: {
+interface InlineDocumentLinkProps {
   readonly segment: LinkedDocumentSegment;
   readonly onOpen: (documentId: string) => void;
   readonly core?: MedicalCore | undefined;
@@ -267,7 +272,58 @@ function InlineDocumentLink(props: {
   readonly rangeOffset: number;
   readonly opening?: string | undefined;
   readonly closing?: string | undefined;
-}): JSX.Element {
+}
+
+/**
+ * Mounts only a lightweight button until the user actually taps a link: a long clinical
+ * recommendation can hold 100+ inline links, so deferring Kobalte Popover + history-layer wiring
+ * until first interaction eliminates eager popover mount cost during reader open and scrolling.
+ */
+function InlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element {
+  const [engaged, setEngaged] = createSignal(false);
+  return (
+    <Show
+      when={engaged()}
+      fallback={
+        <span class="document-inline-preview">
+          <InlineLinkFrame
+            {...props}
+            closing={props.closing}
+            closingRangeOffset={(props.rangeOffset ?? 0) + props.segment.value.length}
+          >
+            <button
+              type="button"
+              class="document-inline-link"
+              aria-expanded={false}
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setEngaged(true);
+              }}
+            >
+              <HighlightedLabel
+                text={props.segment.value}
+                query={props.query}
+                exactQuery={props.exactQuery}
+                fuzzyQuery={props.fuzzyQuery}
+                highlightClass={props.highlightClass}
+                ranges={props.ranges}
+                unitId={props.unitId}
+                activeStart={props.activeStart}
+                rangeOffset={props.rangeOffset}
+              />
+            </button>
+          </InlineLinkFrame>
+        </span>
+      }
+    >
+      <EngagedInlineDocumentLink {...props} />
+    </Show>
+  );
+}
+
+function EngagedInlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element {
   const [open, setOpen] = createSignal(false);
   const [previewCard, setPreviewCard] = createSignal<HTMLElement>();
   const [choice, setChoice] = createSignal('');
@@ -356,6 +412,13 @@ function InlineDocumentLink(props: {
       }
     }
   };
+
+  onMount(() => {
+    // Wait until the triggering click finishes bubbling so Kobalte does not treat it as outside.
+    queueMicrotask(() => {
+      void activate();
+    });
+  });
 
   return (
     <Popover
@@ -659,6 +722,463 @@ function AtcInlineLink(props: {
   );
 }
 
+interface InlineExternalUrlLinkProps {
+  readonly href: string;
+  readonly label?: string | undefined;
+  readonly value: string;
+  readonly query?: string | undefined;
+  readonly exactQuery?: boolean | undefined;
+  readonly fuzzyQuery?: boolean | undefined;
+  readonly highlightClass?: string | undefined;
+  readonly ranges?: readonly TextRange[] | undefined;
+  readonly unitId?: string | undefined;
+  readonly activeStart?: number | undefined;
+  readonly rangeOffset?: number | undefined;
+}
+
+function EngagedInlineExternalUrlLink(props: InlineExternalUrlLinkProps): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const [previewCard, setPreviewCard] = createSignal<HTMLElement>();
+  useInlinePreviewBounds(open, previewCard, () => setOpen(false));
+  useHistoryLayer(open, () => setOpen(false));
+  const title = () => props.label ?? externalUrlLabel(props.href);
+
+  onMount(() => {
+    queueMicrotask(() => setOpen(true));
+  });
+
+  const openInBrowser = () => {
+    setOpen(false);
+    void openExternalUrl(props.href);
+  };
+
+  const copyHref = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(props.href).then(
+        () => toast('Ссылка скопирована'),
+        () => undefined,
+      );
+    }
+  };
+
+  return (
+    <Popover
+      open={open()}
+      onOpenChange={(value) => setOpen(value)}
+      placement="bottom-start"
+      gutter={7}
+      flip
+      slide
+      fitViewport
+      overflowPadding={8}
+    >
+      <Popover.Anchor as="span" class="document-inline-preview">
+        <button
+          type="button"
+          class="document-inline-link document-inline-link--flow"
+          classList={{ 'document-inline-link--open': open() }}
+          aria-expanded={open()}
+          aria-haspopup="dialog"
+          title={props.href}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <HighlightedLabel
+            text={title()}
+            query={props.query}
+            exactQuery={props.exactQuery}
+            fuzzyQuery={props.fuzzyQuery}
+            highlightClass={props.highlightClass}
+            ranges={
+              !props.label && externalUrlLabel(props.href) === props.value
+                ? props.ranges
+                : undefined
+            }
+            unitId={props.unitId}
+            activeStart={props.activeStart}
+            rangeOffset={props.rangeOffset}
+          />
+        </button>
+      </Popover.Anchor>
+      <Popover.Portal>
+        <Popover.Content
+          ref={setPreviewCard}
+          class="document-inline-preview__card"
+          aria-label={title()}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          <div class="document-inline-preview__header">
+            <div class="document-inline-preview__heading">
+              <strong class="document-inline-preview__title">{title()}</strong>
+              <span class="document-inline-preview__actions">
+                <button
+                  type="button"
+                  class="document-inline-preview__open"
+                  aria-label="Скопировать ссылку"
+                  title="Скопировать ссылку"
+                  onClick={copyHref}
+                >
+                  <AppGlyph name="copy" class="document-inline-preview__open-icon" />
+                </button>
+                <PreviewOpenButton
+                  label={title()}
+                  title="Открыть во внутреннем браузере"
+                  onOpen={openInBrowser}
+                />
+              </span>
+            </div>
+          </div>
+          <p class="document-inline-preview__definition">{props.href}</p>
+          <p class="document-inline-preview__source">
+            Внешняя ссылка · откроется во внутреннем браузере
+          </p>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover>
+  );
+}
+
+function InlineExternalUrlLink(props: InlineExternalUrlLinkProps): JSX.Element {
+  const [engaged, setEngaged] = createSignal(false);
+  const title = () => props.label ?? externalUrlLabel(props.href);
+  return (
+    <Show
+      when={engaged()}
+      fallback={
+        <span class="document-inline-preview">
+          <button
+            type="button"
+            class="document-inline-link document-inline-link--flow"
+            aria-expanded={false}
+            aria-haspopup="dialog"
+            title={props.href}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setEngaged(true);
+            }}
+          >
+            <HighlightedLabel
+              text={title()}
+              query={props.query}
+              exactQuery={props.exactQuery}
+              fuzzyQuery={props.fuzzyQuery}
+              highlightClass={props.highlightClass}
+              ranges={
+                !props.label && externalUrlLabel(props.href) === props.value
+                  ? props.ranges
+                  : undefined
+              }
+              unitId={props.unitId}
+              activeStart={props.activeStart}
+              rangeOffset={props.rangeOffset}
+            />
+          </button>
+        </span>
+      }
+    >
+      <EngagedInlineExternalUrlLink {...props} />
+    </Show>
+  );
+}
+
+interface InlineToolLinkProps {
+  readonly kind: 'assessment' | 'calculator';
+  readonly slug: string;
+  readonly value: string;
+  readonly opening?: string | undefined;
+  readonly closing?: string | undefined;
+  readonly query?: string | undefined;
+  readonly exactQuery?: boolean | undefined;
+  readonly fuzzyQuery?: boolean | undefined;
+  readonly highlightClass?: string | undefined;
+  readonly ranges?: readonly TextRange[] | undefined;
+  readonly unitId?: string | undefined;
+  readonly activeStart?: number | undefined;
+  readonly rangeOffset?: number | undefined;
+}
+
+function EngagedInlineToolLink(props: InlineToolLinkProps): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const [previewCard, setPreviewCard] = createSignal<HTMLElement>();
+  useInlinePreviewBounds(open, previewCard, () => setOpen(false));
+  useHistoryLayer(open, () => setOpen(false));
+
+  const info = createMemo(() => {
+    if (props.kind === 'assessment') {
+      const entry = findAssessmentBySlug(props.slug);
+      return {
+        title: entry?.title ?? props.value,
+        description: entry?.description,
+        kindLabel: 'Опросник',
+        route: entry
+          ? assessmentPath(entry.bankId, entry.slug)
+          : `#/assessments/${encodeURIComponent(props.slug)}`,
+      };
+    }
+    const entry = findCalculator(props.slug);
+    return {
+      title: entry?.title ?? props.value,
+      description: entry?.summary,
+      kindLabel: 'Калькулятор',
+      route: `#/calculators/${encodeURIComponent(props.slug)}`,
+    };
+  });
+
+  onMount(() => {
+    queueMicrotask(() => setOpen(true));
+  });
+
+  const openFull = () => {
+    setOpen(false);
+    if (props.kind === 'assessment') openAssessment(props.slug);
+    else openCalculator(props.slug);
+  };
+
+  const openFloating = () => {
+    setOpen(false);
+    requestFloatingWindow(
+      info().route,
+      props.kind === 'assessment' ? 'assessments' : 'calculators',
+    );
+  };
+
+  return (
+    <Popover
+      open={open()}
+      onOpenChange={(value) => setOpen(value)}
+      placement="bottom-start"
+      gutter={7}
+      flip
+      slide
+      fitViewport
+      overflowPadding={8}
+    >
+      <Popover.Anchor as="span" class="document-inline-preview">
+        <InlineLinkFrame
+          {...props}
+          closingRangeOffset={(props.rangeOffset ?? 0) + props.value.length}
+        >
+          <button
+            type="button"
+            class={`document-inline-link document-inline-tool-link ${props.kind}-inline-link`}
+            classList={{ 'document-inline-link--open': open() }}
+            aria-expanded={open()}
+            aria-haspopup="dialog"
+            onClick={() => setOpen((value) => !value)}
+          >
+            <HighlightedLabel
+              text={props.value}
+              query={props.query}
+              exactQuery={props.exactQuery}
+              fuzzyQuery={props.fuzzyQuery}
+              highlightClass={props.highlightClass}
+              ranges={props.ranges}
+              unitId={props.unitId}
+              activeStart={props.activeStart}
+              rangeOffset={props.rangeOffset}
+            />
+          </button>
+        </InlineLinkFrame>
+      </Popover.Anchor>
+      <Popover.Portal>
+        <Popover.Content
+          ref={setPreviewCard}
+          class="document-inline-preview__card"
+          aria-label={info().title}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          <div class="document-inline-preview__header">
+            <div class="document-inline-preview__heading">
+              <strong class="document-inline-preview__title">{info().title}</strong>
+              <span class="document-inline-preview__actions">
+                <button
+                  type="button"
+                  class="document-inline-preview__open"
+                  aria-label={`Маленькое окно: ${info().title}`}
+                  title="Маленькое окно"
+                  onClick={openFloating}
+                >
+                  <AppGlyph name="frame-corners" class="document-inline-preview__open-icon" />
+                </button>
+                <PreviewOpenButton label={info().title} onOpen={openFull} />
+              </span>
+            </div>
+          </div>
+          <Show when={info().description}>
+            {(description) => <ClampedDefinition text={description()} />}
+          </Show>
+          <p class="document-inline-preview__source">{info().kindLabel}</p>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover>
+  );
+}
+
+function InlineToolLink(props: InlineToolLinkProps): JSX.Element {
+  const [engaged, setEngaged] = createSignal(false);
+  return (
+    <Show
+      when={engaged()}
+      fallback={
+        <span class="document-inline-preview">
+          <InlineLinkFrame
+            {...props}
+            closingRangeOffset={(props.rangeOffset ?? 0) + props.value.length}
+          >
+            <button
+              type="button"
+              class={`document-inline-link document-inline-tool-link ${props.kind}-inline-link`}
+              aria-expanded={false}
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setEngaged(true);
+              }}
+            >
+              <HighlightedLabel
+                text={props.value}
+                query={props.query}
+                exactQuery={props.exactQuery}
+                fuzzyQuery={props.fuzzyQuery}
+                highlightClass={props.highlightClass}
+                ranges={props.ranges}
+                unitId={props.unitId}
+                activeStart={props.activeStart}
+                rangeOffset={props.rangeOffset}
+              />
+            </button>
+          </InlineLinkFrame>
+        </span>
+      }
+    >
+      <EngagedInlineToolLink {...props} />
+    </Show>
+  );
+}
+
+interface InlineReferenceLinkProps {
+  readonly reference: string;
+  readonly displayText: string;
+  readonly onReference: (reference: string) => void;
+  readonly query?: string | undefined;
+  readonly exactQuery?: boolean | undefined;
+  readonly fuzzyQuery?: boolean | undefined;
+  readonly highlightClass?: string | undefined;
+  readonly ranges?: readonly TextRange[] | undefined;
+  readonly unitId?: string | undefined;
+  readonly activeStart?: number | undefined;
+  readonly rangeOffset?: number | undefined;
+}
+
+function EngagedInlineReferenceLink(props: InlineReferenceLinkProps): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const [previewCard, setPreviewCard] = createSignal<HTMLElement>();
+  useInlinePreviewBounds(open, previewCard, () => setOpen(false));
+  useHistoryLayer(open, () => setOpen(false));
+
+  onMount(() => {
+    queueMicrotask(() => setOpen(true));
+  });
+
+  const openRef = () => {
+    setOpen(false);
+    props.onReference(props.reference);
+  };
+
+  return (
+    <Popover
+      open={open()}
+      onOpenChange={(value) => setOpen(value)}
+      placement="bottom-start"
+      gutter={7}
+      flip
+      slide
+      fitViewport
+      overflowPadding={8}
+    >
+      <Popover.Anchor as="span" class="document-inline-preview">
+        <button
+          type="button"
+          class="document-inline-link document-inline-reference"
+          classList={{ 'document-inline-link--open': open() }}
+          aria-expanded={open()}
+          aria-haspopup="dialog"
+          onClick={() => setOpen((value) => !value)}
+        >
+          <HighlightedLabel
+            text={props.displayText}
+            query={props.query}
+            exactQuery={props.exactQuery}
+            fuzzyQuery={props.fuzzyQuery}
+            highlightClass={props.highlightClass}
+            ranges={props.ranges}
+            unitId={props.unitId}
+            activeStart={props.activeStart}
+            rangeOffset={props.rangeOffset}
+          />
+        </button>
+      </Popover.Anchor>
+      <Popover.Portal>
+        <Popover.Content
+          ref={setPreviewCard}
+          class="document-inline-preview__card"
+          aria-label={props.reference}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          <div class="document-inline-preview__header">
+            <div class="document-inline-preview__heading">
+              <strong class="document-inline-preview__title">{props.reference}</strong>
+              <span class="document-inline-preview__actions">
+                <PreviewOpenButton label={props.reference} onOpen={openRef} />
+              </span>
+            </div>
+          </div>
+          <p class="document-inline-preview__source">Ссылка в тексте · открыть поиск по термину</p>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover>
+  );
+}
+
+function InlineReferenceLink(props: InlineReferenceLinkProps): JSX.Element {
+  const [engaged, setEngaged] = createSignal(false);
+  return (
+    <Show
+      when={engaged()}
+      fallback={
+        <span class="document-inline-preview">
+          <button
+            type="button"
+            class="document-inline-link document-inline-reference"
+            aria-expanded={false}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setEngaged(true);
+            }}
+          >
+            <HighlightedLabel
+              text={props.displayText}
+              query={props.query}
+              exactQuery={props.exactQuery}
+              fuzzyQuery={props.fuzzyQuery}
+              highlightClass={props.highlightClass}
+              ranges={props.ranges}
+              unitId={props.unitId}
+              activeStart={props.activeStart}
+              rangeOffset={props.rangeOffset}
+            />
+          </button>
+        </span>
+      }
+    >
+      <EngagedInlineReferenceLink {...props} />
+    </Show>
+  );
+}
+
 function LinkedPlainText(props: {
   readonly text: string;
   readonly query?: string | undefined;
@@ -694,37 +1214,24 @@ function LinkedPlainText(props: {
                   <For each={withTextOffsets(segmentTextWithExternalUrls(atcSegment.value))}>
                     {(urlSegment) =>
                       urlSegment.kind === 'url' ? (
-                        <a
-                          class="document-inline-link document-inline-link--flow"
+                        <InlineExternalUrlLink
                           href={urlSegment.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={urlSegment.href}
-                        >
-                          <HighlightedLabel
-                            text={urlSegment.label ?? externalUrlLabel(urlSegment.href)}
-                            query={props.query}
-                            exactQuery={props.exactQuery}
-                            fuzzyQuery={props.fuzzyQuery}
-                            highlightClass={props.highlightClass}
-                            // A link text or shortened label no longer lines up with the ranges of the
-                            // text as written.
-                            ranges={
-                              !urlSegment.label &&
-                              externalUrlLabel(urlSegment.href) === urlSegment.value
-                                ? props.ranges
-                                : undefined
-                            }
-                            unitId={props.unitId}
-                            activeStart={props.activeStart}
-                            rangeOffset={
-                              (props.rangeOffset ?? 0) +
-                              segment.offset +
-                              atcSegment.offset +
-                              urlSegment.offset
-                            }
-                          />
-                        </a>
+                          label={urlSegment.label}
+                          value={urlSegment.value}
+                          query={props.query}
+                          exactQuery={props.exactQuery}
+                          fuzzyQuery={props.fuzzyQuery}
+                          highlightClass={props.highlightClass}
+                          ranges={props.ranges}
+                          unitId={props.unitId}
+                          activeStart={props.activeStart}
+                          rangeOffset={
+                            (props.rangeOffset ?? 0) +
+                            segment.offset +
+                            atcSegment.offset +
+                            urlSegment.offset
+                          }
+                        />
                       ) : (
                         <QueryHighlightedText
                           text={urlSegment.value.replace(/^#/u, '')}
@@ -751,37 +1258,22 @@ function LinkedPlainText(props: {
             </For>
           );
         }
-        const assessment = segment.kind === 'assessment';
         return (
-          <InlineLinkFrame
-            {...props}
+          <InlineToolLink
+            kind={segment.kind}
+            slug={segment.slug}
+            value={segment.value}
             opening={segment.opening}
             closing={segment.closing}
+            query={props.query}
+            exactQuery={props.exactQuery}
+            fuzzyQuery={props.fuzzyQuery}
+            highlightClass={props.highlightClass}
+            ranges={props.ranges}
+            unitId={props.unitId}
+            activeStart={props.activeStart}
             rangeOffset={(props.rangeOffset ?? 0) + segment.offset}
-            closingRangeOffset={(props.rangeOffset ?? 0) + segment.offset + segment.value.length}
-          >
-            <button
-              type="button"
-              class={`document-inline-link document-inline-tool-link ${segment.kind}-inline-link`}
-              onClick={() =>
-                assessment
-                  ? openAssessment(segment.slug, { preferWindow: true })
-                  : openCalculator(segment.slug, { preferWindow: true })
-              }
-            >
-              <HighlightedLabel
-                text={segment.value}
-                query={props.query}
-                exactQuery={props.exactQuery}
-                fuzzyQuery={props.fuzzyQuery}
-                highlightClass={props.highlightClass}
-                ranges={props.ranges}
-                unitId={props.unitId}
-                activeStart={props.activeStart}
-                rangeOffset={(props.rangeOffset ?? 0) + segment.offset}
-              />
-            </button>
-          </InlineLinkFrame>
+          />
         );
       }}
     </For>
@@ -826,23 +1318,19 @@ function InlineDocumentText(props: {
         const code = /^\(([A-ZА-Я0-9]{4,8})\)$/u.exec(part.value)?.[1];
         const reference = hashtag ?? code;
         return reference && props.onReference ? (
-          <button
-            type="button"
-            class="document-inline-link document-inline-reference"
-            onClick={() => props.onReference?.(reference)}
-          >
-            <HighlightedLabel
-              text={hashtag ?? part.value}
-              query={props.query}
-              exactQuery={props.exactQuery}
-              fuzzyQuery={props.fuzzyQuery}
-              highlightClass={props.highlightClass}
-              ranges={props.ranges}
-              unitId={props.unitId}
-              activeStart={props.activeStart}
-              rangeOffset={(props.rangeOffset ?? 0) + part.offset + (hashtag ? 1 : 0)}
-            />
-          </button>
+          <InlineReferenceLink
+            reference={reference}
+            displayText={hashtag ?? part.value}
+            onReference={props.onReference}
+            query={props.query}
+            exactQuery={props.exactQuery}
+            fuzzyQuery={props.fuzzyQuery}
+            highlightClass={props.highlightClass}
+            ranges={props.ranges}
+            unitId={props.unitId}
+            activeStart={props.activeStart}
+            rangeOffset={(props.rangeOffset ?? 0) + part.offset + (hashtag ? 1 : 0)}
+          />
         ) : (
           <For
             each={withInlineLinkPunctuation(

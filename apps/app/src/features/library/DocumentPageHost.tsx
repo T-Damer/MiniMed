@@ -297,7 +297,9 @@ function earlyDocumentTitle(documentId: string): string | undefined {
 }
 
 export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
-  const [route, setRoute] = createSignal<DocumentReadRoute | null>(null);
+  const [route, setRoute] = createSignal<DocumentReadRoute | null>(
+    typeof window === 'undefined' ? null : parseDocumentReadRoute(window.location.hash),
+  );
   /** The address is a document address that cannot be read (damaged or typed by hand). */
   const [unreadableRoute, setUnreadableRoute] = createSignal(false);
   const [trail, setTrail] = createSignal<DocumentTrail | null>(null);
@@ -721,8 +723,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     // A stuck worker/reload must never leave the reader without a way out.
     const openingTimeout = window.setTimeout(() => {
       if (!current() || document() || modulePointer()) return;
-      // Keep the pending read alive: native storage may be busy installing another pack.
-      setOpenError('Чтение занимает больше времени. Можно подождать или повторить попытку.');
+      setOpenError('Не удалось открыть документ. Попробуйте открыть его ещё раз.');
     }, 12_000);
     try {
       // Read the selected document before queuing catalog SQL on the same worker/native owner.
@@ -742,7 +743,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
                 ? await readMedicationOnCurrentCore(core, props.getCore, documentId)
                 : await core.getDocument(documentId);
               core = props.getCore() ?? core;
-              const attachInstalled = props.ensureInstalledModules ?? props.reconnectContent;
+              const attachInstalled = props.reconnectContent ?? props.ensureInstalledModules;
               if (
                 !current() ||
                 initial.ok ||
@@ -927,36 +928,48 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
           ) {
             batch(() => {
               setModulePointer(earlyResolution);
-              if (earlyResolution.state === 'installed') {
-                setModulePointerInstallError(
-                  'Набор установлен, но полный документ недоступен. Повторите подключение в разделе скачивания.',
-                );
-              }
+              setModulePointerInstallError(null);
               showText(pointerDocument);
             });
             pointerPaintedEarly = true;
             if (isMedicationPointer) {
               loadedOfficialRequestId = documentId;
-              const attach = props.ensureInstalledModules ?? props.reconnectContent;
-              if (earlyResolution.state === 'installed' && attach && !coreServesInstalledSet()) {
-                await attach();
-                if (!current()) return;
-                const refreshed = props.getCore();
-                if (refreshed) {
-                  const reread = await refreshed.getDocument(requestedPointer.targetDocumentId);
+              if (earlyResolution.state === 'installed') {
+                const attach = props.reconnectContent ?? props.ensureInstalledModules;
+                let attachedTarget: MedicalDocument | undefined;
+                if (attach) {
+                  await attach();
                   if (!current()) return;
-                  if (reread.ok) {
-                    if (reread.value.id === documentId) {
-                      batch(() => {
-                        setModulePointer(null);
-                        setModulePointerInstallError(null);
-                        showText(reread.value);
-                      });
-                    } else {
-                      openPreparedTarget(refreshed, reread.value, pointerDocument);
-                    }
+                  const refreshed = props.getCore();
+                  if (refreshed) {
+                    const reread = await refreshed.getDocument(requestedPointer.targetDocumentId);
+                    if (!current()) return;
+                    if (reread.ok) attachedTarget = reread.value;
                   }
                 }
+                if (!attachedTarget) {
+                  attachedTarget = await readStagedDocument(
+                    requestedPointer.targetDocumentId,
+                    requestedPointer,
+                  );
+                  if (!current()) return;
+                }
+                if (attachedTarget) {
+                  const owner = props.getCore() ?? core;
+                  if (attachedTarget.id === documentId) {
+                    batch(() => {
+                      setModulePointer(null);
+                      setModulePointerInstallError(null);
+                      showText(attachedTarget);
+                    });
+                  } else {
+                    openPreparedTarget(owner, attachedTarget, pointerDocument);
+                  }
+                  return;
+                }
+                setModulePointerInstallError(
+                  'Набор установлен, но полный документ недоступен. Повторите подключение.',
+                );
               }
               return;
             }
@@ -1495,7 +1508,28 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
   const refreshAfterContentChange = async (): Promise<void> => {
     const source = document();
     const core = props.getCore();
-    if (!source || !core || !isEsklpSubstanceDocument(source)) return;
+    if (!source || !core) return;
+    const pointer = modulePointer();
+    if (pointer && pointer.pointer.targetDocumentId !== source.id) {
+      const target = await core.getDocument(pointer.pointer.targetDocumentId);
+      if (document()?.id !== source.id) return;
+      if (target.ok && target.value.sections.some((section) => section.chunks.length > 0)) {
+        const highlight = highlightedTradeName();
+        if (highlight) queueHighlightedTradeName(target.value.id, highlight);
+        preparedTarget = { core, document: target.value };
+        const anchor = modulePointerTargetAnchor(source.metadata, initialAnchor(), {
+          pointer: source,
+          target: target.value,
+        });
+        openDocumentOverlay(target.value.id, anchor, {
+          preferSummary: true,
+          replace: true,
+          title: displayDocumentTitle(target.value),
+        });
+        return;
+      }
+    }
+    if (!isEsklpSubstanceDocument(source)) return;
     const listed = await listDocuments(core);
     if (document()?.id !== source.id) return;
     setAvailableDocuments(listed);
@@ -1658,7 +1692,11 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     running?: ContentModuleDownloadTask,
   ): Promise<void> => {
     const resolution = modulePointer();
-    if (resolution?.state !== 'available' || modulePointerPending()) return;
+    if (
+      (resolution?.state !== 'available' && resolution?.state !== 'installed') ||
+      modulePointerPending()
+    )
+      return;
     const pointerDocument = document();
     const pointerDocumentId = route()?.documentId;
     const openingRoute = route();
@@ -1667,25 +1705,29 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const generation = officialLoadGeneration;
     const current = () =>
       generation === officialLoadGeneration && route()?.documentId === pointerDocumentId;
-    const runtime =
-      peekContentModuleRuntime() ?? getContentModuleRuntime(await loadModuleCatalog());
-    if (!current()) return;
-    const activeTask =
-      running ?? findActiveModuleDownloadTask(runtime.listTasks(), resolution.module);
     setModulePointerPending(true);
-    setModulePointerProgress(activeTask ? contentModuleTaskProgress(activeTask) : null);
     setModulePointerInstallError(null);
     try {
-      runtime.prioritizeModule(resolution.module.id);
-      const urgentTask = activeTask ?? runtime.install(resolution.module, { priority: 'high' });
-      await installModulePointer(
-        runtime,
-        resolution,
-        (progress) => {
-          if (current()) setModulePointerProgress(progress);
-        },
-        urgentTask,
-      );
+      if (resolution.state === 'available') {
+        const runtime =
+          peekContentModuleRuntime() ?? getContentModuleRuntime(await loadModuleCatalog());
+        if (!current()) return;
+        const activeTask =
+          running ?? findActiveModuleDownloadTask(runtime.listTasks(), resolution.module);
+        setModulePointerProgress(activeTask ? contentModuleTaskProgress(activeTask) : null);
+        runtime.prioritizeModule(resolution.module.id);
+        const urgentTask = activeTask ?? runtime.install(resolution.module, { priority: 'high' });
+        await installModulePointer(
+          runtime,
+          resolution,
+          (progress) => {
+            if (current()) setModulePointerProgress(progress);
+          },
+          urgentTask,
+        );
+      } else {
+        setModulePointerProgress(null);
+      }
       expectInstallTarget(resolution.pointer.targetDocumentId);
       if (!props.reconnectContent) {
         throw new Error('Набор загружен, но локальный поиск не удалось обновить.');
@@ -1935,7 +1977,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     setRoute(parseDocumentReadRoute(nextHash));
   };
 
-  const syncFromLocation = (): void => {
+  const syncFromLocation = (forceInitial = false): void => {
     migrateLegacyDocumentHash();
     migrateLegacyUserDocumentHash();
     migrateLegacyOverlaySearch();
@@ -1943,7 +1985,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const shown = route();
     // Dismissing an OverlayDialog or SheetPopover pops a history layer on the exact same document
     // hash: skip redundant signal writes, trail churn and reader reloads when nothing changed.
-    if (parsed && shown && isSameDocumentReadRoute(shown, parsed)) {
+    if (!forceInitial && parsed && shown && isSameDocumentReadRoute(shown, parsed)) {
       if (parsed.kind === 'user') return;
       const historyProduct =
         medicationProductFromHistory(window.history.state, parsed.documentId) ?? undefined;
@@ -2007,7 +2049,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
   };
 
   onMount(() => {
-    syncFromLocation();
+    syncFromLocation(true);
     const handleLocation = (): void => {
       syncFromLocation();
     };

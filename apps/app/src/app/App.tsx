@@ -73,6 +73,7 @@ import {
   type OpenFloatingWindowDetail,
 } from '@/state/floating-windows';
 import { restoreLastPage, trackLastPage } from '@/state/last-page';
+import { installExternalLinkInterceptor } from '@/state/native-system-ui';
 import {
   ROUTE_WINDOW_REQUEST_EVENT,
   type RouteWindowRequestDetail,
@@ -336,6 +337,7 @@ export function App(): JSX.Element {
   });
   onMount(() => {
     if (statusCap) onCleanup(holdLightStatusBarWhileShown(statusCap));
+    onCleanup(installExternalLinkInterceptor());
   });
   onMount(() => {
     const refresh = () => {
@@ -522,17 +524,13 @@ export function App(): JSX.Element {
     floatingWindows.windowForRoute(navigation.view(), currentRoute());
 
   const rootPane = (id: RootView, content: () => JSX.Element): JSX.Element => {
-    const [paneEl, setPaneEl] = createSignal<HTMLElement>();
     const isReaderUnderlay = (): boolean =>
       navigation.documentReadActive() && navigation.isViewVisible(id);
-    createEffect(() => {
-      const element = paneEl();
-      if (!element || !isReaderUnderlay()) return;
-      element.scrollTop = navigation.readerUnderlayScroll();
-    });
     return (
       <section
-        ref={setPaneEl}
+        data-reader-underlay-scroll={
+          isReaderUnderlay() ? String(navigation.readerUnderlayScroll()) : undefined
+        }
         data-page-enter-style={
           id === 'settings' || id === 'notes' || id === 'modules' ? 'gentle' : undefined
         }
@@ -671,7 +669,7 @@ export function App(): JSX.Element {
             coreStatus={coreStatus()}
             onRetryCore={() => window.location.reload()}
             onDownloadCore={session.downloadCore}
-            active={navigation.view() === 'modules'}
+            active={navigation.view() === 'modules' && !navigation.documentReadActive()}
             onContentChanged={session.connectInstalledModules}
             onOpenInstalledCatalog={session.ensureInstalledModules}
             onAvailableUpdates={session.setAvailableModuleCount}
@@ -679,7 +677,9 @@ export function App(): JSX.Element {
           />
         ))}
         {rootPane('assessments', () => (
-          <AssessmentsView active={navigation.view() === 'assessments'} />
+          <AssessmentsView
+            active={navigation.view() === 'assessments' && !navigation.documentReadActive()}
+          />
         ))}
         {rootPane('calculators', () => (
           <CalculatorsView />
@@ -687,13 +687,13 @@ export function App(): JSX.Element {
         {rootPane('notes', () => (
           <NotesView
             core={session.searchCore() ?? session.ready()?.core}
-            active={navigation.view() === 'notes'}
+            active={navigation.view() === 'notes' && !navigation.documentReadActive()}
             backToFiles={!expandedNavigation()}
             onContentChanged={session.connectInstalledModules}
           />
         ))}
         {rootPane('news', () => (
-          <NewsView active={navigation.view() === 'news'} />
+          <NewsView active={navigation.view() === 'news' && !navigation.documentReadActive()} />
         ))}
         <Show when={shellReady() && showingBootScreen()}>
           <BootScreen
@@ -719,7 +719,7 @@ export function App(): JSX.Element {
             onContentChanged={session.connectInstalledModules}
             onOpenInstalledCatalog={session.ensureInstalledModules}
             splitNavigation={splitNavigation()}
-            active={navigation.view() === 'search'}
+            active={navigation.view() === 'search' && !navigation.documentReadActive()}
             onOpenKnowledgeBase={() => navigation.navigate('modules')}
           />
         ))}
@@ -728,7 +728,7 @@ export function App(): JSX.Element {
         >
           <section class="app-view app-view--document-read active" aria-hidden={false}>
             <LazyBoundary>
-              <Suspense fallback={<PageSkeleton fallbackHash="#/search" />}>
+              <Suspense fallback={<PageSkeleton variant="reader" fallbackHash="#/search" />}>
                 <DocumentPageHost
                   getCore={() => session.ready()?.core}
                   reconnectContent={session.connectInstalledModules}

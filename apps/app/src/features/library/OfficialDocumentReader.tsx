@@ -31,7 +31,7 @@ import { DocumentText } from '@/components/DocumentText';
 import { QueryHighlightedText } from '@/components/HighlightedText';
 import { PageSkeletonBody, PageSkeletonOutline, SkeletonLines } from '@/components/PageSkeleton';
 import { SegmentedControl } from '@/components/SegmentedControl';
-import { loadKrBriefing } from '@/features/clinical/kr-briefings-load';
+import { loadKrBriefing, peekKrBriefing } from '@/features/clinical/kr-briefings-load';
 import {
   createReaderBookmark,
   ReaderActionsMenu,
@@ -190,9 +190,6 @@ import { holdReaderChrome } from '@/state/reader-chrome-hold';
 
 import '@/features/modules/module-download-offer.css';
 
-const KrScheme = lazy(() =>
-  import('@/features/clinical/KrScheme').then(({ KrScheme }) => ({ default: KrScheme })),
-);
 const KrBriefingPanel = lazy(() =>
   import('@/features/clinical/KrBriefingPanel').then(({ KrBriefingPanel }) => ({
     default: KrBriefingPanel,
@@ -1079,6 +1076,17 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     const loaded = drugCodebook();
     const doc = props.document;
     if (!loaded || !doc) return null;
+    const pointerTradeNames =
+      doc.sourceType === 'core_catalog_pointer'
+        ? doc.sections
+            .flatMap((section) => section.chunks)
+            .flatMap((chunk) =>
+              Array.from(chunk.originalText.matchAll(/ТН:\s*([^;\n]+)/gu), (match) =>
+                match[1]?.trim(),
+              ),
+            )
+            .filter((name): name is string => Boolean(name))
+        : [];
     return lookupCompiledDrug(
       loaded,
       [
@@ -1090,6 +1098,8 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         drugScreen()?.links.substance?.label,
         props.medicationProduct?.inn,
         props.medicationProduct?.tradeName,
+        props.highlightedTradeName,
+        ...pointerTradeNames,
         drugScreen()?.header.title,
         displayDocumentTitle(doc),
       ],
@@ -1118,26 +1128,55 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     const target = parseModulePointerMetadata(doc.metadata)?.targetDocumentId;
     return Boolean(target?.startsWith('kr.rf.'));
   });
+  const krOfficialId = createMemo((): string | null => {
+    const doc = props.document;
+    if (!doc || !isClinicalRecommendationDoc()) return null;
+    const target = parseModulePointerMetadata(doc.metadata)?.targetDocumentId ?? doc.id;
+    return (
+      /^kr\.rf\.(\d+(?:_\d+)?)(?:\.|$)/u.exec(target)?.[1] ??
+      textOf(doc.metadata['officialClinicalId']) ??
+      null
+    );
+  });
   // Non-suspending async hydration so KR briefings never blink the reader back to a skeleton.
   const [activeKrBriefing, setActiveKrBriefing] = createSignal<CompiledKrBriefing | null>(null);
+  const [krBriefingSettledId, setKrBriefingSettledId] = createSignal<string | null>(null);
+  const krBriefingPending = createMemo(() => {
+    const id = krOfficialId();
+    if (!id) return false;
+    if (activeKrBriefing()?.officialId === id) return false;
+    if (peekKrBriefing(id) !== undefined) return false;
+    return krBriefingSettledId() !== id;
+  });
   createEffect(() => {
-    const doc = props.document;
+    const id = krOfficialId();
+    if (!id) {
+      setActiveKrBriefing(null);
+      setKrBriefingSettledId(null);
+      return;
+    }
+    const cached = peekKrBriefing(id);
+    if (cached !== undefined) {
+      setActiveKrBriefing(cached);
+      setKrBriefingSettledId(id);
+      return;
+    }
     setActiveKrBriefing(null);
-    if (!doc || !isClinicalRecommendationDoc()) return;
-    const target = parseModulePointerMetadata(doc.metadata)?.targetDocumentId ?? doc.id;
-    const id =
-      /^kr\.rf\.(\d+(?:_\d+)?)(?:\.|$)/u.exec(target)?.[1] ??
-      textOf(doc.metadata['officialClinicalId']);
-    if (!id) return;
     let cancelled = false;
     onCleanup(() => {
       cancelled = true;
     });
     void loadKrBriefing(id).then(
       (briefing) => {
-        if (!cancelled) setActiveKrBriefing(briefing);
+        if (!cancelled) {
+          setActiveKrBriefing(briefing);
+          setKrBriefingSettledId(id);
+        }
       },
-      (cause: unknown) => console.warn('Не удалось загрузить краткую справку КР.', cause),
+      (cause: unknown) => {
+        if (!cancelled) setKrBriefingSettledId(id);
+        console.warn('Не удалось загрузить краткую справку КР.', cause);
+      },
     );
   });
 
@@ -1968,28 +2007,6 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                             {readerMetaParts(documentValue()).join(' · ')}
                           </p>
                         </Show>
-                        <Show when={activeKrBriefing()}>
-                          {(briefing) => (
-                            <Suspense>
-                              <KrScheme
-                                briefing={briefing()}
-                                openReference={openBriefReference}
-                                renderText={(text) => (
-                                  <DocumentText
-                                    text={text}
-                                    core={props.core}
-                                    documentLinkMatcher={documentLinkMatcher() ?? undefined}
-                                    onDocumentLink={(id) =>
-                                      openDocumentOverlay(id, null, { preferSummary: true })
-                                    }
-                                  />
-                                )}
-                                sections={orderedSections()}
-                                onOpenSource={(anchor) => chrome.scrollTo(anchor)}
-                              />
-                            </Suspense>
-                          )}
-                        </Show>
                       </ReaderHero>
                       <SameTitleDocuments
                         document={documentValue()}
@@ -2015,7 +2032,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                         </Show>
                         <Show when={!isIcd11Document(documentValue()) && tablesReady()}>
                           <Suspense>
-                            <Show when={!activeKrBriefing()}>
+                            <Show when={!activeKrBriefing() && !krBriefingPending()}>
                               <Icd10ToIcd11Panel
                                 document={documentValue()}
                                 onContentChanged={props.onContentChanged}
@@ -2343,12 +2360,61 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                   />
                 </Suspense>
 
-                <Show when={activeKrBriefing()}>
+                <Show
+                  when={activeKrBriefing()}
+                  fallback={
+                    <Show when={krBriefingPending()}>
+                      <section class="kr-brief kr-brief--skeleton" aria-hidden="true">
+                        <div class="kr-brief__meta-row">
+                          <span class="kr-brief__skeleton-pill" />
+                          <span class="kr-brief__skeleton-pill kr-brief__skeleton-pill--short" />
+                        </div>
+                        <div class="kr-brief__skeleton-definition" />
+                        <div class="kr-briefing-grid">
+                          <span class="kr-brief__skeleton-circle" />
+                          <span class="kr-brief__skeleton-circle" />
+                          <span class="kr-brief__skeleton-circle" />
+                          <span class="kr-brief__skeleton-circle" />
+                          <span class="kr-brief__skeleton-circle" />
+                        </div>
+                      </section>
+                    </Show>
+                  }
+                >
                   {(briefing) => (
-                    <Suspense>
+                    <Suspense
+                      fallback={
+                        <section class="kr-brief kr-brief--skeleton" aria-hidden="true">
+                          <div class="kr-brief__meta-row">
+                            <span class="kr-brief__skeleton-pill" />
+                            <span class="kr-brief__skeleton-pill kr-brief__skeleton-pill--short" />
+                          </div>
+                          <div class="kr-brief__skeleton-definition" />
+                          <div class="kr-briefing-grid">
+                            <span class="kr-brief__skeleton-circle" />
+                            <span class="kr-brief__skeleton-circle" />
+                            <span class="kr-brief__skeleton-circle" />
+                            <span class="kr-brief__skeleton-circle" />
+                            <span class="kr-brief__skeleton-circle" />
+                          </div>
+                        </section>
+                      }
+                    >
                       <KrBriefingPanel
                         briefing={briefing()}
                         availableDocuments={props.availableDocuments}
+                        sections={orderedSections()}
+                        renderText={(text) => (
+                          <DocumentText
+                            text={text}
+                            core={props.core}
+                            documentLinkMatcher={documentLinkMatcher() ?? undefined}
+                            onDocumentLink={(id) =>
+                              openDocumentOverlay(id, null, { preferSummary: true })
+                            }
+                          />
+                        )}
+                        onOpenSource={(anchor) => chrome.scrollTo(anchor)}
                         onClassificationSource={(() => {
                           const source = briefing().schemeSections?.find(
                             (section) => section.stage === 'classification',

@@ -31,7 +31,6 @@ import {
   ECG_PHOTO_AGE_SCOPE,
   ECG_PHOTO_CALIPER_ID,
 } from '@/features/calculators/calculator-registry';
-import { EcgHomeEntry } from '@/features/calculators/EcgHomeEntry';
 import { conversationSession } from '@/features/conversations/conversation-session';
 import { DRUG_COMPARISON_TOOL } from '@/features/drug-comparison/drug-comparison-tool';
 import { DRUG_INTERACTION_TOOL } from '@/features/drug-interactions/drug-interaction-tool';
@@ -39,12 +38,7 @@ import { SearchHistoryPanel } from '@/features/history/SearchHistoryPanel';
 import { Icd11Catalog } from '@/features/icd11/Icd11Catalog';
 import { ICD11_MODULE_ID } from '@/features/icd11/icd11-document';
 import { ImagingViewerEntry } from '@/features/library/ImagingViewerEntry';
-import {
-  createUserLibraryDocuments,
-  findExampleStudy,
-  importAndOpenImagingFiles,
-  openImagingStudy,
-} from '@/features/library/imaging-entry';
+import { importAndOpenImagingFiles } from '@/features/library/imaging-entry';
 import { KnowledgeGraph } from '@/features/library/KnowledgeGraph';
 import { selectGraphNeighborhood } from '@/features/library/knowledge-graph-model';
 import { USER_LIBRARY_CATALOG_HASH } from '@/features/library/user-library-routing';
@@ -53,20 +47,12 @@ import { medicationDocumentGroups } from '@/features/medications/medicationGroup
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
 import { SECTION_DOCUMENT_COUNTS } from '@/features/modules/module-catalog-shell';
 import { loadedModuleCatalog } from '@/features/modules/module-catalog-state';
-import {
-  diariesPath,
-  notesFormsPath,
-  notesMyNotesPath,
-  notesPatientsPath,
-  notesTemplatesPath,
-  notesWorksheetsPath,
-} from '@/features/notes/notes-routing';
+import { notesMyNotesPath } from '@/features/notes/notes-routing';
 import { openNewQuickNote } from '@/features/notes/quick-note-entry';
 import { PRESCRIPTION_TOOL } from '@/features/prescription/prescription-tool';
 import { LazyDefinitionReferencePanel } from '@/features/reference/LazyDefinitionReferencePanel';
 import { ClinicalAnalysisEmptyCard } from '@/features/search/ClinicalAnalysisNote';
 import { sameDocumentList } from '@/features/search/document-list';
-import { HomeFeatureCard } from '@/features/search/HomeFeatureCard';
 import { homeDocumentOrder } from '@/features/search/homeDocumentOrder';
 import { prepareNavigationDocuments } from '@/features/search/navigation-documents';
 import {
@@ -84,7 +70,6 @@ import {
 } from '@/features/search/ScopedMedicalCore';
 import { SearchCoreStatusNote } from '@/features/search/SearchCoreStatusNote';
 import { SearchHomeHub } from '@/features/search/SearchHomeHub';
-import { type HomeFeature, SearchHomeIntro } from '@/features/search/SearchHomeIntro';
 import { SearchIcd11Offer } from '@/features/search/SearchIcd11Offer';
 import { SearchNoResults } from '@/features/search/SearchNoResults';
 import { SearchQuickAccess } from '@/features/search/SearchQuickAccess';
@@ -121,19 +106,16 @@ import {
 } from '@/features/search/searchSectionDownloads';
 import { sectionShortcutRows, sectionsOverviewRows } from '@/features/search/sections-overview';
 import { UnifiedSearchCatalog } from '@/features/search/UnifiedSearchCatalog';
-import { hideUsefulFeatures, USEFUL_FEATURES_NOTICE_ID } from '@/features/search/useful-features';
 import { useSearchSectionDownloads } from '@/features/search/useSearchSectionDownloads';
 import { isE5ModelInstalled } from '@/features/semantic/e5-model-source';
 import { subscribeE5Model } from '@/features/semantic/e5-model-store';
 import { SemanticModelOffer } from '@/features/semantic/SemanticModelOffer';
-import { settingsPageHash } from '@/features/settings/settings-routing';
 import { FeatureTour } from '@/features/setup/FeatureTour';
-import { SkinHomeEntry } from '@/features/skin/SkinHomeEntry';
 import { SKIN_PHOTO_TOOL } from '@/features/skin/skin-tool';
 import { VACCINATION_TOOL } from '@/features/vaccination/vaccination-tool';
-import { getUsefulFeaturesHidden, subscribeAppPreferences } from '@/state/app-preferences';
 import { openDocumentOverlay } from '@/state/document-navigation';
 import { experimentalModulesEnabled } from '@/state/experimental-modules';
+import { stripHistoryLayerFlag } from '@/state/history-entries';
 import { motionRate } from '@/state/motion';
 import { perfSpan } from '@/state/perf-log';
 import {
@@ -148,7 +130,6 @@ import {
   type SearchEverywhereDetail,
   type SearchHistoryEntry,
 } from '@/state/search-history';
-import { USER_LIBRARY_EXAMPLE_MRI_FILE_NAME } from '@/state/user-library';
 
 import '@/features/search/search-help-sheet.css';
 import { RELEASE_VERSION } from '../../../../../release';
@@ -202,11 +183,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     toast(gate.message, { id: SECTION_WAIT_NOTICE_ID });
     return false;
   };
-  const [featuresExpanded, setFeaturesExpanded] = createSignal(false);
-  const [featuresHidden, setFeaturesHidden] = createSignal(getUsefulFeaturesHidden());
-  onCleanup(
-    subscribeAppPreferences((preferences) => setFeaturesHidden(preferences.usefulFeaturesHidden)),
-  );
   const [graphOpen, setGraphOpen] = createSignal(false);
   const [graphShowAll, setGraphShowAll] = createSignal(false);
   const [resultDocumentIds, setResultDocumentIds] = createSignal<readonly string[]>([]);
@@ -392,12 +368,24 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     readonly matches: readonly SearchCatalogTool[];
   }>();
   const visibleTools = () => {
+    const query = catalogQuery();
+    const currentScope = scope();
+    const group = specialty();
+    const rows = toolRows();
+    // Empty query needs no fuzzy scoring: filter synchronously so section switches never flash
+    // an empty list before tools appear.
+    if (!query.trim()) {
+      if (currentScope === 'all') return [];
+      return rows.filter(
+        (entry) => entry.scope === currentScope && (!group || entry.group === group),
+      );
+    }
     const match = toolMatch();
     return match &&
-      match.rows === toolRows() &&
-      match.scope === scope() &&
-      match.group === specialty() &&
-      match.query === catalogQuery()
+      match.rows === rows &&
+      match.scope === currentScope &&
+      match.group === group &&
+      match.query === query
       ? match.matches
       : [];
   };
@@ -407,19 +395,16 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     const group = specialty();
     const query = catalogQuery();
     const pending = new AbortController();
-    if (!props.active) return;
+    if (!props.active || !query.trim()) return;
     // Keep fuzzy matching out of the typing event and cancel superseded queries.
-    const timer = window.setTimeout(
-      () => {
-        void matchingCatalogToolsSliced(rows, currentScope, group, query, pending.signal).then(
-          (next) => {
-            if (!pending.signal.aborted)
-              setToolMatch({ rows, scope: currentScope, group, query, matches: next });
-          },
-        );
-      },
-      query.trim() ? 120 : 0,
-    );
+    const timer = window.setTimeout(() => {
+      void matchingCatalogToolsSliced(rows, currentScope, group, query, pending.signal).then(
+        (next) => {
+          if (!pending.signal.aborted)
+            setToolMatch({ rows, scope: currentScope, group, query, matches: next });
+        },
+      );
+    }, 120);
     onCleanup(() => {
       window.clearTimeout(timer);
       pending.abort();
@@ -495,13 +480,44 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
             when={scope() !== 'personal'}
             fallback={
               <Show when={!catalogQuery().trim()}>
-                <div class="home-quick-notes">
-                  <a class="home-quick-notes__action" href={USER_LIBRARY_CATALOG_HASH}>
-                    <AppGlyph name="books" class="home-quick-notes__icon" /> Мои файлы
-                  </a>
-                  <a class="home-quick-notes__action" href={notesMyNotesPath()}>
-                    <AppGlyph name="notes" class="home-quick-notes__icon" /> Ваши заметки
-                  </a>
+                <div class="search-personal-shortcuts">
+                  <fieldset class="home-quick-notes" aria-label="Быстрые заметки">
+                    <button
+                      class="home-quick-notes__action"
+                      type="button"
+                      aria-label="Новая заметка"
+                      data-testid="personal-quick-note-create"
+                      onClick={() => openNewQuickNote()}
+                    >
+                      <AppGlyph name="note-pencil" class="home-quick-notes__icon" />
+                    </button>
+                    <button
+                      class="home-quick-notes__action"
+                      type="button"
+                      aria-label="Надиктовать заметку"
+                      data-testid="personal-quick-note-dictate"
+                      classList={{
+                        'home-quick-notes__action--recording': Boolean(
+                          conversationSession.recorder(),
+                        ),
+                      }}
+                      onClick={() => void conversationSession.prepare()}
+                    >
+                      <AppGlyph name="microphone" class="home-quick-notes__icon" />
+                    </button>
+                    <a
+                      class="home-quick-notes__action home-quick-notes__action--library"
+                      href={notesMyNotesPath()}
+                    >
+                      <AppGlyph name="notes" class="home-quick-notes__icon" />
+                      Мои заметки
+                    </a>
+                  </fieldset>
+                  <div class="home-quick-notes">
+                    <a class="home-quick-notes__action" href={USER_LIBRARY_CATALOG_HASH}>
+                      <AppGlyph name="folder-open" class="home-quick-notes__icon" /> Мои файлы
+                    </a>
+                  </div>
                 </div>
               </Show>
             }
@@ -570,34 +586,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         onOpenImaging={() => setImagingOpen(true)}
         onStartConversation={() => conversationSession.prepare()}
       />
-      <Show when={!featuresHidden()}>
-        <details
-          class="search-home-hub__extras"
-          open={featuresExpanded()}
-          onToggle={(event) => setFeaturesExpanded(event.currentTarget.open)}
-        >
-          <summary class="search-home-hub__extras-title">Полезные функции</summary>
-          <Show when={featuresExpanded()}>
-            <SearchHomeIntro
-              active={props.active}
-              features={homeFeatures()}
-              onHideFeatures={() =>
-                hideUsefulFeatures((message) =>
-                  toast(message, {
-                    id: USEFUL_FEATURES_NOTICE_ID,
-                    action: {
-                      label: 'Настройки',
-                      onClick: () => {
-                        window.location.hash = settingsPageHash('appearance');
-                      },
-                    },
-                  }),
-                )
-              }
-            />
-          </Show>
-        </details>
-      </Show>
     </Show>
   );
   /** Default graph: the current results and their neighbours, not the whole scope. */
@@ -620,11 +608,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     if (scope() === 'all') return homeDocumentOrder(visibleDocuments());
     return visibleDocuments();
   });
-  /** Library documents: they tell whether the MRI example is already in «Мои файлы». */
-  const libraryDocuments = createUserLibraryDocuments();
-  const mriExample = createMemo(() =>
-    findExampleStudy(libraryDocuments(), 'mri', USER_LIBRARY_EXAMPLE_MRI_FILE_NAME),
-  );
   const [imagingOpen, setImagingOpen] = createSignal(false);
   /** Everything in «Все инструменты»: the app's real features by section, nothing else. */
   const builtInTools = createMemo((): readonly QuickTool[] => [
@@ -777,97 +760,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           },
         ]
       : []),
-  ]);
-  /** «Полезные функции» above the empty search field, starting from today's capability. The relation
-   * map and the random record are not repeated here: both have buttons in the page header. */
-  const homeFeatures = createMemo((): readonly HomeFeature[] => [
-    {
-      id: 'patients-and-diaries',
-      render: () => (
-        <HomeFeatureCard
-          icon="users"
-          title="Пациенты и дневники"
-          text="Карточки, визиты, динамика показателей и зашифрованное хранилище на устройстве"
-          action={{ label: 'Пациенты', icon: 'users', href: notesPatientsPath() }}
-          secondary={{ label: 'Дневники', icon: 'heartbeat', href: diariesPath() }}
-        />
-      ),
-    },
-    {
-      id: 'custom-templates',
-      render: () => (
-        <HomeFeatureCard
-          icon="notepad"
-          title="Свои опросники и шаблоны"
-          text="Создавайте личные бланки осмотра и анкеты с автоподстановкой данных пациента"
-          action={{ label: 'Шаблоны', icon: 'notepad', href: notesTemplatesPath() }}
-          secondary={{ label: 'Анкеты', icon: 'file-text', href: notesWorksheetsPath() }}
-        />
-      ),
-    },
-    { id: 'ecg-photo', render: () => <EcgHomeEntry /> },
-    ...(experimentalModulesEnabled()
-      ? [{ id: 'skin-photo', render: () => <SkinHomeEntry /> }]
-      : []),
-    {
-      id: 'imaging',
-      render: () => (
-        <HomeFeatureCard
-          icon="image"
-          title="Просмотр исследований"
-          text="DICOM и NIfTI: срезы, 3D и контраст на устройстве"
-          action={
-            mriExample()
-              ? {
-                  label: 'Открыть пример МРТ',
-                  icon: 'image',
-                  run: () => {
-                    const example = mriExample();
-                    if (example) openImagingStudy(example);
-                  },
-                }
-              : { label: 'Просмотр снимков', icon: 'image', run: () => setImagingOpen(true) }
-          }
-          secondary={{ label: 'Бланки', icon: 'file-text', href: notesFormsPath() }}
-        />
-      ),
-    },
-    {
-      id: 'conversation',
-      render: () => (
-        <HomeFeatureCard
-          icon="microphone"
-          title="Запись беседы"
-          text="Запись приёма в карточку пациента, только на устройстве"
-          action={{
-            label: conversationSession.recorder() ? 'Открыть запись' : 'Начать запись',
-            icon: 'microphone',
-            run: () => conversationSession.prepare(),
-          }}
-          secondary={{ label: 'Пациенты', icon: 'users', href: '#/notes/patients' }}
-        />
-      ),
-    },
-    {
-      id: 'drug-comparison',
-      render: () => (
-        <HomeFeatureCard
-          icon={DRUG_COMPARISON_TOOL.icon}
-          title={DRUG_COMPARISON_TOOL.title}
-          text="Два–четыре препарата рядом, разделы инструкций дословно"
-          action={{
-            label: 'Сравнить',
-            icon: DRUG_COMPARISON_TOOL.icon,
-            href: DRUG_COMPARISON_TOOL.href,
-          }}
-          secondary={{
-            label: 'Взаимодействие',
-            icon: DRUG_INTERACTION_TOOL.icon,
-            href: DRUG_INTERACTION_TOOL.href,
-          }}
-        />
-      ),
-    },
   ]);
   /** Every tool that can be starred: app tools first, then the whole catalog. */
   const quickTools = createMemo(() => {
@@ -1057,11 +949,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       setScope(on ? 'diagnosis' : sourceScope());
     });
   };
-  /** A section (or one of its groups) is open and the field is empty: the way up is the section list. */
-  const sectionOpen = () =>
-    scope() !== 'diagnosis' &&
-    (scope() !== 'all' || Boolean(specialty())) &&
-    catalogQuery().trim().length === 0;
+  /** A section (or one of its groups) is open: the back arrow resets the section filter. */
+  const sectionOpen = () => scope() !== 'diagnosis' && (scope() !== 'all' || Boolean(specialty()));
   /**
    * An open section is a page of its own: `#/search/section/<id>` holds a history entry, so the back
    * arrow, the system back and Android back all return to the section list, which stays mounted
@@ -1131,7 +1020,12 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       if (id === undefined || id === 'all') {
         if (current) {
           if (ownsSectionEntry()) window.history.back();
-          else window.history.replaceState(window.history.state, '', '#/search');
+          else
+            window.history.replaceState(
+              stripHistoryLayerFlag(window.history.state),
+              '',
+              '#/search',
+            );
         }
         if (previous !== undefined && id === undefined) {
           restoreScroll(listScroll);
@@ -1146,7 +1040,12 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       }
       if (current === id) return;
       if (current) {
-        window.history.replaceState(window.history.state, '', searchSectionHash(id));
+        const clean = stripHistoryLayerFlag(window.history.state);
+        const nextState =
+          clean && typeof clean === 'object'
+            ? { ...clean, searchSection: true }
+            : { searchSection: true };
+        window.history.replaceState(nextState, '', searchSectionHash(id));
       } else {
         window.history.pushState({ searchSection: true }, '', searchSectionHash(id));
       }
@@ -1367,10 +1266,16 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
 
   const coreNeedsDownload = (): boolean =>
     scope() !== 'personal' && props.coreStatus?.kind === 'download-required';
-  const pendingSearchStatus = (): string | undefined => {
+  const pendingSearchStatus = ():
+    | { readonly label: string; readonly counter?: string | undefined }
+    | undefined => {
     const progress = props.installedProgress;
-    if (progress && progress.processed < progress.total)
-      return `Подключаем модули · ${progress.processed} / ${progress.total}`;
+    if (progress && progress.processed < progress.total) {
+      return {
+        label: 'Подключаем модули',
+        counter: `${progress.processed} / ${progress.total}`,
+      };
+    }
     const status = waitingCoreStatus();
     if (
       !status ||
@@ -1380,7 +1285,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       status.kind === 'waiting'
     )
       return undefined;
-    return searchCoreStatusLabel(status);
+    return { label: searchCoreStatusLabel(status) };
   };
   const pendingSearchProgress = (): number | null => {
     const progress = props.installedProgress;
@@ -1637,6 +1542,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                       name={clinicalAnalysis() ? 'brain-fill' : 'brain'}
                       class="search-clinical-toggle__icon"
                     />
+                    <span class="search-clinical-toggle__label">Разбор</span>
                   </button>
                 }
               >
@@ -1660,7 +1566,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                       />
                     )}
                   </Show>
-                  <span class="search-home-status__label">{pendingSearchStatus()}</span>
+                  <span class="search-home-status__label">{pendingSearchStatus()?.label}</span>
+                  <Show when={pendingSearchStatus()?.counter}>
+                    {(counter) => <span class="search-home-status__counter">{counter()}</span>}
+                  </Show>
                 </div>
               </Show>
             </div>

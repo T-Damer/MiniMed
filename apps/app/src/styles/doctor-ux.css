@@ -1031,11 +1031,22 @@ html.app-chrome-hidden .document-overlay-paper::before {
 }
 
 .media-viewer__content--image {
+  overflow: hidden;
   padding: 0;
 }
 
+.media-viewer__pinch--image {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
 .media-viewer__pinch-content--image {
+  width: 100%;
+  height: 100%;
   background: transparent;
+  will-change: transform;
+  transform-origin: 0 0;
 }
 
 .media-viewer__figure {

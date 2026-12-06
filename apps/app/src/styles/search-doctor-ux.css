@@ -21,9 +21,10 @@
 }
 
 .search-tool-picker {
-  position: relative;
-  flex: 0 0 auto;
-  margin-inline-end: auto;
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }
 
 .search-tool-picker__trigger {

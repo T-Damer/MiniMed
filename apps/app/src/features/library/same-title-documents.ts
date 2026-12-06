@@ -29,22 +29,50 @@ function pointerTarget(document: Summary): string | null {
   return typeof target === 'string' && target.trim() ? target : null;
 }
 
-const indexes = new WeakMap<readonly Summary[], ReadonlyMap<string, readonly Summary[]>>();
+const cachedMatches = new WeakMap<readonly Summary[], Map<string, readonly Summary[]>>();
 
-function titleIndex(documents: readonly Summary[]): ReadonlyMap<string, readonly Summary[]> {
-  let index = indexes.get(documents);
-  if (index) return index;
-  const built = new Map<string, Summary[]>();
-  for (const document of documents) {
-    const key = sameTitleKey(displayDocumentTitle(document));
-    if (!key) continue;
-    const list = built.get(key);
-    if (list) list.push(document);
-    else built.set(key, [document]);
+function firstComparableChar(value: string): string {
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch && ch > ' ' && ch !== '\u00a0') {
+      const lower = ch.toLowerCase();
+      if (lower === 'ё') return 'е';
+      if (lower === '"' || lower === '«') return '«';
+      return lower;
+    }
   }
-  index = built;
-  indexes.set(documents, index);
-  return index;
+  return '';
+}
+
+function mayMatchFirstChar(document: Summary, targetFirst: string): boolean {
+  if (!targetFirst) return true;
+  if (firstComparableChar(document.title) === targetFirst) return true;
+  if (document.shortTitle && firstComparableChar(document.shortTitle) === targetFirst) return true;
+  const code = document.metadata?.['mkbCode'];
+  if (typeof code === 'string' && firstComparableChar(code) === targetFirst) return true;
+  return false;
+}
+
+function matchingByTitle(documents: readonly Summary[], key: string): readonly Summary[] {
+  let byKey = cachedMatches.get(documents);
+  if (!byKey) {
+    byKey = new Map();
+    cachedMatches.set(documents, byKey);
+  }
+  const existing = byKey.get(key);
+  if (existing) return existing;
+  // Compare only documents whose first non-whitespace character can match the target key: avoids
+  // running ICU toLocaleLowerCase('ru') + regexes over all 20 000+ catalog titles on document open.
+  const targetFirst = key[0] ?? '';
+  const matches: Summary[] = [];
+  for (const document of documents) {
+    if (!mayMatchFirstChar(document, targetFirst)) continue;
+    if (sameTitleKey(displayDocumentTitle(document)) === key) {
+      matches.push(document);
+    }
+  }
+  byKey.set(key, matches);
+  return matches;
 }
 
 /** The documents named like `current`, its own family (editions, pointer, full text) left out. */
@@ -54,7 +82,7 @@ export function sameTitleDocuments<T extends Summary>(
 ): readonly T[] {
   const key = sameTitleKey(displayDocumentTitle(current));
   if (!key) return [];
-  const candidates = (titleIndex(documents).get(key) ?? []) as readonly T[];
+  const candidates = matchingByTitle(documents, key) as readonly T[];
   const own = (document: Summary): boolean => {
     const ids = [document.id, pointerTarget(document)].filter((id): id is string => id !== null);
     return ids.some((id) => isSameDocumentFamily(id, current.id));

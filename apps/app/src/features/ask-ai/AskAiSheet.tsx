@@ -16,6 +16,7 @@ import {
 } from '@/features/ask-ai/ask-ai-oauth';
 import { askAiSelection, closeAskAiSheet } from '@/features/ask-ai/ask-ai-state';
 import { visitRoute } from '@/state/app-back';
+import { openExternalUrl } from '@/state/native-system-ui';
 
 import '@/features/ask-ai/ask-ai.css';
 
@@ -113,7 +114,7 @@ export function AskAiSheetHost(): JSX.Element {
         .then(() => toast.success(`Запрос скопирован — вставьте его в ${handoff.label}.`))
         .catch(() => undefined);
     }
-    window.open(handoff.url, '_blank', 'noopener,noreferrer');
+    void openExternalUrl(handoff.url);
   };
 
   const copyAnswer = (): void => {

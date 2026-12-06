@@ -170,7 +170,7 @@ describe('search page entrance', () => {
       expect(block.animate).toHaveBeenCalledOnce();
       expect(block.animate).toHaveBeenCalledWith(
         expect.any(Array),
-        expect.objectContaining({ delay: index * 32, duration: 220, fill: 'backwards' }),
+        expect.objectContaining({ delay: index * 18, duration: 180, fill: 'backwards' }),
       );
     });
 

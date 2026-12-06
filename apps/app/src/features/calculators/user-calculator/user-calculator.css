@@ -126,14 +126,14 @@
   font-size: var(--theme-type-caption);
 }
 
-/* The compact row on the calculators home that leads to the list above. */
+/* Compact entry to «Мои калькуляторы» at the top of the calculators home. */
 .my-calculators-card {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--theme-space-3, 0.75rem);
-  margin-top: 0.75rem;
-  padding: 0.75rem clamp(0.9rem, 3vw, 1.25rem);
+  gap: 0.65rem;
+  margin-top: 0;
+  padding: 0.55rem clamp(0.75rem, 2.5vw, 1rem);
 }
 
 .my-calculators-card__hit-area {

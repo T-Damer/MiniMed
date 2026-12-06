@@ -39,7 +39,7 @@ export function UnifiedSearchCatalog(props: {
     <section class="unified-catalog" aria-label="Каталог выбранного раздела">
       <Show when={tools() || (props.scope === 'all' && props.tools.length > 0)}>
         <div class="unified-catalog__tools">
-          <LayoutVirtualizedGrid data={props.tools} columns={1} rowSize={64}>
+          <LayoutVirtualizedGrid data={props.tools} columns={1} rowSize={76}>
             {(entry) => (
               <div class="unified-catalog__tool-shell">
                 <Show

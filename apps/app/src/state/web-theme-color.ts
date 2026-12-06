@@ -17,9 +17,28 @@ let cachedTheme = '';
 let elementColors = new WeakMap<Element, { key: string; background: string; band: string }>();
 const resolvedColors = new Map<string, string>();
 
+const TRANSIENT_ROOT_CLASSES = new Set([
+  'app-chrome-hidden',
+  'ui-using-pointer',
+  'app-keyboard-open',
+]);
+
+function elementClasses(element: Element | null | undefined): string[] {
+  if (!element) return [];
+  if (element.classList) return Array.from(element.classList);
+  const raw =
+    typeof element.className === 'string'
+      ? element.className
+      : (element.getAttribute?.('class') ?? '');
+  return raw.split(/\s+/u).filter(Boolean);
+}
+
 function themeKey(): string {
   const root = document.documentElement;
-  return `${window.location.hash}|${root.className}|${root.getAttribute('data-theme') ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`;
+  const classes = elementClasses(root)
+    .filter((name) => !TRANSIENT_ROOT_CLASSES.has(name))
+    .join(' ');
+  return `${window.location.hash}|${classes}|${root.getAttribute('data-theme') ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`;
 }
 
 function synchronizeThemeCache(): void {
@@ -81,6 +100,12 @@ export function topEdgeColor(): string | undefined {
     const band = colorsFor(hero).band;
     if (band) return band;
   }
+  const active = activeSurface();
+  if (elementClasses(active).includes('app-view--document-read')) {
+    const paper = active?.querySelector?.('.document-overlay-paper') ?? active;
+    const readerColor = opaqueBackground(paper);
+    if (readerColor) return readerColor;
+  }
   const probe = document.elementFromPoint(Math.round(window.innerWidth / 2), 1);
   return opaqueBackground(probe) ?? opaqueBackground(document.body);
 }
@@ -97,6 +122,7 @@ function barSurface(installed: boolean, scrollRevision: number, capRevision: num
     document.querySelector('.page--hero:not(.app-view *, [hidden] *)');
   const cap = document.querySelector('.app-shell__status-cap');
   const fullscreen = fullscreenSurface();
+  const reader = elementClasses(active).includes('app-view--document-read');
   const key = [
     themeKey(),
     installed,
@@ -110,9 +136,9 @@ function barSurface(installed: boolean, scrollRevision: number, capRevision: num
     Boolean(document.querySelector('.floating-window--fullscreen')),
     hero?.className,
     window.innerWidth,
-    hero || fullscreen ? 0 : window.innerHeight,
-    // Other top edges may expose a different background as the reader scrolls.
-    installed && !hero && !fullscreen ? scrollRevision : 0,
+    hero || fullscreen || reader ? 0 : window.innerHeight,
+    // Other top edges may expose a different background as non-reader pages scroll.
+    installed && !hero && !fullscreen && !reader ? scrollRevision : 0,
   ];
   return key;
 }
