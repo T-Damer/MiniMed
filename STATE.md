@@ -108,6 +108,7 @@ WebView: `apps/app/**` boot, motion and reader work â€” claude-coordinator (W1â€
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
+| 2026-12-06 09:40 | antigravity | Fix 0.6.160 phone & UX batch: search sections/composer/virtualizer, reader/nav bleed-through & 120Hz perf, Propazin pointer, perf log persistence, KR schemes/zoom/preload, BottomBar, calculators, files, drugs modal & CT/MRI previews | `apps/app/src/**`, `apps/app/public/imaging/**`, `apps/app/e2e/**`, `docs/CURRENT_STATE.md` |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
