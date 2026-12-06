@@ -187,6 +187,73 @@
   height: clamp(4.5rem, 16dvh, 6.5rem);
   /* Headroom above the icon: the documents rise out of it into this space. */
   margin: clamp(2.5rem, 9dvh, 3.75rem) 0 clamp(0.5rem, 2dvh, 1rem);
+  transition:
+    width 320ms var(--onboarding-ease),
+    height 320ms var(--onboarding-ease),
+    margin 320ms var(--onboarding-ease);
+}
+
+.onboarding-intro__logo--compact {
+  width: 3rem;
+  height: 3rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.onboarding-intro__scene--profile {
+  width: 100%;
+  justify-items: stretch;
+  text-align: center;
+}
+
+.onboarding-skip-profile {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--safe-top, 0px) + 1rem) 1rem calc(var(--safe-bottom, 0px) + 1rem);
+  background: color-mix(in srgb, var(--theme-surface) 78%, transparent);
+  -webkit-backdrop-filter: blur(0.75rem);
+  backdrop-filter: blur(0.75rem);
+}
+
+.onboarding-skip-profile__card {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 30rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1.15rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 1.15rem;
+  background: var(--theme-surface-raised);
+  box-shadow: var(--shadow-dialog, 0 1rem 2.5rem rgb(0 0 0 / 24%));
+}
+
+.onboarding-skip-profile__title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.onboarding-skip-profile__subtitle {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.onboarding-skip-profile__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.onboarding-skip-profile__confirm,
+.onboarding-skip-profile__all {
+  min-height: 2.75rem;
 }
 
 .onboarding-intro__mark {

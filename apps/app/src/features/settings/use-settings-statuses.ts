@@ -49,7 +49,11 @@ import {
   type SettingsStatus,
   type SettingsStatuses,
 } from '@/features/settings/settings-status';
-import { getExperimentalModulesEnabled } from '@/state/app-preferences';
+import {
+  getExperimentalModulesEnabled,
+  getSpecialtyProfiles,
+  subscribeAppPreferences,
+} from '@/state/app-preferences';
 import {
   type ClinicianProfile,
   getClinicianProfile,
@@ -81,6 +85,7 @@ export function useSettingsStatuses(inputs: SettingsStatusInputs): Accessor<Sett
   const installer = useModuleInstaller(() => Promise.resolve());
 
   const [profile, setProfile] = createSignal<ClinicianProfile>(getClinicianProfile());
+  const [specialties, setSpecialties] = createSignal<readonly string[]>(getSpecialtyProfiles());
   const [tasks, setTasks] = createSignal<readonly DownloadTask[]>(queue.list());
   const [e5Installed, setE5Installed] = createSignal<boolean>();
   const [asrSelected, setAsrSelected] = createSignal<string | null>(selectedAsrModelId());
@@ -124,6 +129,7 @@ export function useSettingsStatuses(inputs: SettingsStatusInputs): Accessor<Sett
     syncVault();
     const unsubscribers = [
       subscribeClinicianProfile(setProfile),
+      subscribeAppPreferences((preferences) => setSpecialties(preferences.specialtyProfiles)),
       queue.subscribeView(onQueue),
       subscribeE5Model(syncE5),
       subscribeAsr(syncAsr),
@@ -172,7 +178,7 @@ export function useSettingsStatuses(inputs: SettingsStatusInputs): Accessor<Sett
         upToDate: inputs.upToDate(),
       }),
       notifications: { label: 'Разрешения', tone: 'neutral' },
-      clinician: clinicianStatus(profile()),
+      clinician: clinicianStatus(profile(), specialties()),
       downloads: downloadsStatus({
         ...counts,
         installedSections: sections?.count,

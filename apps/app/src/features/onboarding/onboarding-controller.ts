@@ -7,10 +7,10 @@ import { type Accessor, createSignal } from 'solid-js';
 
 /**
  * `wait`: the splash is still leaving; `hello`: the logo and the greeting; `welcome`: a few words
- * about the app; `core`: the core download (the last phase, whose «Далее» begins the tour).
- * Nothing moves on by itself: every phase waits for the user.
+ * about the app; `profile`: multi-select specialty profile; `core`: the core download (the last
+ * phase, whose «Далее» begins the tour). Nothing moves on by itself: every phase waits for the user.
  */
-export type IntroPhase = 'wait' | 'hello' | 'welcome' | 'core';
+export type IntroPhase = 'wait' | 'hello' | 'welcome' | 'profile' | 'core';
 
 /**
  * What the person chose for the first download: everything recommended, the main database only,
@@ -30,7 +30,7 @@ export type OnboardingEvent =
   | { readonly type: 'back' }
   | { readonly type: 'skip' };
 
-const INTRO_ORDER: readonly IntroPhase[] = ['wait', 'hello', 'welcome', 'core'];
+const INTRO_ORDER: readonly IntroPhase[] = ['wait', 'hello', 'welcome', 'profile', 'core'];
 
 export function initialOnboardingState(): OnboardingState {
   return { kind: 'intro', phase: 'wait' };

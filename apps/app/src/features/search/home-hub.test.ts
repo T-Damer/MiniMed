@@ -26,7 +26,7 @@ describe('home hub badges', () => {
 });
 
 describe('home hub grouped modal cards', () => {
-  it('opens a modal sheet for every grouped card on Home and preserves chip stopPropagation', () => {
+  it('opens a modal sheet for every grouped card without clickable sub-chips and allows starring inside modals', () => {
     const source = readFileSync(
       resolve(process.cwd(), 'apps/app/src/features/search/SearchHomeHub.tsx'),
       'utf8',
@@ -35,10 +35,12 @@ describe('home hub grouped modal cards', () => {
     expect(source).toContain("openGroup('medications')");
     expect(source).toContain("openGroup('analog')");
     expect(source).toContain("openGroup('calendars')");
-    expect(source).toContain('data-testid="home-hub-medications-trigger"');
-    expect(source).toContain('data-testid="home-hub-analog-trigger"');
-    expect(source).toContain('data-testid="home-hub-calendars-trigger"');
-    expect(source).toContain('event.stopPropagation()');
+    expect(source).toContain('Пациенты и формы');
+    expect(source).not.toContain('home-hub-forms');
+    expect(source).not.toContain('search-home-hub__chip');
+    expect(source).toContain('ItemFavoriteButton');
+    expect(source).toContain('rankHomeHubCardsByProfile');
+    expect(source).toContain('data-testid="home-profile-bar"');
     expect(source).toContain('displayedSheet()');
     expect(source).toContain('data-testid="home-hub-imaging"');
     expect(source).toContain('Просмотр МРТ и КТ');
@@ -59,13 +61,14 @@ describe('home hub grouped modal cards', () => {
   });
 });
 
-it('keeps the quick actions navigable and icon-only on Home', () => {
+it('keeps the quick note actions labelled and leaves recorder in its single canonical hub entry', () => {
   const source = readFileSync(
     resolve(process.cwd(), 'apps/app/src/features/search/SearchHome.tsx'),
     'utf8',
   );
   expect(source).toContain('aria-label="Новая заметка"');
-  expect(source).toContain('aria-label="Надиктовать заметку"');
+  expect(source).toContain('<span>Новая заметка</span>');
+  expect(source).not.toContain('data-testid="quick-note-dictate"');
   expect(source).toContain('href={notesMyNotesPath()}');
   expect(source).toContain('Ваши заметки');
 });

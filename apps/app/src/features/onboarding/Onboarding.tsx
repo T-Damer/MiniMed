@@ -14,6 +14,12 @@ import { afterBootReveal } from '@/app/boot-surface';
 import { formatModuleBytes } from '@/features/modules/module-display';
 import { dismissSetup, releaseCoreStart } from '@/features/setup/setup-state';
 import { useFullDownload } from '@/features/setup/use-full-download';
+import {
+  getSpecialtyProfiles,
+  hasSeenSpecialtyPrompt,
+  markSpecialtyPromptSeen,
+  setSpecialtyProfiles,
+} from '@/state/app-preferences';
 import { motionMs } from '@/state/motion';
 import { CoreProgressLine } from './CoreProgressLine';
 import { OnboardingArrow } from './OnboardingArrow';
@@ -45,6 +51,7 @@ import {
   type OnboardingStep,
   type OnboardingView,
 } from './onboarding-steps';
+import { SpecialtyProfilePicker } from './SpecialtyProfilePicker';
 import { readSafeInsets, type SafeInsets, usableSize } from './safe-insets';
 import { createTourTarget } from './use-tour-target';
 import './onboarding.css';
@@ -109,6 +116,14 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
   });
   const [animated, setAnimated] = createSignal(!reducedMotion());
   const [insets, setInsets] = createSignal<SafeInsets>({ top: 0, bottom: 0 });
+  const [selectedProfiles, setSelectedProfiles] = createSignal<readonly string[]>(
+    getSpecialtyProfiles(),
+  );
+  const [skipPromptOpen, setSkipPromptOpen] = createSignal(false);
+  const updateSelectedProfiles = (next: readonly string[]): void => {
+    setSelectedProfiles(next);
+    setSpecialtyProfiles(next);
+  };
   let root: HTMLDivElement | undefined;
   let introGone: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(introGone));
@@ -350,10 +365,28 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
   };
   const next = (button?: HTMLElement): void => {
     const current = state();
+    if (current.kind === 'intro' && current.phase === 'profile') {
+      setSpecialtyProfiles(selectedProfiles());
+    }
     if (current.kind === 'intro' && current.phase === LAST_INTRO_PHASE) startTour(button);
     else controller.send({ type: 'next' });
   };
-  const skip = (): void => controller.send({ type: 'skip' });
+  const finishSkip = (profileIds: readonly string[]): void => {
+    if (profileIds.length > 0) setSpecialtyProfiles(profileIds);
+    else markSpecialtyPromptSeen();
+    setSkipPromptOpen(false);
+    controller.send({ type: 'skip' });
+  };
+  const skip = (): void => {
+    const current = state();
+    const alreadyConfigured = selectedProfiles().length > 0 || hasSeenSpecialtyPrompt();
+    const onProfilePhase = current.kind === 'intro' && current.phase === 'profile';
+    if (!alreadyConfigured && !onProfilePhase && !skipPromptOpen()) {
+      setSkipPromptOpen(true);
+      return;
+    }
+    finishSkip(selectedProfiles());
+  };
 
   // ---- the end: fade out, return to search, remember the outcome ----
   createEffect(
@@ -468,10 +501,62 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
                   chosen={chosen()}
                   fullSize={fullSize()}
                   coreError={props.coreError}
+                  specialtyProfiles={selectedProfiles()}
+                  onSpecialtyProfilesChange={updateSelectedProfiles}
                   onNext={(button) => next(button)}
                   onSkip={skip}
                   onChoose={choose}
                 />
+              </div>
+            </Show>
+
+            <Show when={skipPromptOpen()}>
+              <div
+                class="onboarding-skip-profile"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="onboarding-skip-profile-title"
+                data-testid="onboarding-skip-profile"
+              >
+                <div class="onboarding-skip-profile__card paper-sheet">
+                  <h2 id="onboarding-skip-profile-title" class="onboarding-skip-profile__title">
+                    Выберите профиль перед началом
+                  </h2>
+                  <p class="onboarding-skip-profile__subtitle">
+                    Поиск, главная и калькуляторы сразу подстроятся под выбранные специальности.
+                  </p>
+                  <SpecialtyProfilePicker
+                    selected={selectedProfiles()}
+                    onChange={updateSelectedProfiles}
+                    compact
+                    testId="onboarding-skip-specialty-picker"
+                  />
+                  <div class="onboarding-skip-profile__actions">
+                    <button
+                      type="button"
+                      class="ui-button ui-button--primary onboarding-skip-profile__confirm"
+                      data-testid="onboarding-skip-profile-confirm"
+                      onClick={() => finishSkip(selectedProfiles())}
+                    >
+                      {selectedProfiles().length > 0
+                        ? `Сохранить и начать (${selectedProfiles().length})`
+                        : 'Показать всё'}
+                    </button>
+                    <Show when={selectedProfiles().length > 0}>
+                      <button
+                        type="button"
+                        class="ui-button ui-button--quiet onboarding-skip-profile__all"
+                        data-testid="onboarding-skip-profile-all"
+                        onClick={() => {
+                          setSelectedProfiles([]);
+                          finishSkip([]);
+                        }}
+                      >
+                        Показать всё без фильтра
+                      </button>
+                    </Show>
+                  </div>
+                </div>
               </div>
             </Show>
 

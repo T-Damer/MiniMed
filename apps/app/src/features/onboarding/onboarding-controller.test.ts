@@ -29,11 +29,11 @@ describe('onboarding controller', () => {
   it('waits for the user at every intro phase and starts the tour from the last one', () => {
     const phases: string[] = [];
     let state: OnboardingState = run([{ type: 'start' }]);
-    for (let press = 0; press < 3; press += 1) {
+    for (let press = 0; press < 4; press += 1) {
       if (state.kind === 'intro') phases.push(state.phase);
       state = reduceOnboarding(state, { type: 'next' }, COUNT);
     }
-    expect(phases).toEqual(['hello', 'welcome', 'core']);
+    expect(phases).toEqual(['hello', 'welcome', 'profile', 'core']);
     expect(state).toEqual({ kind: 'tour', index: 0 });
     // The greeting does not move on by itself: only «Далее» does.
     expect(run([{ type: 'start' }])).toEqual({ kind: 'intro', phase: 'hello' });
@@ -43,6 +43,7 @@ describe('onboarding controller', () => {
     expect(coreDownloadMayStart({ kind: 'intro', phase: 'wait' })).toBe(false);
     expect(coreDownloadMayStart({ kind: 'intro', phase: 'hello' })).toBe(false);
     expect(coreDownloadMayStart({ kind: 'intro', phase: 'welcome' })).toBe(false);
+    expect(coreDownloadMayStart({ kind: 'intro', phase: 'profile' })).toBe(false);
     expect(coreDownloadMayStart({ kind: 'intro', phase: 'core' })).toBe(true);
     expect(coreDownloadMayStart({ kind: 'tour', index: 0 })).toBe(true);
     expect(coreDownloadMayStart({ kind: 'done', reason: 'skipped' })).toBe(true);

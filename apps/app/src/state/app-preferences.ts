@@ -4,6 +4,7 @@ import {
   isToolAgeFilter,
   type ToolAgeFilter,
 } from '@/features/tools/tool-age-filter';
+import { normalizeSpecialtyProfiles } from '@/state/specialty-profiles';
 
 /** AnimationManager speeds (Settings → Анимации); rates live in `src/state/motion.ts`. */
 export type MotionSpeed = 'off' | 'fast' | 'normal' | 'slow';
@@ -43,6 +44,10 @@ export interface AppPreferences {
   readonly toolAgeFilter: ToolAgeFilter;
   /** The reader's top bar stays in place while reading instead of sliding away (reader «⋯»). */
   readonly readerChromePinned: boolean;
+  /** Selected clinical specialty profile ids (multi-select) used to personalize search, home, and tools. */
+  readonly specialtyProfiles: readonly string[];
+  /** True once the user explicitly confirmed or dismissed the one-time specialty selection prompt. */
+  readonly specialtyPromptSeen: boolean;
 }
 
 export const APP_PREFERENCES_KEY = 'minimed.app-preferences.v1';
@@ -70,6 +75,8 @@ const DEFAULT_PREFERENCES: AppPreferences = {
   usefulFeaturesHidden: false,
   toolAgeFilter: DEFAULT_TOOL_AGE_FILTER,
   readerChromePinned: false,
+  specialtyProfiles: [],
+  specialtyPromptSeen: false,
 };
 
 function clampVolume(value: number): number {
@@ -99,6 +106,8 @@ function normalizePreferences(value: unknown): AppPreferences {
     readonly usefulFeaturesHidden?: unknown;
     readonly toolAgeFilter?: unknown;
     readonly readerChromePinned?: unknown;
+    readonly specialtyProfiles?: unknown;
+    readonly specialtyPromptSeen?: unknown;
   };
   return {
     ...(typeof candidate.devLocalModuleArtifacts === 'boolean'
@@ -160,6 +169,11 @@ function normalizePreferences(value: unknown): AppPreferences {
       typeof candidate.readerChromePinned === 'boolean'
         ? candidate.readerChromePinned
         : DEFAULT_PREFERENCES.readerChromePinned,
+    specialtyProfiles: normalizeSpecialtyProfiles(candidate.specialtyProfiles),
+    specialtyPromptSeen:
+      typeof candidate.specialtyPromptSeen === 'boolean'
+        ? candidate.specialtyPromptSeen
+        : DEFAULT_PREFERENCES.specialtyPromptSeen,
   };
 }
 
@@ -371,4 +385,26 @@ export function getSplitNavigation(): boolean {
 
 export function setSplitNavigation(enabled: boolean): AppPreferences {
   return saveAppPreferences({ ...loadAppPreferences(), splitNavigation: enabled });
+}
+
+export function getSpecialtyProfiles(): readonly string[] {
+  return loadAppPreferences().specialtyProfiles;
+}
+
+export function setSpecialtyProfiles(profileIds: readonly string[]): AppPreferences {
+  const normalized = normalizeSpecialtyProfiles(profileIds);
+  return saveAppPreferences({
+    ...loadAppPreferences(),
+    specialtyProfiles: normalized,
+    specialtyPromptSeen: true,
+  });
+}
+
+export function hasSeenSpecialtyPrompt(): boolean {
+  const preferences = loadAppPreferences();
+  return preferences.specialtyPromptSeen || preferences.specialtyProfiles.length > 0;
+}
+
+export function markSpecialtyPromptSeen(): AppPreferences {
+  return saveAppPreferences({ ...loadAppPreferences(), specialtyPromptSeen: true });
 }

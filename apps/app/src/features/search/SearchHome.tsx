@@ -47,8 +47,15 @@ import { medicationDocumentGroups } from '@/features/medications/medicationGroup
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
 import { SECTION_DOCUMENT_COUNTS } from '@/features/modules/module-catalog-shell';
 import { loadedModuleCatalog } from '@/features/modules/module-catalog-state';
-import { notesMyNotesPath } from '@/features/notes/notes-routing';
+import {
+  diariesPath,
+  notesMyNotesPath,
+  notesPatientsPath,
+  notesTemplatesPath,
+  notesWorksheetsPath,
+} from '@/features/notes/notes-routing';
 import { openNewQuickNote } from '@/features/notes/quick-note-entry';
+import { SpecialtyProfilePicker } from '@/features/onboarding/SpecialtyProfilePicker';
 import { PRESCRIPTION_TOOL } from '@/features/prescription/prescription-tool';
 import { LazyDefinitionReferencePanel } from '@/features/reference/LazyDefinitionReferencePanel';
 import { ClinicalAnalysisEmptyCard } from '@/features/search/ClinicalAnalysisNote';
@@ -113,6 +120,11 @@ import { SemanticModelOffer } from '@/features/semantic/SemanticModelOffer';
 import { FeatureTour } from '@/features/setup/FeatureTour';
 import { SKIN_PHOTO_TOOL } from '@/features/skin/skin-tool';
 import { VACCINATION_TOOL } from '@/features/vaccination/vaccination-tool';
+import {
+  getSpecialtyProfiles,
+  setSpecialtyProfiles,
+  subscribeAppPreferences,
+} from '@/state/app-preferences';
 import { openDocumentOverlay } from '@/state/document-navigation';
 import { experimentalModulesEnabled } from '@/state/experimental-modules';
 import { stripHistoryLayerFlag } from '@/state/history-entries';
@@ -130,6 +142,7 @@ import {
   type SearchEverywhereDetail,
   type SearchHistoryEntry,
 } from '@/state/search-history';
+import { rankDocumentsByProfile } from '@/state/specialty-profiles';
 
 import '@/features/search/search-help-sheet.css';
 import { RELEASE_VERSION } from '../../../../../release';
@@ -434,6 +447,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     () => scope() === 'all' && toolsFollowResults(catalogQuery(), visibleTools(), leadIsDrug()),
   );
   const [toolsSheetOpen, setToolsSheetOpen] = createSignal(false);
+  const [profileSheetOpen, setProfileSheetOpen] = createSignal(false);
+  const [specialtyProfiles, setSpecialtyProfilesState] = createSignal<readonly string[]>(
+    getSpecialtyProfiles(),
+  );
   const [e5Installed, setE5Installed] = createSignal<boolean | undefined>(undefined);
   const totalKnowledgeDocuments = createMemo(() => {
     const allSection = sourceSections().find((entry) => entry.id === 'all');
@@ -554,25 +571,11 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           onClick={() => openNewQuickNote()}
         >
           <AppGlyph name="note-pencil" class="home-quick-notes__icon" />
+          <span>Новая заметка</span>
         </button>
-        <button
-          class="home-quick-notes__action"
-          type="button"
-          aria-label="Надиктовать заметку"
-          data-testid="quick-note-dictate"
-          classList={{
-            'home-quick-notes__action--recording': Boolean(conversationSession.recorder()),
-          }}
-          onClick={() => void conversationSession.prepare()}
-        >
-          <AppGlyph name="microphone" class="home-quick-notes__icon" />
-        </button>
-        <a
-          class="home-quick-notes__action home-quick-notes__action--library"
-          href={notesMyNotesPath()}
-        >
+        <a class="home-quick-notes__action" href={notesMyNotesPath()}>
           <AppGlyph name="notes" class="home-quick-notes__icon" />
-          Ваши заметки
+          <span>Ваши заметки</span>
         </a>
       </fieldset>
       <SearchHomeHub
@@ -582,6 +585,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         sectionShortcuts={sectionShortcutRows(downloads.catalog().modules)}
         sectionLocked={sectionLocked}
         sectionWaitMark={sectionWaitMark(waitingCoreStatus())}
+        specialtyProfiles={specialtyProfiles()}
+        onEditProfile={() => setProfileSheetOpen(true)}
         onSelectSection={(next) => openSection(next)}
         onOpenImaging={() => setImagingOpen(true)}
         onStartConversation={() => conversationSession.prepare()}
@@ -605,8 +610,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       catalogOnly()
     )
       return [];
-    if (scope() === 'all') return homeDocumentOrder(visibleDocuments());
-    return visibleDocuments();
+    if (scope() === 'all') {
+      return rankDocumentsByProfile(homeDocumentOrder(visibleDocuments()), specialtyProfiles());
+    }
+    return rankDocumentsByProfile(visibleDocuments(), specialtyProfiles());
   });
   const [imagingOpen, setImagingOpen] = createSignal(false);
   /** Everything in «Все инструменты»: the app's real features by section, nothing else. */
@@ -671,7 +678,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       href: DRUG_INTERACTION_TOOL.href,
     },
     {
-      id: 'minimed.app.atc-tree',
+      id: APP_TOOL_IDS.atcTree,
       title: 'Препараты по группам АТХ',
       kindLabel: 'Дерево АТХ: группа → вещество → препарат',
       icon: 'list-bullets',
@@ -728,14 +735,54 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       group: 'calculations',
       href: '#/calculators',
     },
-    // No `group`: not listed in «Все инструменты», but a star from an older version still opens it.
+    // No `group`: not listed in «Все инструменты», but pinnable from Home Hub modals or older versions.
     {
       id: APP_TOOL_IDS.patients,
-      title: 'Пациенты',
-      kindLabel: 'Карточки и дневники',
+      title: 'Карточки пациентов',
+      kindLabel: 'Пациенты и формы',
       icon: 'users',
       ageScope: APP_FEATURE_AGE_SCOPE,
-      href: '#/notes/patients',
+      href: notesPatientsPath(),
+    },
+    {
+      id: APP_TOOL_IDS.diaries,
+      title: 'Дневники пациентов',
+      kindLabel: 'Пациенты и формы',
+      icon: 'heartbeat',
+      ageScope: APP_FEATURE_AGE_SCOPE,
+      href: diariesPath(),
+    },
+    {
+      id: APP_TOOL_IDS.templates,
+      title: 'Свои опросники и шаблоны',
+      kindLabel: 'Пациенты и формы',
+      icon: 'notepad',
+      ageScope: APP_FEATURE_AGE_SCOPE,
+      href: notesTemplatesPath(),
+    },
+    {
+      id: APP_TOOL_IDS.worksheets,
+      title: 'Заполненные анкеты',
+      kindLabel: 'Пациенты и формы',
+      icon: 'notepad',
+      ageScope: APP_FEATURE_AGE_SCOPE,
+      href: notesWorksheetsPath(),
+    },
+    {
+      id: APP_TOOL_IDS.medicationSearch,
+      title: 'Поиск по препаратам',
+      kindLabel: 'Препараты',
+      icon: 'search',
+      ageScope: APP_FEATURE_AGE_SCOPE,
+      run: () => openSection('medications'),
+    },
+    {
+      id: APP_TOOL_IDS.legal,
+      title: 'Приказы Минздрава',
+      kindLabel: 'Календари и нормы',
+      icon: 'books',
+      ageScope: APP_FEATURE_AGE_SCOPE,
+      run: () => openSection('legal'),
     },
     {
       id: APP_TOOL_IDS.assessments,
@@ -1131,9 +1178,13 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
 
   onMount(() => {
     const refreshTools = () => setToolRevision((revision) => revision + 1);
+    const unsubscribePrefs = subscribeAppPreferences((preferences) => {
+      setSpecialtyProfilesState(preferences.specialtyProfiles);
+    });
     window.addEventListener(ASSESSMENT_PACKS_EVENT, refreshTools);
     window.addEventListener(CALCULATOR_PACKS_EVENT, refreshTools);
     onCleanup(() => {
+      unsubscribePrefs();
       window.removeEventListener(ASSESSMENT_PACKS_EVENT, refreshTools);
       window.removeEventListener(CALCULATOR_PACKS_EVENT, refreshTools);
     });
@@ -1408,7 +1459,11 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           navigationDocuments={navigationDocumentsForCore()}
           controlsReplacement={
             coreNeedsDownload() ? (
-              <div class="search-home-status" data-testid="search-core-download-bar">
+              <div
+                class="search-home-status"
+                data-testid="search-core-download-bar"
+                data-tour="section-picker"
+              >
                 <span class="search-home-status__label">Нужна основная база</span>
                 <Show when={props.onDownloadCore}>
                   {(download) => (
@@ -1606,6 +1661,23 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
             setGraphOpen(false);
             openDocumentOverlay(id);
           }}
+        />
+      </OverlayDialog>
+      <OverlayDialog
+        open={profileSheetOpen()}
+        title="Профиль специальностей"
+        class="search-home-hub-dialog"
+        onClose={() => setProfileSheetOpen(false)}
+      >
+        <p class="search-home-hub-sheet__hint">
+          Поиск, главная страница, калькуляторы и опросники поднимают выбранные направления выше.
+        </p>
+        <SpecialtyProfilePicker
+          selected={specialtyProfiles()}
+          onChange={(next) => {
+            setSpecialtyProfilesState(setSpecialtyProfiles(next).specialtyProfiles);
+          }}
+          testId="home-specialty-picker"
         />
       </OverlayDialog>
       <OverlayDialog

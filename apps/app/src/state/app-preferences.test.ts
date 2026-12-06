@@ -9,12 +9,15 @@ import {
   getRememberSearchMode,
   getSoundsEnabled,
   getSoundVolume,
+  getSpecialtyProfiles,
   getSplitNavigation,
   getToolAgeFilter,
   getUsefulFeaturesHidden,
   getVibrationEnabled,
+  hasSeenSpecialtyPrompt,
   loadAppPreferences,
   loadSearchScope,
+  markSpecialtyPromptSeen,
   SEARCH_SCOPE_KEY,
   saveAppPreferences,
   saveSearchScope,
@@ -25,6 +28,7 @@ import {
   setRememberSearchMode,
   setSoundsEnabled,
   setSoundVolume,
+  setSpecialtyProfiles,
   setSplitNavigation,
   setToolAgeFilter,
   setUsefulFeaturesHidden,
@@ -88,6 +92,8 @@ describe('app-preferences', () => {
       usefulFeaturesHidden: false,
       toolAgeFilter: 'all',
       readerChromePinned: false,
+      specialtyProfiles: [],
+      specialtyPromptSeen: false,
       restoreLastPage: true,
       showPageRestoreNotice: true,
       notificationsEnabled: true,
@@ -120,6 +126,8 @@ describe('app-preferences', () => {
       usefulFeaturesHidden: false,
       toolAgeFilter: 'all',
       readerChromePinned: false,
+      specialtyProfiles: [],
+      specialtyPromptSeen: false,
       restoreLastPage: true,
       showPageRestoreNotice: true,
       notificationsEnabled: true,
@@ -156,6 +164,25 @@ describe('app-preferences', () => {
     setMotionSpeed('off');
     expect(getMotionSpeed()).toBe('off');
     expect(loadAppPreferences().motionSpeed).toBe('off');
+  });
+
+  it('persists specialty profiles and tracks whether the specialty prompt was seen', () => {
+    expect(getSpecialtyProfiles()).toEqual([]);
+    expect(hasSeenSpecialtyPrompt()).toBe(false);
+    setSpecialtyProfiles([
+      'minimed.clinical.cardiology-vascular.ru',
+      'unknown.specialty',
+      'minimed.clinical.cardiology-vascular.ru',
+    ]);
+    expect(getSpecialtyProfiles()).toEqual(['minimed.clinical.cardiology-vascular.ru']);
+    expect(hasSeenSpecialtyPrompt()).toBe(true);
+    setSpecialtyProfiles([]);
+    expect(getSpecialtyProfiles()).toEqual([]);
+    expect(hasSeenSpecialtyPrompt()).toBe(true);
+    window.localStorage.removeItem(APP_PREFERENCES_KEY);
+    expect(hasSeenSpecialtyPrompt()).toBe(false);
+    markSpecialtyPromptSeen();
+    expect(hasSeenSpecialtyPrompt()).toBe(true);
   });
 
   it('preserves the previous auto-update pause and broadcasts changes from settings', () => {

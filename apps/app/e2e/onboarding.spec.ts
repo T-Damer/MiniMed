@@ -64,6 +64,11 @@ for (const viewport of [
     await page.screenshot({ path: testInfo.outputPath('intro-welcome.png') });
     await next.click();
 
+    // Multi-select specialty profile phase appears before download choices.
+    await expect(intro.getByRole('heading', { name: 'Ваш профиль' })).toBeVisible();
+    await expect(intro.getByTestId('onboarding-specialty-picker')).toBeVisible();
+    await next.click();
+
     // The icon opens and three documents float; nothing downloads until a choice is made.
     await expect(intro.getByText('Что скачать сейчас?')).toBeVisible();
     await expect(intro.getByTestId('core-choice-all')).toContainText(
@@ -204,6 +209,8 @@ test('«Далее» without a download choice does not claim a download, and th
   await intro.getByRole('button', { name: 'Далее', exact: true }).click();
   await expect(intro.getByRole('heading', { name: 'Добро пожаловать в MiniMed' })).toBeVisible();
   await intro.getByRole('button', { name: 'Далее', exact: true }).click();
+  await expect(intro.getByRole('heading', { name: 'Ваш профиль' })).toBeVisible();
+  await intro.getByRole('button', { name: 'Далее', exact: true }).click();
   // While the app still checks what is installed, and once the choice is on offer: never «в фоне».
   const lead = intro.locator('.onboarding-intro__lead');
   const seen = new Set<string>();
@@ -237,9 +244,9 @@ test('Escape skips the tour from the intro and the keyboard moves between steps'
   await holdCore(page);
   await page.goto(`${ORIGIN}/#/search`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('dialog', { name: 'Добро пожаловать в MiniMed' })).toBeAttached();
-  // Arrow keys move the intro on one phase each (greeting, welcome, core), then start the tour.
+  // Arrow keys move the intro on one phase each (greeting, welcome, profile, core), then start the tour.
   await expect(page.getByText('Привет', { exact: true })).toBeVisible({ timeout: 30_000 });
-  for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowRight');
+  for (let press = 0; press < 4; press += 1) await page.keyboard.press('ArrowRight');
   const counter = page.locator('.onboarding-hint__counter');
   await expect(counter).toContainText('2 / 8');
   await page.keyboard.press('ArrowRight');
@@ -292,10 +299,10 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-/** Takes the intro and the first tour steps by keyboard: greeting, welcome, core, then step 2. */
+/** Takes the intro and the first tour steps by keyboard: greeting, welcome, profile, core, then step 2. */
 async function enterTour(page: Page): Promise<void> {
   await expect(page.getByText('Привет', { exact: true })).toBeVisible({ timeout: 30_000 });
-  for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowRight');
+  for (let press = 0; press < 4; press += 1) await page.keyboard.press('ArrowRight');
   await expect(page.locator('.onboarding-hint__counter')).toContainText('2 / 8');
 }
 
@@ -333,6 +340,7 @@ for (const size of [
     // The intro: on a metered connection the caption is a small pill in the corner, not a wide
     // message across the middle of the screen.
     await expect(page.getByText('Привет', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await expect(caption).toContainText('Не скачано', { timeout: 30_000 });
@@ -408,27 +416,4 @@ test('the arrow stops clear of the ring around the control it points at', async 
   });
   expect(gap).toBeDefined();
   expect(gap ?? -1).toBeGreaterThanOrEqual(8);
-});
-
-test('the home carousel holds still while the tour points at one of its cards', async ({
-  page,
-}) => {
-  await page.clock.install();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await holdCore(page);
-  await page.goto(`${ORIGIN}/#/search`, { waitUntil: 'domcontentloaded' });
-  await enterTour(page);
-  const counter = page.locator('.onboarding-hint__counter');
-  for (let press = 0; press < 5; press += 1) await page.keyboard.press('ArrowRight');
-  await expect(counter).toContainText('7 / 8');
-  const visibleSlide = () =>
-    page.evaluate(() => {
-      const ecg = document.querySelector('[data-tour="ecg-entry"]')?.getBoundingClientRect();
-      return ecg ? ecg.left >= 0 && ecg.right <= window.innerWidth : false;
-    });
-  // The tour brings the ECG card into view …
-  await expect.poll(visibleSlide, { timeout: 15_000 }).toBe(true);
-  // … and the carousel's autoplay (7 s) does not take it away again.
-  await page.clock.runFor(30_000);
-  expect(await visibleSlide()).toBe(true);
 });

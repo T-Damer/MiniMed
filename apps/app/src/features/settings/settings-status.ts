@@ -2,6 +2,7 @@ import type { DownloadPhase } from '@/features/downloads/download-queue';
 import { formatCount } from '@/i18n/format-count';
 import { pluralRu } from '@/i18n/labels';
 import type { ClinicianProfile } from '@/state/clinician-profile';
+import { specialtyProfileSummary } from '@/state/specialty-profiles';
 import type { ThemePreference } from '@/state/theme';
 import type { SettingsPageId } from './settings-pages';
 
@@ -56,9 +57,17 @@ const CLINICIAN_FIELDS = [
   'clinicianPosition',
 ] as const satisfies readonly (keyof ClinicianProfile)[];
 
-export function clinicianStatus(profile: ClinicianProfile): SettingsStatus {
+export function clinicianStatus(
+  profile: ClinicianProfile,
+  specialtyProfiles: readonly string[] = [],
+): SettingsStatus {
   const filled = CLINICIAN_FIELDS.filter((key) => (profile[key] ?? '').trim() !== '').length;
-  if (filled === 0) return { label: 'Не заполнено', tone: 'neutral' };
+  if (filled === 0) {
+    if (specialtyProfiles.length > 0) {
+      return { label: specialtyProfileSummary(specialtyProfiles), tone: 'ok' };
+    }
+    return { label: 'Не заполнено', tone: 'neutral' };
+  }
   if (filled === CLINICIAN_FIELDS.length) return { label: 'Заполнено', tone: 'ok' };
   return { label: `Заполнено ${filled} из ${CLINICIAN_FIELDS.length}`, tone: 'attention' };
 }

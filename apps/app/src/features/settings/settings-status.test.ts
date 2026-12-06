@@ -49,6 +49,10 @@ describe('settings statuses', () => {
 
   it('counts the filled doctor and organisation fields', () => {
     expect(clinicianStatus({}).label).toBe('Не заполнено');
+    expect(clinicianStatus({}, ['minimed.clinical.cardiology-vascular.ru'])).toEqual({
+      label: 'Кардиология',
+      tone: 'ok',
+    });
     expect(clinicianStatus({ organizationName: ' ', ogrn: '' }).label).toBe('Не заполнено');
     expect(clinicianStatus({ organizationName: 'ГКБ', ogrn: '1027700132195' })).toEqual({
       label: 'Заполнено 2 из 5',

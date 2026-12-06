@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { PAGE_HEROES } from '@/app/page-heroes';
 
 import { AppGlyph } from '@/components/AppGlyph';
@@ -26,8 +26,13 @@ import { ToolAgeBadge } from '@/features/tools/ToolAgeBadge';
 import { ToolAgeFilterBar } from '@/features/tools/ToolAgeFilterBar';
 import { type ToolAgeFilter, toolMatchesAgeFilter } from '@/features/tools/tool-age-filter';
 import { assessmentCountLabel, pluralRu } from '@/i18n/labels';
-import { getSplitNavigation } from '@/state/app-preferences';
+import {
+  getSpecialtyProfiles,
+  getSplitNavigation,
+  subscribeAppPreferences,
+} from '@/state/app-preferences';
 import { activeProfile } from '@/state/app-profile';
+import { rankAssessmentSpecialtiesByProfile } from '@/state/specialty-profiles';
 import { byRecentEdit } from '@/state/user-questionnaire-format';
 import { userQuestionnaireReadinessError } from '@/state/user-questionnaire-rules';
 import {
@@ -92,9 +97,21 @@ export function AssessmentSpecialtyIndexPage(props: {
   ) => void;
 }): JSX.Element {
   const installed = (id: string): boolean => props.installation.installedIds.has(id);
+  const [specialtyProfiles, setSpecialtyProfiles] = createSignal<readonly string[]>(
+    getSpecialtyProfiles(),
+  );
+  onMount(() => {
+    const unsubscribe = subscribeAppPreferences((preferences) => {
+      setSpecialtyProfiles(preferences.specialtyProfiles);
+    });
+    onCleanup(unsubscribe);
+  });
   const hasQuery = () => props.settledQuery.trim().length > 0;
   const visibleSpecialties = () =>
-    visibleAssessmentSpecialties(props.settledQuery, props.definitions, props.matches);
+    rankAssessmentSpecialtiesByProfile(
+      visibleAssessmentSpecialties(props.settledQuery, props.definitions, props.matches),
+      specialtyProfiles(),
+    );
   const userQuestionnairesForAge = () =>
     byRecentEdit(props.userQuestionnaires).filter((stored) =>
       toolMatchesAgeFilter(userQuestionnaireAgeScope(stored.questionnaire), props.ageFilter),

@@ -156,6 +156,7 @@ import '@/features/search/search-results-skeleton.css';
 import { distinctNavigationDocuments } from '@/features/search/navigation-documents';
 import { browserI18n } from '@/i18n';
 import { pluralRu } from '@/i18n/labels';
+import { getSpecialtyProfiles, subscribeAppPreferences } from '@/state/app-preferences';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
 import { openDocumentInArchive } from '@/state/document-navigation';
 import { motionMs, motionRate } from '@/state/motion';
@@ -171,6 +172,7 @@ import {
   type SearchCacheIdentity,
   writeCachedSearch,
 } from '@/state/search-result-cache';
+import { rankSearchGroupsByProfile } from '@/state/specialty-profiles';
 
 type ClinicalEditionsModule = typeof import('@/features/modules/clinical-editions');
 
@@ -817,7 +819,14 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   // keep only the newest edition found. The edition sidecar (~60 kB gzip) loads after the page,
   // off the start-up path; until then results show as the core returned them.
   const [editions, setEditions] = createSignal<ClinicalEditionsModule>();
+  const [specialtyProfiles, setSpecialtyProfiles] = createSignal<readonly string[]>(
+    getSpecialtyProfiles(),
+  );
   onMount(() => {
+    const unsubscribePreferences = subscribeAppPreferences((preferences) => {
+      setSpecialtyProfiles(preferences.specialtyProfiles);
+    });
+    onCleanup(unsubscribePreferences);
     void import('@/features/modules/clinical-editions')
       .then((module) => setEditions(() => module))
       .catch((cause: unknown) => {
@@ -827,17 +836,20 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       });
   });
   const visibleGroups = createMemo(() => {
-    const groups = response()?.groups ?? [];
+    const rawGroups = response()?.groups ?? [];
     const module = editions();
-    if (!module) return groups;
     const documents = contextDocumentsById();
-    return module.withoutOlderEditions(groups, (group) => {
-      // A catalog pointer names the full record it stands for; the edition is in that id.
-      const target = documents.get(group.documentId)?.metadata?.['targetDocumentId'];
-      return module.clinicalEditionIdFromDocumentId(
-        typeof target === 'string' ? target : group.documentId,
-      );
-    });
+    const deduped = !module
+      ? rawGroups
+      : module.withoutOlderEditions(rawGroups, (group) => {
+          // A catalog pointer names the full record it stands for; the edition is in that id.
+          const target = documents.get(group.documentId)?.metadata?.['targetDocumentId'];
+          return module.clinicalEditionIdFromDocumentId(
+            typeof target === 'string' ? target : group.documentId,
+          );
+        });
+    if (props.scope === 'personal' || props.specialty) return deduped;
+    return rankSearchGroupsByProfile(deduped, documents, specialtyProfiles());
   });
   const repeatedTitles = createMemo(() =>
     repeatedResultTitles(visibleGroups().map((group) => group.title)),

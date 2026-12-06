@@ -5,6 +5,7 @@ import { OnboardingArrow } from './OnboardingArrow';
 import { OnboardingDocuments } from './OnboardingDocuments';
 import type { CoreChoice, IntroPhase } from './onboarding-controller';
 import type { Point } from './onboarding-geometry';
+import { SpecialtyProfilePicker } from './SpecialtyProfilePicker';
 
 /** Clear space between the arrow's tip and the progress label it points at. */
 const LABEL_GAP = 10;
@@ -51,6 +52,8 @@ export function OnboardingIntro(props: {
   /** The size of «Скачать всё», e.g. «1,5 ГБ»; undefined while the catalog is being read. */
   readonly fullSize: string | undefined;
   readonly coreError: string | undefined;
+  readonly specialtyProfiles: readonly string[];
+  readonly onSpecialtyProfilesChange: (ids: readonly string[]) => void;
   readonly onNext: (button: HTMLElement) => void;
   readonly onSkip: () => void;
   readonly onChoose: (choice: CoreChoice) => void;
@@ -59,6 +62,7 @@ export function OnboardingIntro(props: {
   let coreText: HTMLElement | undefined;
 
   const coreVisible = () => props.phase === 'core';
+  const profileVisible = () => props.phase === 'profile';
   const choosing = () => props.awaitingChoice && props.chosen === undefined;
   // The arrow points at the progress line: only once there is a download to show on it.
   const arrowWanted = () =>
@@ -131,7 +135,10 @@ export function OnboardingIntro(props: {
       tabindex="-1"
     >
       <div class="onboarding-intro__stage">
-        <div class="onboarding-intro__logo">
+        <div
+          class="onboarding-intro__logo"
+          classList={{ 'onboarding-intro__logo--compact': profileVisible() }}
+        >
           <OnboardingDocuments out={coreVisible()} />
           {/* The anchor of the intro from the first moment: the splash icon flies onto it. */}
           <img
@@ -164,6 +171,26 @@ export function OnboardingIntro(props: {
               Поиск по справочникам и рекомендациям, опросники, калькуляторы и личные файлы — всё
               хранится и работает на вашем устройстве, без интернета.
             </p>
+          </section>
+
+          <section
+            class="onboarding-intro__scene onboarding-intro__scene--profile"
+            classList={{ 'onboarding-intro__scene--shown': profileVisible() }}
+            aria-hidden={profileVisible() ? undefined : 'true'}
+          >
+            <Show when={profileVisible()}>
+              <h1 class="onboarding-intro__title">Ваш профиль</h1>
+              <p class="onboarding-intro__about">
+                Выберите одну или несколько специальностей — поиск, главная и калькуляторы
+                подстроятся под них. Позже профиль можно изменить в Настройках.
+              </p>
+              <SpecialtyProfilePicker
+                selected={props.specialtyProfiles}
+                onChange={props.onSpecialtyProfilesChange}
+                compact
+                testId="onboarding-specialty-picker"
+              />
+            </Show>
           </section>
 
           <section

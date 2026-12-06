@@ -1,0 +1,473 @@
+import type { MedicalDocumentSummary, SearchResultGroup } from '@localmed/contracts';
+
+import type { ClinicalGlyphName } from '@/components/ClinicalGlyph';
+import { pluralRu } from '@/i18n/labels';
+
+export type HomeHubCardId =
+  | 'knowledge'
+  | 'patients'
+  | 'calculators'
+  | 'assessments'
+  | 'medications'
+  | 'analog'
+  | 'imaging'
+  | 'calendars';
+
+export interface SpecialtyProfileDefinition {
+  /** Matches `catalog.preview.json` clinical category id and `SectionDownloads` section id. */
+  readonly id: string;
+  readonly title: string;
+  readonly shortTitle: string;
+  readonly glyph: ClinicalGlyphName;
+  /** Document `specialties` slugs (from core/module metadata) associated with this profile. */
+  readonly documentSpecialties: readonly string[];
+  /** Calculator section ids (`CalculatorSectionId`) relevant to this specialty. */
+  readonly calculatorSections: readonly string[];
+  /** Assessment specialty bank ids (`ASSESSMENT_SPECIALTIES[].id`) relevant to this specialty. */
+  readonly assessmentBanks: readonly string[];
+  /** Home Hub cards promoted below «База знаний» for this specialty, in priority order. */
+  readonly homeHubPriority: readonly HomeHubCardId[];
+}
+
+export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
+  {
+    id: 'minimed.clinical.cardiology-vascular.ru',
+    title: 'Кардиология и сосудистая медицина',
+    shortTitle: 'Кардиология',
+    glyph: 'heart',
+    documentSpecialties: ['cardiology', 'cardiovascular-surgery'],
+    calculatorSections: ['cardiology', 'emergency', 'intensive-care', 'renal', 'laboratory'],
+    assessmentBanks: ['emergency'],
+    homeHubPriority: ['calculators', 'medications', 'analog', 'patients'],
+  },
+  {
+    id: 'minimed.clinical.pediatrics-general.ru',
+    title: 'Общая педиатрия и детское здоровье',
+    shortTitle: 'Педиатрия',
+    glyph: 'baby',
+    documentSpecialties: ['pediatrics', 'general-practice', 'general-medicine'],
+    calculatorSections: ['pediatrics', 'anthropometry', 'fluids', 'renal', 'medication'],
+    assessmentBanks: ['pediatrics', 'neonatology'],
+    homeHubPriority: ['calculators', 'calendars', 'medications', 'patients', 'assessments'],
+  },
+  {
+    id: 'minimed.clinical.psychiatry-addiction.ru',
+    title: 'Психиатрия и наркология',
+    shortTitle: 'Психиатрия',
+    glyph: 'brain',
+    documentSpecialties: ['psychiatry', 'addiction-medicine', 'child-psychiatry'],
+    calculatorSections: ['screening', 'medication', 'neurology'],
+    assessmentBanks: ['psychiatry', 'psychology'],
+    homeHubPriority: ['assessments', 'patients', 'medications', 'analog'],
+  },
+  {
+    id: 'minimed.clinical.neurology-neurosurgery.ru',
+    title: 'Неврология и нейрохирургия',
+    shortTitle: 'Неврология',
+    glyph: 'brain',
+    documentSpecialties: ['neurology', 'neurosurgery'],
+    calculatorSections: ['neurology', 'emergency', 'intensive-care'],
+    assessmentBanks: ['psychiatry', 'emergency'],
+    homeHubPriority: ['imaging', 'calculators', 'assessments', 'medications'],
+  },
+  {
+    id: 'minimed.clinical.emergency-critical.ru',
+    title: 'Неотложная помощь и интенсивная терапия',
+    shortTitle: 'Неотложная помощь',
+    glyph: 'alert',
+    documentSpecialties: ['emergency-medicine', 'intensive-care', 'toxicology'],
+    calculatorSections: ['emergency', 'intensive-care', 'fluids', 'cardiology', 'renal'],
+    assessmentBanks: ['emergency'],
+    homeHubPriority: ['calculators', 'analog', 'medications', 'imaging'],
+  },
+  {
+    id: 'minimed.clinical.respiratory-allergy.ru',
+    title: 'Пульмонология и аллергология',
+    shortTitle: 'Пульмонология',
+    glyph: 'lungs',
+    documentSpecialties: ['pulmonology', 'allergology-immunology', 'allergy-immunology'],
+    calculatorSections: ['pulmonology', 'emergency', 'laboratory'],
+    assessmentBanks: ['emergency'],
+    homeHubPriority: ['medications', 'calculators', 'imaging', 'patients'],
+  },
+  {
+    id: 'minimed.clinical.gastro-hepatology.ru',
+    title: 'Гастроэнтерология и гепатология',
+    shortTitle: 'Гастроэнтерология',
+    glyph: 'stomach',
+    documentSpecialties: ['gastroenterology', 'hepatology', 'nutrition'],
+    calculatorSections: ['gastroenterology', 'laboratory', 'anthropometry'],
+    assessmentBanks: ['gastroenterology'],
+    homeHubPriority: ['medications', 'calculators', 'assessments', 'patients'],
+  },
+  {
+    id: 'minimed.clinical.endocrinology-metabolic.ru',
+    title: 'Эндокринология и обмен веществ',
+    shortTitle: 'Эндокринология',
+    glyph: 'flask',
+    documentSpecialties: ['endocrinology', 'metabolism'],
+    calculatorSections: ['endocrinology', 'anthropometry', 'laboratory', 'renal'],
+    assessmentBanks: [],
+    homeHubPriority: ['calculators', 'medications', 'patients', 'calendars'],
+  },
+  {
+    id: 'minimed.clinical.nephrology-urology.ru',
+    title: 'Нефрология и урология',
+    shortTitle: 'Нефрология и урология',
+    glyph: 'kidney',
+    documentSpecialties: ['nephrology', 'urology'],
+    calculatorSections: ['renal', 'urology', 'fluids', 'laboratory'],
+    assessmentBanks: [],
+    homeHubPriority: ['calculators', 'medications', 'patients', 'imaging'],
+  },
+  {
+    id: 'minimed.clinical.obstetrics-gynecology.ru',
+    title: 'Акушерство и гинекология',
+    shortTitle: 'Акушерство и гинекология',
+    glyph: 'female',
+    documentSpecialties: ['obstetrics', 'gynecology'],
+    calculatorSections: ['obstetrics', 'gynecology', 'anthropometry', 'laboratory'],
+    assessmentBanks: ['obstetrics'],
+    homeHubPriority: ['calculators', 'assessments', 'patients', 'medications'],
+  },
+  {
+    id: 'minimed.clinical.neonatology.ru',
+    title: 'Неонатология',
+    shortTitle: 'Неонатология',
+    glyph: 'baby-carriage',
+    documentSpecialties: ['neonatology', 'pediatrics'],
+    calculatorSections: ['neonatology', 'pediatrics', 'fluids', 'anthropometry'],
+    assessmentBanks: ['neonatology', 'pediatrics'],
+    homeHubPriority: ['calculators', 'assessments', 'calendars', 'medications'],
+  },
+  {
+    id: 'minimed.clinical.surgery-trauma.ru',
+    title: 'Хирургия, травматология и ортопедия',
+    shortTitle: 'Хирургия и травма',
+    glyph: 'bone',
+    documentSpecialties: [
+      'surgery',
+      'traumatology-orthopedics',
+      'traumatology',
+      'pediatric-surgery',
+    ],
+    calculatorSections: ['surgery', 'emergency', 'intensive-care', 'fluids'],
+    assessmentBanks: ['emergency'],
+    homeHubPriority: ['imaging', 'calculators', 'medications', 'patients'],
+  },
+  {
+    id: 'minimed.clinical.infectious.ru',
+    title: 'Инфекционные болезни и эпидемиология',
+    shortTitle: 'Инфекции',
+    glyph: 'infection',
+    documentSpecialties: ['infectious-diseases', 'epidemiology'],
+    calculatorSections: ['pulmonology', 'fluids', 'laboratory', 'medication'],
+    assessmentBanks: [],
+    homeHubPriority: ['medications', 'calendars', 'calculators', 'patients'],
+  },
+  {
+    id: 'minimed.clinical.hematology-oncology.ru',
+    title: 'Гематология и онкология',
+    shortTitle: 'Гематология и онкология',
+    glyph: 'flask',
+    documentSpecialties: ['hematology', 'oncology'],
+    calculatorSections: ['hematology', 'oncology', 'laboratory', 'anthropometry'],
+    assessmentBanks: [],
+    homeHubPriority: ['calculators', 'medications', 'imaging', 'patients'],
+  },
+  {
+    id: 'minimed.clinical.rheumatology-immunology.ru',
+    title: 'Ревматология и клиническая иммунология',
+    shortTitle: 'Ревматология',
+    glyph: 'bone',
+    documentSpecialties: ['rheumatology', 'allergology-immunology'],
+    calculatorSections: ['rheumatology', 'laboratory', 'renal'],
+    assessmentBanks: [],
+    homeHubPriority: ['calculators', 'medications', 'patients', 'imaging'],
+  },
+  {
+    id: 'minimed.clinical.dermatology.ru',
+    title: 'Дерматология',
+    shortTitle: 'Дерматология',
+    glyph: 'overview',
+    documentSpecialties: ['dermatology'],
+    calculatorSections: ['anthropometry', 'medication'],
+    assessmentBanks: [],
+    homeHubPriority: ['analog', 'medications', 'patients', 'calculators'],
+  },
+  {
+    id: 'minimed.clinical.ent.ru',
+    title: 'Оториноларингология',
+    shortTitle: 'ЛОР',
+    glyph: 'airway',
+    documentSpecialties: ['otorhinolaryngology'],
+    calculatorSections: ['medication', 'pediatrics'],
+    assessmentBanks: [],
+    homeHubPriority: ['medications', 'patients', 'imaging', 'calculators'],
+  },
+  {
+    id: 'minimed.clinical.ophthalmology.ru',
+    title: 'Офтальмология',
+    shortTitle: 'Офтальмология',
+    glyph: 'eye',
+    documentSpecialties: ['ophthalmology'],
+    calculatorSections: ['medication'],
+    assessmentBanks: [],
+    homeHubPriority: ['medications', 'patients', 'calendars', 'calculators'],
+  },
+  {
+    id: 'minimed.clinical.dentistry-maxillofacial.ru',
+    title: 'Стоматология и ЧЛХ',
+    shortTitle: 'Стоматология',
+    glyph: 'overview',
+    documentSpecialties: ['dentistry', 'maxillofacial-surgery'],
+    calculatorSections: ['surgery', 'medication'],
+    assessmentBanks: [],
+    homeHubPriority: ['medications', 'patients', 'imaging', 'calculators'],
+  },
+  {
+    id: 'minimed.clinical.rehabilitation-palliative.ru',
+    title: 'Реабилитация и паллиативная помощь',
+    shortTitle: 'Реабилитация',
+    glyph: 'route',
+    documentSpecialties: ['rehabilitation', 'palliative-care'],
+    calculatorSections: ['neurology', 'anthropometry', 'medication'],
+    assessmentBanks: ['psychiatry', 'psychology'],
+    homeHubPriority: ['patients', 'assessments', 'medications', 'calculators'],
+  },
+];
+
+const PROFILE_BY_ID = new Map(SPECIALTY_PROFILES.map((profile) => [profile.id, profile]));
+
+export function isKnownSpecialtyProfileId(value: unknown): value is string {
+  return typeof value === 'string' && PROFILE_BY_ID.has(value);
+}
+
+/** Deduplicates and keeps only known clinical specialty profile ids, preserving selection order. */
+export function normalizeSpecialtyProfiles(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return [];
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (isKnownSpecialtyProfileId(item) && !seen.has(item)) {
+      seen.add(item);
+      unique.push(item);
+    }
+  }
+  return unique;
+}
+
+export function findSpecialtyProfile(id: string): SpecialtyProfileDefinition | undefined {
+  return PROFILE_BY_ID.get(id);
+}
+
+export function specialtyProfileShortTitles(ids: readonly string[]): readonly string[] {
+  return normalizeSpecialtyProfiles(ids).flatMap((id) => {
+    const profile = PROFILE_BY_ID.get(id);
+    return profile ? [profile.shortTitle] : [];
+  });
+}
+
+/** Human-readable compact label for Settings rows and Home profile strip. */
+export function specialtyProfileSummary(ids: readonly string[]): string {
+  const titles = specialtyProfileShortTitles(ids);
+  if (titles.length === 0) return 'Все разделы';
+  if (titles.length === 1) return titles[0] ?? 'Все разделы';
+  if (titles.length === 2) return `${titles[0]}, ${titles[1]}`;
+  const rest = titles.length - 1;
+  return `${titles[0]} и ещё ${rest}`;
+}
+
+export function specialtySelectionCountLabel(count: number): string {
+  return `${count} ${pluralRu(count, 'специальность', 'специальности', 'специальностей')}`;
+}
+
+export function selectedDocumentSpecialties(profileIds: readonly string[]): ReadonlySet<string> {
+  const slugs = new Set<string>();
+  for (const id of profileIds) {
+    const profile = PROFILE_BY_ID.get(id);
+    if (!profile) continue;
+    for (const slug of profile.documentSpecialties) slugs.add(slug);
+  }
+  return slugs;
+}
+
+export function selectedCalculatorSections(profileIds: readonly string[]): ReadonlySet<string> {
+  const sections = new Set<string>();
+  for (const id of profileIds) {
+    const profile = PROFILE_BY_ID.get(id);
+    if (!profile) continue;
+    for (const section of profile.calculatorSections) sections.add(section);
+  }
+  return sections;
+}
+
+export function selectedAssessmentBanks(profileIds: readonly string[]): ReadonlySet<string> {
+  const banks = new Set<string>();
+  for (const id of profileIds) {
+    const profile = PROFILE_BY_ID.get(id);
+    if (!profile) continue;
+    for (const bank of profile.assessmentBanks) banks.add(bank);
+  }
+  return banks;
+}
+
+/** How many specialty signals on a document match the user's selected specialty profiles. */
+export function documentProfileMatchScore(
+  document: Pick<MedicalDocumentSummary, 'specialties' | 'metadata'> | undefined,
+  profileIds: readonly string[],
+  specialtySlugs?: ReadonlySet<string>,
+): number {
+  if (!document || profileIds.length === 0) return 0;
+  let score = 0;
+  const slugs = specialtySlugs ?? selectedDocumentSpecialties(profileIds);
+  for (const specialty of document.specialties) {
+    if (slugs.has(specialty)) score += 1;
+  }
+  const collection = document.metadata?.['collection'];
+  if (typeof collection === 'string' && profileIds.includes(collection)) {
+    score += 2;
+  }
+  return score;
+}
+
+/**
+ * Gentle deterministic profile boost for search result groups:
+ * - No-op when `profileIds` is empty (preserves benchmark & default ordering identically).
+ * - Never hides non-matching results.
+ * - Keeps the top-scoring group anchored if it has a large relevance lead (> 1.35×),
+ *   while floating profile-matched groups within a comparable relevance band above unrelated specialties.
+ */
+export function rankSearchGroupsByProfile(
+  groups: readonly SearchResultGroup[],
+  documentsById: ReadonlyMap<string, MedicalDocumentSummary>,
+  profileIds: readonly string[],
+): readonly SearchResultGroup[] {
+  if (profileIds.length === 0 || groups.length <= 1) return groups;
+  const slugs = selectedDocumentSpecialties(profileIds);
+  const scored = groups.map((group, index) => {
+    const summary = documentsById.get(group.documentId);
+    const matches = documentProfileMatchScore(summary, profileIds, slugs) > 0;
+    // Bounded boost (+22%) lifts same-specialty clinical guidelines/references over unrelated
+    // specialties of similar lexical/semantic score without overriding strong exact matches.
+    const boostedScore = matches ? group.bestScore * 1.22 : group.bestScore;
+    return { group, index, matches, boostedScore };
+  });
+  if (!scored.some((entry) => entry.matches)) return groups;
+  return scored
+    .toSorted((left, right) => right.boostedScore - left.boostedScore || left.index - right.index)
+    .map((entry) => entry.group);
+}
+
+/** Floats profile-matching documents to the top when browsing an unfiltered section catalog. */
+export function rankDocumentsByProfile(
+  documents: readonly MedicalDocumentSummary[],
+  profileIds: readonly string[],
+): readonly MedicalDocumentSummary[] {
+  if (profileIds.length === 0 || documents.length <= 1) return documents;
+  const slugs = selectedDocumentSpecialties(profileIds);
+  const matching: MedicalDocumentSummary[] = [];
+  const rest: MedicalDocumentSummary[] = [];
+  for (const document of documents) {
+    if (documentProfileMatchScore(document, profileIds, slugs) > 0) matching.push(document);
+    else rest.push(document);
+  }
+  return matching.length === 0 ? documents : [...matching, ...rest];
+}
+
+/** Floats calculator sections matching the user's specialty profile(s) to the top, stably. */
+export function rankCalculatorSectionsByProfile<T extends { readonly id: string }>(
+  sections: readonly T[],
+  profileIds: readonly string[],
+): readonly T[] {
+  if (profileIds.length === 0 || sections.length <= 1) return sections;
+  const preferred = new Map<string, number>();
+  for (const id of profileIds) {
+    const profile = PROFILE_BY_ID.get(id);
+    if (!profile) continue;
+    profile.calculatorSections.forEach((sectionId, rank) => {
+      const existing = preferred.get(sectionId);
+      if (existing === undefined || rank < existing) preferred.set(sectionId, rank);
+    });
+  }
+  if (preferred.size === 0) return sections;
+  return sections
+    .map((section, index) => ({
+      section,
+      index,
+      rank: preferred.get(section.id),
+    }))
+    .toSorted((left, right) => {
+      const leftMatched = left.rank !== undefined ? 0 : 1;
+      const rightMatched = right.rank !== undefined ? 0 : 1;
+      if (leftMatched !== rightMatched) return leftMatched - rightMatched;
+      if (left.rank !== undefined && right.rank !== undefined && left.rank !== right.rank) {
+        return left.rank - right.rank;
+      }
+      return left.index - right.index;
+    })
+    .map((entry) => entry.section);
+}
+
+/** Floats assessment specialty banks matching the user's specialty profile(s) to the top, stably. */
+export function rankAssessmentSpecialtiesByProfile<T extends { readonly id: string }>(
+  specialties: readonly T[],
+  profileIds: readonly string[],
+): readonly T[] {
+  if (profileIds.length === 0 || specialties.length <= 1) return specialties;
+  const banks = selectedAssessmentBanks(profileIds);
+  if (banks.size === 0) return specialties;
+  const matching: T[] = [];
+  const rest: T[] = [];
+  for (const specialty of specialties) {
+    if (banks.has(specialty.id)) matching.push(specialty);
+    else rest.push(specialty);
+  }
+  return matching.length === 0 ? specialties : [...matching, ...rest];
+}
+
+/** Default consolidated Home Hub order (no duplicates, 8 clean rows). */
+export const DEFAULT_HOME_HUB_ORDER: readonly HomeHubCardId[] = [
+  'knowledge',
+  'patients',
+  'calculators',
+  'assessments',
+  'medications',
+  'analog',
+  'imaging',
+  'calendars',
+];
+
+/**
+ * Reorders Home Hub cards based on selected specialty profile(s):
+ * «База знаний» always anchors position 0; remaining cards are ranked by cumulative specialty affinity,
+ * preserving the default order on ties.
+ */
+export function rankHomeHubCardsByProfile(
+  profileIds: readonly string[],
+  baseOrder: readonly HomeHubCardId[] = DEFAULT_HOME_HUB_ORDER,
+): readonly HomeHubCardId[] {
+  if (profileIds.length === 0) return baseOrder;
+  const scoreByCard = new Map<HomeHubCardId, number>();
+  for (const id of profileIds) {
+    const profile = PROFILE_BY_ID.get(id);
+    if (!profile) continue;
+    const total = profile.homeHubPriority.length;
+    profile.homeHubPriority.forEach((cardId, position) => {
+      scoreByCard.set(cardId, (scoreByCard.get(cardId) ?? 0) + (total - position));
+    });
+  }
+  if (scoreByCard.size === 0) return baseOrder;
+  return baseOrder
+    .map((cardId, index) => ({
+      cardId,
+      index,
+      pinnedTop: cardId === 'knowledge' ? 0 : 1,
+      score: scoreByCard.get(cardId) ?? 0,
+    }))
+    .toSorted(
+      (left, right) =>
+        left.pinnedTop - right.pinnedTop || right.score - left.score || left.index - right.index,
+    )
+    .map((entry) => entry.cardId);
+}

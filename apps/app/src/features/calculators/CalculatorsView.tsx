@@ -154,6 +154,7 @@ import { createToolAgeFilter } from '@/features/tools/tool-age-filter-state';
 import { navigateBack, visitRoute } from '@/state/app-back';
 import {
   getExperimentalModulesEnabled,
+  getSpecialtyProfiles,
   getSplitNavigation,
   subscribeAppPreferences,
 } from '@/state/app-preferences';
@@ -179,6 +180,7 @@ import {
   readPatientVault,
 } from '@/state/patient-vault';
 import { loadRecentCalculatorIds, rememberRecentCalculator } from '@/state/recent-calculators';
+import { rankCalculatorSectionsByProfile } from '@/state/specialty-profiles';
 import { leaveTool, returnFromTool } from '@/state/tool-navigation';
 import {
   createUserCalculator,
@@ -1677,6 +1679,9 @@ export function CalculatorsView(): JSX.Element {
   const [experimentalModulesEnabled, setExperimentalModulesEnabled] = createSignal(
     getExperimentalModulesEnabled(),
   );
+  const [specialtyProfiles, setSpecialtyProfiles] = createSignal<readonly string[]>(
+    getSpecialtyProfiles(),
+  );
   const [history, setHistory] = createSignal<readonly CalculationRecord[]>(
     loadCalculationHistory(),
   );
@@ -1791,6 +1796,7 @@ export function CalculatorsView(): JSX.Element {
     });
     unsubscribeAppPreferences = subscribeAppPreferences((preferences) => {
       setExperimentalModulesEnabled(preferences.experimentalModulesEnabled);
+      setSpecialtyProfiles(preferences.specialtyProfiles);
     });
     void refreshDownloadedTools().catch((cause: unknown) => notify(String(cause)));
   });
@@ -1946,11 +1952,15 @@ export function CalculatorsView(): JSX.Element {
       (left, right) =>
         calculatorQueryRank(left, settledQuery()) - calculatorQueryRank(right, settledQuery()),
     );
-  // With a search on, the section holding the closest hit comes first; otherwise the usual order.
+  // With a search on, the section holding the closest hit comes first; otherwise profile-matched
+  // specialty sections rise to the top cleanly.
   const visibleSections = createMemo(() => {
-    const sections = CALCULATOR_SECTIONS.filter(
-      (section) =>
-        section.id !== 'custom' && calculatorsInSection(section.id, filtered()).length > 0,
+    const sections = rankCalculatorSectionsByProfile(
+      CALCULATOR_SECTIONS.filter(
+        (section) =>
+          section.id !== 'custom' && calculatorsInSection(section.id, filtered()).length > 0,
+      ),
+      specialtyProfiles(),
     );
     if (settledQuery().trim() === '') return sections;
     const best = (sectionId: CalculatorSectionId): number =>

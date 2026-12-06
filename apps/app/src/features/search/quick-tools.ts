@@ -69,8 +69,14 @@ export const APP_TOOL_IDS = {
   imaging: 'minimed.app.imaging',
   calculators: 'minimed.app.calculators',
   reference: 'minimed.app.reference',
-  /** Not listed any more; kept so tools starred in older versions still open. */
+  atcTree: 'minimed.app.atc-tree',
+  /** Not listed in «Все инструменты» groups; resolvable when starred from Home Hub modals or older versions. */
   patients: 'minimed.app.patients',
+  diaries: 'minimed.app.diaries',
+  templates: 'minimed.app.templates',
+  worksheets: 'minimed.app.worksheets',
+  medicationSearch: 'minimed.app.medication-search',
+  legal: 'minimed.app.legal',
   assessments: 'minimed.app.assessments',
 } as const;
 

@@ -6,7 +6,6 @@ import { ECG_PHOTO_CALIPER_ID } from '@/features/calculators/calculator-registry
 import { UNIT_CONVERSION_SCHEMA } from '@/features/calculators/unit-conversion-schema';
 import { DRUG_COMPARISON_TOOL } from '@/features/drug-comparison/drug-comparison-tool';
 import { DRUG_INTERACTION_TOOL } from '@/features/drug-interactions/drug-interaction-tool';
-import { FORM_SEARCH_INDEX } from '@/features/forms/form-search-index';
 import { MEDICATION_ATC_HASH } from '@/features/medications/medication-routing';
 import {
   diariesPath,
@@ -17,17 +16,24 @@ import {
 } from '@/features/notes/notes-routing';
 import { PRESCRIPTION_TOOL } from '@/features/prescription/prescription-tool';
 import { knowledgeBaseCountBadge } from '@/features/search/home-hub';
+import { APP_TOOL_IDS } from '@/features/search/quick-tools';
 import type { SearchScope } from '@/features/search/ScopedMedicalCore';
 import { SearchSectionsOverview } from '@/features/search/SearchSectionsOverview';
 import type { SectionWaitMark } from '@/features/search/search-section-gate';
 import type { SearchCatalogTool } from '@/features/search/searchCatalog';
 import type { SectionOverviewRow, SectionShortcutRow } from '@/features/search/sections-overview';
+import { ItemFavoriteButton, toolItem } from '@/features/search/ToolPinControls';
 import { SKIN_PHOTO_TOOL } from '@/features/skin/skin-tool';
 import { VACCINATION_TOOL } from '@/features/vaccination/vaccination-tool';
 import { formatCount } from '@/i18n/format-count';
 import { pluralRu } from '@/i18n/labels';
 import { experimentalModulesEnabled } from '@/state/experimental-modules';
 import { afterLayersClosed } from '@/state/history-layer';
+import {
+  type HomeHubCardId,
+  rankHomeHubCardsByProfile,
+  specialtyProfileSummary,
+} from '@/state/specialty-profiles';
 import { USER_LIBRARY_EXAMPLE_SLOTS } from '@/state/user-library';
 import '@/features/search/search-home-hub.css';
 
@@ -35,17 +41,11 @@ export type HomeHubGroupId = 'patients' | 'medications' | 'analog' | 'calendars'
 
 export interface HomeHubSheetItem {
   readonly id: string;
+  /** Stable QuickTool id so starring the row inside the modal pins it to SearchQuickAccess. */
+  readonly toolId: string;
   readonly icon: AppGlyphName;
   readonly title: string;
   readonly description: string;
-  readonly href?: string;
-  readonly run?: () => void;
-}
-
-interface HomeCardChip {
-  readonly id: string;
-  readonly label: string;
-  readonly icon: AppGlyphName;
   readonly href?: string;
   readonly run?: () => void;
 }
@@ -59,13 +59,23 @@ export interface HomeHubGroupSheet {
 const PATIENT_HUB_ACTIONS: readonly HomeHubSheetItem[] = [
   {
     id: 'patients',
+    toolId: APP_TOOL_IDS.patients,
     icon: 'users',
     title: 'Карточки пациентов',
     description: 'Визиты, анамнез, динамика показателей и защищённое хранилище',
     href: notesPatientsPath(),
   },
   {
+    id: 'forms',
+    toolId: APP_TOOL_IDS.forms,
+    icon: 'file-text',
+    title: 'Официальные формы и бланки',
+    description: 'Бланки Минздрава с автоподстановкой данных пациента',
+    href: notesFormsPath(),
+  },
+  {
     id: 'diaries',
+    toolId: APP_TOOL_IDS.diaries,
     icon: 'heartbeat',
     title: 'Дневники пациентов',
     description: 'Самочувствие и приём терапии между визитами',
@@ -73,6 +83,7 @@ const PATIENT_HUB_ACTIONS: readonly HomeHubSheetItem[] = [
   },
   {
     id: 'templates',
+    toolId: APP_TOOL_IDS.templates,
     icon: 'notepad',
     title: 'Свои опросники и шаблоны',
     description: 'Конструктор бланков осмотра и личных анкет',
@@ -80,17 +91,11 @@ const PATIENT_HUB_ACTIONS: readonly HomeHubSheetItem[] = [
   },
   {
     id: 'worksheets',
+    toolId: APP_TOOL_IDS.worksheets,
     icon: 'notepad',
     title: 'Заполненные анкеты',
     description: 'Сохранённые рабочие листы и опросники по пациентам',
     href: notesWorksheetsPath(),
-  },
-  {
-    id: 'forms',
-    icon: 'file-text',
-    title: 'Официальные формы и бланки',
-    description: 'Бланки Минздрава с автоподстановкой данных пациента',
-    href: notesFormsPath(),
   },
 ];
 
@@ -107,41 +112,7 @@ function HubCount(props: {
   );
 }
 
-function HomeHubChip(props: { readonly chip: HomeCardChip }): JSX.Element {
-  return (
-    <Show
-      when={props.chip.href}
-      fallback={
-        <button
-          type="button"
-          class="search-home-hub__chip"
-          onClick={(event) => {
-            event.stopPropagation();
-            props.chip.run?.();
-          }}
-        >
-          <AppGlyph name={props.chip.icon} class="search-home-hub__chip-icon" />
-          <span class="search-home-hub__chip-label">{props.chip.label}</span>
-        </button>
-      }
-    >
-      {(href) => (
-        <a
-          class="search-home-hub__chip"
-          href={href()}
-          onClick={(event) => {
-            event.stopPropagation();
-          }}
-        >
-          <AppGlyph name={props.chip.icon} class="search-home-hub__chip-icon" />
-          <span class="search-home-hub__chip-label">{props.chip.label}</span>
-        </a>
-      )}
-    </Show>
-  );
-}
-
-/** Builds the modal sheet definition (title + items) for each grouped card on the Home screen. */
+/** Builds the modal sheet definition (title + pinnable items) for each grouped card on the Home screen. */
 export function buildHomeHubGroupSheet(
   groupId: HomeHubGroupId,
   options: {
@@ -164,6 +135,7 @@ export function buildHomeHubGroupSheet(
         items: [
           {
             id: 'search-medications',
+            toolId: APP_TOOL_IDS.medicationSearch,
             icon: 'search',
             title: 'Поиск по препаратам',
             description: 'Поиск по названиям, МНН и показаниям',
@@ -171,6 +143,7 @@ export function buildHomeHubGroupSheet(
           },
           {
             id: 'prescription',
+            toolId: PRESCRIPTION_TOOL.id,
             icon: 'prescription',
             title: 'Дозы и рецепт',
             description: 'Расчёт доз, курсов и выписка рецепта',
@@ -178,6 +151,7 @@ export function buildHomeHubGroupSheet(
           },
           {
             id: 'comparison',
+            toolId: DRUG_COMPARISON_TOOL.id,
             icon: 'scales',
             title: 'Сравнение препаратов',
             description: 'Сопоставление состава, доз и показаний',
@@ -185,6 +159,7 @@ export function buildHomeHubGroupSheet(
           },
           {
             id: 'interactions',
+            toolId: DRUG_INTERACTION_TOOL.id,
             icon: 'warning',
             title: 'Взаимодействие',
             description: 'Проверка совместимости назначенных препаратов',
@@ -192,6 +167,7 @@ export function buildHomeHubGroupSheet(
           },
           {
             id: 'atc',
+            toolId: APP_TOOL_IDS.atcTree,
             icon: 'list-bullets',
             title: 'Классификация АТХ',
             description: 'Дерево групп и препаратов по коду АТХ',
@@ -206,6 +182,7 @@ export function buildHomeHubGroupSheet(
         items: [
           {
             id: 'conversation',
+            toolId: APP_TOOL_IDS.conversation,
             icon: 'microphone',
             title: 'Запись беседы',
             description: 'Диктофон приёма, расшифровка и подстановка в формы',
@@ -213,6 +190,7 @@ export function buildHomeHubGroupSheet(
           },
           {
             id: 'ecg-photo',
+            toolId: APP_TOOL_IDS.ecgPhoto,
             icon: 'heartbeat',
             title: 'ЭКГ по фото',
             description: 'Интервалы RR, PR, QRS, QT и QTc по снимку',
@@ -222,6 +200,7 @@ export function buildHomeHubGroupSheet(
             ? [
                 {
                   id: 'skin-photo',
+                  toolId: SKIN_PHOTO_TOOL.id,
                   icon: 'camera' as const,
                   title: 'Анализ по фото',
                   description: 'Оценка снимков кожи на устройстве',
@@ -238,6 +217,7 @@ export function buildHomeHubGroupSheet(
         items: [
           {
             id: 'vaccination',
+            toolId: VACCINATION_TOOL.id,
             icon: 'calendar-check',
             title: 'Календарь прививок',
             description: 'Национальный календарь и график вакцинации',
@@ -245,6 +225,7 @@ export function buildHomeHubGroupSheet(
           },
           {
             id: 'unit-conversion',
+            toolId: UNIT_CONVERSION_SCHEMA.id,
             icon: 'sliders-horizontal',
             title: 'Единицы и нормы',
             description: 'Перевод единиц массы, длины и объёма',
@@ -252,6 +233,7 @@ export function buildHomeHubGroupSheet(
           },
           {
             id: 'legal',
+            toolId: APP_TOOL_IDS.legal,
             icon: 'books',
             title: 'Приказы Минздрава',
             description: 'Порядки, стандарты и действующие приказы',
@@ -262,7 +244,7 @@ export function buildHomeHubGroupSheet(
   }
 }
 
-/** Directory of sections and tools on the idle search screen. */
+/** Directory of sections and tools on the idle search screen, ranked by specialty profile. */
 export function SearchHomeHub(props: {
   readonly tools: readonly SearchCatalogTool[];
   readonly totalDocuments: number;
@@ -270,6 +252,8 @@ export function SearchHomeHub(props: {
   readonly sectionShortcuts: readonly SectionShortcutRow[];
   readonly sectionLocked: (scope: SearchScope) => boolean;
   readonly sectionWaitMark: SectionWaitMark;
+  readonly specialtyProfiles: readonly string[];
+  readonly onEditProfile: () => void;
   readonly onSelectSection: (scope: SearchScope) => void;
   readonly onOpenImaging: () => void;
   readonly onStartConversation: () => void;
@@ -309,256 +293,209 @@ export function SearchHomeHub(props: {
     for (const tool of props.tools) if (!tool.createsNew) counts[tool.scope]++;
     return counts;
   });
-  const medicationChips: readonly HomeCardChip[] = [
-    {
-      id: 'prescription',
-      label: 'Рецепт',
-      icon: 'prescription',
-      href: PRESCRIPTION_TOOL.href,
-    },
-    { id: 'comparison', label: 'Сравнение', icon: 'scales', href: DRUG_COMPARISON_TOOL.href },
-    {
-      id: 'interactions',
-      label: 'Совместимость',
-      icon: 'warning',
-      href: DRUG_INTERACTION_TOOL.href,
-    },
-    { id: 'atc', label: 'АТХ', icon: 'list-bullets', href: MEDICATION_ATC_HASH },
-  ];
 
-  const analogChips = (): readonly HomeCardChip[] => [
-    {
-      id: 'conversation',
-      label: 'Диктофон',
-      icon: 'microphone',
-      run: () => props.onStartConversation(),
-    },
-    {
-      id: 'ecg-photo',
-      label: 'ЭКГ по фото',
-      icon: 'heartbeat',
-      href: `#/calculators/${ECG_PHOTO_CALIPER_ID}`,
-    },
-    ...(experimentalModulesEnabled()
-      ? [
-          {
-            id: 'skin-photo',
-            label: 'Фото кожи',
-            icon: 'camera' as const,
-            href: SKIN_PHOTO_TOOL.href,
-          },
-        ]
-      : []),
-  ];
+  const orderedCards = createMemo(() => rankHomeHubCardsByProfile(props.specialtyProfiles));
+  const analogCount = () => (experimentalModulesEnabled() ? 3 : 2);
+  const analogDesc = () =>
+    experimentalModulesEnabled()
+      ? 'Диктофон приёма · ЭКГ по фото · Анализ по фото'
+      : 'Диктофон приёма · ЭКГ по фото';
 
-  const calendarNormsChips: readonly HomeCardChip[] = [
-    { id: 'vaccination', label: 'Прививки', icon: 'calendar-check', href: VACCINATION_TOOL.href },
-    {
-      id: 'unit-conversion',
-      label: 'Единицы и нормы',
-      icon: 'sliders-horizontal',
-      href: `#/calculators/${encodeURIComponent(UNIT_CONVERSION_SCHEMA.slug)}`,
-    },
-    {
-      id: 'legal',
-      label: 'Приказы',
-      icon: 'books',
-      run: () => props.onSelectSection('legal'),
-    },
-  ];
+  const renderCard = (cardId: HomeHubCardId): JSX.Element => {
+    switch (cardId) {
+      case 'knowledge':
+        return (
+          <button
+            type="button"
+            class="search-home-hub__card"
+            data-testid="home-hub-knowledge"
+            onClick={() => setKnowledgeOpen(true)}
+          >
+            <span class="search-home-hub__top">
+              <span class="search-home-hub__icon-frame" aria-hidden="true">
+                <AppGlyph name="book-open" class="search-home-hub__icon" />
+              </span>
+              <span
+                class="search-home-hub__badge"
+                title={knowledgeBaseCountBadge(props.totalDocuments)}
+              >
+                {props.totalDocuments > 0 ? formatCount(props.totalDocuments) : '—'}
+              </span>
+            </span>
+            <span class="search-home-hub__title">База знаний</span>
+            <span class="search-home-hub__desc">Клинические рекомендации · Препараты · МКБ</span>
+          </button>
+        );
+      case 'patients':
+        return (
+          <button
+            type="button"
+            class="search-home-hub__card"
+            data-testid="home-hub-patients"
+            onClick={() => openGroup('patients')}
+          >
+            <span class="search-home-hub__top">
+              <span class="search-home-hub__icon-frame" aria-hidden="true">
+                <AppGlyph name="users" class="search-home-hub__icon" />
+              </span>
+            </span>
+            <span class="search-home-hub__title">Пациенты и формы</span>
+            <HubCount
+              count={PATIENT_HUB_ACTIONS.length}
+              forms={['раздел', 'раздела', 'разделов']}
+              showUnit
+            />
+            <span class="search-home-hub__desc">
+              Карточки · Официальные формы · Дневники · Шаблоны · Анкеты
+            </span>
+          </button>
+        );
+      case 'calculators':
+        return (
+          <a
+            class="search-home-hub__card search-home-hub__card--link"
+            href="#/calculators"
+            data-testid="home-hub-calculators"
+          >
+            <span class="search-home-hub__top">
+              <span class="search-home-hub__icon-frame" aria-hidden="true">
+                <AppGlyph name="calculator" class="search-home-hub__icon" />
+              </span>
+            </span>
+            <span class="search-home-hub__title">Калькуляторы</span>
+            <HubCount
+              count={catalogCounts().calculators}
+              forms={['инструмент', 'инструмента', 'инструментов']}
+            />
+            <span class="search-home-hub__desc">СКФ · Индексы риска · Дозы и шкалы</span>
+          </a>
+        );
+      case 'assessments':
+        return (
+          <a
+            class="search-home-hub__card search-home-hub__card--link"
+            href="#/assessments"
+            data-testid="home-hub-assessments"
+          >
+            <span class="search-home-hub__top">
+              <span class="search-home-hub__icon-frame" aria-hidden="true">
+                <AppGlyph name="list-checks" class="search-home-hub__icon" />
+              </span>
+            </span>
+            <span class="search-home-hub__title">Опросники</span>
+            <HubCount
+              count={catalogCounts().assessments}
+              forms={['опросник', 'опросника', 'опросников']}
+            />
+            <span class="search-home-hub__desc">Скрининг · Шкалы симптомов · Качество жизни</span>
+          </a>
+        );
+      case 'medications':
+        return (
+          <button
+            type="button"
+            class="search-home-hub__card"
+            data-testid="home-hub-medications"
+            onClick={() => openGroup('medications')}
+          >
+            <span class="search-home-hub__top">
+              <span class="search-home-hub__icon-frame" aria-hidden="true">
+                <AppGlyph name="pill" class="search-home-hub__icon" />
+              </span>
+            </span>
+            <span class="search-home-hub__title">Препараты</span>
+            <HubCount count={5} forms={['инструмент', 'инструмента', 'инструментов']} />
+            <span class="search-home-hub__desc">
+              Поиск · Дозы и рецепт · Сравнение · Совместимость · АТХ
+            </span>
+          </button>
+        );
+      case 'analog':
+        return (
+          <button
+            type="button"
+            class="search-home-hub__card"
+            data-testid="home-hub-analog"
+            onClick={() => openGroup('analog')}
+          >
+            <span class="search-home-hub__top">
+              <span class="search-home-hub__icon-frame" aria-hidden="true">
+                <AppGlyph name="waveform" class="search-home-hub__icon" />
+              </span>
+            </span>
+            <span class="search-home-hub__title">Запись и фото</span>
+            <HubCount count={analogCount()} forms={['инструмент', 'инструмента', 'инструментов']} />
+            <span class="search-home-hub__desc">{analogDesc()}</span>
+          </button>
+        );
+      case 'imaging':
+        return (
+          <button
+            type="button"
+            class="search-home-hub__card"
+            data-testid="home-hub-imaging"
+            onClick={() => props.onOpenImaging()}
+          >
+            <span class="search-home-hub__top">
+              <span class="search-home-hub__icon-frame" aria-hidden="true">
+                <AppGlyph name="image" class="search-home-hub__icon" />
+              </span>
+            </span>
+            <span class="search-home-hub__title">Просмотр МРТ и КТ</span>
+            <HubCount
+              count={USER_LIBRARY_EXAMPLE_SLOTS.length}
+              forms={['пример', 'примера', 'примеров']}
+              showUnit
+            />
+            <span class="search-home-hub__desc">Примеры · Свой снимок · Мои файлы</span>
+          </button>
+        );
+      case 'calendars':
+        return (
+          <button
+            type="button"
+            class="search-home-hub__card"
+            data-testid="home-hub-calendars"
+            onClick={() => openGroup('calendars')}
+          >
+            <span class="search-home-hub__top">
+              <span class="search-home-hub__icon-frame" aria-hidden="true">
+                <AppGlyph name="calendar-check" class="search-home-hub__icon" />
+              </span>
+            </span>
+            <span class="search-home-hub__title">Календари и нормы</span>
+            <HubCount count={3} forms={['инструмент', 'инструмента', 'инструментов']} />
+            <span class="search-home-hub__desc">
+              Прививки · Единицы и нормы · Приказы Минздрава
+            </span>
+          </button>
+        );
+    }
+  };
 
   return (
     <section class="search-home-hub" aria-label="Разделы и инструменты приложения">
+      <button
+        type="button"
+        class="search-home-hub__profile-bar"
+        classList={{ 'search-home-hub__profile-bar--active': props.specialtyProfiles.length > 0 }}
+        data-testid="home-profile-bar"
+        onClick={() => props.onEditProfile()}
+      >
+        <AppGlyph name="sliders-horizontal" class="search-home-hub__profile-icon" />
+        <span class="search-home-hub__profile-label">
+          Профиль:{' '}
+          <span class="search-home-hub__profile-value">
+            {specialtyProfileSummary(props.specialtyProfiles)}
+          </span>
+        </span>
+        <span class="search-home-hub__profile-action">
+          {props.specialtyProfiles.length > 0 ? 'Изменить' : 'Выбрать'}
+        </span>
+      </button>
+
       <div class="search-home-hub__list">
-        <button
-          type="button"
-          class="search-home-hub__card"
-          data-testid="home-hub-knowledge"
-          onClick={() => setKnowledgeOpen(true)}
-        >
-          <span class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="book-open" class="search-home-hub__icon" />
-            </span>
-            <span
-              class="search-home-hub__badge"
-              title={knowledgeBaseCountBadge(props.totalDocuments)}
-            >
-              {props.totalDocuments > 0 ? formatCount(props.totalDocuments) : '—'}
-            </span>
-          </span>
-          <span class="search-home-hub__title">База знаний</span>
-          <span class="search-home-hub__desc">Клинические рекомендации · Препараты · МКБ</span>
-        </button>
-
-        <button
-          type="button"
-          class="search-home-hub__card"
-          data-testid="home-hub-patients"
-          onClick={() => openGroup('patients')}
-        >
-          <span class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="users" class="search-home-hub__icon" />
-            </span>
-          </span>
-          <span class="search-home-hub__title">Пациенты</span>
-          <HubCount
-            count={PATIENT_HUB_ACTIONS.length}
-            forms={['функция', 'функции', 'функций']}
-            showUnit
-          />
-          <span class="search-home-hub__desc">Карточки · Дневники · Шаблоны · Анкеты · Формы</span>
-        </button>
-
-        <a
-          class="search-home-hub__card search-home-hub__card--link"
-          href="#/calculators"
-          data-testid="home-hub-calculators"
-        >
-          <span class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="calculator" class="search-home-hub__icon" />
-            </span>
-          </span>
-          <span class="search-home-hub__title">Калькуляторы</span>
-          <HubCount
-            count={catalogCounts().calculators}
-            forms={['инструмент', 'инструмента', 'инструментов']}
-          />
-          <span class="search-home-hub__desc">СКФ · Индексы риска · ЭКГ</span>
-        </a>
-
-        <a
-          class="search-home-hub__card search-home-hub__card--link"
-          href="#/assessments"
-          data-testid="home-hub-assessments"
-        >
-          <span class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="list-checks" class="search-home-hub__icon" />
-            </span>
-          </span>
-          <span class="search-home-hub__title">Опросники</span>
-          <HubCount
-            count={catalogCounts().assessments}
-            forms={['опросник', 'опросника', 'опросников']}
-          />
-          <span class="search-home-hub__desc">Скрининг · Шкалы симптомов · Качество жизни</span>
-        </a>
-
-        <article
-          class="search-home-hub__card search-home-hub__card--group"
-          data-testid="home-hub-medications"
-        >
-          <button
-            type="button"
-            class="search-home-hub__card-trigger"
-            aria-label="Открыть «Препараты»"
-            data-testid="home-hub-medications-trigger"
-            onClick={() => openGroup('medications')}
-          />
-          <div class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="pill" class="search-home-hub__icon" />
-            </span>
-          </div>
-          <span class="search-home-hub__title">Препараты</span>
-          <HubCount
-            count={medicationChips.length}
-            forms={['инструмент', 'инструмента', 'инструментов']}
-          />
-          <div class="search-home-hub__chips">
-            <For each={medicationChips}>{(chip) => <HomeHubChip chip={chip} />}</For>
-          </div>
-        </article>
-
-        <article
-          class="search-home-hub__card search-home-hub__card--group"
-          data-testid="home-hub-analog"
-        >
-          <button
-            type="button"
-            class="search-home-hub__card-trigger"
-            aria-label="Открыть «Запись и фото»"
-            data-testid="home-hub-analog-trigger"
-            onClick={() => openGroup('analog')}
-          />
-          <div class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="waveform" class="search-home-hub__icon" />
-            </span>
-          </div>
-          <span class="search-home-hub__title">Запись и фото</span>
-          <HubCount
-            count={analogChips().length}
-            forms={['инструмент', 'инструмента', 'инструментов']}
-          />
-          <div class="search-home-hub__chips">
-            <For each={analogChips()}>{(chip) => <HomeHubChip chip={chip} />}</For>
-          </div>
-        </article>
-
-        <a
-          class="search-home-hub__card search-home-hub__card--link"
-          href={notesFormsPath()}
-          data-testid="home-hub-forms"
-        >
-          <span class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="file-text" class="search-home-hub__icon" />
-            </span>
-          </span>
-          <span class="search-home-hub__title">Формы</span>
-          <HubCount count={FORM_SEARCH_INDEX.length} forms={['бланк', 'бланка', 'бланков']} />
-          <span class="search-home-hub__desc">Справки · Направления · Рецепты</span>
-        </a>
-
-        <button
-          type="button"
-          class="search-home-hub__card"
-          data-testid="home-hub-imaging"
-          onClick={() => props.onOpenImaging()}
-        >
-          <span class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="image" class="search-home-hub__icon" />
-            </span>
-          </span>
-          <span class="search-home-hub__title">Просмотр МРТ и КТ</span>
-          <HubCount
-            count={USER_LIBRARY_EXAMPLE_SLOTS.length}
-            forms={['пример', 'примера', 'примеров']}
-            showUnit
-          />
-          <span class="search-home-hub__desc">Примеры · Свой снимок · Мои файлы</span>
-        </button>
-
-        <article
-          class="search-home-hub__card search-home-hub__card--group"
-          data-testid="home-hub-calendars"
-        >
-          <button
-            type="button"
-            class="search-home-hub__card-trigger"
-            aria-label="Открыть «Календари и нормы»"
-            data-testid="home-hub-calendars-trigger"
-            onClick={() => openGroup('calendars')}
-          />
-          <div class="search-home-hub__top">
-            <span class="search-home-hub__icon-frame" aria-hidden="true">
-              <AppGlyph name="calendar-check" class="search-home-hub__icon" />
-            </span>
-          </div>
-          <span class="search-home-hub__title">Календари и нормы</span>
-          <HubCount
-            count={calendarNormsChips.length}
-            forms={['инструмент', 'инструмента', 'инструментов']}
-          />
-          <div class="search-home-hub__chips">
-            <For each={calendarNormsChips}>{(chip) => <HomeHubChip chip={chip} />}</For>
-          </div>
-        </article>
+        <For each={orderedCards()}>{(cardId) => renderCard(cardId)}</For>
       </div>
 
       <OverlayDialog
@@ -585,6 +522,9 @@ export function SearchHomeHub(props: {
         class="search-home-hub-dialog"
         onClose={() => setActiveGroup(null)}
       >
+        <p class="search-home-hub-sheet__hint">
+          Отметьте звёздочкой, чтобы закрепить в быстрой строке на главной.
+        </p>
         <ul class="search-home-hub-sheet__list" data-testid="home-hub-group-sheet-list">
           <For each={displayedSheet().items}>
             {(item) => (
@@ -604,6 +544,10 @@ export function SearchHomeHub(props: {
                   </span>
                   <AppGlyph name="caret-right" class="search-home-hub-sheet__caret" />
                 </button>
+                <ItemFavoriteButton
+                  item={toolItem(item.toolId, item.title)}
+                  class="search-home-hub-sheet__star"
+                />
               </li>
             )}
           </For>
