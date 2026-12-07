@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 6 December 2026
-> Release version: `0.6.161` (public prerelease toward `1.0`)
+> Updated: 7 December 2026
+> Release version: `0.6.162` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -29,12 +29,12 @@ The compiler prepares pathway titles for all 763 editions. Explicit conditions o
 The release gate checks the registry set, individual payloads, selected theses, section identity, source checksum, quoted text, caption presence per edition and the source wording of conditional branches.
 This is an extraction and provenance check. It does not establish independent clinical review.
 
-## Wave 2 UX simplification and specialty personalization (2026-12-06)
+## Wave 2 UX simplification and specialty personalization — 0.6.162 (2026-12-07)
 
 - **Specialty profiles (multi-select) in Onboarding, Home and Settings**: added `apps/app/src/state/specialty-profiles.ts` (all 20 clinical categories mapped to document specialties, calculator sections, assessment banks and Home Hub priorities) persisted via `app-preferences.ts` (`specialtyProfiles`, `specialtyPromptSeen`). Added `SpecialtyProfilePicker` as a dedicated `'profile'` phase in `OnboardingIntro`, a one-time skip-interception prompt in `Onboarding` (even when tapping «Пропустить обучение», with an explicit neutral «Показать всё» option), a live section in `Settings → Врач и организация` (shown in `clinicianStatus`), and a 1-tap `Профиль` switcher bar above the Home Hub.
 - **Profile-based ranking across Search, Home, Calculators and Assessments**: `rankSearchGroupsByProfile` applies a bounded gentle `+22%` boost to profile-matched search results without hiding other specialties or overriding strong exact matches (no-op when no profile is set, keeping retrieval benchmarks unchanged); `rankDocumentsByProfile`, `rankHomeHubCardsByProfile`, `rankCalculatorSectionsByProfile` (with completed `CALCULATOR_SECTION_CATEGORY_IDS` across all clinical sections) and `rankAssessmentSpecialtiesByProfile` personalize catalog browsing, Home Hub order, Calculators and Assessments.
 - **Consolidated Home Hub without sub-chips + in-modal bookmarking**: merged «Пациенты» and «Формы» into one «Пациенты и формы» entry (8 clean non-overlapping rows total), removed the duplicate microphone button from Home quick notes and ECG copy from Calculators so «Диктофон» and «ЭКГ по фото» each have one canonical entry in «Запись и фото», removed all clickable sub-chips on Home Hub rows in favour of plain text summaries, and added `ItemFavoriteButton` stars inside every Home Hub modal (with all modal items registered in `APP_TOOL_IDS` / `builtInTools` so starring immediately pins them to `SearchQuickAccess`).
-- **Verification**: `bun run check`, `bun run typecheck`, `bun run test:unit` (878 files / 20,294 tests), `bun run benchmark:all`, `bun run native:source:check`, `bun run build`, and Playwright E2E (`wave2-personalization.spec.ts` + `onboarding.spec.ts`, 11/11 passed with 390×844 visual checks) all passed. Physical Android install of Wave 2 awaits the next release (`0.6.162`).
+- **Verification**: `bun run check`, `bun run typecheck`, `bun run test:unit` (878 files / 20,294 tests), `bun run benchmark:all`, `bun run native:source:check`, `bun run build`, and Playwright E2E (`wave2-personalization.spec.ts` + `onboarding.spec.ts`, 11/11 passed with 390×844 visual checks) all passed. Released as `v0.6.162` (`androidVersionCode: 178`).
 
 ## Post-0.6.160 phone, UX and reader performance fixes — 0.6.161 (2026-12-06)
 
