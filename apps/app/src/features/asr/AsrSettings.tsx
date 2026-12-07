@@ -3,6 +3,7 @@ import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { FeatureCard } from '@/components/FeatureCard';
 import { StepSlider } from '@/components/StepSlider';
+import { Switch } from '@/components/Switch';
 import { asrDownloadId } from '@/features/asr/asr-download-protocol';
 import {
   ASR_MODELS,
@@ -18,8 +19,24 @@ import {
   selectedAsrModelId,
   subscribeAsr,
 } from '@/features/asr/asr-models';
+import {
+  installSpeechDenoiser,
+  isSpeechDenoiserInstalled,
+  onSpeechDenoiserProgress,
+  removeSpeechDenoiser,
+  subscribeSpeechDenoiser,
+} from '@/features/asr/speech-denoiser';
+import {
+  SPEECH_DENOISER_DOWNLOAD_ID,
+  SPEECH_DENOISER_MODEL,
+} from '@/features/asr/speech-denoiser-model';
 import { isDownloadActive } from '@/features/downloads/download-queue';
 import { getDownloadQueue } from '@/features/downloads/download-service';
+import {
+  getDictationDenoiseEnabled,
+  setDictationDenoiseEnabled,
+  subscribeAppPreferences,
+} from '@/state/app-preferences';
 
 /**
  * Settings card for on-device speech recognition: checking a model downloads
@@ -33,6 +50,11 @@ export function AsrSettings(): JSX.Element {
   const [busy, setBusy] = createSignal<string | null>(null);
   const [removing, setRemoving] = createSignal<string | null>(null);
   const [removeTarget, setRemoveTarget] = createSignal<AsrModelDescriptor | null>(null);
+  const [removeDenoiserOpen, setRemoveDenoiserOpen] = createSignal(false);
+  const [denoiseEnabled, setDenoiseEnabled] = createSignal(getDictationDenoiseEnabled());
+  const [denoiserCached, setDenoiserCached] = createSignal(false);
+  const [denoiserBusy, setDenoiserBusy] = createSignal(false);
+  const [denoiserProgress, setDenoiserProgress] = createSignal<number | null>(null);
   const [error, setError] = createSignal('');
 
   const sync = (): void => {
@@ -40,16 +62,21 @@ export function AsrSettings(): JSX.Element {
       new Set(ASR_MODELS.filter((model) => isModelReady(model.id)).map((model) => model.id)),
     );
     setSelected(selectedAsrModelId());
+    setDenoiseEnabled(getDictationDenoiseEnabled());
   };
 
   const refreshCached = async (): Promise<void> => {
-    const states = await Promise.all(
-      ASR_MODELS.filter((model) => model.runtimeReady).map(async (model) => ({
-        id: model.id,
-        cached: await isAsrModelCached(model.id),
-      })),
-    );
+    const [states, hasDenoiser] = await Promise.all([
+      Promise.all(
+        ASR_MODELS.filter((model) => model.runtimeReady).map(async (model) => ({
+          id: model.id,
+          cached: await isAsrModelCached(model.id),
+        })),
+      ),
+      isSpeechDenoiserInstalled(),
+    ]);
     setCached(new Set(states.filter((state) => state.cached).map((state) => state.id)));
+    setDenoiserCached(hasDenoiser);
   };
 
   onMount(() => {
@@ -59,6 +86,13 @@ export function AsrSettings(): JSX.Element {
       sync();
       void refreshCached();
     });
+    const unsubscribeDenoiser = subscribeSpeechDenoiser(() => {
+      sync();
+      void refreshCached();
+    });
+    const unsubscribePrefs = subscribeAppPreferences((prefs) => {
+      setDenoiseEnabled(prefs.dictationDenoiseEnabled);
+    });
     const queue = getDownloadQueue();
     const updateQueue = (): void => {
       const active = ASR_MODELS.find((model) => {
@@ -66,6 +100,8 @@ export function AsrSettings(): JSX.Element {
         return task && isDownloadActive(task);
       });
       setBusy(active?.id ?? null);
+      const denoiserTask = queue.get(SPEECH_DENOISER_DOWNLOAD_ID);
+      setDenoiserBusy(Boolean(denoiserTask && isDownloadActive(denoiserTask)));
       sync();
     };
     updateQueue();
@@ -75,11 +111,63 @@ export function AsrSettings(): JSX.Element {
         setProgress((current) => ({ ...current, [model.id]: fraction }));
       }),
     );
+    const offDenoiserProgress = onSpeechDenoiserProgress((fraction) => {
+      setDenoiserProgress(fraction);
+    });
     onCleanup(() => {
       unsubscribe();
+      unsubscribeDenoiser();
+      unsubscribePrefs();
+      offDenoiserProgress();
       for (const off of offs) off();
     });
   });
+
+  const toggleDenoise = async (checked: boolean): Promise<void> => {
+    if (denoiserBusy() || removing() !== null) return;
+    setError('');
+    if (!checked) {
+      setDictationDenoiseEnabled(false);
+      return;
+    }
+    if (denoiserCached()) {
+      setDictationDenoiseEnabled(true);
+      return;
+    }
+    setDenoiserBusy(true);
+    try {
+      await installSpeechDenoiser();
+      setDenoiserCached(true);
+      setDictationDenoiseEnabled(true);
+    } catch (cause) {
+      if (!(cause instanceof Error && cause.name === 'AbortError')) {
+        setError(
+          cause instanceof Error ? cause.message : 'Не удалось загрузить модель шумоподавления.',
+        );
+      }
+    } finally {
+      setDenoiserBusy(false);
+      await refreshCached();
+    }
+  };
+
+  const removeCachedDenoiser = async (): Promise<void> => {
+    setError('');
+    setRemoving(SPEECH_DENOISER_MODEL.id);
+    try {
+      await removeSpeechDenoiser();
+      await refreshCached();
+      sync();
+      setRemoveDenoiserOpen(false);
+    } catch (cause) {
+      setRemoveDenoiserOpen(false);
+      setError(
+        cause instanceof Error ? cause.message : 'Не удалось удалить модель шумоподавления.',
+      );
+    } finally {
+      setRemoving(null);
+    }
+  };
 
   const toggleModel = async (model: AsrModelDescriptor, checked: boolean): Promise<void> => {
     setError('');
@@ -187,6 +275,27 @@ export function AsrSettings(): JSX.Element {
               </div>
             )}
           </For>
+          <div class="asr-settings__model">
+            <span class="asr-settings__model-copy">
+              <span class="asr-settings__model-name">
+                Шумоподавление — {SPEECH_DENOISER_MODEL.name}
+              </span>
+              <span class="asr-settings__model-state">
+                {denoiserCached() ? 'Скачана на устройство · 2,8 МБ' : 'Не скачана · 2,8 МБ'}
+              </span>
+            </span>
+            <Show when={denoiserCached() && !denoiserBusy()}>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={removing() === SPEECH_DENOISER_MODEL.id}
+                aria-label="Удалить модель шумоподавления с устройства"
+                onClick={() => setRemoveDenoiserOpen(true)}
+              >
+                {removing() === SPEECH_DENOISER_MODEL.id ? 'Удаляем…' : 'Удалить'}
+              </Button>
+            </Show>
+          </div>
           <For each={nativeOnly}>
             {(model) => (
               <div class="asr-settings__model">
@@ -228,6 +337,27 @@ export function AsrSettings(): JSX.Element {
           if (model) void toggleModel(model, true);
         }}
       />
+      <div class="asr-settings__denoise">
+        <div class="asr-settings__denoise-copy">
+          <span class="asr-settings__denoise-label">Шумоподавление при диктовке</span>
+          <span class="asr-settings__denoise-hint">
+            {denoiserBusy()
+              ? typeof denoiserProgress() === 'number'
+                ? `Скачивается Fast-DPDFNet · ${Math.round((denoiserProgress() ?? 0) * 100)}%`
+                : 'Скачивается Fast-DPDFNet…'
+              : denoiseEnabled() && denoiserCached()
+                ? 'Очищает один голос от фонового шума в личных заметках · Fast-DPDFNet'
+                : 'Очищает один голос от фона в личных заметках · 2,8 МБ, запись приёма не меняется'}
+          </span>
+        </div>
+        <Switch
+          class="asr-settings__denoise-switch"
+          checked={denoiseEnabled() && denoiserCached()}
+          disabled={denoiserBusy() || removing() !== null}
+          aria-label="Шумоподавление при диктовке"
+          onChange={(checked) => void toggleDenoise(checked)}
+        />
+      </div>
       <ConfirmationDialog
         open={removeTarget() !== null}
         title="Удалить модель с устройства?"
@@ -242,6 +372,22 @@ export function AsrSettings(): JSX.Element {
         onConfirm={() => void removeCachedModel()}
         onOpenChange={(open) => {
           if (!open && !removing()) setRemoveTarget(null);
+        }}
+      />
+      <ConfirmationDialog
+        open={removeDenoiserOpen()}
+        title="Удалить модель шумоподавления?"
+        description={
+          <>
+            Файл Fast-DPDFNet (2,8 МБ) будет удалён с устройства, а шумоподавление при диктовке
+            выключится. Диктовка продолжит работать без него.
+          </>
+        }
+        confirmLabel="Удалить модель"
+        danger
+        onConfirm={() => void removeCachedDenoiser()}
+        onOpenChange={(open) => {
+          if (!open && !removing()) setRemoveDenoiserOpen(false);
         }}
       />
     </FeatureCard>

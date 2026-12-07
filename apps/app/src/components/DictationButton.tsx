@@ -89,7 +89,7 @@ export function DictationButton(props: {
     maxSeconds: 180,
     onComplete: (file) => {
       setTranscribing(true);
-      void transcribeBlob(file)
+      void transcribeBlob(file, { singleSpeaker: true })
         .then((output) => {
           const text = output.text.trim();
           if (!text) {

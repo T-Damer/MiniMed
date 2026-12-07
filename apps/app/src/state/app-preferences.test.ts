@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   APP_PREFERENCES_KEY,
   clearSearchScope,
+  getDictationDenoiseEnabled,
   getFloatingWindowsEnabled,
   getModuleAutoUpdatesEnabled,
   getMotionSpeed,
@@ -21,6 +22,7 @@ import {
   SEARCH_SCOPE_KEY,
   saveAppPreferences,
   saveSearchScope,
+  setDictationDenoiseEnabled,
   setFloatingWindowsEnabled,
   setModuleAutoUpdatesEnabled,
   setMotionSpeed,
@@ -94,6 +96,7 @@ describe('app-preferences', () => {
       readerChromePinned: false,
       specialtyProfiles: [],
       specialtyPromptSeen: false,
+      dictationDenoiseEnabled: false,
       restoreLastPage: true,
       showPageRestoreNotice: true,
       notificationsEnabled: true,
@@ -128,6 +131,7 @@ describe('app-preferences', () => {
       readerChromePinned: false,
       specialtyProfiles: [],
       specialtyPromptSeen: false,
+      dictationDenoiseEnabled: false,
       restoreLastPage: true,
       showPageRestoreNotice: true,
       notificationsEnabled: true,
@@ -282,5 +286,14 @@ describe('app-preferences', () => {
     expect(getRememberSearchMode()).toBe(false);
     setRememberSearchMode(true);
     expect(getRememberSearchMode()).toBe(true);
+  });
+
+  it('persists the single-speaker dictation denoising preference', () => {
+    expect(getDictationDenoiseEnabled()).toBe(false);
+    setDictationDenoiseEnabled(true);
+    expect(getDictationDenoiseEnabled()).toBe(true);
+    expect(loadAppPreferences().dictationDenoiseEnabled).toBe(true);
+    setDictationDenoiseEnabled(false);
+    expect(getDictationDenoiseEnabled()).toBe(false);
   });
 });

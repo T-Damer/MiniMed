@@ -18,6 +18,7 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiser
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -69,6 +70,7 @@ class LocalMedTranscriberPlugin : Plugin() {
         private const val SPEECH_DECODER = "gigaam-v3-rnnt-punct.decoder.onnx"
         private const val SPEECH_JOINER = "gigaam-v3-rnnt-punct.joiner.onnx"
         private const val SPEECH_TOKENS = "gigaam-v3-rnnt-punct.tokens.txt"
+        private const val SPEECH_DENOISER = "dpdfnet_baseline_t1_qint8.onnx"
 
         private val MODEL_SPECS =
             listOf(
@@ -104,6 +106,18 @@ class LocalMedTranscriberPlugin : Plugin() {
                     ),
                 )
                 .associateBy { it.fileName }
+
+        private val OPTIONAL_MODEL_SPECS =
+            listOf(
+                    ModelSpec(
+                        SPEECH_DENOISER,
+                        2_896_114L,
+                        "6079c2011a2cb6e09c14d2f5a3dc54964acadb463f3c563458d31cc892bce444",
+                    ),
+                )
+                .associateBy { it.fileName }
+
+        private val ALL_MODEL_SPECS = MODEL_SPECS + OPTIONAL_MODEL_SPECS
     }
 
     private val recordingLock = Any()
@@ -115,6 +129,7 @@ class LocalMedTranscriberPlugin : Plugin() {
      */
     private val speechExecutor = Executors.newSingleThreadScheduledExecutor()
     private var speechRecognizer: OfflineRecognizer? = null
+    private var speechDenoiser: OfflineSpeechDenoiser? = null
     private var speechIdleRelease: ScheduledFuture<*>? = null
 
     /**
@@ -136,7 +151,20 @@ class LocalMedTranscriberPlugin : Plugin() {
             }
     }
 
-    /** Speech thread only: the model leaves memory after a few minutes without speech to read. */
+    /** Speech thread only: lazy single-speaker denoiser (~2.8 MB), built on first use. */
+    private fun speechDenoiserOnSpeechThread(): OfflineSpeechDenoiser {
+        speechIdleRelease?.cancel(false)
+        speechIdleRelease = null
+        return speechDenoiser
+            ?: run {
+                verifyModel(OPTIONAL_MODEL_SPECS.getValue(SPEECH_DENOISER))
+                NativeSherpaTranscriber.createDenoiser(modelDirectory()).also {
+                    speechDenoiser = it
+                }
+            }
+    }
+
+    /** Speech thread only: the models leave memory after a few minutes without speech to read. */
     private fun releaseSpeechRecognizerWhenIdle() {
         speechIdleRelease?.cancel(false)
         speechIdleRelease =
@@ -145,13 +173,15 @@ class LocalMedTranscriberPlugin : Plugin() {
                     Runnable {
                         speechRecognizer?.release()
                         speechRecognizer = null
+                        speechDenoiser?.release()
+                        speechDenoiser = null
                         speechIdleRelease = null
                     },
                     SPEECH_IDLE_RELEASE_MINUTES,
                     TimeUnit.MINUTES,
                 )
             } catch (_: RejectedExecutionException) {
-                // The plugin is shutting down; handleOnDestroy releases the recognizer.
+                // The plugin is shutting down; handleOnDestroy releases the models.
                 null
             }
     }
@@ -227,6 +257,35 @@ class LocalMedTranscriberPlugin : Plugin() {
                 "TRANSCRIPTION_MODEL_INSTALL_FAILED",
                 error,
             )
+        }
+    }
+
+    @PluginMethod
+    fun removeOptionalModel(call: PluginCall) {
+        val fileName = call.getString("fileName")
+        val spec = fileName?.let { OPTIONAL_MODEL_SPECS[it] }
+        if (spec == null) {
+            call.reject("Неизвестная дополнительная модель.", "OPTIONAL_MODEL_UNKNOWN")
+            return
+        }
+        speechExecutor.execute {
+            try {
+                if (spec.fileName == SPEECH_DENOISER) {
+                    speechDenoiser?.release()
+                    speechDenoiser = null
+                }
+                verifiedModels.remove(spec.fileName)
+                val target = modelFile(spec)
+                val removed = !target.exists() || target.delete()
+                if (!removed) throw IOException("Unable to delete optional model file.")
+                call.resolve(JSObject().put("removed", true))
+            } catch (error: Exception) {
+                call.reject(
+                    "Не удалось удалить дополнительную модель.",
+                    "OPTIONAL_MODEL_REMOVE_FAILED",
+                    error,
+                )
+            }
         }
     }
 
@@ -488,7 +547,9 @@ class LocalMedTranscriberPlugin : Plugin() {
 
     /**
      * Recognises one stretch of speech with GigaAM v3: `pcm` is base64 of 16 kHz mono little-endian
-     * 16-bit samples. Only the text is returned; neither the audio nor the text is logged.
+     * 16-bit samples. When `denoise` is true and the optional single-speaker denoiser is installed,
+     * denoises the temporary samples before recognition. Only the text is returned; neither the
+     * audio nor the text is logged.
      */
     @PluginMethod
     fun recognizePcm(call: PluginCall) {
@@ -497,15 +558,23 @@ class LocalMedTranscriberPlugin : Plugin() {
             call.reject("Нет аудио для распознавания.", "SPEECH_PCM_REQUIRED")
             return
         }
+        val denoise = call.getBoolean("denoise", false) ?: false
         speechExecutor.execute {
             try {
-                val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                if (bytes.size % 2 != 0 || bytes.size > MAX_PCM_SECONDS * PCM_SAMPLE_RATE * 2) {
-                    throw IOException("PCM stretch has an invalid length.")
-                }
-                val shorts = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                val samples = FloatArray(shorts.remaining())
-                for (index in samples.indices) samples[index] = shorts.get(index) / 32_768f
+                val rawSamples = decodePcm16Base64(encoded)
+                val samples =
+                    if (denoise && isDenoiserReady()) {
+                        try {
+                            NativeSherpaTranscriber.denoise(
+                                speechDenoiserOnSpeechThread(),
+                                rawSamples,
+                            )
+                        } catch (_: Exception) {
+                            rawSamples
+                        }
+                    } else {
+                        rawSamples
+                    }
                 val text =
                     NativeSherpaTranscriber.recognizeWindowed(
                         speechRecognizerOnSpeechThread(),
@@ -517,6 +586,37 @@ class LocalMedTranscriberPlugin : Plugin() {
             } catch (error: LinkageError) {
                 call.reject(
                     "Нативный runtime распознавания недоступен.",
+                    "TRANSCRIPTION_RUNTIME_UNAVAILABLE",
+                    Exception(error),
+                )
+            } finally {
+                releaseSpeechRecognizerWhenIdle()
+            }
+        }
+    }
+
+    /**
+     * Denoises one stretch of single-speaker speech (16 kHz mono little-endian 16-bit PCM base64)
+     * using Fast-DPDFNet inside sherpa-onnx. Audio is never persisted or logged.
+     */
+    @PluginMethod
+    fun denoisePcm(call: PluginCall) {
+        val encoded = call.getString("pcm")
+        if (encoded.isNullOrEmpty()) {
+            call.reject("Нет аудио для очистки.", "SPEECH_PCM_REQUIRED")
+            return
+        }
+        speechExecutor.execute {
+            try {
+                val samples = decodePcm16Base64(encoded)
+                val denoised =
+                    NativeSherpaTranscriber.denoise(speechDenoiserOnSpeechThread(), samples)
+                call.resolve(JSObject().put("pcm", encodePcm16Base64(denoised)))
+            } catch (error: Exception) {
+                call.reject("Не удалось очистить аудио от шума.", "SPEECH_DENOISE_FAILED", error)
+            } catch (error: LinkageError) {
+                call.reject(
+                    "Нативный runtime шумоподавления недоступен.",
                     "TRANSCRIPTION_RUNTIME_UNAVAILABLE",
                     Exception(error),
                 )
@@ -572,6 +672,8 @@ class LocalMedTranscriberPlugin : Plugin() {
             speechIdleRelease = null
             speechRecognizer?.release()
             speechRecognizer = null
+            speechDenoiser?.release()
+            speechDenoiser = null
         }
         speechExecutor.shutdown()
         super.handleOnDestroy()
@@ -616,9 +718,36 @@ class LocalMedTranscriberPlugin : Plugin() {
 
     private fun modelDirectory(): File = File(context.filesDir, "localmed/transcription-models")
 
+    private fun isDenoiserReady(): Boolean {
+        val spec = OPTIONAL_MODEL_SPECS.getValue(SPEECH_DENOISER)
+        return isModelValid(spec, modelFile(spec))
+    }
+
+    private fun decodePcm16Base64(encoded: String): FloatArray {
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        if (bytes.size % 2 != 0 || bytes.size > MAX_PCM_SECONDS * PCM_SAMPLE_RATE * 2) {
+            throw IOException("PCM stretch has an invalid length.")
+        }
+        val shorts = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val samples = FloatArray(shorts.remaining())
+        for (index in samples.indices) samples[index] = shorts.get(index) / 32_768f
+        return samples
+    }
+
+    private fun encodePcm16Base64(samples: FloatArray): String {
+        val bytes = ByteArray(samples.size * 2)
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        for (sample in samples) {
+            val clamped = sample.coerceIn(-1f, 1f)
+            val scaled = if (clamped < 0f) clamped * 32_768f else clamped * 32_767f
+            buffer.putShort(scaled.toInt().coerceIn(-32_768, 32_767).toShort())
+        }
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
     private fun requireModelSpec(call: PluginCall): ModelSpec {
         val fileName = call.getString("fileName") ?: throw IOException("Model file name is missing.")
-        val spec = MODEL_SPECS[fileName] ?: throw IOException("Unknown transcription model.")
+        val spec = ALL_MODEL_SPECS[fileName] ?: throw IOException("Unknown transcription model.")
         // Capacitor's getLong answers null for a JSON number that fits an Int, as every model
         // size here does; the number is read whatever width the bridge parsed it at.
         val requestedBytes =

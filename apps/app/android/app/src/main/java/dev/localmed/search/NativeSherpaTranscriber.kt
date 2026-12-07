@@ -9,6 +9,10 @@ import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarization
 import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarizationConfig
 import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationModelConfig
 import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationPyannoteModelConfig
+import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiser
+import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserConfig
+import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserDpdfNetModelConfig
+import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
 import java.io.File
@@ -173,6 +177,34 @@ internal object NativeSherpaTranscriber {
                     decodingMethod = "greedy_search",
                 ),
         )
+    }
+
+    /**
+     * Single-speaker speech denoiser (Fast-DPDFNet baseline INT8, 16 kHz).
+     * Used strictly for personal dictation, never for multi-speaker visit diarization.
+     */
+    fun createDenoiser(modelDirectory: File): OfflineSpeechDenoiser {
+        val model = requiredModel(modelDirectory, "dpdfnet_baseline_t1_qint8.onnx")
+        return OfflineSpeechDenoiser(
+            config =
+                OfflineSpeechDenoiserConfig(
+                    model =
+                        OfflineSpeechDenoiserModelConfig(
+                            dpdfnet =
+                                OfflineSpeechDenoiserDpdfNetModelConfig(
+                                    model = model.absolutePath,
+                                    attenuationLimitDb = 0f,
+                                ),
+                            numThreads = NUM_THREADS,
+                        ),
+                ),
+        )
+    }
+
+    fun denoise(denoiser: OfflineSpeechDenoiser, samples: FloatArray): FloatArray {
+        if (samples.isEmpty()) return samples
+        val result = denoiser.run(samples, SAMPLE_RATE)
+        return if (result.samples.isEmpty()) samples else result.samples
     }
 
     fun recognizeWindowed(recognizer: OfflineRecognizer, samples: FloatArray): String {

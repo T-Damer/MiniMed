@@ -48,6 +48,8 @@ export interface AppPreferences {
   readonly specialtyProfiles: readonly string[];
   /** True once the user explicitly confirmed or dismissed the one-time specialty selection prompt. */
   readonly specialtyPromptSeen: boolean;
+  /** Opt-in Fast-DPDFNet single-speaker noise suppression for personal voice dictation. */
+  readonly dictationDenoiseEnabled: boolean;
 }
 
 export const APP_PREFERENCES_KEY = 'minimed.app-preferences.v1';
@@ -77,6 +79,7 @@ const DEFAULT_PREFERENCES: AppPreferences = {
   readerChromePinned: false,
   specialtyProfiles: [],
   specialtyPromptSeen: false,
+  dictationDenoiseEnabled: false,
 };
 
 function clampVolume(value: number): number {
@@ -108,6 +111,7 @@ function normalizePreferences(value: unknown): AppPreferences {
     readonly readerChromePinned?: unknown;
     readonly specialtyProfiles?: unknown;
     readonly specialtyPromptSeen?: unknown;
+    readonly dictationDenoiseEnabled?: unknown;
   };
   return {
     ...(typeof candidate.devLocalModuleArtifacts === 'boolean'
@@ -174,6 +178,10 @@ function normalizePreferences(value: unknown): AppPreferences {
       typeof candidate.specialtyPromptSeen === 'boolean'
         ? candidate.specialtyPromptSeen
         : DEFAULT_PREFERENCES.specialtyPromptSeen,
+    dictationDenoiseEnabled:
+      typeof candidate.dictationDenoiseEnabled === 'boolean'
+        ? candidate.dictationDenoiseEnabled
+        : DEFAULT_PREFERENCES.dictationDenoiseEnabled,
   };
 }
 
@@ -407,4 +415,12 @@ export function hasSeenSpecialtyPrompt(): boolean {
 
 export function markSpecialtyPromptSeen(): AppPreferences {
   return saveAppPreferences({ ...loadAppPreferences(), specialtyPromptSeen: true });
+}
+
+export function getDictationDenoiseEnabled(): boolean {
+  return loadAppPreferences().dictationDenoiseEnabled;
+}
+
+export function setDictationDenoiseEnabled(enabled: boolean): AppPreferences {
+  return saveAppPreferences({ ...loadAppPreferences(), dictationDenoiseEnabled: enabled });
 }

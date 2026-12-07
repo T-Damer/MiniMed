@@ -1,7 +1,7 @@
 # Current state
 
 > Updated: 7 December 2026
-> Release version: `0.6.165` (public prerelease toward `1.0`)
+> Release version: `0.6.166` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -28,6 +28,13 @@ the rest use a local model to select among source statements for each available 
 The compiler prepares pathway titles for all 763 editions. Explicit conditions occur in 593 editions; 400 editions have multiple treatment branches. The map groups actions under their explicit source conditions and opens the source quotation directly beneath the selected action. Phase markers and branch connectors occupy independent grid columns.
 The release gate checks the registry set, individual payloads, selected theses, section identity, source checksum, quoted text, caption presence per edition and the source wording of conditional branches.
 This is an extraction and provenance check. It does not establish independent clinical review.
+
+## Single-speaker personal dictation noise suppression — Fast-DPDFNet (2026-12-07)
+
+- **Scope boundary**: opt-in `Fast-DPDFNet` baseline INT8 (`dpdfnet_baseline_t1_qint8.onnx`, `2,896,114` bytes / `2.76 MiB`, Apache-2.0, derived from `Ceva-IP/DPDFNet` via `suyash-singh101/fast-dpdfnet`) runs strictly on single-speaker personal dictation (`NoteMarkdownEditor`, `DictationButton`, `diary/VoiceNote` via `transcribeBlob(..., { singleSpeaker: true })` and optional `recognizePcm({ denoise: true })`). Multi-speaker visit recordings and `pyannote` + `campplus` diarization (`transcribe(filePath)`) are unchanged.
+- **Native Android & Web/PWA runtimes**: Android reuses the already-shipped `sherpa-onnx:v1.13.8` `OfflineSpeechDenoiser` + `OfflineSpeechDenoiserDpdfNetModelConfig` (`NativeSherpaTranscriber.kt`, `LocalMedTranscriberPlugin.kt` `denoisePcm`/`removeOptionalModel`, verified against exact size and SHA-256). Web/PWA runs the exact same ONNX graph in `speech-denoiser.worker.ts` over `onnxruntime-web` with a zero-dependency 320-point real FFT/Vorbis STFT (`dpdfnet-dsp.ts`, measured `12.7×` real-time in WASM, `55.7 dB` synthetic noise attenuation, idle worker release).
+- **Distribution & Settings UI**: published checksum-pinned model on orphan mirror branch `datasets/speech-denoiser-dpdfnet-2026.12.07` (`scripts/publish-speech-denoiser-mirror.sh`, `raw.githubusercontent.com` CORS). Opt-in toggle «Шумоподавление при диктовке» (`dictationDenoiseEnabled`, default `false`) and cached-model removal live in `AsrSettings.tsx`; missing model or runtime errors fall back silently to raw PCM so offline dictation is never blocked.
+- **Verification**: `bun run check`, `bun run typecheck`, `bun run native:source:check`, `bun run test:unit` (including `dpdfnet-dsp.test.ts` and `speech-denoiser-model.test.ts`), `bun run build`, and Android Gradle `:app:compileDebugKotlin` all passed. Physical Android device / live microphone QA pending.
 
 ## Post-0.6.162 Xiaomi 14 QA fixes — 0.6.163 (2026-12-07)
 

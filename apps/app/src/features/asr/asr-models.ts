@@ -11,6 +11,7 @@ import {
 } from '@/features/asr/asr-asset-cache';
 import { diarizeBrowserAudio } from '@/features/asr/browser-diarization';
 import { applyOptionalSpeakerRegions } from '@/features/asr/speaker-alignment';
+import { maybeDenoiseDictationPcm } from '@/features/asr/speech-denoiser';
 import type { DownloadContext } from '@/features/downloads/download-queue';
 import { getDownloadQueue } from '@/features/downloads/download-service';
 import { downloadWithRetry } from '@/features/network/download-retry';
@@ -542,7 +543,16 @@ export async function decodeToPcm16k(audio: Blob): Promise<Float32Array> {
   return new Float32Array(rendered.getChannelData(0));
 }
 
-function makeEngine(instance: Worker, modelId: string) {
+export interface TranscribeBlobOptions {
+  /**
+   * True for personal single-voice dictation (notes, worksheets, diary voice notes).
+   * Enables optional Fast-DPDFNet noise suppression when opted in and skips multi-speaker
+   * diarization; never set for doctor-patient visit recordings.
+   */
+  readonly singleSpeaker?: boolean;
+}
+
+function makeEngine(instance: Worker, modelId: string, options: TranscribeBlobOptions = {}) {
   return async (audio: Blob): Promise<TranscriptionOutput> => {
     if (!readyModels.has(modelId)) throw new Error('Модель не активирована');
     const duration = await readAudioDurationSeconds(audio);
@@ -551,19 +561,25 @@ function makeEngine(instance: Worker, modelId: string) {
         'В браузере безопасная расшифровка ограничена 10 минутами на один аудиофайл. Разделите запись на части.',
       );
     }
-    const pcm = await decodeToPcm16k(audio);
+    let pcm = await decodeToPcm16k(audio);
+
+    if (options.singleSpeaker) {
+      pcm = await maybeDenoiseDictationPcm(pcm);
+    }
 
     // Diarization is optional and runs first so the ASR transfer can move the original PCM buffer
     // without keeping a second full recording in WebView memory. It must never make plain ASR fail.
     let speakerRegions: Awaited<ReturnType<typeof diarizeBrowserAudio>> = null;
-    try {
-      speakerRegions = await diarizeBrowserAudio(pcm);
-    } catch (cause) {
-      console.warn(
-        cause instanceof Error
-          ? `Не удалось разделить спикеров: ${cause.message}`
-          : 'Не удалось разделить спикеров.',
-      );
+    if (!options.singleSpeaker) {
+      try {
+        speakerRegions = await diarizeBrowserAudio(pcm);
+      } catch (cause) {
+        console.warn(
+          cause instanceof Error
+            ? `Не удалось разделить спикеров: ${cause.message}`
+            : 'Не удалось разделить спикеров.',
+        );
+      }
     }
 
     requestCounter += 1;
@@ -781,9 +797,12 @@ export function isAsrReady(): boolean {
 }
 
 /** Runs the selected ready model over an audio blob. Throws when no model is active. */
-export function transcribeBlob(audio: Blob): Promise<TranscriptionOutput> {
+export function transcribeBlob(
+  audio: Blob,
+  options?: TranscribeBlobOptions,
+): Promise<TranscriptionOutput> {
   const id = selectedAsrModelId();
   if (!id || !readyModels.has(id))
     return Promise.reject(new Error('Модель расшифровки не активна.'));
-  return makeEngine(workerInstance(), id)(audio);
+  return makeEngine(workerInstance(), id, options)(audio);
 }

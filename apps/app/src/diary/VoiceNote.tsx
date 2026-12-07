@@ -106,7 +106,7 @@ export function VoiceNote(props: {
     setElapsed(0);
     stopTicker();
     ticker = window.setInterval(() => setElapsed((value) => value + 1), 1000);
-    const output = await asr.transcribeBlob(recording.file);
+    const output = await asr.transcribeBlob(recording.file, { singleSpeaker: true });
     if (mine !== run) return;
     stopTicker();
     pending = undefined;

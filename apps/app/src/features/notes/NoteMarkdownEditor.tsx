@@ -799,7 +799,7 @@ export function NoteMarkdownEditor(props: NoteMarkdownEditorProps): JSX.Element 
     }
     setTranscribingKey(key);
     try {
-      const output = await transcribeBlob(blob);
+      const output = await transcribeBlob(blob, { singleSpeaker: true });
       const text = output.text.trim();
       if (!text) {
         toast.error('Речь не распознана.');

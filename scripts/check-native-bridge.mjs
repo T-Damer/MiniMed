@@ -38,6 +38,7 @@ const files = {
     'apps/app/android/app/src/main/java/dev/localmed/search/LocalMedTranscriberPlugin.kt',
   typescriptTranscriberPlugin: 'apps/app/src/state/native-transcriber.ts',
   transcriptionModelManifest: 'apps/app/src/features/asr/native-transcription-models.ts',
+  speechDenoiserManifest: 'apps/app/src/features/asr/speech-denoiser-model.ts',
 };
 
 const entries = await Promise.all(
@@ -138,9 +139,11 @@ requireText('iosProject', 'LocalMedPatientVaultPlugin.swift in Sources');
 for (const method of [
   'inspectModel',
   'installModelFile',
+  'removeOptionalModel',
   'startRecording',
   'stopRecording',
   'transcribe',
+  'denoisePcm',
   'deleteRecording',
   'openAppSettings',
   'microphoneStatusAfterRefusal',
@@ -169,6 +172,14 @@ for (const checksum of [
   requireText('androidTranscriberPlugin', checksum);
   requireText('transcriptionModelManifest', checksum);
 }
+requireText(
+  'androidTranscriberPlugin',
+  '6079c2011a2cb6e09c14d2f5a3dc54964acadb463f3c563458d31cc892bce444',
+);
+requireText(
+  'speechDenoiserManifest',
+  '6079c2011a2cb6e09c14d2f5a3dc54964acadb463f3c563458d31cc892bce444',
+);
 requireText('androidTranscriberPlugin', 'MediaRecorder.OutputFormat.OGG');
 requireText('androidTranscriberPlugin', 'MediaRecorder.AudioEncoder.OPUS');
 requireText('androidTranscriberPlugin', 'MediaRecorder.OutputFormat.MPEG_4');
