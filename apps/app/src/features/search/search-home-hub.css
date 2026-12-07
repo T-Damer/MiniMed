@@ -357,7 +357,8 @@
   justify-content: space-between;
   gap: 0.5rem;
   width: 100%;
-  min-height: 3rem;
+  min-height: 2.35rem;
+  padding-inline-start: 0.4rem;
   color: var(--theme-text);
   font-size: 0.875rem;
 }
@@ -413,6 +414,9 @@
 
 .search-home-status__action {
   flex: none;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 0.9rem;
 }
 
 .search-home-status__progress {
