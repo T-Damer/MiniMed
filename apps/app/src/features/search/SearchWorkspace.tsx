@@ -700,9 +700,11 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   const resultsPending = createMemo(
     () =>
       props.scope !== 'personal' &&
+      props.searchAllowed !== false &&
       !props.catalogOnly &&
       !response() &&
       !error() &&
+      searchableQuery(query()).length > 0 &&
       (loading() || searchQueued()),
   );
   const skeletonMounted = createLingeringFlag(resultsPending, () => motionMs(180));
@@ -2633,7 +2635,13 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                 </ListGroup>
               </div>
             </Show>
-            <Show when={skeletonMounted() && retainedTitles().length === 0}>
+            <Show
+              when={
+                skeletonMounted() &&
+                searchableQuery(query()).length > 0 &&
+                retainedTitles().length === 0
+              }
+            >
               <SearchResultsSkeleton leaving={!resultsPending()} />
             </Show>
             <Show when={response()}>

@@ -183,20 +183,24 @@ fieldset.search-mode-picker::-webkit-scrollbar {
 }
 
 .search-section-picker-anchor {
+  position: relative;
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.2rem;
+  align-items: center;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
 }
 
+/* Mini specialty icons float right over the upper-left edge of the section picker pill without
+   adding extra vertical space inside the search composer. */
 .search-section-picker__profiles {
+  position: absolute;
+  bottom: calc(100% - 0.32rem);
+  left: 0.5rem;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 0.18rem;
-  margin-inline-start: 0.22rem;
+  gap: 0.14rem;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -214,30 +218,32 @@ fieldset.search-mode-picker::-webkit-scrollbar {
 .search-section-picker__profile-dot {
   display: inline-grid;
   place-items: center;
-  width: 1.2rem;
-  height: 1.2rem;
-  border: 1px solid color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 48%, var(--theme-border));
   border-radius: 50%;
-  background: color-mix(in srgb, var(--theme-accent-soft) 72%, var(--theme-surface-raised));
+  background: color-mix(in srgb, var(--theme-accent-soft) 80%, var(--theme-surface-raised));
   color: var(--theme-accent-text, var(--theme-accent));
+  box-shadow: 0 0 0 1.5px var(--theme-surface-raised);
 }
 
 .search-section-picker__profile-glyph {
-  width: 0.74rem;
-  height: 0.74rem;
+  width: 0.72rem;
+  height: 0.72rem;
 }
 
 .search-section-picker__profile-more {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 1.2rem;
-  padding: 0 0.3rem;
-  border: 1px solid color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
+  height: 1.15rem;
+  padding: 0 0.28rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 48%, var(--theme-border));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--theme-accent-soft) 72%, var(--theme-surface-raised));
+  background: color-mix(in srgb, var(--theme-accent-soft) 80%, var(--theme-surface-raised));
   color: var(--theme-accent-text, var(--theme-accent));
-  font-size: 0.65rem;
+  box-shadow: 0 0 0 1.5px var(--theme-surface-raised);
+  font-size: 0.64rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -257,7 +263,7 @@ fieldset.search-mode-picker::-webkit-scrollbar {
   display: flex;
   flex: 1 1 0;
   flex-wrap: nowrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 0.45rem;
   min-width: 0;
