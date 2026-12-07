@@ -190,6 +190,8 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
+- 2026-12-07 · 0.6.167: adaptive Search Home 3 s WebGL ink shader entrance burst settling back to the static poster + low-end device (`isLowEndDevice`) / low-power static-image fallback for both Search Home and History sidebar, documented HyperOS 60 Hz video refresh-rate cap in `AGENTS.md`, and added conflict-free whole-screen horizontal swipe across main tabs (left-most Search History drawer ↔ Search ↔ Files ↔ News ↔ Settings via `useRootTabSwipe` + `SearchHistoryPanel`).
+
 - 2026-12-07 · 0.6.166: opt-in Fast-DPDFNet (`dpdfnet_baseline_t1_qint8.onnx`, 2.76 MiB, Apache-2.0) single-speaker noise suppression for personal voice dictation (`NoteMarkdownEditor`, `DictationButton`, `diary/VoiceNote`) — native `sherpa-onnx` `OfflineSpeechDenoiser` on Android + `onnxruntime-web` worker with pure-TS 320-point STFT/FFT on Web/PWA, toggleable in Settings → «Функции ИИ» → «Расшифровка голосовых заметок», leaving multi-speaker visit recordings and diarization untouched.
 
 - 2026-12-07 · 0.6.165: redesigned multitasking (`ClinicalTabsBar`) and floating window left-wing buttons into one unified floating satellite capsule matching BottomNav, polished floating-window toolbar buttons and tab switcher cards, and added experimental Apple-inspired Clean Neutral theme (`data-theme-style="clean"`, light `#F2F2F7`/`#FFFFFF` and OLED dark `#000000`/`#1C1C1E`) toggleable in Settings → «Внешний вид» → «Стиль интерфейса».
