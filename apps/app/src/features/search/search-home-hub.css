@@ -6,11 +6,10 @@
 
 .search-home-hub__list {
   display: grid;
-  gap: 1px;
-  overflow: hidden;
+  gap: 0;
   border: 1px solid var(--theme-border);
   border-radius: 0.9rem;
-  background: var(--theme-border);
+  background: var(--theme-surface-raised);
 }
 
 .search-home-hub__card {
@@ -22,7 +21,7 @@
   min-height: 2.75rem;
   grid-template-rows: auto auto;
   align-content: center;
-  padding: 0.34rem 0.65rem;
+  padding: 0.38rem 0.65rem;
   border: 0;
   color: var(--theme-text);
   background: var(--theme-surface-raised);
@@ -30,6 +29,18 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
+}
+
+.search-home-hub__card + .search-home-hub__card {
+  border-top: 1px solid var(--theme-border);
+}
+
+.search-home-hub__card:first-child {
+  border-radius: 0.84rem 0.84rem 0 0;
+}
+
+.search-home-hub__card:last-child {
+  border-radius: 0 0 0.84rem 0.84rem;
 }
 
 .search-home-hub__card:focus-visible {
@@ -338,11 +349,6 @@
 .search-submit-reveal--home,
 .search-clinical-toggle--home {
   animation: search-controls-fade var(--motion-base) var(--motion-ease-out) both;
-}
-
-.search-home-status-stack {
-  position: relative;
-  width: 100%;
 }
 
 .search-home-status {

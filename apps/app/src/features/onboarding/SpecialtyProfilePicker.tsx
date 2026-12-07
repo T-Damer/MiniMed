@@ -105,7 +105,10 @@ export function SpecialtyProfilePicker(props: SpecialtyProfilePickerProps): JSX.
                   data-testid={`specialty-option-${profile.id}`}
                   onClick={() => toggle(profile.id)}
                 >
-                  <span class="specialty-picker__icon-frame" aria-hidden="true">
+                  <span
+                    class={`specialty-picker__icon-frame specialty-picker__icon-frame--${profile.tone}`}
+                    aria-hidden="true"
+                  >
                     <ClinicalGlyph name={profile.glyph} class="specialty-picker__glyph" />
                   </span>
                   <span class="specialty-picker__label">{profile.shortTitle}</span>

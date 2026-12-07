@@ -216,15 +216,48 @@ fieldset.search-mode-picker::-webkit-scrollbar {
 }
 
 .search-section-picker__profile-dot {
+  --picker-tile-color: var(--theme-accent);
   display: inline-grid;
   place-items: center;
-  width: 1.15rem;
-  height: 1.15rem;
-  border: 1px solid color-mix(in srgb, var(--theme-accent) 48%, var(--theme-border));
+  width: 1.2rem;
+  height: 1.2rem;
+  border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--theme-accent-soft) 80%, var(--theme-surface-raised));
-  color: var(--theme-accent-text, var(--theme-accent));
+  background: var(--picker-tile-color);
+  color: #fffaf0;
   box-shadow: 0 0 0 1.5px var(--theme-surface-raised);
+}
+
+.search-section-picker__profile-dot--green {
+  --picker-tile-color: #4b7d5c;
+}
+
+.search-section-picker__profile-dot--blue {
+  --picker-tile-color: #4a7ca6;
+}
+
+.search-section-picker__profile-dot--orange {
+  --picker-tile-color: #b8722b;
+}
+
+.search-section-picker__profile-dot--teal {
+  --picker-tile-color: #3c8883;
+}
+
+.search-section-picker__profile-dot--pink {
+  --picker-tile-color: #ad5a7c;
+}
+
+.search-section-picker__profile-dot--purple {
+  --picker-tile-color: #7a5fa0;
+}
+
+.search-section-picker__profile-dot--gray {
+  --picker-tile-color: #5c6773;
+}
+
+.search-section-picker__profile-dot--red {
+  --picker-tile-color: #b8544b;
 }
 
 .search-section-picker__profile-glyph {

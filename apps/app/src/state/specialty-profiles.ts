@@ -13,12 +13,23 @@ export type HomeHubCardId =
   | 'imaging'
   | 'calendars';
 
+export type SpecialtyTileTone =
+  | 'green'
+  | 'blue'
+  | 'orange'
+  | 'teal'
+  | 'pink'
+  | 'purple'
+  | 'gray'
+  | 'red';
+
 export interface SpecialtyProfileDefinition {
   /** Matches `catalog.preview.json` clinical category id and `SectionDownloads` section id. */
   readonly id: string;
   readonly title: string;
   readonly shortTitle: string;
   readonly glyph: ClinicalGlyphName;
+  readonly tone: SpecialtyTileTone;
   /** Document `specialties` slugs (from core/module metadata) associated with this profile. */
   readonly documentSpecialties: readonly string[];
   /** Calculator section ids (`CalculatorSectionId`) relevant to this specialty. */
@@ -35,6 +46,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Кардиология и сосудистая медицина',
     shortTitle: 'Кардиология',
     glyph: 'heart',
+    tone: 'red',
     documentSpecialties: ['cardiology', 'cardiovascular-surgery'],
     calculatorSections: ['cardiology', 'emergency', 'intensive-care', 'renal', 'laboratory'],
     assessmentBanks: ['emergency'],
@@ -45,6 +57,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Общая педиатрия и детское здоровье',
     shortTitle: 'Педиатрия',
     glyph: 'baby',
+    tone: 'teal',
     documentSpecialties: ['pediatrics', 'general-practice', 'general-medicine'],
     calculatorSections: ['pediatrics', 'anthropometry', 'fluids', 'renal', 'medication'],
     assessmentBanks: ['pediatrics', 'neonatology'],
@@ -55,6 +68,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Психиатрия и наркология',
     shortTitle: 'Психиатрия',
     glyph: 'brain',
+    tone: 'purple',
     documentSpecialties: ['psychiatry', 'addiction-medicine', 'child-psychiatry'],
     calculatorSections: ['screening', 'medication', 'neurology'],
     assessmentBanks: ['psychiatry', 'psychology'],
@@ -65,6 +79,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Неврология и нейрохирургия',
     shortTitle: 'Неврология',
     glyph: 'brain',
+    tone: 'blue',
     documentSpecialties: ['neurology', 'neurosurgery'],
     calculatorSections: ['neurology', 'emergency', 'intensive-care'],
     assessmentBanks: ['psychiatry', 'emergency'],
@@ -75,6 +90,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Неотложная помощь и интенсивная терапия',
     shortTitle: 'Неотложная помощь',
     glyph: 'alert',
+    tone: 'orange',
     documentSpecialties: ['emergency-medicine', 'intensive-care', 'toxicology'],
     calculatorSections: ['emergency', 'intensive-care', 'fluids', 'cardiology', 'renal'],
     assessmentBanks: ['emergency'],
@@ -85,6 +101,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Пульмонология и аллергология',
     shortTitle: 'Пульмонология',
     glyph: 'lungs',
+    tone: 'teal',
     documentSpecialties: ['pulmonology', 'allergology-immunology', 'allergy-immunology'],
     calculatorSections: ['pulmonology', 'emergency', 'laboratory'],
     assessmentBanks: ['emergency'],
@@ -95,6 +112,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Гастроэнтерология и гепатология',
     shortTitle: 'Гастроэнтерология',
     glyph: 'stomach',
+    tone: 'orange',
     documentSpecialties: ['gastroenterology', 'hepatology', 'nutrition'],
     calculatorSections: ['gastroenterology', 'laboratory', 'anthropometry'],
     assessmentBanks: ['gastroenterology'],
@@ -105,6 +123,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Эндокринология и обмен веществ',
     shortTitle: 'Эндокринология',
     glyph: 'flask',
+    tone: 'purple',
     documentSpecialties: ['endocrinology', 'metabolism'],
     calculatorSections: ['endocrinology', 'anthropometry', 'laboratory', 'renal'],
     assessmentBanks: [],
@@ -115,6 +134,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Нефрология и урология',
     shortTitle: 'Нефрология и урология',
     glyph: 'kidney',
+    tone: 'blue',
     documentSpecialties: ['nephrology', 'urology'],
     calculatorSections: ['renal', 'urology', 'fluids', 'laboratory'],
     assessmentBanks: [],
@@ -125,6 +145,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Акушерство и гинекология',
     shortTitle: 'Акушерство и гинекология',
     glyph: 'female',
+    tone: 'pink',
     documentSpecialties: ['obstetrics', 'gynecology'],
     calculatorSections: ['obstetrics', 'gynecology', 'anthropometry', 'laboratory'],
     assessmentBanks: ['obstetrics'],
@@ -135,6 +156,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Неонатология',
     shortTitle: 'Неонатология',
     glyph: 'baby-carriage',
+    tone: 'pink',
     documentSpecialties: ['neonatology', 'pediatrics'],
     calculatorSections: ['neonatology', 'pediatrics', 'fluids', 'anthropometry'],
     assessmentBanks: ['neonatology', 'pediatrics'],
@@ -145,6 +167,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Хирургия, травматология и ортопедия',
     shortTitle: 'Хирургия и травма',
     glyph: 'bone',
+    tone: 'red',
     documentSpecialties: [
       'surgery',
       'traumatology-orthopedics',
@@ -160,6 +183,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Инфекционные болезни и эпидемиология',
     shortTitle: 'Инфекции',
     glyph: 'infection',
+    tone: 'green',
     documentSpecialties: ['infectious-diseases', 'epidemiology'],
     calculatorSections: ['pulmonology', 'fluids', 'laboratory', 'medication'],
     assessmentBanks: [],
@@ -170,6 +194,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Гематология и онкология',
     shortTitle: 'Гематология и онкология',
     glyph: 'flask',
+    tone: 'red',
     documentSpecialties: ['hematology', 'oncology'],
     calculatorSections: ['hematology', 'oncology', 'laboratory', 'anthropometry'],
     assessmentBanks: [],
@@ -180,6 +205,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Ревматология и клиническая иммунология',
     shortTitle: 'Ревматология',
     glyph: 'bone',
+    tone: 'orange',
     documentSpecialties: ['rheumatology', 'allergology-immunology'],
     calculatorSections: ['rheumatology', 'laboratory', 'renal'],
     assessmentBanks: [],
@@ -190,6 +216,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Дерматология',
     shortTitle: 'Дерматология',
     glyph: 'overview',
+    tone: 'pink',
     documentSpecialties: ['dermatology'],
     calculatorSections: ['anthropometry', 'medication'],
     assessmentBanks: [],
@@ -200,6 +227,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Оториноларингология',
     shortTitle: 'ЛОР',
     glyph: 'airway',
+    tone: 'teal',
     documentSpecialties: ['otorhinolaryngology'],
     calculatorSections: ['medication', 'pediatrics'],
     assessmentBanks: [],
@@ -210,6 +238,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Офтальмология',
     shortTitle: 'Офтальмология',
     glyph: 'eye',
+    tone: 'blue',
     documentSpecialties: ['ophthalmology'],
     calculatorSections: ['medication'],
     assessmentBanks: [],
@@ -220,6 +249,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Стоматология и ЧЛХ',
     shortTitle: 'Стоматология',
     glyph: 'overview',
+    tone: 'gray',
     documentSpecialties: ['dentistry', 'maxillofacial-surgery'],
     calculatorSections: ['surgery', 'medication'],
     assessmentBanks: [],
@@ -230,6 +260,7 @@ export const SPECIALTY_PROFILES: readonly SpecialtyProfileDefinition[] = [
     title: 'Реабилитация и паллиативная помощь',
     shortTitle: 'Реабилитация',
     glyph: 'route',
+    tone: 'green',
     documentSpecialties: ['rehabilitation', 'palliative-care'],
     calculatorSections: ['neurology', 'anthropometry', 'medication'],
     assessmentBanks: ['psychiatry', 'psychology'],

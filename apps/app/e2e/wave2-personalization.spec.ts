@@ -30,20 +30,13 @@ test.describe('Wave 2 UX personalization and hub consolidation', () => {
     await expect(page.locator('.onboarding')).toHaveCount(0);
     await expect(page.locator('.search-home')).toBeVisible();
 
-    // 2. Home shows mini specialty icons right above the controls, keeps them while typing,
-    //    merges «Пациенты и формы», drops hub chips, removes duplicate recorder, and ranks «Опросники» first.
-    const profileBadges = page.getByTestId('section-picker-profile-badges');
-    await expect(profileBadges).toBeVisible();
-    await expect(profileBadges).toHaveAttribute('aria-label', /Психиатрия/u);
+    // 2. Home merges «Пациенты и формы», drops hub chips, removes duplicate recorder,
+    //    ranks «Опросники» first, and shows no orphaned specialty badge over the download prompt.
+    await expect(page.getByTestId('section-picker-profile-badges')).toHaveCount(0);
     await expect(page.getByTestId('home-hub-patients')).toContainText('Пациенты и формы');
     await expect(page.getByTestId('home-hub-forms')).toHaveCount(0);
     await expect(page.getByTestId('quick-note-dictate')).toHaveCount(0);
     await expect(page.locator('.search-home-hub__chip')).toHaveCount(0);
-
-    // Specialty mini icons stay visible while typing a search query.
-    await page.getByTestId('search-input').fill('депрессия');
-    await expect(profileBadges).toBeVisible();
-    await page.getByTestId('search-input').fill('');
 
     const cardIds = await page
       .locator('.search-home-hub__list > [data-testid^="home-hub-"]')
@@ -52,6 +45,7 @@ test.describe('Wave 2 UX personalization and hub consolidation', () => {
     expect(cardIds[1]).toBe('home-hub-assessments');
     expect(cardIds).toHaveLength(8);
 
+    await page.waitForTimeout(350);
     await page.screenshot({ path: 'playwright/wave2-home-psychiatry.png' });
 
     // 3. Starring a tool inside a Home Hub modal immediately pins it to the Home quick-access strip.
@@ -69,17 +63,17 @@ test.describe('Wave 2 UX personalization and hub consolidation', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.search-quick-access__chips')).toContainText('Взаимодействие');
 
-    // 4. Switching profile to «Кардиология» via the mini specialty icons updates Home Hub and opens
+    // 4. Switching profile to «Кардиология» via Settings updates Home Hub and opens
     //    the Calculators modal with Cardiology ranked first.
-    await profileBadges.click();
-    const homePicker = page.getByTestId('home-specialty-picker');
-    await expect(homePicker).toBeVisible();
-    await homePicker.getByTestId('specialty-picker-reset').click();
-    await homePicker
+    await page.locator('.app-bottom-nav').getByRole('button', { name: 'Настройки' }).click();
+    await page.getByText('Врач и организация').click();
+    const settingsPicker = page.getByTestId('settings-specialty-picker');
+    await expect(settingsPicker).toBeVisible();
+    await settingsPicker.getByTestId('specialty-picker-reset').click();
+    await settingsPicker
       .getByTestId('specialty-option-minimed.clinical.cardiology-vascular.ru')
       .click();
-    await page.keyboard.press('Escape');
-    await expect(profileBadges).toHaveAttribute('aria-label', /Кардиология/u);
+    await page.locator('.app-bottom-nav').getByRole('button', { name: 'Поиск' }).click();
 
     const cardioCardIds = await page
       .locator('.search-home-hub__list > [data-testid^="home-hub-"]')

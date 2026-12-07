@@ -55,7 +55,10 @@ export function SpecialtyProfileBadges(props: {
       >
         <For each={visibleProfileIcons()}>
           {(profile) => (
-            <span class="search-section-picker__profile-dot" title={profile.shortTitle}>
+            <span
+              class={`search-section-picker__profile-dot search-section-picker__profile-dot--${profile.tone}`}
+              title={profile.shortTitle}
+            >
               <ClinicalGlyph name={profile.glyph} class="search-section-picker__profile-glyph" />
             </span>
           )}
