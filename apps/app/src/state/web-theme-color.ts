@@ -38,7 +38,7 @@ function themeKey(): string {
   const classes = elementClasses(root)
     .filter((name) => !TRANSIENT_ROOT_CLASSES.has(name))
     .join(' ');
-  return `${window.location.hash}|${classes}|${root.getAttribute('data-theme') ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`;
+  return `${window.location.hash}|${classes}|${root.getAttribute('data-theme') ?? ''}|${root.getAttribute('data-theme-style') ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`;
 }
 
 function synchronizeThemeCache(): void {
@@ -208,7 +208,7 @@ function watchBarSurface(installed: () => boolean, sync: () => void): () => void
   };
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['class', 'data-theme'],
+    attributeFilter: ['class', 'data-theme', 'data-theme-style'],
   });
   const shell = document.querySelector('.app-shell');
   observer.observe(shell ?? document.body, { childList: true });

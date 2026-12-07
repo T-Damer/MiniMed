@@ -60,6 +60,7 @@ import '@/styles/readability.css';
 import '@/styles/scrollbars.css';
 import '@/styles/paper-dots.css';
 import '@/styles/short-landscape.css';
+import '@/styles/theme-clean.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element.');

@@ -15,7 +15,7 @@ html:not(:has(.app-bottom-nav)) .floating-windows-layer {
 }
 
 .floating-window {
-  --floating-window-toolbar-height: 2.125rem;
+  --floating-window-toolbar-height: 2.35rem;
   position: absolute;
   display: flex;
   box-sizing: border-box;
@@ -23,10 +23,12 @@ html:not(:has(.app-bottom-nav)) .floating-windows-layer {
   margin: 0;
   transform-origin: top left;
   overflow: hidden;
-  border: 1px solid var(--theme-border-strong);
-  border-radius: 0.875rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 1.125rem;
   background: var(--desk);
-  box-shadow: 0 1.25rem 3rem rgb(18 16 13 / 30%);
+  box-shadow:
+    0 1.25rem 3.25rem rgb(0 0 0 / 22%),
+    0 0 0 0.5px rgb(0 0 0 / 8%);
   isolation: isolate;
   pointer-events: auto;
 }
@@ -135,21 +137,24 @@ html:not(:has(.app-bottom-nav)) .floating-windows-layer {
 
 .floating-window__button {
   display: grid;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.85rem;
+  height: 1.85rem;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--theme-border);
+  border: 0;
   border-radius: 50%;
   color: var(--theme-text-muted);
-  background: var(--theme-surface);
+  background: color-mix(in srgb, var(--theme-text) 8%, transparent);
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--motion-ease, ease),
+    color var(--motion-fast, 120ms) var(--motion-ease, ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .floating-window__button:hover {
     color: var(--theme-text);
-    background: var(--theme-surface-raised);
+    background: color-mix(in srgb, var(--theme-text) 14%, transparent);
   }
 }
 

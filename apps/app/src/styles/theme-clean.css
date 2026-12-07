@@ -1,0 +1,547 @@
+/*
+ * Experimental Apple-inspired Clean Neutral theme (`data-theme-style="clean"`).
+ * Pure white, calibrated neutral grays, pure OLED black in dark mode, zero paper grain/texture,
+ * and purposeful iOS system colors only where color carries meaning (icon tiles, primary actions,
+ * active states, and semantic badges).
+ */
+
+:root[data-theme-style="clean"] {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI",
+    Roboto, sans-serif;
+  --font-serif:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI",
+    Roboto, sans-serif;
+
+  /* iOS grouped light canvas & pure white elevated surfaces */
+  --theme-background: #f2f2f7;
+  --theme-surface: #f7f7fa;
+  --theme-surface-raised: #ffffff;
+  --theme-surface-muted: #ebebf0;
+  --theme-border: #e1e1e8;
+  --theme-border-strong: #d1d1d9;
+  --theme-edge: #e1e1e8;
+
+  /* Neutral Apple grayscale ink (WCAG AA+ on white and #f2f2f7) */
+  --theme-text: #111113;
+  --theme-text-muted: #5c5c63;
+  --theme-text-faint: #6e6e73;
+  --theme-placeholder: #8e8e93;
+  --theme-desk-text-muted: #5c5c63;
+  --theme-desk-text-faint: #6e6e73;
+  --theme-desk-link: #0058b8;
+  --theme-desk-accent-text: #0058b8;
+  --theme-desk-kicker: #c90014;
+  --theme-paper-text-muted: #5c5c63;
+  --theme-paper-text-faint: #6e6e73;
+  --theme-paper-link: #0058b8;
+  --theme-paper-kicker: #c90014;
+
+  /* Purposeful Apple blue accent (5.3:1 on white, AA compliant) */
+  --theme-accent: #0066d6;
+  --theme-accent-text: #0058b8;
+  --theme-accent-contrast: #ffffff;
+  --theme-accent-soft: rgb(0 102 214 / 10%);
+  --theme-hover-surface: #f0f0f5;
+  --theme-link: #0058b8;
+  --inline-link: #0058b8;
+  --inline-link-hover: #004494;
+
+  /* Clean semantic colors */
+  --theme-search-surface: #ffffff;
+  --theme-search-surface-muted: #f2f2f7;
+  --theme-floating-surface: rgb(255 255 255 / 92%);
+  --theme-floating-border: rgb(0 0 0 / 8%);
+  --theme-floating-text: #111113;
+  --theme-danger: #d70015;
+  --theme-kicker: #d70015;
+  --theme-personal: #af52de;
+  --theme-personal-soft: rgb(175 82 222 / 12%);
+  --theme-personal-contrast: #ffffff;
+  --theme-warning: #9f5b00;
+  --theme-warning-soft: #fff4de;
+  --theme-match-background: #ffea94;
+  --theme-match-text: #111113;
+  --theme-info: #0066d6;
+  --theme-info-soft: #ebf4ff;
+  --theme-note: #f5f5f8;
+  --theme-graph-stroke: #8e8e93;
+  --selection-background: rgb(0 102 214 / 20%);
+  --selection-text: #111113;
+
+  /* Flatten legacy paper/folder aliases to clean neutral iOS surfaces */
+  --ink: var(--theme-text);
+  --ink-soft: var(--theme-text-muted);
+  --ink-faint: var(--theme-text-faint);
+  --paper: var(--theme-surface);
+  --paper-light: var(--theme-surface-raised);
+  --paper-deep: var(--theme-surface-muted);
+  --paper-line: var(--theme-border);
+  --folder: #f2f2f7;
+  --folder-light: #f2f2f7;
+  --folder-dark: #e5e5ea;
+  --route-desk-gradient: #f2f2f7;
+  --desk: #f2f2f7;
+  --desk-dark: #e5e5ea;
+  --stamp: var(--theme-danger);
+  --stamp-faded: rgb(215 0 21 / 10%);
+  --blue-pencil: var(--theme-accent);
+  --green-file: var(--theme-accent);
+
+  /* Clean light page hero band */
+  --page-hero-band: #f2f2f7;
+  --page-hero-ink: #111113;
+  --shell-bar: #f2f2f7;
+  --shell-bar-text: #111113;
+
+  /* Zero paper grain, fibers, or dots */
+  --theme-grain: none;
+  --theme-grain-layer: none;
+  --page-grain-image: none;
+  --masked-grain-image: none;
+  --theme-paper-dots: none;
+
+  /* Crisp, modern Apple shadows (no 3D paper ledges) */
+  --shadow-paper: 0 1px 3px rgb(0 0 0 / 5%), 0 8px 24px rgb(0 0 0 / 5%);
+  --shadow-folder: 0 12px 36px rgb(0 0 0 / 12%);
+  --theme-primary-edge: transparent;
+  --theme-primary-hover-background: #0058b8;
+  --theme-primary-active-background: #004ca0;
+  --theme-primary-rest-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  --theme-primary-hover-shadow: 0 3px 10px rgb(0 102 214 / 24%);
+  --theme-primary-active-shadow: none;
+  --theme-control-hover-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+  --theme-card-hover-shadow: 0 4px 16px rgb(0 0 0 / 8%);
+  --theme-radius-control: 0.7rem;
+  --theme-radius-panel: 1rem;
+}
+
+/* Remove desk background grid & warm radial glow in Clean mode */
+html[data-theme-style="clean"] body {
+  background: var(--theme-background);
+}
+
+/* Clean search home top: pure neutral canvas at rest; dark backdrop only while history reveal opens. */
+html[data-theme-style="clean"]:not(.search-history-reveal-surface) .page-hero-video-layer {
+  background: var(--theme-background);
+}
+
+html[data-theme-style="clean"]:not(.search-history-reveal-surface) .page-hero-video__poster {
+  opacity: 0;
+}
+
+html[data-theme-style="clean"].search-history-reveal-surface .page-hero-video-layer {
+  background: #1c1c1e;
+}
+
+html[data-theme-style="clean"] .search-home__mark {
+  color: var(--theme-text);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-shadow: none;
+}
+
+html[data-theme-style="clean"] .search-history-fab,
+html[data-theme-style="clean"] .search-mode-help {
+  border-color: rgb(0 0 0 / 8%);
+  color: var(--theme-text);
+  background: rgb(255 255 255 / 92%);
+  box-shadow:
+    0 2px 10px rgb(0 0 0 / 7%),
+    0 1px 2px rgb(0 0 0 / 4%);
+}
+
+html[data-theme-style="clean"] .search-workspace-main .query-sheet {
+  border-color: rgb(0 0 0 / 8%);
+  background: #ffffff;
+  box-shadow:
+    0 2px 12px rgb(0 0 0 / 6%),
+    0 1px 2px rgb(0 0 0 / 4%);
+}
+
+html[data-theme-style="clean"] .search-workspace-main .query-sheet:focus-within {
+  border-color: color-mix(in srgb, var(--theme-accent) 55%, transparent);
+  box-shadow:
+    0 0 0 3px rgb(0 102 214 / 12%),
+    0 4px 16px rgb(0 0 0 / 7%);
+}
+
+/* Clean quick-access chips & home quick-notes */
+html[data-theme-style="clean"] .search-quick-access__chip,
+html[data-theme-style="clean"] .home-quick-notes__action {
+  border-color: rgb(0 0 0 / 7%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+}
+
+html[data-theme-style="clean"] .search-home-hub__list {
+  border-color: rgb(0 0 0 / 7%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 4%);
+}
+
+/* Clean cards & sheets: pure flat elevated surface without notebook rules or margin lines */
+html[data-theme-style="clean"] .paper-sheet,
+html[data-theme-style="clean"] .paper-card {
+  background: var(--theme-surface-raised);
+  border-color: rgb(0 0 0 / 7%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 5%);
+}
+
+html[data-theme-style="clean"] .paper-sheet::before,
+html[data-theme-style="clean"] .paper-sheet::after,
+html[data-theme-style="clean"] .paper-card::before,
+html[data-theme-style="clean"] .paper-card::after {
+  content: none;
+}
+
+/* Clean overlays & dialogs: crisp white without paper grain overlay */
+html[data-theme-style="clean"] .overlay-dialog.overlay-dialog--sheet::before {
+  display: none;
+}
+
+html[data-theme-style="clean"] .overlay-dialog-header:not(.overlay-dialog-header--sheet) {
+  border-bottom-color: var(--theme-border);
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+}
+
+html[data-theme-style="clean"]
+  .overlay-dialog-header:not(.overlay-dialog-header--sheet)
+  .overlay-dialog__subtitle {
+  color: var(--theme-text-muted);
+}
+
+html[data-theme-style="clean"]
+  .overlay-dialog-header:not(.overlay-dialog-header--sheet)
+  .overlay-dialog__close-button {
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+  background: var(--theme-surface-muted);
+}
+
+/* Clean frosted white floating bottom navigation pill & unified left satellite pill */
+html[data-theme-style="clean"] .app-bottom-nav {
+  border: 1px solid rgb(0 0 0 / 8%);
+  color: #111113;
+  background: rgb(255 255 255 / 90%);
+  box-shadow:
+    0 8px 28px rgb(0 0 0 / 10%),
+    0 1px 3px rgb(0 0 0 / 5%);
+}
+
+html[data-theme-style="clean"].platform-android .app-bottom-nav {
+  background: rgb(255 255 255 / 96%);
+}
+
+html[data-theme-style="clean"] .app-bottom-nav .app-nav-button {
+  color: #6e6e73;
+}
+
+html[data-theme-style="clean"] .app-bottom-nav .app-nav-button--active {
+  color: var(--theme-accent);
+}
+
+html[data-theme-style="clean"] .app-bottom-nav__bubble {
+  border: 0;
+  background: #ebebf2;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 4%);
+}
+
+html[data-theme-style="clean"] .app-bottom-wing.app-bottom-wing--left {
+  border: 1px solid rgb(0 0 0 / 8%);
+  color: #111113;
+  background: rgb(255 255 255 / 90%);
+  box-shadow:
+    0 8px 28px rgb(0 0 0 / 10%),
+    0 1px 3px rgb(0 0 0 / 5%);
+}
+
+html[data-theme-style="clean"].platform-android .app-bottom-wing.app-bottom-wing--left {
+  background: rgb(255 255 255 / 96%);
+}
+
+html[data-theme-style="clean"] .app-bottom-wing--left .app-bottom-tray__btn,
+html[data-theme-style="clean"] .app-bottom-wing--left .clinical-tabs-drop--tray {
+  color: #3a3a3c;
+}
+
+html[data-theme-style="clean"] .app-bottom-wing--left .app-bottom-tray__btn--active {
+  color: #ffffff;
+  background: var(--theme-accent);
+  box-shadow: 0 2px 8px rgb(0 102 214 / 30%);
+}
+
+html[data-theme-style="clean"] .clinical-tabs-drop__badge--tray {
+  border-color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html[data-theme-style="clean"] .app-bottom-nav .app-nav-button:hover {
+    color: #111113;
+  }
+
+  html[data-theme-style="clean"] .app-bottom-nav .app-nav-button--active:hover {
+    color: var(--theme-accent);
+  }
+
+  html[data-theme-style="clean"] .app-bottom-wing--left .app-bottom-tray__btn:hover:not(:disabled),
+  html[data-theme-style="clean"] .app-bottom-wing--left .clinical-tabs-drop--tray:hover {
+    color: #111113;
+    background: rgb(0 0 0 / 6%);
+  }
+
+  html[data-theme-style="clean"]
+    .app-bottom-wing--left
+    .app-bottom-tray__btn--active:hover:not(:disabled) {
+    color: #ffffff;
+    background: #0058b8;
+  }
+}
+
+/* Vibrant Apple system colors for purposeful icon tiles in Clean mode */
+html[data-theme-style="clean"] .list-tile--green,
+html[data-theme-style="clean"] .search-home-hub__icon-frame--green,
+html[data-theme-style="clean"] .specialty-picker__icon-frame--green,
+html[data-theme-style="clean"] .search-section-picker__profile-dot--green {
+  --list-tile-color: #30b050;
+  --hub-tile-color: #30b050;
+  --specialty-tile-color: #30b050;
+  --picker-tile-color: #30b050;
+}
+
+html[data-theme-style="clean"] .list-tile--blue,
+html[data-theme-style="clean"] .search-home-hub__icon-frame--blue,
+html[data-theme-style="clean"] .specialty-picker__icon-frame--blue,
+html[data-theme-style="clean"] .search-section-picker__profile-dot--blue {
+  --list-tile-color: #007aff;
+  --hub-tile-color: #007aff;
+  --specialty-tile-color: #007aff;
+  --picker-tile-color: #007aff;
+}
+
+html[data-theme-style="clean"] .list-tile--orange,
+html[data-theme-style="clean"] .search-home-hub__icon-frame--orange,
+html[data-theme-style="clean"] .specialty-picker__icon-frame--orange,
+html[data-theme-style="clean"] .search-section-picker__profile-dot--orange {
+  --list-tile-color: #ff9500;
+  --hub-tile-color: #ff9500;
+  --specialty-tile-color: #ff9500;
+  --picker-tile-color: #ff9500;
+}
+
+html[data-theme-style="clean"] .list-tile--teal,
+html[data-theme-style="clean"] .search-home-hub__icon-frame--teal,
+html[data-theme-style="clean"] .specialty-picker__icon-frame--teal,
+html[data-theme-style="clean"] .search-section-picker__profile-dot--teal {
+  --list-tile-color: #00a3a3;
+  --hub-tile-color: #00a3a3;
+  --specialty-tile-color: #00a3a3;
+  --picker-tile-color: #00a3a3;
+}
+
+html[data-theme-style="clean"] .list-tile--pink,
+html[data-theme-style="clean"] .search-home-hub__icon-frame--pink,
+html[data-theme-style="clean"] .specialty-picker__icon-frame--pink,
+html[data-theme-style="clean"] .search-section-picker__profile-dot--pink {
+  --list-tile-color: #ff2d55;
+  --hub-tile-color: #ff2d55;
+  --specialty-tile-color: #ff2d55;
+  --picker-tile-color: #ff2d55;
+}
+
+html[data-theme-style="clean"] .list-tile--purple,
+html[data-theme-style="clean"] .search-home-hub__icon-frame--purple,
+html[data-theme-style="clean"] .specialty-picker__icon-frame--purple,
+html[data-theme-style="clean"] .search-section-picker__profile-dot--purple {
+  --list-tile-color: #af52de;
+  --hub-tile-color: #af52de;
+  --specialty-tile-color: #af52de;
+  --picker-tile-color: #af52de;
+}
+
+html[data-theme-style="clean"] .list-tile--gray,
+html[data-theme-style="clean"] .search-home-hub__icon-frame--gray,
+html[data-theme-style="clean"] .specialty-picker__icon-frame--gray,
+html[data-theme-style="clean"] .search-section-picker__profile-dot--gray {
+  --list-tile-color: #636366;
+  --hub-tile-color: #636366;
+  --specialty-tile-color: #636366;
+  --picker-tile-color: #636366;
+}
+
+html[data-theme-style="clean"] .search-home-hub__icon-frame--red,
+html[data-theme-style="clean"] .specialty-picker__icon-frame--red,
+html[data-theme-style="clean"] .search-section-picker__profile-dot--red {
+  --hub-tile-color: #ff3b30;
+  --specialty-tile-color: #ff3b30;
+  --picker-tile-color: #ff3b30;
+}
+
+/* ---- Apple Clean Dark Mode (pure OLED black + elevated iOS charcoal cards) ---- */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme-style="clean"] {
+    --theme-background: #000000;
+    --theme-surface: #121214;
+    --theme-surface-raised: #1c1c1e;
+    --theme-surface-muted: #2c2c2e;
+    --theme-border: #38383a;
+    --theme-border-strong: #48484a;
+    --theme-edge: #38383a;
+
+    --theme-text: #f5f5f7;
+    --theme-text-muted: #aeaeb2;
+    --theme-text-faint: #8e8e93;
+    --theme-placeholder: #636366;
+    --theme-desk-text-muted: #aeaeb2;
+    --theme-desk-text-faint: #8e8e93;
+    --theme-desk-link: #409cff;
+    --theme-desk-accent-text: #409cff;
+    --theme-desk-kicker: #ff453a;
+    --theme-paper-text-muted: #aeaeb2;
+    --theme-paper-text-faint: #8e8e93;
+    --theme-paper-link: #409cff;
+    --theme-paper-kicker: #ff453a;
+
+    --theme-accent: #0a84ff;
+    --theme-accent-text: #409cff;
+    --theme-accent-contrast: #ffffff;
+    --theme-accent-soft: rgb(10 132 255 / 18%);
+    --theme-hover-surface: #2c2c2e;
+    --theme-link: #409cff;
+    --inline-link: #409cff;
+    --inline-link-hover: #64b1ff;
+
+    --theme-search-surface: #1c1c1e;
+    --theme-search-surface-muted: #2c2c2e;
+    --theme-floating-surface: rgb(28 28 30 / 92%);
+    --theme-floating-border: rgb(255 255 255 / 12%);
+    --theme-floating-text: #f5f5f7;
+    --theme-danger: #ff453a;
+    --theme-kicker: #ff453a;
+    --theme-personal: #bf5af2;
+    --theme-personal-soft: rgb(191 90 242 / 18%);
+    --theme-warning: #ffd60a;
+    --theme-warning-soft: rgb(255 214 10 / 16%);
+    --theme-match-background: #5c4b14;
+    --theme-match-text: #fff8db;
+    --theme-info: #409cff;
+    --theme-info-soft: rgb(64 156 255 / 18%);
+    --theme-note: #1c1c1e;
+    --theme-graph-stroke: #8e8e93;
+    --selection-background: rgb(10 132 255 / 32%);
+    --selection-text: #ffffff;
+
+    --folder: #000000;
+    --folder-light: #000000;
+    --folder-dark: #000000;
+    --route-desk-gradient: #000000;
+    --desk: #000000;
+    --desk-dark: #000000;
+    --page-hero-band: #000000;
+    --page-hero-ink: #f5f5f7;
+    --shell-bar: #000000;
+    --shell-bar-text: #f5f5f7;
+
+    --theme-grain: none;
+    --theme-grain-layer: none;
+    --page-grain-image: none;
+    --masked-grain-image: none;
+    --theme-paper-dots: none;
+    --shadow-paper: 0 2px 12px rgb(0 0 0 / 35%);
+    --shadow-folder: 0 16px 48px rgb(0 0 0 / 55%);
+    --theme-primary-hover-background: #2f96ff;
+    --theme-primary-active-background: #0070e0;
+    --theme-primary-rest-shadow: none;
+    --theme-primary-hover-shadow: 0 4px 14px rgb(10 132 255 / 32%);
+    --theme-primary-active-shadow: none;
+  }
+
+  html[data-theme-style="clean"] .search-history-fab,
+  html[data-theme-style="clean"] .search-mode-help {
+    border-color: rgb(255 255 255 / 12%);
+    color: #f5f5f7;
+    background: rgb(28 28 30 / 92%);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 45%);
+  }
+
+  html[data-theme-style="clean"] .search-workspace-main .query-sheet {
+    border-color: rgb(255 255 255 / 11%);
+    background: #1c1c1e;
+    box-shadow: 0 4px 20px rgb(0 0 0 / 45%);
+  }
+
+  html[data-theme-style="clean"] .search-workspace-main .query-sheet:focus-within {
+    border-color: rgb(10 132 255 / 60%);
+    box-shadow:
+      0 0 0 3px rgb(10 132 255 / 20%),
+      0 6px 24px rgb(0 0 0 / 50%);
+  }
+
+  html[data-theme-style="clean"] .search-quick-access__chip,
+  html[data-theme-style="clean"] .home-quick-notes__action,
+  html[data-theme-style="clean"] .search-home-hub__list,
+  html[data-theme-style="clean"] .paper-sheet,
+  html[data-theme-style="clean"] .paper-card {
+    border-color: rgb(255 255 255 / 10%);
+    box-shadow: none;
+  }
+
+  html[data-theme-style="clean"] .app-bottom-nav,
+  html[data-theme-style="clean"] .app-bottom-wing.app-bottom-wing--left {
+    border: 1px solid rgb(255 255 255 / 12%);
+    color: #f5f5f7;
+    background: rgb(28 28 30 / 92%);
+    box-shadow: 0 10px 32px rgb(0 0 0 / 55%);
+  }
+
+  html[data-theme-style="clean"].platform-android .app-bottom-nav,
+  html[data-theme-style="clean"].platform-android .app-bottom-wing.app-bottom-wing--left {
+    background: rgb(28 28 30 / 97%);
+  }
+
+  html[data-theme-style="clean"] .app-bottom-nav .app-nav-button {
+    color: #98989d;
+  }
+
+  html[data-theme-style="clean"] .app-bottom-nav .app-nav-button--active {
+    color: var(--theme-accent);
+  }
+
+  html[data-theme-style="clean"] .app-bottom-nav__bubble {
+    border: 0;
+    background: #2c2c2e;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+  }
+
+  html[data-theme-style="clean"] .app-bottom-wing--left .app-bottom-tray__btn,
+  html[data-theme-style="clean"] .app-bottom-wing--left .clinical-tabs-drop--tray {
+    color: #d1d1d6;
+  }
+
+  html[data-theme-style="clean"] .app-bottom-wing--left .app-bottom-tray__btn--active {
+    color: #ffffff;
+    background: var(--theme-accent);
+    box-shadow: 0 2px 10px rgb(10 132 255 / 38%);
+  }
+
+  html[data-theme-style="clean"] .clinical-tabs-drop__badge--tray {
+    border-color: #1c1c1e;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    html[data-theme-style="clean"] .app-bottom-nav .app-nav-button:hover {
+      color: #ffffff;
+    }
+
+    html[data-theme-style="clean"] .app-bottom-nav .app-nav-button--active:hover {
+      color: var(--theme-accent);
+    }
+
+    html[data-theme-style="clean"]
+      .app-bottom-wing--left
+      .app-bottom-tray__btn:hover:not(:disabled),
+    html[data-theme-style="clean"] .app-bottom-wing--left .clinical-tabs-drop--tray:hover {
+      color: #ffffff;
+      background: rgb(255 255 255 / 12%);
+    }
+  }
+}

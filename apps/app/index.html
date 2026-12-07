@@ -13,6 +13,8 @@
       try {
         const theme = localStorage.getItem('minimed.theme.v1');
         if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+        const style = localStorage.getItem('minimed.theme-style.v1');
+        if (style === 'clean') document.documentElement.dataset.themeStyle = style;
       } catch {
         // Storage is blocked: the device's scheme decides.
       }
@@ -69,6 +71,9 @@
     <style>
       :root {
         --boot-background: #f3ecd9;
+      }
+      :root[data-theme-style="clean"] {
+        --boot-background: #f2f2f7;
       }
       html:not(:has(#root > *)) {
         background: var(--boot-background);

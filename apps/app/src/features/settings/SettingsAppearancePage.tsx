@@ -25,10 +25,19 @@ import {
 import { settingShown } from '@/state/app-profile';
 import {
   getThemePreference,
+  getThemeStyle,
   setThemePreference,
+  setThemeStyle,
   subscribeTheme,
+  subscribeThemeStyle,
   THEME_PREFERENCES,
+  type ThemeStyle,
 } from '@/state/theme';
+
+const THEME_STYLE_OPTIONS: readonly { readonly value: ThemeStyle; readonly label: string }[] = [
+  { value: 'paper', label: 'Бумажный' },
+  { value: 'clean', label: 'Чистый (Apple)' },
+];
 
 /** Ordered by speed, slowest to fastest. */
 const MOTION_OPTIONS = [
@@ -51,6 +60,7 @@ export function SettingsAppearancePage(): JSX.Element {
   );
   const [clinicalTabsEnabled, setClinicalTabsEnabledState] = createSignal(getClinicalTabsEnabled());
   const [theme, setTheme] = createSignal(getThemePreference());
+  const [themeStyle, setThemeStyleState] = createSignal(getThemeStyle());
 
   onMount(() => {
     const unsubscribe = subscribeAppPreferences((preferences) => {
@@ -62,9 +72,11 @@ export function SettingsAppearancePage(): JSX.Element {
       setClinicalTabsEnabledState(preferences.clinicalTabsEnabled);
     });
     const unsubscribeTheme = subscribeTheme(() => setTheme(getThemePreference()));
+    const unsubscribeStyle = subscribeThemeStyle(() => setThemeStyleState(getThemeStyle()));
     onCleanup(() => {
       unsubscribe();
       unsubscribeTheme();
+      unsubscribeStyle();
     });
   });
 
@@ -90,6 +102,24 @@ export function SettingsAppearancePage(): JSX.Element {
             // The control moves at once; the page itself cross-fades to the new theme.
             setTheme(next);
             setThemePreference(next);
+          }}
+        />
+      </div>
+
+      <div class="settings-theme" data-testid="settings-theme-style">
+        <span class="settings-row__label settings-row__label--with-icon">
+          <AppGlyph name="sliders-horizontal" class="settings-row__label-icon" aria-hidden="true" />
+          Стиль интерфейса
+        </span>
+        <SegmentedControl
+          class="settings-theme__control"
+          label="Стиль интерфейса"
+          stretch
+          options={THEME_STYLE_OPTIONS}
+          value={themeStyle()}
+          onChange={(next) => {
+            setThemeStyleState(next);
+            setThemeStyle(next);
           }}
         />
       </div>
