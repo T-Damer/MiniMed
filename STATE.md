@@ -190,6 +190,8 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
+- 2026-12-07 · 0.6.163: fixed Adreno fp16 WebGL ink shader (`highp` + fp16-safe hash12 + `InkShaderCanvas` Solid lifecycle), restyled left-wing floating window button to match BottomNav capsule (removed native HTML bevel), prevented optional installed-catalog attach errors from blanking `baseCore` sections, and replaced bare catalog error text with centered `EmptyState` + «Повторить».
+
 - 2026-12-07 · 0.6.162 (Wave 2 UX & specialty personalization): multi-select specialty profiles in Onboarding (including one-time skip prompt), Settings and Home quick bar; profile-based ranking in Search, Home Hub, Calculators and Assessments; merged «Пациенты и формы», single canonical Home entry for Recorder/ECG, removed Home Hub sub-chips, added in-modal bookmark/star (`ItemFavoriteButton`) pinning to `SearchQuickAccess`. Unit (878 files / 20,294 tests), benchmarks, build and 11/11 Playwright E2E passed.
 
 - 2026-12-06 · 0.6.161: static hero image at rest + lazy seamless WebGL1 ink shader in history drawer, sticky header `overflow: clip`, removed top 6px status cap, 2-line composer with right-aligned «Разбор», removed «Полезные функции», lazy mini-preview popovers on all inline КР/document links, Android Custom Tabs in-app browser (`LocalMedSystemUi.openInAppBrowser`), `VirtualWindowList`, reader underlay/120 Hz Xiaomi fix, КР schemes/zoom/briefing skeleton, Propazin pointer reconnect, real CT/MRI preview thumbnails, and perf-log persistence.

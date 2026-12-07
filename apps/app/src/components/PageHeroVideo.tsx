@@ -11,6 +11,47 @@ import { historyRevealVisible } from '@/state/history-reveal';
 import { motionRate } from '@/state/motion';
 import '@/components/PageHeroVideo.css';
 
+function InkShaderCanvas(props: {
+  readonly active: boolean;
+  readonly onFrame: (count: number) => void;
+}): JSX.Element {
+  let canvasEl: HTMLCanvasElement | undefined;
+  const [ready, setReady] = createSignal(false);
+  let controller: InkShaderController | undefined;
+
+  onMount(() => {
+    if (!canvasEl) return;
+    controller = createInkShaderController(canvasEl, (count) => {
+      if (count === 1) setReady(true);
+      props.onFrame(count);
+    });
+    if (props.active && controller.supported) {
+      controller.start();
+    }
+    onCleanup(() => {
+      controller?.dispose();
+      controller = undefined;
+      setReady(false);
+    });
+  });
+
+  createEffect(() => {
+    if (!controller) return;
+    if (props.active && controller.supported) controller.start();
+    else controller.stop();
+  });
+
+  return (
+    <canvas
+      ref={(element) => {
+        canvasEl = element;
+      }}
+      class="page-hero-video__shader"
+      classList={{ 'page-hero-video__shader--ready': ready() }}
+    />
+  );
+}
+
 /**
  * The search-home artwork stays as a static `<img>` poster at rest (0 GPU/WebGL contexts, 0
  * MediaCodec decode, preserving 120 Hz and battery on Android and showing real artwork on iOS).
@@ -24,7 +65,6 @@ export function PageHeroVideo(): JSX.Element {
   const [reducedMotion, setReducedMotion] = createSignal(false);
   const [docHidden, setDocHidden] = createSignal(false);
   const [motionOff, setMotionOff] = createSignal(motionRate() === 0);
-  const [shaderReady, setShaderReady] = createSignal(false);
   const [frames, setFrames] = createSignal(0);
 
   const shown = () => visible() || historyRevealVisible();
@@ -35,6 +75,10 @@ export function PageHeroVideo(): JSX.Element {
     !reducedMotion() &&
     !motionOff() &&
     !conserve();
+
+  createEffect(() => {
+    if (!shouldAnimate()) setFrames(0);
+  });
 
   onMount(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -107,26 +151,6 @@ export function PageHeroVideo(): JSX.Element {
     });
   });
 
-  const mountCanvas = (canvas: HTMLCanvasElement): void => {
-    setShaderReady(false);
-    setFrames(0);
-    const controller: InkShaderController = createInkShaderController(canvas, (count) => {
-      if (count === 1) setShaderReady(true);
-      setFrames(count);
-    });
-    createEffect(() => {
-      if (shouldAnimate() && controller.supported) {
-        controller.start();
-      } else {
-        controller.stop();
-      }
-    });
-    onCleanup(() => {
-      controller.dispose();
-      setShaderReady(false);
-    });
-  };
-
   return (
     <>
       <span ref={band} class="page-hero-video-anchor" />
@@ -145,11 +169,7 @@ export function PageHeroVideo(): JSX.Element {
             decoding="async"
           />
           <Show when={shouldAnimate()}>
-            <canvas
-              ref={mountCanvas}
-              class="page-hero-video__shader"
-              classList={{ 'page-hero-video__shader--ready': shaderReady() }}
-            />
+            <InkShaderCanvas active={shouldAnimate()} onFrame={setFrames} />
           </Show>
         </div>
       </Portal>

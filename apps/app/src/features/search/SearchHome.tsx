@@ -214,6 +214,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   const [listedDocuments, setListedDocuments] = createSignal<readonly MedicalDocumentSummary[]>();
   const [catalogPending, setCatalogLoading] = createSignal(true);
   const [catalogError, setCatalogError] = createSignal<string>();
+  const [catalogRetryTick, setCatalogRetryTick] = createSignal(0);
   const catalogLoading = () =>
     catalogPending() ||
     (listedDocuments() !== undefined &&
@@ -557,6 +558,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
               }}
               loading={catalogLoading()}
               error={catalogError()}
+              onRetry={retryCatalog}
             />
           </Show>
         </div>
@@ -828,7 +830,15 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   );
   let listedVersion: string | undefined;
   let listedCore: MedicalCore | undefined;
+  const retryCatalog = (): void => {
+    listedCore = undefined;
+    listedVersion = undefined;
+    setCatalogError(undefined);
+    setCatalogLoading(true);
+    setCatalogRetryTick((tick) => tick + 1);
+  };
   createEffect(() => {
+    catalogRetryTick();
     const core = props.navigationCore ?? props.baseCore;
     if (!needsCatalog() || !core) return;
     if (coreIsBaseOnly()) {
@@ -836,8 +846,11 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       void props.onOpenInstalledCatalog().catch((cause: unknown) => {
         console.warn('Unable to open the installed catalog.', cause);
         if (!current) return;
-        setCatalogLoading(false);
-        setCatalogError('Не удалось открыть локальные разделы.');
+        // Discovery pointers from `baseCore` stay browsable even if optional installed packs fail
+        // to attach; keep loading/displaying `baseCore` and notify calmly instead of blanking the list.
+        toast('Не удалось подключить часть локальных модулей — показан основной каталог.', {
+          id: 'installed-catalog-attach-fallback',
+        });
       });
       onCleanup(() => {
         current = false;
@@ -845,7 +858,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       // Discovery pointers can already populate the section while installed packs attach.
     }
     const version = coreServesInstalledSet() ? readInstalledDataVersion() : undefined;
-    if (listedCore === core || (version !== undefined && version === listedVersion)) return;
+    if (listedCore === core || (version !== undefined && version === listedVersion)) {
+      if ((untrack(listedDocuments)?.length ?? 0) > 0) setCatalogError(undefined);
+      return;
+    }
     if (untrack(listedDocuments) === undefined) setCatalogLoading(true);
     const pending = new AbortController();
     const end = perfSpan('navigation.catalog');

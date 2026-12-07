@@ -1,7 +1,7 @@
 # Current state
 
 > Updated: 7 December 2026
-> Release version: `0.6.162` (public prerelease toward `1.0`)
+> Release version: `0.6.163` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -28,6 +28,11 @@ the rest use a local model to select among source statements for each available 
 The compiler prepares pathway titles for all 763 editions. Explicit conditions occur in 593 editions; 400 editions have multiple treatment branches. The map groups actions under their explicit source conditions and opens the source quotation directly beneath the selected action. Phase markers and branch connectors occupy independent grid columns.
 The release gate checks the registry set, individual payloads, selected theses, section identity, source checksum, quoted text, caption presence per edition and the source wording of conditional branches.
 This is an extraction and provenance check. It does not establish independent clinical review.
+
+## Post-0.6.162 Xiaomi 14 QA fixes — 0.6.163 (2026-12-07)
+
+- **Mobile WebGL ink shader**: switched `PageHeroInkShader.ts` to `#ifdef GL_FRAGMENT_PRECISION_HIGH precision highp float` + Dave Hoskins' fp16-safe polynomial `hash12` (fixing precision collapse on Qualcomm Adreno GPUs) and extracted `InkShaderCanvas` in `PageHeroVideo.tsx` so `onMount`/`onCleanup` manage the WebGL context cleanly.
+- **Floating window button & section error recovery**: reset native `<button>` borders on `.app-bottom-tray__btn` and styled the left-wing floating window button to match the dark `.app-bottom-nav` capsule (`44×44` px); stopped optional `onOpenInstalledCatalog()` failures from blanking the `baseCore` section list in `SearchHome.tsx`, added `retryCatalog`, and replaced bare catalog error text in `UnifiedSearchCatalog.tsx` with a centered `EmptyState` and «Повторить» button.
 
 ## Wave 2 UX simplification and specialty personalization — 0.6.162 (2026-12-07)
 

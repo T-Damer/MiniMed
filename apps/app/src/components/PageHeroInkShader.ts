@@ -3,6 +3,9 @@
  * the search hero / history drawer. Runs at reduced DPR (≤ 0.75) and 30 fps only while explicitly
  * active so it never wakes Android's hardware MediaCodec (which forces HyperOS down to 60 Hz),
  * loops seamlessly forever with zero cut, and releases its GPU context when paused/unmounted.
+ *
+ * Uses highp when supported and an fp16-safe polynomial hash (no `sin(...) * 43758.5453`
+ * precision collapse on Qualcomm Adreno / mobile GPUs).
  */
 
 const VERTEX_SOURCE = `
@@ -15,12 +18,19 @@ void main() {
 // Domain-warped painterly FBM fluid ink matching search-ink.jpg's deep slate-teal palette
 // (#111617 shadows, #1f2b2d base, #314447 oil swirls, soft #556b6e highlights, hint of #241b16 umber).
 const FRAGMENT_SOURCE = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform vec2 u_res;
 uniform float u_time;
 
+// Dave Hoskins hash12: stays bounded in [0, ~100] so it never overflows 16-bit half-float GPUs.
 float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec2 p3 = fract(p * vec2(0.1031, 0.1030));
+  p3 += dot(p3, p3.yx + 33.33);
+  return fract((p3.x + p3.y) * p3.x);
 }
 
 float noise(vec2 p) {
@@ -48,33 +58,33 @@ float fbm(vec2 p) {
 }
 
 void main() {
-  vec2 uv = gl_FragCoord.xy / u_res.xy;
-  vec2 p = (gl_FragCoord.xy - 0.5 * u_res.xy) / min(u_res.x, u_res.y);
-  p *= 1.85;
+  vec2 uv = gl_FragCoord.xy / max(u_res.xy, vec2(1.0));
+  vec2 p = (gl_FragCoord.xy - 0.5 * u_res.xy) / max(min(u_res.x, u_res.y), 1.0);
+  p *= 1.9;
 
-  float t = u_time * 0.14;
+  float t = u_time * 0.26;
   vec2 q = vec2(
-    fbm(p + vec2(0.0, t * 0.55)),
-    fbm(p + vec2(5.2, 1.3 - t * 0.42))
+    fbm(p + vec2(0.0, t * 0.62)),
+    fbm(p + vec2(5.2, 1.3 - t * 0.48))
   );
   vec2 r = vec2(
-    fbm(p + 2.6 * q + vec2(1.7 + t * 0.35, 9.2 - t * 0.25)),
-    fbm(p + 2.6 * q + vec2(8.3 - t * 0.28, 2.8 + t * 0.31))
+    fbm(p + 2.7 * q + vec2(1.7 + t * 0.42, 9.2 - t * 0.30)),
+    fbm(p + 2.7 * q + vec2(8.3 - t * 0.34, 2.8 + t * 0.38))
   );
-  float f = fbm(p + 2.3 * r);
+  float f = fbm(p + 2.35 * r);
 
   // Subtle ridge highlights like wet dark oil paint.
-  float ridge = smoothstep(0.58, 0.86, f) * smoothstep(0.35, 0.85, length(r));
-  float umber = smoothstep(0.65, 0.15, uv.y) * smoothstep(0.55, 0.1, uv.x) * (1.0 - f);
+  float ridge = smoothstep(0.54, 0.84, f) * smoothstep(0.32, 0.84, length(r));
+  float umber = smoothstep(0.68, 0.14, uv.y) * smoothstep(0.58, 0.08, uv.x) * (1.0 - f);
 
-  vec3 col = mix(vec3(0.067, 0.086, 0.090), vec3(0.133, 0.184, 0.196), clamp(f * 1.45, 0.0, 1.0));
-  col = mix(col, vec3(0.212, 0.286, 0.298), clamp(dot(q, r) * 0.85, 0.0, 1.0));
-  col += vec3(0.18, 0.23, 0.23) * ridge * 0.62;
-  col = mix(col, vec3(0.145, 0.110, 0.094), clamp(umber * 0.45, 0.0, 0.45));
+  vec3 col = mix(vec3(0.059, 0.078, 0.084), vec3(0.145, 0.204, 0.218), clamp(f * 1.5, 0.0, 1.0));
+  col = mix(col, vec3(0.245, 0.335, 0.348), clamp(dot(q, r) * 0.92, 0.0, 1.0));
+  col += vec3(0.22, 0.28, 0.28) * ridge * 0.72;
+  col = mix(col, vec3(0.165, 0.122, 0.100), clamp(umber * 0.48, 0.0, 0.48));
 
   // Gentle vignette keeping the centre calm behind typography and history rows.
   float vig = smoothstep(1.35, 0.25, length(uv - vec2(0.5, 0.48)));
-  col *= mix(0.76, 1.04, vig);
+  col *= mix(0.76, 1.05, vig);
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -90,6 +100,21 @@ export interface InkShaderController {
 const TARGET_FRAME_MS = 1000 / 30;
 const MAX_SHADER_DPR = 0.75;
 
+function acquireWebGlContext(canvas: HTMLCanvasElement): WebGLRenderingContext | null {
+  const attrs: WebGLContextAttributes = {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    preserveDrawingBuffer: false,
+    powerPreference: 'low-power',
+  };
+  const gl =
+    canvas.getContext('webgl', attrs) ??
+    (canvas.getContext('experimental-webgl', attrs) as WebGLRenderingContext | null);
+  return gl;
+}
+
 function compileShader(
   gl: WebGLRenderingContext,
   type: number,
@@ -100,6 +125,7 @@ function compileShader(
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.warn('Ink shader compile failed:', gl.getShaderInfoLog(shader));
     gl.deleteShader(shader);
     return null;
   }
@@ -110,14 +136,7 @@ export function createInkShaderController(
   canvas: HTMLCanvasElement,
   onFrame?: (frames: number) => void,
 ): InkShaderController {
-  const gl = canvas.getContext('webgl', {
-    alpha: false,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    preserveDrawingBuffer: false,
-    powerPreference: 'low-power',
-  });
+  const gl = acquireWebGlContext(canvas);
   if (!gl) {
     return {
       supported: false,
@@ -145,6 +164,7 @@ export function createInkShaderController(
   gl.attachShader(program, fs);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.warn('Ink shader link failed:', gl.getProgramInfoLog(program));
     gl.deleteProgram(program);
     gl.deleteShader(vs);
     gl.deleteShader(fs);
@@ -180,26 +200,30 @@ export function createInkShaderController(
   let lastTickAt = 0;
   let renderedFrames = 0;
 
-  const resize = (): void => {
+  const resize = (): boolean => {
+    const cssWidth = canvas.clientWidth || window.innerWidth;
+    const cssHeight = canvas.clientHeight || window.innerHeight;
+    if (cssWidth <= 0 || cssHeight <= 0) return false;
     const scale = Math.min(window.devicePixelRatio || 1, MAX_SHADER_DPR);
-    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+    const width = Math.max(1, Math.round(cssWidth * scale));
+    const height = Math.max(1, Math.round(cssHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
       gl.viewport(0, 0, width, height);
     }
+    return true;
   };
 
   const draw = (now: number): void => {
     if (!running || disposed) return;
     rafId = requestAnimationFrame(draw);
     if (lastDrawAt > 0 && now - lastDrawAt < TARGET_FRAME_MS) return;
+    if (!resize()) return;
     const dt = lastTickAt > 0 ? Math.min(0.1, (now - lastTickAt) / 1000) : 0;
     lastTickAt = now;
     lastDrawAt = now;
     elapsedSeconds += dt;
-    resize();
     gl.uniform2f(resLocation, canvas.width, canvas.height);
     gl.uniform1f(timeLocation, elapsedSeconds);
     gl.drawArrays(gl.TRIANGLES, 0, 6);

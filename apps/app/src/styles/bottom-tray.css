@@ -114,6 +114,7 @@
 }
 
 .app-bottom-tray__btn {
+  appearance: none;
   display: inline-flex;
   min-width: 0;
   align-items: center;
@@ -122,7 +123,10 @@
   min-height: 2.2rem;
   max-width: 7.5rem;
   padding: 0 0.55rem;
+  border: 1px solid transparent;
   border-radius: 999px;
+  color: inherit;
+  background: transparent;
   font: inherit;
   font-size: 0.75rem;
   font-weight: 650;
@@ -403,20 +407,47 @@ html:has(.app-bottom-dock) .floating-window-controls:not(.floating-window-contro
   border: 0;
   box-shadow: none;
   background: transparent;
+  gap: 0.35rem;
 }
 
 .app-bottom-wing--left .app-bottom-tray__btn,
 .app-bottom-wing--left .clinical-tabs-drop--tray {
-  width: 2.35rem;
-  min-width: 2.35rem;
-  height: 2.35rem;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
   border-radius: 50%;
 }
 
 .app-bottom-wing--left .app-bottom-tray__btn {
-  color: var(--theme-text);
+  border: 1px solid var(--theme-accent);
+  color: #f4efe3;
+  background: rgb(58 57 51 / 94%);
+  box-shadow: 0 0.5rem 1.4rem rgb(38 32 24 / 26%);
+}
+
+.platform-android .app-bottom-wing--left .app-bottom-tray__btn {
+  background: rgb(58 57 51 / 97%);
+}
+
+.app-bottom-wing--left .app-bottom-tray__btn--active {
+  color: var(--theme-accent);
   background: var(--theme-surface-raised);
-  box-shadow: 0 0.25rem 0.75rem rgb(38 32 24 / 16%);
+}
+
+.app-bottom-wing--left .app-bottom-tray__icon {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-bottom-wing--left .app-bottom-tray__btn:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--theme-accent) 78%, #fff 22%);
+    background: rgb(72 70 62 / 96%);
+  }
+
+  .app-bottom-wing--left .app-bottom-tray__btn--active:hover:not(:disabled) {
+    background: var(--theme-hover-surface);
+  }
 }
 
 @media (max-width: 310px) {

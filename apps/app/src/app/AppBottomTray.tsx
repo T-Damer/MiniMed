@@ -67,6 +67,7 @@ export function AppBottomTray(props: {
           <button
             type="button"
             class="app-bottom-tray__btn app-bottom-tray__btn--icon"
+            classList={{ 'app-bottom-tray__btn--active': props.floatingWindowActive() }}
             data-testid="tray-floating-window-button"
             aria-label={
               props.floatingWindowActive()

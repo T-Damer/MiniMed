@@ -1,6 +1,8 @@
 import type { MedicalCore, MedicalDocumentSummary } from '@localmed/contracts';
 import { type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
+import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import { LayoutVirtualizedGrid } from '@/components/LayoutVirtualizedGrid';
 import { DocumentLibrary } from '@/features/library/DocumentLibrary';
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
@@ -31,6 +33,7 @@ export function UnifiedSearchCatalog(props: {
   readonly tools: readonly SearchCatalogTool[];
   readonly loading: boolean;
   readonly error: string | undefined;
+  readonly onRetry?: (() => void) | undefined;
   readonly onOpenTool: () => void;
 }): JSX.Element {
   const tools = () =>
@@ -83,7 +86,12 @@ export function UnifiedSearchCatalog(props: {
           </LayoutVirtualizedGrid>
         </div>
         <Show when={props.tools.length === 0}>
-          <p class="unified-catalog__empty">Инструменты не найдены. Уточните запрос или раздел.</p>
+          <EmptyState
+            glyph="search"
+            title="Инструменты не найдены"
+            text="Уточните запрос или выберите другой раздел."
+            class="unified-catalog__empty-state"
+          />
         </Show>
       </Show>
       <Show when={!props.hideDocuments && !tools() && !props.query.trim()}>
@@ -98,9 +106,28 @@ export function UnifiedSearchCatalog(props: {
         </Show>
         <Show when={props.error}>
           {(message) => (
-            <p class="unified-catalog__error" role="alert">
-              {message()}
-            </p>
+            <EmptyState
+              glyph="warning"
+              title="Не удалось открыть раздел"
+              text={message()}
+              class="unified-catalog__error-state"
+              data-testid="unified-catalog-error"
+              actions={
+                <Show when={props.onRetry ?? props.onRetryCore}>
+                  {(retry) => (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      icon={<AppGlyph name="refresh" />}
+                      data-testid="unified-catalog-retry"
+                      onClick={() => retry()()}
+                    >
+                      Повторить
+                    </Button>
+                  )}
+                </Show>
+              }
+            />
           )}
         </Show>
         <Show when={!props.loading && !props.error && props.core}>
