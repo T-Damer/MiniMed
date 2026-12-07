@@ -182,12 +182,82 @@ fieldset.search-mode-picker::-webkit-scrollbar {
   white-space: nowrap;
 }
 
+.search-section-picker-anchor {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.search-section-picker__profiles {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  margin-inline-start: 0.22rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--theme-accent-text, var(--theme-accent));
+  font: inherit;
+  cursor: pointer;
+}
+
+.search-section-picker__profiles:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+
+.search-section-picker__profile-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--theme-accent-soft) 72%, var(--theme-surface-raised));
+  color: var(--theme-accent-text, var(--theme-accent));
+}
+
+.search-section-picker__profile-glyph {
+  width: 0.74rem;
+  height: 0.74rem;
+}
+
+.search-section-picker__profile-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.2rem;
+  padding: 0 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-accent-soft) 72%, var(--theme-surface-raised));
+  color: var(--theme-accent-text, var(--theme-accent));
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search-section-picker__profiles:hover .search-section-picker__profile-dot,
+  .search-section-picker__profiles:hover .search-section-picker__profile-more {
+    border-color: var(--theme-accent);
+    background: var(--theme-accent);
+    color: var(--theme-accent-contrast);
+  }
+}
+
 /* The source picker stays left; the clinical-reasoning capsule sits right beside the submit button. */
 .search-source-controls {
   display: flex;
   flex: 1 1 0;
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 0.45rem;
   min-width: 0;

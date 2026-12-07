@@ -209,7 +209,9 @@ test('touch drag follows the finger and closes without moving the page', async (
   await expect(panel).toHaveCount(0);
   await expect(shell).not.toHaveAttribute('inert', '');
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
-  await page.mouse.move(180, 600);
+  // Use a shorter phone height so the compact Home screen scrolls and we can verify scroll preservation.
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.mouse.move(180, 480);
   await page.mouse.wheel(0, 120);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   const scrolled = await page.evaluate(() => window.scrollY);

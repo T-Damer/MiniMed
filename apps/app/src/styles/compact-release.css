@@ -1123,21 +1123,21 @@ html.reader-outline-open .app-shell {
 }
 
 .overlay-backdrop {
-  animation: overlay-fade-in 150ms ease-out both;
+  animation: overlay-fade-in 130ms ease-out both;
 }
 
 .overlay-dialog {
-  animation: overlay-panel-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: overlay-panel-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Closing: OverlayDialog keeps the dialog mounted until these finish. */
 .overlay-backdrop.overlay-backdrop--closing {
   pointer-events: none;
-  animation: overlay-fade-out 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: overlay-fade-out 140ms ease-in both;
 }
 
 .overlay-dialog.overlay-dialog--closing {
-  animation: overlay-panel-out 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: overlay-panel-out 140ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 /* Same material as the bottom bubble, so the two floating controls read as one system. */
@@ -3120,6 +3120,7 @@ html.native-print-active #root {
 
 .note-image-preview__check {
   left: 0.375rem;
+  border-radius: 50%;
   color: var(--theme-text-muted);
   background: var(--theme-surface-raised);
 }

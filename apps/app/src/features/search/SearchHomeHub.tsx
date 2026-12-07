@@ -1,8 +1,11 @@
 import { batch, createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import type { ListTileTone } from '@/components/ListRow';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { CALCULATOR_SECTIONS } from '@/features/calculators/calculator-packs';
 import { ECG_PHOTO_CALIPER_ID } from '@/features/calculators/calculator-registry';
+import { calculatorSectionPath } from '@/features/calculators/calculator-routing';
 import { UNIT_CONVERSION_SCHEMA } from '@/features/calculators/unit-conversion-schema';
 import { DRUG_COMPARISON_TOOL } from '@/features/drug-comparison/drug-comparison-tool';
 import { DRUG_INTERACTION_TOOL } from '@/features/drug-interactions/drug-interaction-tool';
@@ -31,19 +34,33 @@ import { experimentalModulesEnabled } from '@/state/experimental-modules';
 import { afterLayersClosed } from '@/state/history-layer';
 import {
   type HomeHubCardId,
+  rankCalculatorSectionsByProfile,
   rankHomeHubCardsByProfile,
-  specialtyProfileSummary,
 } from '@/state/specialty-profiles';
 import { USER_LIBRARY_EXAMPLE_SLOTS } from '@/state/user-library';
 import '@/features/search/search-home-hub.css';
 
-export type HomeHubGroupId = 'patients' | 'medications' | 'analog' | 'calendars';
+export type HomeHubGroupId = 'patients' | 'calculators' | 'medications' | 'analog' | 'calendars';
+
+type HomeHubTileTone = ListTileTone | 'red';
+
+const HOME_HUB_CARD_TONE: Readonly<Record<HomeHubCardId, HomeHubTileTone>> = {
+  knowledge: 'green',
+  patients: 'blue',
+  calculators: 'orange',
+  assessments: 'teal',
+  medications: 'pink',
+  analog: 'purple',
+  imaging: 'gray',
+  calendars: 'red',
+};
 
 export interface HomeHubSheetItem {
   readonly id: string;
   /** Stable QuickTool id so starring the row inside the modal pins it to SearchQuickAccess. */
-  readonly toolId: string;
+  readonly toolId?: string;
   readonly icon: AppGlyphName;
+  readonly tone?: HomeHubTileTone;
   readonly title: string;
   readonly description: string;
   readonly href?: string;
@@ -117,6 +134,8 @@ export function buildHomeHubGroupSheet(
   groupId: HomeHubGroupId,
   options: {
     readonly experimentalEnabled: boolean;
+    readonly specialtyProfiles: readonly string[];
+    readonly calculatorCount: number;
     readonly onSelectSection: (scope: SearchScope) => void;
     readonly onStartConversation: () => void;
   },
@@ -128,6 +147,38 @@ export function buildHomeHubGroupSheet(
         title: 'Пациенты и формы',
         items: PATIENT_HUB_ACTIONS,
       };
+    case 'calculators': {
+      const rankedSections = rankCalculatorSectionsByProfile(
+        CALCULATOR_SECTIONS,
+        options.specialtyProfiles,
+      );
+      return {
+        id: 'calculators',
+        title: 'Калькуляторы',
+        items: [
+          {
+            id: 'all-calculators',
+            toolId: APP_TOOL_IDS.calculators,
+            icon: 'calculator',
+            tone: 'orange',
+            title: 'Все калькуляторы',
+            description:
+              options.calculatorCount > 0
+                ? `Полный каталог · ${formatCount(options.calculatorCount)} ${pluralRu(options.calculatorCount, 'инструмент', 'инструмента', 'инструментов')}`
+                : 'Полный каталог и поиск по формулам',
+            href: '#/calculators',
+          },
+          ...rankedSections.map((section) => ({
+            id: `calc-section-${section.id}`,
+            icon: section.icon,
+            tone: section.tone,
+            title: section.title,
+            description: section.description,
+            href: calculatorSectionPath(section.id),
+          })),
+        ],
+      };
+    }
     case 'medications':
       return {
         id: 'medications',
@@ -253,7 +304,6 @@ export function SearchHomeHub(props: {
   readonly sectionLocked: (scope: SearchScope) => boolean;
   readonly sectionWaitMark: SectionWaitMark;
   readonly specialtyProfiles: readonly string[];
-  readonly onEditProfile: () => void;
   readonly onSelectSection: (scope: SearchScope) => void;
   readonly onOpenImaging: () => void;
   readonly onStartConversation: () => void;
@@ -284,6 +334,8 @@ export function SearchHomeHub(props: {
   const displayedSheet = (): HomeHubGroupSheet =>
     buildHomeHubGroupSheet(displayedGroup(), {
       experimentalEnabled: experimentalModulesEnabled(),
+      specialtyProfiles: props.specialtyProfiles,
+      calculatorCount: catalogCounts().calculators,
       onSelectSection: props.onSelectSection,
       onStartConversation: props.onStartConversation,
     });
@@ -312,7 +364,10 @@ export function SearchHomeHub(props: {
             onClick={() => setKnowledgeOpen(true)}
           >
             <span class="search-home-hub__top">
-              <span class="search-home-hub__icon-frame" aria-hidden="true">
+              <span
+                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.knowledge}`}
+                aria-hidden="true"
+              >
                 <AppGlyph name="book-open" class="search-home-hub__icon" />
               </span>
               <span
@@ -335,7 +390,10 @@ export function SearchHomeHub(props: {
             onClick={() => openGroup('patients')}
           >
             <span class="search-home-hub__top">
-              <span class="search-home-hub__icon-frame" aria-hidden="true">
+              <span
+                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.patients}`}
+                aria-hidden="true"
+              >
                 <AppGlyph name="users" class="search-home-hub__icon" />
               </span>
             </span>
@@ -352,13 +410,17 @@ export function SearchHomeHub(props: {
         );
       case 'calculators':
         return (
-          <a
-            class="search-home-hub__card search-home-hub__card--link"
-            href="#/calculators"
+          <button
+            type="button"
+            class="search-home-hub__card"
             data-testid="home-hub-calculators"
+            onClick={() => openGroup('calculators')}
           >
             <span class="search-home-hub__top">
-              <span class="search-home-hub__icon-frame" aria-hidden="true">
+              <span
+                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.calculators}`}
+                aria-hidden="true"
+              >
                 <AppGlyph name="calculator" class="search-home-hub__icon" />
               </span>
             </span>
@@ -368,7 +430,7 @@ export function SearchHomeHub(props: {
               forms={['инструмент', 'инструмента', 'инструментов']}
             />
             <span class="search-home-hub__desc">СКФ · Индексы риска · Дозы и шкалы</span>
-          </a>
+          </button>
         );
       case 'assessments':
         return (
@@ -378,7 +440,10 @@ export function SearchHomeHub(props: {
             data-testid="home-hub-assessments"
           >
             <span class="search-home-hub__top">
-              <span class="search-home-hub__icon-frame" aria-hidden="true">
+              <span
+                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.assessments}`}
+                aria-hidden="true"
+              >
                 <AppGlyph name="list-checks" class="search-home-hub__icon" />
               </span>
             </span>
@@ -399,7 +464,10 @@ export function SearchHomeHub(props: {
             onClick={() => openGroup('medications')}
           >
             <span class="search-home-hub__top">
-              <span class="search-home-hub__icon-frame" aria-hidden="true">
+              <span
+                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.medications}`}
+                aria-hidden="true"
+              >
                 <AppGlyph name="pill" class="search-home-hub__icon" />
               </span>
             </span>
@@ -419,7 +487,10 @@ export function SearchHomeHub(props: {
             onClick={() => openGroup('analog')}
           >
             <span class="search-home-hub__top">
-              <span class="search-home-hub__icon-frame" aria-hidden="true">
+              <span
+                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.analog}`}
+                aria-hidden="true"
+              >
                 <AppGlyph name="waveform" class="search-home-hub__icon" />
               </span>
             </span>
@@ -437,7 +508,10 @@ export function SearchHomeHub(props: {
             onClick={() => props.onOpenImaging()}
           >
             <span class="search-home-hub__top">
-              <span class="search-home-hub__icon-frame" aria-hidden="true">
+              <span
+                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.imaging}`}
+                aria-hidden="true"
+              >
                 <AppGlyph name="image" class="search-home-hub__icon" />
               </span>
             </span>
@@ -459,7 +533,10 @@ export function SearchHomeHub(props: {
             onClick={() => openGroup('calendars')}
           >
             <span class="search-home-hub__top">
-              <span class="search-home-hub__icon-frame" aria-hidden="true">
+              <span
+                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.calendars}`}
+                aria-hidden="true"
+              >
                 <AppGlyph name="calendar-check" class="search-home-hub__icon" />
               </span>
             </span>
@@ -475,25 +552,6 @@ export function SearchHomeHub(props: {
 
   return (
     <section class="search-home-hub" aria-label="Разделы и инструменты приложения">
-      <button
-        type="button"
-        class="search-home-hub__profile-bar"
-        classList={{ 'search-home-hub__profile-bar--active': props.specialtyProfiles.length > 0 }}
-        data-testid="home-profile-bar"
-        onClick={() => props.onEditProfile()}
-      >
-        <AppGlyph name="sliders-horizontal" class="search-home-hub__profile-icon" />
-        <span class="search-home-hub__profile-label">
-          Профиль:{' '}
-          <span class="search-home-hub__profile-value">
-            {specialtyProfileSummary(props.specialtyProfiles)}
-          </span>
-        </span>
-        <span class="search-home-hub__profile-action">
-          {props.specialtyProfiles.length > 0 ? 'Изменить' : 'Выбрать'}
-        </span>
-      </button>
-
       <div class="search-home-hub__list">
         <For each={orderedCards()}>{(cardId) => renderCard(cardId)}</For>
       </div>
@@ -535,7 +593,10 @@ export function SearchHomeHub(props: {
                   data-testid={`home-hub-sheet-item-${item.id}`}
                   onClick={() => activateSheetItem(item)}
                 >
-                  <span class="search-home-hub-sheet__icon-frame" aria-hidden="true">
+                  <span
+                    class={`search-home-hub-sheet__icon-frame search-home-hub__icon-frame--${item.tone ?? HOME_HUB_CARD_TONE[displayedGroup()]}`}
+                    aria-hidden="true"
+                  >
                     <AppGlyph name={item.icon} class="search-home-hub-sheet__icon" />
                   </span>
                   <span class="search-home-hub-sheet__copy">
@@ -544,10 +605,14 @@ export function SearchHomeHub(props: {
                   </span>
                   <AppGlyph name="caret-right" class="search-home-hub-sheet__caret" />
                 </button>
-                <ItemFavoriteButton
-                  item={toolItem(item.toolId, item.title)}
-                  class="search-home-hub-sheet__star"
-                />
+                <Show when={item.toolId}>
+                  {(toolId) => (
+                    <ItemFavoriteButton
+                      item={toolItem(toolId(), item.title)}
+                      class="search-home-hub-sheet__star"
+                    />
+                  )}
+                </Show>
               </li>
             )}
           </For>

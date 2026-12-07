@@ -1,5 +1,6 @@
 import type { CompiledKrBriefing, KrSchemeSection, MedicalSection } from '@localmed/contracts';
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js';
+import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { HorizontalScroller } from '@/components/HorizontalScroller';
 import { OverlayDialog } from '@/components/OverlayDialog';
@@ -57,12 +58,40 @@ export function KrScheme(props: {
     );
   });
   const current = () => stages()[index()];
+  const normalizeExcerpt = (value: string): string =>
+    value
+      .toLocaleLowerCase('ru')
+      .replaceAll('ё', 'е')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
   const items = createMemo(() => {
     const stage = current();
-    const points =
+    const raw =
       stage?.sources.flatMap((source) => source.points?.map((point) => point.text) ?? []) ?? [];
-    return points.length ? points : (stage?.items ?? []);
+    const list = raw.length ? raw : (stage?.items ?? []);
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const item of list) {
+      const key = normalizeExcerpt(item);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      unique.push(item);
+    }
+    return unique;
   });
+  const shownItemKeys = createMemo(() => new Set(items().map(normalizeExcerpt)));
+  const uniqueSourceExcerpts = (source: KrSchemeSection): readonly string[] => {
+    const candidates = source.points?.map((point) => point.quote) ?? source.paragraphs;
+    const seen = new Set(shownItemKeys());
+    const result: string[] = [];
+    for (const paragraph of candidates) {
+      const key = normalizeExcerpt(paragraph);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      result.push(paragraph);
+    }
+    return result;
+  };
   const references = createMemo(() => {
     const ids = new Set(current()?.sources.map((source) => source.sectionId));
     const words = (value: string) =>
@@ -187,29 +216,66 @@ export function KrScheme(props: {
               <For each={stage().sources}>
                 {(source) => {
                   const [expanded, setExpanded] = createSignal(false);
+                  const excerpts = () => uniqueSourceExcerpts(source);
+                  const anchor = () => sourceAnchor(source);
                   return (
-                    <details
-                      class="kr-scheme__source"
-                      onToggle={(event) => setExpanded(event.currentTarget.open)}
-                    >
-                      <summary class="kr-scheme__source-title">{source.sourceTitle}</summary>
-                      <Show when={expanded()}>
-                        <For each={source.points?.map((point) => point.quote) ?? source.paragraphs}>
-                          {(paragraph) => (
-                            <div class="kr-scheme__excerpt">{props.renderText(paragraph)}</div>
-                          )}
-                        </For>
-                        <Show when={sourceAnchor(source)}>
-                          {(anchor) => (
-                            <div class="kr-scheme__source-action">
-                              <Button onClick={() => jumpToAnchor(anchor())}>
-                                К разделу рекомендации
-                              </Button>
-                            </div>
+                    <Show
+                      when={excerpts().length > 0}
+                      fallback={
+                        <Show when={anchor()}>
+                          {(targetAnchor) => (
+                            <button
+                              type="button"
+                              class="kr-scheme__source-jump"
+                              onClick={() => jumpToAnchor(targetAnchor())}
+                            >
+                              <AppGlyph name="book-open" class="kr-scheme__source-jump-icon" />
+                              <span class="kr-scheme__source-jump-copy">
+                                <span class="kr-scheme__source-jump-title">
+                                  {source.sourceTitle}
+                                </span>
+                                <span class="kr-scheme__source-jump-hint">
+                                  К разделу рекомендации
+                                </span>
+                              </span>
+                              <AppGlyph name="caret-right" class="kr-scheme__source-chevron" />
+                            </button>
                           )}
                         </Show>
-                      </Show>
-                    </details>
+                      }
+                    >
+                      <details
+                        class="kr-scheme__source"
+                        classList={{ 'kr-scheme__source--open': expanded() }}
+                        onToggle={(event) => setExpanded(event.currentTarget.open)}
+                      >
+                        <summary class="kr-scheme__source-title">
+                          <span class="kr-scheme__source-heading">{source.sourceTitle}</span>
+                          <AppGlyph
+                            name="caret-down"
+                            class={`kr-scheme__source-chevron${expanded() ? ' kr-scheme__source-chevron--open' : ''}`}
+                          />
+                        </summary>
+                        <Show when={expanded()}>
+                          <div class="kr-scheme__source-body">
+                            <For each={excerpts()}>
+                              {(paragraph) => (
+                                <div class="kr-scheme__excerpt">{props.renderText(paragraph)}</div>
+                              )}
+                            </For>
+                            <Show when={anchor()}>
+                              {(targetAnchor) => (
+                                <div class="kr-scheme__source-action">
+                                  <Button onClick={() => jumpToAnchor(targetAnchor())}>
+                                    К разделу рекомендации
+                                  </Button>
+                                </div>
+                              )}
+                            </Show>
+                          </div>
+                        </Show>
+                      </details>
+                    </Show>
                   );
                 }}
               </For>

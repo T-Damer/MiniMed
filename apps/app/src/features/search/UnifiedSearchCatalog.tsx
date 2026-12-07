@@ -34,6 +34,7 @@ export function UnifiedSearchCatalog(props: {
   readonly loading: boolean;
   readonly error: string | undefined;
   readonly onRetry?: (() => void) | undefined;
+  readonly specialtyProfiles?: readonly string[] | undefined;
   readonly onOpenTool: () => void;
 }): JSX.Element {
   const tools = () =>
@@ -138,6 +139,7 @@ export function UnifiedSearchCatalog(props: {
               hideGraphControl
               query=""
               documents={props.documents}
+              specialtyProfiles={props.specialtyProfiles}
             />
           )}
         </Show>

@@ -81,7 +81,7 @@ import { SearchIcd11Offer } from '@/features/search/SearchIcd11Offer';
 import { SearchNoResults } from '@/features/search/SearchNoResults';
 import { SearchQuickAccess } from '@/features/search/SearchQuickAccess';
 import { SearchResultModuleDownload } from '@/features/search/SearchResultModuleDownload';
-import { SearchSectionPicker } from '@/features/search/SearchSectionPicker';
+import { SearchSectionPicker, SpecialtyProfileBadges } from '@/features/search/SearchSectionPicker';
 import { SearchWorkspace } from '@/features/search/SearchWorkspace';
 import {
   type SearchCoreStatus,
@@ -559,6 +559,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
               loading={catalogLoading()}
               error={catalogError()}
               onRetry={retryCatalog}
+              specialtyProfiles={specialtyProfiles()}
             />
           </Show>
         </div>
@@ -588,7 +589,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         sectionLocked={sectionLocked}
         sectionWaitMark={sectionWaitMark(waitingCoreStatus())}
         specialtyProfiles={specialtyProfiles()}
-        onEditProfile={() => setProfileSheetOpen(true)}
         onSelectSection={(next) => openSection(next)}
         onOpenImaging={() => setImagingOpen(true)}
         onStartConversation={() => conversationSession.prepare()}
@@ -1475,24 +1475,30 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           navigationDocuments={navigationDocumentsForCore()}
           controlsReplacement={
             coreNeedsDownload() ? (
-              <div
-                class="search-home-status"
-                data-testid="search-core-download-bar"
-                data-tour="section-picker"
-              >
-                <span class="search-home-status__label">Нужна основная база</span>
-                <Show when={props.onDownloadCore}>
-                  {(download) => (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      class="search-home-status__action"
-                      onClick={() => download()()}
-                    >
-                      Скачать · ~{CORE_DOWNLOAD_SIZE_LABEL}
-                    </Button>
-                  )}
-                </Show>
+              <div class="search-home-status-stack">
+                <SpecialtyProfileBadges
+                  specialtyProfiles={specialtyProfiles()}
+                  onEdit={() => setProfileSheetOpen(true)}
+                />
+                <div
+                  class="search-home-status"
+                  data-testid="search-core-download-bar"
+                  data-tour="section-picker"
+                >
+                  <span class="search-home-status__label">Нужна основная база</span>
+                  <Show when={props.onDownloadCore}>
+                    {(download) => (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        class="search-home-status__action"
+                        onClick={() => download()()}
+                      >
+                        Скачать · ~{CORE_DOWNLOAD_SIZE_LABEL}
+                      </Button>
+                    )}
+                  </Show>
+                </div>
               </div>
             ) : undefined
           }
@@ -1585,6 +1591,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                 sections={sourceSections()}
                 scope={clinicalAnalysis() ? sourceScope() : scope()}
                 group={specialty()}
+                specialtyProfiles={specialtyProfiles()}
+                onEditSpecialtyProfiles={() => setProfileSheetOpen(true)}
                 onSelect={(next, group) => {
                   if (next === 'all' && !group) {
                     if (openSectionId() !== undefined) backToSections();

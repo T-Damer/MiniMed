@@ -32,19 +32,28 @@ describe('home hub grouped modal cards', () => {
       'utf8',
     );
     expect(source).toContain("openGroup('patients')");
+    expect(source).toContain("openGroup('calculators')");
     expect(source).toContain("openGroup('medications')");
     expect(source).toContain("openGroup('analog')");
     expect(source).toContain("openGroup('calendars')");
     expect(source).toContain('Пациенты и формы');
     expect(source).not.toContain('home-hub-forms');
     expect(source).not.toContain('search-home-hub__chip');
+    expect(source).not.toContain('home-profile-bar');
     expect(source).toContain('ItemFavoriteButton');
     expect(source).toContain('rankHomeHubCardsByProfile');
-    expect(source).toContain('data-testid="home-profile-bar"');
+    expect(source).toContain('rankCalculatorSectionsByProfile');
     expect(source).toContain('displayedSheet()');
     expect(source).toContain('data-testid="home-hub-imaging"');
     expect(source).toContain('Просмотр МРТ и КТ');
     expect(source).toContain('props.onOpenImaging()');
+
+    const sectionPickerSource = readFileSync(
+      resolve(process.cwd(), 'apps/app/src/features/search/SearchSectionPicker.tsx'),
+      'utf8',
+    );
+    expect(sectionPickerSource).toContain('data-testid="section-picker-profile-badges"');
+    expect(sectionPickerSource).toContain('data-testid="section-menu-profile-button"');
   });
 
   it('shows built-in CT/MRI examples, file picker, and clickable «Моих файлах» link in ImagingViewerEntry', () => {

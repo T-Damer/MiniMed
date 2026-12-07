@@ -399,8 +399,13 @@ html:has(.app-bottom-dock) .floating-window-controls:not(.floating-window-contro
   bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem);
 }
 
+/* Left-wing satellites (floating window, tabs, recorder) stay outside the dock's flex width
+   so the centered bottom tab bar never shifts horizontally when they appear or disappear. */
 .app-bottom-wing.app-bottom-wing--left {
-  position: static;
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.45rem);
+  transform: translateY(-50%);
   flex-direction: row;
   min-height: 0;
   padding: 0;

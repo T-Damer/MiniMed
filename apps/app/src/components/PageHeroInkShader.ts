@@ -48,8 +48,8 @@ const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
 
 float fbm(vec2 p) {
   float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 4; i++) {
+  float a = 0.52;
+  for (int i = 0; i < 3; i++) {
     v += a * noise(p);
     p = ROT * p * 2.02 + vec2(1.7, 9.2);
     a *= 0.5;
@@ -98,7 +98,7 @@ export interface InkShaderController {
 }
 
 const TARGET_FRAME_MS = 1000 / 30;
-const MAX_SHADER_DPR = 0.75;
+const MAX_SHADER_DPR = 0.5;
 
 function acquireWebGlContext(canvas: HTMLCanvasElement): WebGLRenderingContext | null {
   const attrs: WebGLContextAttributes = {

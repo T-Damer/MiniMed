@@ -1,15 +1,6 @@
 import type { MedicalCore, MedicalDocumentSummary } from '@localmed/contracts';
 import { createTimeSlicer } from '@localmed/search-lexical';
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  type JSX,
-  onCleanup,
-  Show,
-} from 'solid-js';
+import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 import { PAGE_HEROES } from '@/app/page-heroes';
 
 import { AppGlyph } from '@/components/AppGlyph';
@@ -17,6 +8,7 @@ import { Button } from '@/components/Button';
 import { ClinicalGlyph, documentClinicalSignals } from '@/components/ClinicalGlyph';
 import { ClinicalTags } from '@/components/ClinicalTags';
 import { IcdText } from '@/components/IcdText';
+import { LayoutVirtualizedGrid } from '@/components/LayoutVirtualizedGrid';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { Page } from '@/components/Page';
 import { PageSkeletonBody } from '@/components/PageSkeleton';
@@ -27,10 +19,12 @@ import { selectGraphNeighborhood } from '@/features/library/knowledge-graph-mode
 import { prepareNavigationDocuments } from '@/features/search/navigation-documents';
 import { searchResultDocumentKind } from '@/features/search/ScopedMedicalCore';
 import { RESULT_KIND_VISUALS } from '@/features/search/searchResultKindVisuals';
+import { formatCount } from '@/i18n/format-count';
 import { documentCountLabel, sourceTypeLibraryLabel, specialtyLabels } from '@/i18n/labels';
 import { openDocumentOverlay } from '@/state/document-navigation';
 import { experimentalModulesEnabled } from '@/state/experimental-modules';
 import { prepareFuzzyQueryScore } from '@/state/fuzzy-text';
+import { findSpecialtyProfile, specialtyProfileSummary } from '@/state/specialty-profiles';
 
 interface DocumentLibraryProps {
   readonly core: MedicalCore;
@@ -38,19 +32,10 @@ interface DocumentLibraryProps {
   readonly hideGraphControl?: boolean;
   readonly query?: string;
   readonly documents?: readonly MedicalDocumentSummary[];
+  readonly specialtyProfiles?: readonly string[] | undefined;
 }
 
 type LibraryMode = 'list' | 'graph';
-const PAGE_SIZE = 40;
-
-function rememberedPage(): number {
-  const state: unknown = window.history.state;
-  if (state && typeof state === 'object' && 'documentLibraryPage' in state) {
-    const page = state.documentLibraryPage;
-    if (typeof page === 'number' && Number.isSafeInteger(page) && page > 0) return page;
-  }
-  return 1;
-}
 
 async function orderDocuments(
   documents: readonly MedicalDocumentSummary[],
@@ -107,24 +92,12 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
   const [error, setError] = createSignal<string>();
   const [filteredDocuments, setFilteredDocuments] =
     createSignal<readonly MedicalDocumentSummary[]>();
-  const [page, setPage] = createSignal(rememberedPage());
-  let shownQuery: string | undefined;
-  const pageCount = () => Math.max(1, Math.ceil((filteredDocuments()?.length ?? 0) / PAGE_SIZE));
-  const currentPage = () => Math.min(page(), pageCount());
-  const firstIndex = () => (currentPage() - 1) * PAGE_SIZE;
-  const visibleDocuments = createMemo(() =>
-    filteredDocuments()?.slice(firstIndex(), firstIndex() + PAGE_SIZE),
+  const activeProfiles = createMemo(() =>
+    (props.specialtyProfiles ?? []).flatMap((id) => {
+      const profile = findSpecialtyProfile(id);
+      return profile ? [profile] : [];
+    }),
   );
-  let grid: HTMLDivElement | undefined;
-
-  const changePage = (next: number): void => {
-    if (!Number.isInteger(next) || next < 1 || next > pageCount() || next === currentPage()) return;
-    setPage(next);
-    if (!shownQuery) {
-      window.history.replaceState({ ...window.history.state, documentLibraryPage: next }, '');
-    }
-    grid?.scrollIntoView({ block: 'start', behavior: 'instant' });
-  };
 
   createEffect(() => {
     const query = (props.query ?? filter()).trim();
@@ -134,11 +107,7 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
     const apply = async () => {
       const ordered = await orderDocuments(source, query, pending.signal);
       if (ordered && !pending.signal.aborted) {
-        batch(() => {
-          if (shownQuery !== query && (shownQuery !== undefined || query)) setPage(1);
-          shownQuery = query;
-          setFilteredDocuments(ordered);
-        });
+        setFilteredDocuments(ordered);
       }
     };
     const timer = query ? window.setTimeout(() => void apply(), 120) : undefined;
@@ -174,48 +143,6 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
     })();
     onCleanup(() => pending.abort());
   });
-
-  const pagination = (label: string) => (
-    <nav class="document-library-grid__pagination" aria-label={label}>
-      <Button
-        class="document-library-grid__page-button"
-        type="button"
-        variant="icon"
-        aria-label="Предыдущая страница"
-        disabled={currentPage() <= 1}
-        onClick={() => changePage(currentPage() - 1)}
-        icon={<AppGlyph name="caret-left" />}
-      />
-      <label class="document-library-grid__page-number">
-        <span class="sr-only">Страница</span>
-        <input
-          class="document-library-grid__page-input"
-          inputmode="numeric"
-          type="text"
-          size={String(pageCount()).length}
-          value={currentPage()}
-          onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => {
-            changePage(Number(event.currentTarget.value));
-            event.currentTarget.value = String(currentPage());
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-          }}
-        />
-        <span>из {pageCount()}</span>
-      </label>
-      <Button
-        class="document-library-grid__page-button"
-        type="button"
-        variant="icon"
-        aria-label="Следующая страница"
-        disabled={currentPage() >= pageCount()}
-        onClick={() => changePage(currentPage() + 1)}
-        icon={<AppGlyph name="caret-right" />}
-      />
-    </nav>
-  );
 
   return (
     <section
@@ -324,7 +251,6 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
 
       <Show when={mode() === 'list'}>
         <div
-          ref={grid}
           class="document-library-grid"
           classList={{ 'document-library-grid--embedded': props.embedded }}
         >
@@ -338,18 +264,50 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
             </div>
           </Show>
           <Show when={filteredDocuments()}>
-            <div class="document-library-grid__header">
-              <span class="document-library-grid__total">
-                {filteredDocuments()?.length === documents()?.length
-                  ? documentCountLabel(documents()?.length ?? 0)
-                  : `${filteredDocuments()?.length ?? 0} из ${documentCountLabel(documents()?.length ?? 0)}`}
+            <div class="document-library-grid__header" data-testid="document-library-header">
+              <span class="document-library-grid__count-pill">
+                <AppGlyph name="books" class="document-library-grid__count-icon" />
+                <span class="document-library-grid__total">
+                  {filteredDocuments()?.length === documents()?.length
+                    ? documentCountLabel(documents()?.length ?? 0)
+                    : `${formatCount(filteredDocuments()?.length ?? 0)} из ${documentCountLabel(documents()?.length ?? 0)}`}
+                </span>
               </span>
-              <Show when={pageCount() > 1}>{pagination('Страницы документов')}</Show>
+              <Show when={activeProfiles().length > 0}>
+                <span
+                  class="document-library-grid__profile-pill"
+                  data-testid="document-library-profile-pill"
+                >
+                  <span class="document-library-grid__profile-icons" aria-hidden="true">
+                    <For each={activeProfiles().slice(0, 3)}>
+                      {(profile) => (
+                        <ClinicalGlyph
+                          name={profile.glyph}
+                          class="document-library-grid__profile-glyph"
+                        />
+                      )}
+                    </For>
+                  </span>
+                  <span class="document-library-grid__profile-label">
+                    Сначала: {specialtyProfileSummary(props.specialtyProfiles ?? [])}
+                  </span>
+                </span>
+              </Show>
             </div>
           </Show>
-          <Show when={visibleDocuments()?.length}>
-            <div class={props.embedded ? 'source-document-list' : 'layout-card-grid'}>
-              <For each={visibleDocuments()}>
+          <Show when={filteredDocuments()?.length}>
+            <div
+              class={
+                props.embedded
+                  ? 'document-library-grid__virtual-list'
+                  : 'document-library-grid__virtual-cards'
+              }
+            >
+              <LayoutVirtualizedGrid
+                data={filteredDocuments() ?? []}
+                {...(props.embedded ? { columns: 1 } : {})}
+                rowSize={props.embedded ? 68 : 136}
+              >
                 {(document, index) => {
                   const visual = RESULT_KIND_VISUALS[searchResultDocumentKind(document)];
                   if (props.embedded) {
@@ -395,7 +353,7 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
                     >
                       <span class="catalog-card__tags">
                         <span class="catalog-card__index">
-                          {String(firstIndex() + index() + 1).padStart(2, '0')}
+                          {String(index + 1).padStart(2, '0')}
                         </span>
                         <AppGlyph name={visual.icon} class="unified-catalog__icon" />
                         <ClinicalTags title={document.title} specialties={document.specialties} />
@@ -407,9 +365,8 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
                     </button>
                   );
                 }}
-              </For>
+              </LayoutVirtualizedGrid>
             </div>
-            <Show when={pageCount() > 1}>{pagination('Страницы документов в конце списка')}</Show>
           </Show>
           <Show when={filteredDocuments()?.length === 0}>
             <div class="reader-empty library-empty paper-card">

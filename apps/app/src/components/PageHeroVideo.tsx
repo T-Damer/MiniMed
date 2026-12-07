@@ -8,37 +8,41 @@ import {
 import { subscribeAppPreferences } from '@/state/app-preferences';
 import { watchDevicePower } from '@/state/device-power';
 import { historyRevealVisible } from '@/state/history-reveal';
-import { motionRate } from '@/state/motion';
+import { motionMs, motionRate } from '@/state/motion';
 import '@/components/PageHeroVideo.css';
+
+/** Wait briefly past the opening drag/slide frames so GLSL compilation never stalls touch input. */
+const SHADER_LAUNCH_DELAY_MS = 110;
+/** Keep the canvas mounted while opacity cross-fades back to the static poster before losing GL. */
+const SHADER_FADE_OUT_MS = 320;
 
 function InkShaderCanvas(props: {
   readonly active: boolean;
   readonly onFrame: (count: number) => void;
 }): JSX.Element {
   let canvasEl: HTMLCanvasElement | undefined;
-  const [ready, setReady] = createSignal(false);
+  const [drawn, setDrawn] = createSignal(false);
   let controller: InkShaderController | undefined;
 
   onMount(() => {
     if (!canvasEl) return;
     controller = createInkShaderController(canvasEl, (count) => {
-      if (count === 1) setReady(true);
+      if (count >= 2 && !drawn()) setDrawn(true);
       props.onFrame(count);
     });
-    if (props.active && controller.supported) {
+    if (controller.supported) {
       controller.start();
     }
     onCleanup(() => {
       controller?.dispose();
       controller = undefined;
-      setReady(false);
+      setDrawn(false);
     });
   });
 
   createEffect(() => {
-    if (!controller) return;
-    if (props.active && controller.supported) controller.start();
-    else controller.stop();
+    if (!controller || !controller.supported) return;
+    if (props.active) controller.start();
   });
 
   return (
@@ -47,7 +51,7 @@ function InkShaderCanvas(props: {
         canvasEl = element;
       }}
       class="page-hero-video__shader"
-      classList={{ 'page-hero-video__shader--ready': ready() }}
+      classList={{ 'page-hero-video__shader--ready': props.active && drawn() }}
     />
   );
 }
@@ -55,8 +59,9 @@ function InkShaderCanvas(props: {
 /**
  * The search-home artwork stays as a static `<img>` poster at rest (0 GPU/WebGL contexts, 0
  * MediaCodec decode, preserving 120 Hz and battery on Android and showing real artwork on iOS).
- * While the history drawer is revealed at normal power/motion, a seamless WebGL ink shader mounts
- * and cross-fades in, then stops and releases its WebGL context on close.
+ * While the history drawer is revealed at normal power/motion, a lightweight WebGL ink shader
+ * launches after the initial gesture frames, smoothly cross-fades in, and smoothly cross-fades
+ * back to the static poster before releasing its WebGL context on close.
  */
 export function PageHeroVideo(): JSX.Element {
   let band!: HTMLSpanElement;
@@ -65,6 +70,7 @@ export function PageHeroVideo(): JSX.Element {
   const [reducedMotion, setReducedMotion] = createSignal(false);
   const [docHidden, setDocHidden] = createSignal(false);
   const [motionOff, setMotionOff] = createSignal(motionRate() === 0);
+  const [shaderMounted, setShaderMounted] = createSignal(false);
   const [frames, setFrames] = createSignal(0);
 
   const shown = () => visible() || historyRevealVisible();
@@ -77,7 +83,34 @@ export function PageHeroVideo(): JSX.Element {
     !conserve();
 
   createEffect(() => {
-    if (!shouldAnimate()) setFrames(0);
+    if (shouldAnimate()) {
+      if (shaderMounted()) return;
+      const delay = motionMs(SHADER_LAUNCH_DELAY_MS);
+      if (delay <= 0) {
+        setShaderMounted(true);
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        setShaderMounted(true);
+      }, delay);
+      onCleanup(() => window.clearTimeout(timer));
+      return;
+    }
+    if (!shaderMounted()) {
+      setFrames(0);
+      return;
+    }
+    const fadeOut = motionMs(SHADER_FADE_OUT_MS);
+    if (fadeOut <= 0) {
+      setShaderMounted(false);
+      setFrames(0);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShaderMounted(false);
+      setFrames(0);
+    }, fadeOut);
+    onCleanup(() => window.clearTimeout(timer));
   });
 
   onMount(() => {
@@ -168,7 +201,7 @@ export function PageHeroVideo(): JSX.Element {
             aria-hidden="true"
             decoding="async"
           />
-          <Show when={shouldAnimate()}>
+          <Show when={shaderMounted()}>
             <InkShaderCanvas active={shouldAnimate()} onFrame={setFrames} />
           </Show>
         </div>

@@ -190,6 +190,8 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
+- 2026-12-07 · 0.6.164: smooth bidirectional WebGL ink shader fade + deferred lag-free launch (deleted unused `search-ink.mp4`), centered BottomNav beside absolute left-wing controls, specialty profile moved into `SearchSectionPicker` with persistent mini clinical icons above the section-picker button (visible during search & inside sections), Home Hub «Калькуляторы» opens specialty-ranked modal sheet, styled section document count + `LayoutVirtualizedGrid` replacing arrow pagination in `DocumentLibrary`, faster 120 Hz modal animations without Android multiply-blend overhead, stylish deduplicated `KrScheme` source accordions, and circular checkboxes app-wide.
+
 - 2026-12-07 · 0.6.163: fixed Adreno fp16 WebGL ink shader (`highp` + fp16-safe hash12 + `InkShaderCanvas` Solid lifecycle), restyled left-wing floating window button to match BottomNav capsule (removed native HTML bevel), prevented optional installed-catalog attach errors from blanking `baseCore` sections, and replaced bare catalog error text with centered `EmptyState` + «Повторить».
 
 - 2026-12-07 · 0.6.162 (Wave 2 UX & specialty personalization): multi-select specialty profiles in Onboarding (including one-time skip prompt), Settings and Home quick bar; profile-based ranking in Search, Home Hub, Calculators and Assessments; merged «Пациенты и формы», single canonical Home entry for Recorder/ECG, removed Home Hub sub-chips, added in-modal bookmark/star (`ItemFavoriteButton`) pinning to `SearchQuickAccess`. Unit (878 files / 20,294 tests), benchmarks, build and 11/11 Playwright E2E passed.
