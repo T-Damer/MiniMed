@@ -190,6 +190,8 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
+- 2026-12-07 · 0.6.165: redesigned multitasking (`ClinicalTabsBar`) and floating window left-wing buttons into one unified floating satellite capsule matching BottomNav, polished floating-window toolbar buttons and tab switcher cards, and added experimental Apple-inspired Clean Neutral theme (`data-theme-style="clean"`, light `#F2F2F7`/`#FFFFFF` and OLED dark `#000000`/`#1C1C1E`) toggleable in Settings → «Внешний вид» → «Стиль интерфейса».
+
 - 2026-12-07 · 0.6.164: smooth bidirectional WebGL ink shader fade + deferred lag-free launch (deleted unused `search-ink.mp4`), centered BottomNav beside absolute left-wing controls, specialty profile moved into `SearchSectionPicker` with persistent mini clinical icons above the section-picker button (visible during search & inside sections), Home Hub «Калькуляторы» opens specialty-ranked modal sheet, styled section document count + `LayoutVirtualizedGrid` replacing arrow pagination in `DocumentLibrary`, faster 120 Hz modal animations without Android multiply-blend overhead, stylish deduplicated `KrScheme` source accordions, and circular checkboxes app-wide.
 
 - 2026-12-07 · 0.6.163: fixed Adreno fp16 WebGL ink shader (`highp` + fp16-safe hash12 + `InkShaderCanvas` Solid lifecycle), restyled left-wing floating window button to match BottomNav capsule (removed native HTML bevel), prevented optional installed-catalog attach errors from blanking `baseCore` sections, and replaced bare catalog error text with centered `EmptyState` + «Повторить».
