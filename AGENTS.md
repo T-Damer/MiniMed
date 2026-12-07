@@ -197,9 +197,18 @@ were not tested.
   screen is hidden or off screen (`IntersectionObserver`), not only while the tab is hidden.
   `e2e/perf-budget.spec.ts` fails on an endless animation on the main screens;
   `e2e/perf-idle.spec.ts` measures idle CPU per screen (`docs/research/perf-idle-2026-11.md`).
-  Exception (owner 2026-12-04): the search home ink video loops while visible at normal power;
-  share the same playing video surface with the open history menu; pause it off-screen, with
-  motion disabled, at ≤20% battery or when OS battery saver is enabled. Read native power events, not a periodic polling timer.
+  **HyperOS 60 Hz video cap (measured on Xiaomi 14 / Android 16, 2026-12-06):** never use an HTML
+  `<video>` element for decorative UI backgrounds on Android. Starting hardware video decode
+  (`MiMediaCodec`) triggers HyperOS's display refresh-rate throttle and locks the entire app window
+  from 120 Hz down to 60 Hz (even for silent background loops or a hidden `<video>` kept mounted
+  behind another route) while causing `DequeueBuffer` scroll stalls.
+  Instead, the search home and history drawer share a static `<img>` poster (`search-ink.jpg`) plus
+  a lightweight WebGL1 ink shader (`PageHeroInkShader.ts`, ≤0.5 DPR, 30 fps): on capable devices at
+  normal power and motion it runs a 3-second entrance burst on Search Home before settling back onto
+  the static image (releasing its WebGL context), and animates smoothly while the History sidebar is
+  open. On low-end devices (`deviceMemory <= 3` GB, `hardwareConcurrency <= 2`, or `saveData`), at
+  ≤20% battery, in OS battery saver, or with motion disabled, both Search Home and the History
+  sidebar stay strictly on the static image. Read native power events, not a periodic polling timer.
 
 ## Interface rules (user decisions, 2026-10-08)
 

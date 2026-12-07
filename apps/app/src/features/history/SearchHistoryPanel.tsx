@@ -14,7 +14,10 @@ import { ScrollIndicator } from '@/components/ScrollIndicator';
 import { searchGroupLabel } from '@/features/search/searchCatalog';
 import { hapticFeedback } from '@/state/haptics';
 import { setHistoryRevealVisible } from '@/state/history-reveal';
-import { createHorizontalGestureManager } from '@/state/horizontal-gesture';
+import {
+  createHorizontalGestureManager,
+  isHorizontalSwipeBlockedTarget,
+} from '@/state/horizontal-gesture';
 import { motionMs } from '@/state/motion';
 import {
   loadSearchHistory,
@@ -28,6 +31,9 @@ import '@/features/history/search-history-reveal.css';
 const HISTORY_LIMIT = 12;
 const CLOSE_DURATION_MS = 240;
 const HISTORY_EDGE_WIDTH_PX = 52;
+/** Full-screen swipes outside the left edge need clearer horizontal intent so vertical scroll never stalls. */
+const FULLSCREEN_AXIS_LOCK_PX = 14;
+const FULLSCREEN_HORIZONTAL_RATIO = 1.45;
 
 interface SearchHistoryPanelProps {
   readonly onReplay: (entry: SearchHistoryEntry) => void;
@@ -85,6 +91,7 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
   let pressedBackdrop = false;
   let swipeMode: 'open' | 'close' | undefined;
   let startX = 0;
+  let startY = 0;
   let startedAt = 0;
   let dragWidth = 1;
   let fraction = 0;
@@ -156,17 +163,13 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
       if (!event.target.closest('.search-history-drawer-backdrop--reveal')) return;
       swipeMode = 'close';
     } else {
-      if (
-        props.back ||
-        touch.clientX > HISTORY_EDGE_WIDTH_PX ||
-        !event.target.closest('.search-home')
-      )
-        return;
-      if (event.target.closest('input, textarea, [contenteditable], .search-scope-radio')) return;
+      if (props.back || !event.target.closest('.search-home')) return;
+      if (isHorizontalSwipeBlockedTarget(event.target)) return;
       swipeMode = 'open';
     }
     pointerId = touch.identifier;
     startX = touch.clientX;
+    startY = touch.clientY;
     startedAt = event.timeStamp;
     dragWidth = Math.min(
       22 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -204,6 +207,17 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
     const touch = Array.from(event.changedTouches).find((item) => item.identifier === pointerId);
     if (!swipeMode || !touch) return;
     if (!dragging()) {
+      if (swipeMode === 'open' && startX > HISTORY_EDGE_WIDTH_PX) {
+        const dx = touch.clientX - startX;
+        const dy = touch.clientY - startY;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (Math.hypot(dx, dy) < FULLSCREEN_AXIS_LOCK_PX) return;
+        if (dx <= 0 || absX <= absY * FULLSCREEN_HORIZONTAL_RATIO) {
+          stopTracking();
+          return;
+        }
+      }
       const direction = swipe.move(touch.identifier, touch.clientX, touch.clientY, event.timeStamp);
       if (!direction) {
         if (!swipe.active()) stopTracking();

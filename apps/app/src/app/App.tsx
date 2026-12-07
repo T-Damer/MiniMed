@@ -35,6 +35,7 @@ import { useFindShortcut } from '@/app/use-find-shortcut';
 import { useNativeBack } from '@/app/use-native-back';
 import { useRestoredCameraPhoto } from '@/app/use-restored-camera-photo';
 import { useRootNavigation } from '@/app/use-root-navigation';
+import { useRootTabSwipe } from '@/app/use-root-tab-swipe';
 import { AppGlyph } from '@/components/AppGlyph';
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { ScrollIndicator } from '@/components/ScrollIndicator';
@@ -289,6 +290,19 @@ export function App(): JSX.Element {
       navigation.view() !== 'assessments' &&
       !personalLibraryActive() &&
       !personalDocumentActive());
+  useRootTabSwipe({
+    items: navItems,
+    activeView: navView,
+    enabled: () =>
+      !showingBootScreen() &&
+      !onboardingVisible() &&
+      !embeddedFloatingWindow &&
+      !navigation.documentReadActive() &&
+      !profileHidesNavigation(activeProfile()) &&
+      !isFullScreen(currentHash()),
+    onNavigate: navigateTab,
+    onPrefetch: preloadRootView,
+  });
   // The first screen renders under the boot surface (index.html) and is revealed once its code
   // and fonts are in and it has painted: no spinner or empty frame between splash and screen.
   // The surface is an overlay, so the view itself never fades (that would make it a stacking

@@ -6,13 +6,15 @@ import {
   type InkShaderController,
 } from '@/components/PageHeroInkShader';
 import { subscribeAppPreferences } from '@/state/app-preferences';
-import { watchDevicePower } from '@/state/device-power';
+import { isLowEndDevice, watchDevicePower } from '@/state/device-power';
 import { historyRevealVisible } from '@/state/history-reveal';
 import { motionMs, motionRate } from '@/state/motion';
 import '@/components/PageHeroVideo.css';
 
 /** Wait briefly past the opening drag/slide frames so GLSL compilation never stalls touch input. */
 const SHADER_LAUNCH_DELAY_MS = 110;
+/** Play the ink shader briefly on Search Home entrance, then settle on the static poster (PERF6). */
+const HOME_SHADER_BURST_MS = 3_000;
 /** Keep the canvas mounted while opacity cross-fades back to the static poster before losing GL. */
 const SHADER_FADE_OUT_MS = 320;
 
@@ -57,30 +59,80 @@ function InkShaderCanvas(props: {
 }
 
 /**
- * The search-home artwork stays as a static `<img>` poster at rest (0 GPU/WebGL contexts, 0
- * MediaCodec decode, preserving 120 Hz and battery on Android and showing real artwork on iOS).
- * While the history drawer is revealed at normal power/motion, a lightweight WebGL ink shader
- * launches after the initial gesture frames, smoothly cross-fades in, and smoothly cross-fades
- * back to the static poster before releasing its WebGL context on close.
+ * Search-home and history-drawer ink artwork.
+ *
+ * Uses a static `<img>` poster instead of `<video>` because Android hardware video playback
+ * (`MiMediaCodec`) triggers HyperOS's 60 Hz display refresh-rate cap across the whole window.
+ * On capable devices at normal power and motion:
+ * - Search Home launches a lightweight WebGL1 ink shader for a 3-second entrance burst and then
+ *   cross-fades back to the static poster and releases its WebGL context (0 idle GPU/CPU draw).
+ * - Opening the History sidebar animates the shared shader smoothly while open and releases it on
+ *   close.
+ * On low-end devices (≤3 GB RAM, ≤2 cores, Save-Data), in OS battery saver, at ≤20% battery, or
+ * with reduced/disabled motion, both Search Home and the History sidebar stay strictly on the
+ * static `<img>` artwork.
  */
 export function PageHeroVideo(): JSX.Element {
   let band!: HTMLSpanElement;
+  const lowEnd = isLowEndDevice();
   const [visible, setVisible] = createSignal(false);
   const [conserve, setConserve] = createSignal(true);
   const [reducedMotion, setReducedMotion] = createSignal(false);
   const [docHidden, setDocHidden] = createSignal(false);
   const [motionOff, setMotionOff] = createSignal(motionRate() === 0);
+  const [homeBurstActive, setHomeBurstActive] = createSignal(false);
   const [shaderMounted, setShaderMounted] = createSignal(false);
   const [frames, setFrames] = createSignal(0);
 
+  let homeBurstConsumed = false;
+  let homeBurstTimer: number | undefined;
+
+  const clearHomeBurstTimer = (): void => {
+    if (homeBurstTimer !== undefined) {
+      window.clearTimeout(homeBurstTimer);
+      homeBurstTimer = undefined;
+    }
+  };
+
   const shown = () => visible() || historyRevealVisible();
+  const canRunShader = () =>
+    !lowEnd && !docHidden() && !reducedMotion() && !motionOff() && !conserve();
   const shouldAnimate = () =>
-    historyRevealVisible() &&
-    shown() &&
-    !docHidden() &&
-    !reducedMotion() &&
-    !motionOff() &&
-    !conserve();
+    canRunShader() && shown() && (historyRevealVisible() || homeBurstActive());
+
+  createEffect(() => {
+    const onHome = visible();
+    const hidden = docHidden();
+    const allowed = canRunShader();
+    if (!onHome || hidden) {
+      clearHomeBurstTimer();
+      homeBurstConsumed = false;
+      setHomeBurstActive(false);
+      return;
+    }
+    if (!allowed) {
+      clearHomeBurstTimer();
+      setHomeBurstActive(false);
+      return;
+    }
+    if (homeBurstConsumed) return;
+    homeBurstConsumed = true;
+    const burstDuration = motionMs(SHADER_LAUNCH_DELAY_MS) + motionMs(HOME_SHADER_BURST_MS);
+    if (burstDuration <= 0) {
+      setHomeBurstActive(false);
+      return;
+    }
+    setHomeBurstActive(true);
+    clearHomeBurstTimer();
+    homeBurstTimer = window.setTimeout(() => {
+      homeBurstTimer = undefined;
+      setHomeBurstActive(false);
+    }, burstDuration);
+  });
+
+  onCleanup(() => {
+    clearHomeBurstTimer();
+  });
 
   createEffect(() => {
     if (shouldAnimate()) {

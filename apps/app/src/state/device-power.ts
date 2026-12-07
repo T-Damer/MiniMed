@@ -6,6 +6,12 @@ export interface DevicePowerState {
   readonly batteryLevel?: number;
 }
 
+export interface DeviceCapabilityHints {
+  readonly deviceMemory?: number | undefined;
+  readonly hardwareConcurrency?: number | undefined;
+  readonly connection?: { readonly saveData?: boolean | undefined } | undefined;
+}
+
 interface BrowserBattery extends EventTarget {
   readonly level: number;
 }
@@ -14,6 +20,25 @@ export function conservePower(state: DevicePowerState): boolean {
   return (
     state.powerSave ||
     (typeof state.batteryLevel === 'number' && state.batteryLevel >= 0 && state.batteryLevel <= 0.2)
+  );
+}
+
+/**
+ * True on low-end / constrained hardware (≤3 GB RAM, ≤2 CPU cores, or OS/browser Save-Data mode)
+ * where decorative WebGL shaders should stay on the static artwork on both Search Home and the
+ * History sidebar.
+ */
+export function isLowEndDevice(
+  nav: DeviceCapabilityHints = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & DeviceCapabilityHints)
+    : {},
+): boolean {
+  const memory = nav.deviceMemory;
+  const cores = nav.hardwareConcurrency;
+  return (
+    (typeof memory === 'number' && Number.isFinite(memory) && memory > 0 && memory <= 3) ||
+    (typeof cores === 'number' && Number.isFinite(cores) && cores > 0 && cores <= 2) ||
+    nav.connection?.saveData === true
   );
 }
 

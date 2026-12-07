@@ -35,9 +35,16 @@ test('history reveals the live page, closes with Back and preserves the search s
   const layer = page.locator('.page-hero-video-layer');
   const artwork = page.locator('.page-hero-video');
   await expect(artwork).toHaveCount(1);
-  // The ink artwork stays static at rest on Search Home (preserving 120 Hz and battery) and
-  // mounts its WebGL shader once the history drawer reveals it.
-  await expect(layer).toHaveAttribute('data-playing', 'false');
+  // On capable devices at normal power, Search Home plays a brief (~3 s) WebGL ink entrance burst
+  // and settles back onto the static image; opening the History drawer animates continuously.
+  await expect(layer).toHaveAttribute('data-playing', 'true');
+  await expect
+    .poll(() => layer.evaluate((el) => Number(el.getAttribute('data-shader-frames') ?? '0')), {
+      timeout: 6000,
+    })
+    .toBeGreaterThan(2);
+  await expect(layer).toHaveAttribute('data-playing', 'false', { timeout: 6000 });
+  await expect(page.locator('.page-hero-video__shader')).toHaveCount(0, { timeout: 2000 });
   await page.getByRole('button', { name: 'Показать историю поиска', exact: true }).tap();
   const panel = page.getByRole('complementary', { name: 'Недавние поисковые запросы' });
   await expect(panel).toBeVisible();
@@ -269,9 +276,9 @@ test('the home video respects battery changes without leaving the route', async 
       battery.dispatchEvent(new Event('levelchange'));
     }, level);
   await setLevel(0.8);
-  // At rest on the home screen the artwork stays static to preserve 120 Hz and battery; the shader
-  // runs while the history drawer is revealed and still respects battery changes there.
-  await expect(layer).toHaveAttribute('data-playing', 'false');
+  // Restoring normal battery starts the brief home entrance burst, then settles back to static;
+  // opening the history drawer still animates and immediately pauses when battery drops to ≤20%.
+  await expect(layer).toHaveAttribute('data-playing', 'true');
   await page.getByRole('button', { name: 'Показать историю поиска', exact: true }).tap();
   await expect(layer).toHaveAttribute('data-playing', 'true');
   await expect

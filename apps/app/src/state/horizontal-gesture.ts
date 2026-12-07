@@ -1,3 +1,53 @@
+const HORIZONTAL_SWIPE_BLOCKED_SELECTOR = [
+  'input',
+  'textarea',
+  'select',
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+  '.search-scope-radio',
+  '.step-slider',
+  '.ui-switch',
+  '[role="slider"]',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '.overlay-dialog',
+  '.sheet-popover',
+  '.app-bottom-nav',
+  '.app-bottom-tray',
+  '.floating-windows-layer',
+  '.carousel',
+  '.horizontal-scroller',
+  '.search-quick-access',
+  '[data-no-tab-swipe]',
+].join(', ');
+
+/**
+ * True when a touch target belongs to an interactive horizontal control, modal/overlay, text
+ * editor, or horizontally scrollable container so full-screen page/drawer swipes stay out of its
+ * way and never fight scrolling or controls.
+ */
+export function isHorizontalSwipeBlockedTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return true;
+  if (target.closest(HORIZONTAL_SWIPE_BLOCKED_SELECTOR)) return true;
+  if (
+    typeof document !== 'undefined' &&
+    document.querySelector('.overlay-dialog, [role="dialog"][aria-modal="true"]') !== null
+  ) {
+    return true;
+  }
+  let current: Element | null = target;
+  while (current && current !== document.body && current !== document.documentElement) {
+    if (current instanceof HTMLElement && current.scrollWidth > current.clientWidth + 4) {
+      const overflowX = getComputedStyle(current).overflowX;
+      if (overflowX === 'auto' || overflowX === 'scroll') return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
 export type HorizontalSwipeDirection = 'left' | 'right';
 
 export interface HorizontalGestureOptions {
