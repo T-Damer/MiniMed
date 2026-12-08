@@ -1,17 +1,69 @@
 .clinical-analysis-note {
   position: relative;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   min-height: 2.75rem;
-  align-items: center;
-  gap: 0.5rem;
+  justify-content: center;
+  gap: 0.4rem;
   /* Room below too: it sat right on the result cards (owner 2026-10-31). */
   margin-block: 0.5rem 0.75rem;
-  padding: 0 0.25rem 0 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--theme-border) 70%, transparent);
-  border-radius: 0.75rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 75%, transparent);
+  border-radius: var(--radius-panel-soft, 1rem);
   color: var(--theme-text-muted);
-  background: color-mix(in srgb, var(--theme-surface-raised) 62%, transparent);
+  background: color-mix(in srgb, var(--theme-surface-raised) 76%, transparent);
+}
+
+.clinical-analysis-note--with-meta {
+  padding-block: 0.55rem 0.6rem;
+}
+
+.clinical-analysis-note__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.clinical-analysis-note__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.clinical-analysis-note__chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.16rem 0.58rem;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 82%, transparent);
+  border-radius: var(--radius-chip, 999px);
+  background: color-mix(in srgb, var(--theme-surface) 84%, transparent);
+  color: var(--theme-text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clinical-analysis-note__chip--aspect,
+.clinical-analysis-note__chip--audience {
+  border-color: color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
+  background: color-mix(in srgb, var(--theme-accent) 13%, var(--theme-surface));
+  color: var(--theme-accent-text, var(--theme-accent));
+}
+
+.clinical-analysis-note__chip--auto {
+  color: var(--theme-text-muted);
+  font-weight: 650;
+}
+
+.clinical-analysis-note__chip--profile {
+  color: var(--theme-text-muted);
 }
 
 .clinical-analysis-note__icon {

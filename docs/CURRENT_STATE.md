@@ -1,7 +1,7 @@
 # Current state
 
 > Updated: 8 December 2026
-> Release version: `0.6.168` (public prerelease toward `1.0`)
+> Release version: `0.6.169` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -28,6 +28,13 @@ the rest use a local model to select among source statements for each available 
 The compiler prepares pathway titles for all 763 editions. Explicit conditions occur in 593 editions; 400 editions have multiple treatment branches. The map groups actions under their explicit source conditions and opens the source quotation directly beneath the selected action. Phase markers and branch connectors occupy independent grid columns.
 The release gate checks the registry set, individual payloads, selected theses, section identity, source checksum, quoted text, caption presence per edition and the source wording of conditional branches.
 This is an extraction and provenance check. It does not establish independent clinical review.
+
+## Clinical aspect search, Auto-Razbor, live progress, history & pill radius tokens — 0.6.169 (2026-12-08)
+
+- **Fixed КР / «Разбор» hang (reproduced live on Xiaomi 14)**: `WorkerSearchMedicalCore.analyzeQuery` no longer blocks behind `withInstalled()`, quick search runs immediately even in `clinical` mode, worker requests enforce a 30 s watchdog, `SearchWorkspace` wraps `scheduleAnalysis`, `executeSearch`, and `addMeaningResults` in `try/catch/finally` with automatic one-shot retry after a discovery→installed core swap, and empty-section fallback (`searchOtherSectionsFor`) stays strictly lexical instead of stalling on the 119 MB semantic model.
+- **Search history**: explicit/auto searches now persist even on 0 results or core errors (`SearchWorkspace.tsx`), and the History drawer moves its scrollbar cleanly to the left outer edge (`direction: rtl` on `.search-history-panel-body` with `direction: ltr` content in `search-history-reveal.css`).
+- **Structured clinical aspect search & Auto-Razbor**: added `apps/app/src/features/search/clinical-aspect-query.ts` (parsing Russian `<aspect> + <topic> [+ <audience>]`, expanding abbreviations like `БАР`/`СКФ`/`ОРВИ`, and triggering inline calculators on `Расчёт СКФ`), extended `requestedSectionType` (`clinical-picture`, `classification`, `definition`, `diagnostics`, `treatment`, `follow-up`, `routing`) in `packages/core/src/create-medical-core.ts` and `packages/search-lexical/src/intent.ts`, and wired automatic non-intrusive «Разбор» activation in `SearchHome.tsx`.
+- **Razbor UI, live progress & layered pill radii**: replaced the uppercase monospace `[ДЕТАЛИ] РАСПОЗНАНО 0 ПОЛЕЙ` box with a clean disclosure row (`SearchWorkspace.tsx`, `global.css`, `mobile-shell.css`), added live source-count/stage progress and aspect/audience/specialty-profile chips in `ClinicalAnalysisNote.tsx`, and introduced layered `--radius-control-base` (`999px`) → per-surface radius tokens (`--radius-button`, `--radius-header-back`, `--radius-header-more`, `--radius-header-search`, `--radius-search-pill`, `--radius-search-field`, `--radius-chip`, etc.).
 
 ## Post-0.6.167 iOS/Android UX polish, KR criteria & SwipeBack — 0.6.168 (2026-12-08)
 

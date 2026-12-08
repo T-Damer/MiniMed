@@ -308,15 +308,32 @@ function toSearchResult(aggregate: AggregatedHit, wordStart = false): SearchResu
  * the symptom description above the rehydration guidance. Order matters: routing outranks treatment
  * so that an urgent "куда/когда" question is not read as a drug question.
  */
-export function requestedSectionType(
-  query: string,
-): 'diagnostics' | 'routing' | 'treatment' | null {
+export type RequestedSectionType =
+  | 'diagnostics'
+  | 'routing'
+  | 'treatment'
+  | 'clinical-picture'
+  | 'classification'
+  | 'definition'
+  | 'follow-up';
+
+export function requestedSectionType(query: string): RequestedSectionType | null {
   if (
     /(?:^|\s)диагностик/u.test(query) ||
+    /(?:^|\s)критери[йяеию]/u.test(query) ||
     /(?:какие|нужны\s+ли)\s+(?:обследовани|анализ)/u.test(query) ||
     /подтвердит[ьи]\s+диагноз/u.test(query)
   ) {
     return 'diagnostics';
+  }
+  if (/(?:^|\s)(?:симптом|признак[иа]|проявлени|клиническ[а-я]*\s+картин)/u.test(query)) {
+    return 'clinical-picture';
+  }
+  if (/(?:^|\s)(?:классификац|степен[ьи]\s+тяжест|стади[ияю]\s+)/u.test(query)) {
+    return 'classification';
+  }
+  if (/(?:^|\s)(?:патогенез|этиологи|что\s+такое)/u.test(query)) {
+    return 'definition';
   }
   if (
     /(?:маршрутизац|госпитализ|экстренн|реанимац|интенсивн[а-я]*\s+(?:помощ|терапи))/u.test(
@@ -328,7 +345,7 @@ export function requestedSectionType(
     return 'routing';
   }
   if (
-    /(?:^|\s)(?:лечени|лечить|терапи)/u.test(query) ||
+    /(?:^|\s)(?:лечени|лечить|терапи|помощ[ьи]\s+при)/u.test(query) ||
     /(?:^|\s)(?:показани|применени|применять|применяют)/u.test(query) ||
     /(?:отпаива|чем\s+поить)/u.test(query) ||
     /антибиотик/u.test(query) ||
@@ -336,6 +353,9 @@ export function requestedSectionType(
     /дозировк/u.test(query)
   ) {
     return 'treatment';
+  }
+  if (/(?:^|\s)(?:профилактик|реабилитац|диспансерн[а-я]*\s+наблюден)/u.test(query)) {
+    return 'follow-up';
   }
   return null;
 }
@@ -720,7 +740,7 @@ function filterSuffixFallbackGroups(
 
 function groupResults(
   results: readonly SearchResult[],
-  preferredSectionType: 'diagnostics' | 'routing' | 'treatment' | null,
+  preferredSectionType: RequestedSectionType | null,
   demoteMetaSections: boolean,
   query: string,
   searchTerms: readonly string[],

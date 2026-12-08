@@ -313,7 +313,7 @@ fieldset.search-mode-picker::-webkit-scrollbar {
   flex: none;
   padding: 0 0.65rem;
   border: 1px solid color-mix(in srgb, var(--theme-border) 90%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-search-pill, 999px);
   color: var(--theme-text-muted);
   background: color-mix(in srgb, var(--theme-surface-muted) 65%, transparent);
   font: inherit;

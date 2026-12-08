@@ -1,10 +1,12 @@
 import { Popover } from '@kobalte/core/popover';
 import type {
   ChunkContext,
+  LocalMedError,
   MedicalCore,
   MedicalDocumentSummary,
   QueryAnalysis,
   QueryFact,
+  Result,
   SearchFilters,
   SearchRequest,
   SearchResponse,
@@ -89,6 +91,10 @@ import {
   parseCalculatorToolMention,
   replaceCalculatorToolTrigger,
 } from '@/features/search/calculator-tool-mention';
+import {
+  type ParsedClinicalAspectQuery,
+  parseClinicalAspectQuery,
+} from '@/features/search/clinical-aspect-query';
 import { clinicalStage } from '@/features/search/clinical-stages';
 import {
   audienceLabel,
@@ -172,7 +178,7 @@ import {
   type SearchCacheIdentity,
   writeCachedSearch,
 } from '@/state/search-result-cache';
-import { rankSearchGroupsByProfile } from '@/state/specialty-profiles';
+import { rankSearchGroupsByProfile, specialtyProfileSummary } from '@/state/specialty-profiles';
 
 type ClinicalEditionsModule = typeof import('@/features/modules/clinical-editions');
 
@@ -182,6 +188,7 @@ interface SearchWorkspaceProps {
   readonly referenceCore?: MedicalCore | undefined;
   readonly onContentChanged?: () => Promise<void>;
   readonly scope: SearchScope;
+  readonly autoRazborActive?: boolean;
   readonly active?: boolean;
   readonly hideSubmit?: boolean;
   readonly navigationDocuments?: readonly MedicalDocumentSummary[] | undefined;
@@ -599,6 +606,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   // A typed query waits 500 ms before it searches; the skeleton shows through that wait too.
   const [searchQueued, setSearchQueued] = createSignal(false);
   const [analysisLoading, setAnalysisLoading] = createSignal(false);
+  const [searchProgressText, setSearchProgressText] = createSignal<string | undefined>(undefined);
   const [error, setError] = createSignal<string>();
   const [focused, setFocused] = createSignal(false);
   const [toolPickerOpen, setToolPickerOpen] = createSignal(false);
@@ -661,11 +669,26 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   );
   const searchableQuery = (value: string): string =>
     parseCalculatorToolMention(value, installedCalculatorDefinitions()).query;
-  const explicitCalculator = createMemo(() =>
-    installedCalculatorDefinitions().find(
+  const aspectQuery = createMemo(() => parseClinicalAspectQuery(searchableQuery(query())));
+  const explicitCalculator = createMemo(() => {
+    const mentioned = installedCalculatorDefinitions().find(
       (definition) => definition.id === parsedToolMention().calculatorId,
-    ),
-  );
+    );
+    if (mentioned) return mentioned;
+    const aspect = aspectQuery();
+    if (!aspect?.isCalculatorRequest) return undefined;
+    const installed = installedCalculatorDefinitions();
+    const installedById = new Map(installed.map((item) => [item.id, item]));
+    const candidates = [
+      ...searchCalculators(aspect.topic),
+      ...(aspect.expandedTopic !== aspect.topic ? searchCalculators(aspect.expandedTopic) : []),
+    ];
+    for (const candidate of candidates) {
+      const match = installedById.get(candidate.id);
+      if (match) return match;
+    }
+    return undefined;
+  });
   const toolSuggestions = createMemo(() => {
     const installedIds = new Set(
       installedCalculatorDefinitions().map((definition) => definition.id),
@@ -851,7 +874,23 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           );
         });
     if (props.scope === 'personal' || props.specialty) return deduped;
-    return rankSearchGroupsByProfile(deduped, documents, specialtyProfiles());
+    const ranked = rankSearchGroupsByProfile(deduped, documents, specialtyProfiles());
+    const wantedAudience = aspectQuery()?.audience;
+    if (!wantedAudience) return ranked;
+    const wantedLabel = wantedAudience === 'children' ? 'дети' : 'взрослые';
+    return ranked.toSorted((left, right) => {
+      const leftLabel = audienceLabel(documents.get(left.documentId)?.metadata, {
+        ageGroups: documents.get(left.documentId)?.ageGroups ?? left.ageGroups,
+        title: left.title,
+      });
+      const rightLabel = audienceLabel(documents.get(right.documentId)?.metadata, {
+        ageGroups: documents.get(right.documentId)?.ageGroups ?? right.ageGroups,
+        title: right.title,
+      });
+      const leftMatch = leftLabel === wantedLabel || leftLabel === 'взрослые и дети' ? 1 : 0;
+      const rightMatch = rightLabel === wantedLabel || rightLabel === 'взрослые и дети' ? 1 : 0;
+      return rightMatch - leftMatch;
+    });
   });
   const repeatedTitles = createMemo(() =>
     repeatedResultTitles(visibleGroups().map((group) => group.title)),
@@ -929,7 +968,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       ) {
         return { named: initial, inText: [], added: late };
       }
-      const names = (title: string): boolean => titleNamesWords(title, words);
+      const matchTarget = aspectQuery()?.expandedTopic || words;
+      const names = (title: string): boolean =>
+        titleNamesWords(title, words) || titleNamesWords(title, matchTarget);
       const first = splitResultSections(initial, names);
       const more = splitResultSections(late, names);
       return { named: first.named, inText: [...first.inText, ...more.inText], added: more.named };
@@ -1228,9 +1269,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         scrollTop: window.scrollY,
       });
       const saved = sectionState.get(scopeKey);
-      const clinicalToggle =
-        (previousScope === 'all' && props.scope === 'diagnosis') ||
-        (previousScope === 'diagnosis' && props.scope === 'all');
+      const clinicalToggle = (previousScope === 'diagnosis') !== (props.scope === 'diagnosis');
       activeScope = props.scope;
       activeScopeKey = scopeKey;
       searchGeneration += 1;
@@ -1420,16 +1459,21 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       return;
     }
     analysisTimer = setTimeout(async () => {
-      const result = await core.analyzeQuery({
-        query: trimmed,
-        includeSuggestions: SHOW_SEARCH_SUGGESTIONS,
-      });
-      if (searchableQuery(query()) !== trimmed) return;
-      setAnalysisLoading(false);
-      if (result.ok) {
-        lastAnalyzedQuery = trimmed;
-        setDraftAnalysis(result.value);
-        props.onAnalysis?.(result.value);
+      try {
+        const result = await core.analyzeQuery({
+          query: trimmed,
+          includeSuggestions: SHOW_SEARCH_SUGGESTIONS,
+        });
+        if (searchableQuery(query()) !== trimmed) return;
+        if (result.ok) {
+          lastAnalyzedQuery = trimmed;
+          setDraftAnalysis(result.value);
+          props.onAnalysis?.(result.value);
+        }
+      } catch (cause: unknown) {
+        console.warn('Query analysis failed.', cause);
+      } finally {
+        if (searchableQuery(query()) === trimmed) setAnalysisLoading(false);
       }
     }, 180);
   }
@@ -1600,6 +1644,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       readonly reloadContextDocuments?: boolean;
       readonly apply?: boolean;
       readonly autoRecord?: boolean;
+      readonly retriedAfterSwap?: boolean;
     },
   ): Promise<void> {
     setSearchQueued(false);
@@ -1609,6 +1654,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         appendSearchHistory(rawQuery, props.scope, props.catalogResultCount ?? 0, props.specialty);
       setResponse(undefined);
       setLoading(false);
+      setSearchProgressText(undefined);
       return;
     }
     setTitleQuery(trimmed);
@@ -1618,6 +1664,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       setResponse(undefined);
       setDraftAnalysis(undefined);
       setLoading(false);
+      setSearchProgressText(undefined);
       return;
     }
     // An instant title can be opened while the SQLite answer or a cached copy is still arriving.
@@ -1626,236 +1673,344 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const core = props.core;
     if (props.searchAllowed === false || !core) {
       setLoading(false);
+      setSearchProgressText(undefined);
       return;
     }
     if (searchTimer) clearTimeout(searchTimer);
 
     const generation = ++searchGeneration;
     const specialty = options.specialty ?? props.specialty;
+    const isCurrent = () => generation === searchGeneration && searchableQuery(query()) === trimmed;
+    const knownDocCount = contextDocuments().length || props.navigationDocuments?.length || 0;
+    const docCountText =
+      knownDocCount > 0
+        ? `${knownDocCount.toLocaleString('ru-RU')} ${pluralRu(knownDocCount, 'источник', 'источника', 'источников')}`
+        : 'источники';
+    const aspect = parseClinicalAspectQuery(trimmed);
+    const queryForCore = aspect?.searchQuery ?? trimmed;
+    const alignAspectResponse = (
+      value: SearchResponse,
+      parsed: ParsedClinicalAspectQuery | undefined,
+    ): SearchResponse => {
+      if (!parsed) return value;
+      const preferredSection = parsed.preferredSectionType;
+      const groups = value.groups.map((group) => {
+        if (!preferredSection || group.results.length <= 1) return group;
+        const sorted = group.results.toSorted(
+          (left, right) =>
+            Number(right.sectionType === preferredSection) -
+            Number(left.sectionType === preferredSection),
+        );
+        return { ...group, results: sorted };
+      });
+      const rankedGroups = parsed.isCalculatorRequest
+        ? groups.toSorted(
+            (left, right) =>
+              Number(right.documentKind === 'calculator') -
+              Number(left.documentKind === 'calculator'),
+          )
+        : groups;
+      return {
+        ...value,
+        groups: rankedGroups,
+        analysis:
+          value.analysis.originalQuery === trimmed
+            ? value.analysis
+            : { ...value.analysis, originalQuery: trimmed },
+      };
+    };
+
     // The skeleton covers the (short) read of a saved copy for a query not yet on screen.
     if (response()?.analysis.originalQuery !== trimmed) setLoading(true);
-    const startedWithDiscovery = coreIsBaseOnly();
-    const dataVersion = await searchDataVersion();
-    performance.mark('minimed:search:version');
-    if (generation !== searchGeneration) return;
-    // A search of the plain words is neither read from nor saved to the copies of source searches.
-    const everywhere = everywhereQuery() === trimmed;
-    const saved = everywhere
-      ? undefined
-      : await showSavedSearch(trimmed, generation, specialty, dataVersion);
-    if (saved && !saved.partial) {
-      performance.mark('minimed:search:saved');
+    setSearchProgressText(
+      aspect ? `Ищем «${aspect.aspectLabel}» · ${docCountText}…` : `Проверяем ${docCountText}…`,
+    );
+
+    let result: Result<SearchResponse, LocalMedError> | undefined;
+    let startedWithDiscovery = coreIsBaseOnly();
+    let dataVersion = '';
+    let everywhere = false;
+    let quickShown: SearchResponse | undefined;
+    let refreshOfShown = false;
+    let scopeMode: SearchRequest['mode'] = 'lexical';
+    let request: Omit<SearchRequest, 'mode'> | undefined;
+
+    try {
+      startedWithDiscovery = coreIsBaseOnly();
+      dataVersion = await searchDataVersion();
+      performance.mark('minimed:search:version');
+      if (!isCurrent()) return;
+      // A search of the plain words is neither read from nor saved to the copies of source searches.
+      everywhere = everywhereQuery() === trimmed;
+      const saved = everywhere
+        ? undefined
+        : await showSavedSearch(trimmed, generation, specialty, dataVersion);
+      if (saved && !saved.partial) {
+        performance.mark('minimed:search:saved');
+        lastSearchedQuery = trimmed;
+        setSearchProgressText(
+          `Найдено ${saved.groups.length} ${pluralRu(saved.groups.length, 'документ', 'документа', 'документов')} · из кэша`,
+        );
+        const shownResponse = response();
+        if (shownResponse && (recordHistory || options.autoRecord))
+          appendSearchHistory(rawQuery, props.scope, shownResponse, specialty, {
+            auto: !recordHistory,
+          });
+        if (
+          !coreIsBaseOnly() &&
+          isCurrent() &&
+          (options.reloadContextDocuments || contextDocuments().length === 0)
+        ) {
+          await loadContextDocuments(core, generation, trimmed);
+        }
+        return;
+      }
+      if (!isCurrent()) return;
+      let recordedEarly = false;
+      const rememberEarlySearch = (count: number): void => {
+        if (!(recordHistory || options.autoRecord) || recordedEarly) return;
+        recordedEarly = true;
+        appendSearchHistory(rawQuery, props.scope, count, specialty, { auto: !recordHistory });
+      };
+      const scope = props.scope;
+      if (startedWithDiscovery && (scope === 'all' || scope === 'guidelines') && !specialty) {
+        void readDiscoveryClinicalTitles(trimmed, isCurrent)
+          .then((documents) => {
+            if (isCurrent() && documents.length > 0 && retainedTitles().length === 0) {
+              setFirstTitles({ query: trimmed, scope, specialty, documents });
+              rememberEarlySearch(documents.length);
+            }
+          })
+          .catch((cause: unknown) => {
+            console.warn('Clinical titles could not be read ahead of full search.', cause);
+          });
+      }
+      const shown = response();
+      refreshOfShown = shown?.analysis.originalQuery === trimmed && !shown.partial;
+      // Search normalizes its own input; writing the trimmed text back into the field deleted the
+      // space or newline the doctor had just typed mid-sentence.
+      if (refreshOfShown) setRefreshing(true);
+      else if (!shown?.partial) setLoading(true);
+      setError(undefined);
+      if (!refreshOfShown) setContext(undefined);
+
+      performance.mark('minimed:search:core-start');
+      // Performance log: the core's search time and the section searched (never the words).
+      const endSearchSpan = perfSpan('search.core', { scope: props.scope });
+      // Text results first: the meaning model (119 MB, seconds to load on a phone) joins only a
+      // query that no result names — a drug typed by its name never waits for it.
+      scopeMode = searchModeForScope(props.scope);
+      request = {
+        query: queryForCore,
+        analysisMode: props.scope === 'diagnosis' ? ('clinical' as const) : ('lookup' as const),
+        filters: props.filters ?? {},
+        limit: 20,
+        includeSuggestions: SHOW_SEARCH_SUGGESTIONS && props.scope === 'diagnosis',
+        ...(everywhere ? { sourceNames: false } : {}),
+      };
+      quickShown = shown?.partial && shown.analysis.originalQuery === trimmed ? shown : undefined;
+      const showEarly = (value: SearchResponse): void => {
+        if (quickShown || refreshOfShown || value.groups.length === 0) return;
+        const aligned = alignAspectResponse(value, aspect);
+        const ordered = orderQuickAnswer({ ...aligned, partial: true }, trimmed);
+        quickShown = ordered;
+        batch(() => {
+          setIdentitiesLate(false);
+          setAppended(new Set<string>());
+          setPendingResponse(undefined);
+          setResponse(ordered);
+          setDraftAnalysis(aligned.analysis);
+          setLoading(false);
+          setRefinePending(true);
+          setSearchProgressText(
+            `Предварительно: ${ordered.groups.length} · проверяем полные тексты…`,
+          );
+        });
+        rememberEarlySearch(ordered.groups.length);
+        if (!everywhere) void saveSearch(cacheIdentity(trimmed, specialty), dataVersion, ordered);
+        perfMark('search.quick', { groups: value.groups.length });
+      };
+      if (quickShown) setRefinePending(true);
+
+      const preferred =
+        !refreshOfShown &&
+        !quickShown &&
+        !everywhere &&
+        !specialty &&
+        !startedWithDiscovery &&
+        props.scope === 'all' &&
+        core instanceof ScopedMedicalCore
+          ? inferSearchScope(classifyMedicalQueryIntent(trimmed))
+          : undefined;
+      if (preferred && core instanceof ScopedMedicalCore) {
+        const scoped = core.forScope(preferred);
+        let first = await scoped.search({ ...request, mode: 'lexical', quick: true });
+        if (!isCurrent()) return;
+        if (first.ok && first.value.partial && scopedSearchFoundNothing(first.value)) {
+          // The full scoped pass includes local spelling correction and aliases.
+          first = await scoped.search({ ...request, mode: 'lexical' });
+          if (!isCurrent()) return;
+        }
+        if (first.ok) showEarly(first.value);
+      }
+
+      // Discovery and cached partial answers keep the top rows while the full library is ranked.
+      result = await core.search(
+        quickShown ? { ...request, mode: 'lexical' } : { ...request, mode: 'lexical', quick: true },
+      );
+      if (result.ok && result.value.partial) {
+        if (!isCurrent()) return;
+        showEarly(result.value);
+        setSearchProgressText(`Проверяем полные тексты · ${docCountText}…`);
+        result = await core.search({ ...request, mode: 'lexical' });
+      }
+      if (isCurrent()) setRefinePending(false);
+      performance.mark('minimed:search:core');
+      // Where the time went inside the core: its own total, the query model and the text branches.
+      endSearchSpan(
+        result.ok
+          ? {
+              ok: true,
+              coreMs: result.value.elapsedMs,
+              mode: result.value.modeUsed,
+              semantic: result.value.diagnostics.semantic.status,
+              semanticMs: result.value.diagnostics.semantic.elapsedMs,
+              semanticHits: result.value.diagnostics.semantic.candidateCount,
+              branches: result.value.diagnostics.branches.length,
+              branchMs: result.value.diagnostics.branches.reduce(
+                (total, branch) => total + branch.elapsedMs,
+                0,
+              ),
+              slowestBranchMs: result.value.diagnostics.branches.reduce(
+                (slowest, branch) => Math.max(slowest, branch.elapsedMs),
+                0,
+              ),
+              groups: result.value.groups.length,
+              // The size of the query, never its words.
+              words: trimmed.match(/[\p{L}\p{N}]+/gu)?.length ?? 0,
+              chars: trimmed.length,
+            }
+          : { ok: false },
+      );
+
+      if (!isCurrent()) return;
+      // A section that found nothing: the same words over all sources, before the list is shown, so
+      // the empty state never flashes (one loading state).
+      const widened = result.ok ? await searchOtherSectionsFor(trimmed, result.value) : undefined;
+      if (!isCurrent()) return;
+      setFallbackResult(widened);
+      setLoading(false);
+      setRefreshing(false);
+      if (!result.ok) {
+        if (props.core && props.core !== core && !options.retriedAfterSwap) {
+          // Core swapped from discovery to full installed packs mid-flight: retry once immediately.
+          void executeSearch(rawQuery, trimmed, recordHistory, {
+            ...options,
+            retriedAfterSwap: true,
+          });
+          return;
+        }
+        if (recordHistory || options.autoRecord) {
+          appendSearchHistory(rawQuery, props.scope, 0, specialty, { auto: !recordHistory });
+        }
+        setSearchProgressText(undefined);
+        setError(result.error.message);
+        return;
+      }
+
       lastSearchedQuery = trimmed;
-      const shownResponse = response();
-      if (shownResponse && (recordHistory || options.autoRecord))
-        appendSearchHistory(rawQuery, props.scope, shownResponse, specialty, {
+      const finalResponse = alignAspectResponse(result.value, aspect);
+      const elapsedLabel = `${Math.max(1, Math.round(finalResponse.elapsedMs))} мс`;
+      setSearchProgressText(
+        `Проверено: ${docCountText} · найдено ${finalResponse.groups.length} (${elapsedLabel})`,
+      );
+      // A refresh after installed content changed never swaps the list under the reader: an
+      // identical outcome is applied silently, a different one is offered. Any other search of the
+      // query on screen (a return to the page, a retyped query) is applied at once, so «Обновить»
+      // never appears without a reason the reader can name.
+      const current = response();
+      if (
+        refreshOfShown &&
+        !recordHistory &&
+        !options.apply &&
+        options.reloadContextDocuments &&
+        current &&
+        !sameSearchOutcome(current, finalResponse)
+      ) {
+        setPendingResponse(finalResponse);
+      } else if (quickShown && response() === quickShown) {
+        // The quick answer is on screen: the full one never reshuffles it, its other results follow.
+        const merged = appendRefinedResponse(quickShown, finalResponse);
+        setPendingResponse(undefined);
+        batch(() => {
+          setAppended(merged.appended);
+          setIdentitiesLate(true);
+          setResponse(merged.response);
+        });
+      } else {
+        setPendingResponse(undefined);
+        setAppended(new Set<string>());
+        setIdentitiesLate(false);
+        setResponse(finalResponse);
+      }
+      setDraftAnalysis(finalResponse.analysis);
+      const resultDataVersion = startedWithDiscovery ? await searchDataVersion() : dataVersion;
+      if (!isCurrent()) return;
+      if (!everywhere)
+        void saveSearch(cacheIdentity(trimmed, specialty), resultDataVersion, finalResponse);
+      if (recordHistory || options.autoRecord) {
+        appendSearchHistory(rawQuery, props.scope, finalResponse, specialty, {
           auto: !recordHistory,
         });
+      }
+      // One word is a name (a trade name finds its substance card through an alias, not a title),
+      // and so is a query some result's title carries: neither is a question for the model.
       if (
-        !coreIsBaseOnly() &&
-        generation === searchGeneration &&
-        (options.reloadContextDocuments || contextDocuments().length === 0)
+        scopeMode === 'auto' &&
+        (trimmed.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) > 1 &&
+        !finalResponse.groups.some(
+          (group) =>
+            titleNamesWords(group.title, trimmed) ||
+            (aspect ? titleNamesWords(group.title, aspect.expandedTopic) : false),
+        )
       ) {
+        setSearchProgressText(
+          `Найдено ${finalResponse.groups.length} · добираем совпадения по смыслу…`,
+        );
+        void addMeaningResults(
+          core,
+          request,
+          generation,
+          trimmed,
+          specialty,
+          resultDataVersion,
+          everywhere,
+        );
+      }
+      if (options.reloadContextDocuments || contextDocuments().length === 0) {
         await loadContextDocuments(core, generation, trimmed);
       }
-      return;
-    }
-    if (generation !== searchGeneration) return;
-    let recordedEarly = false;
-    const rememberEarlySearch = (count: number): void => {
-      if (!(recordHistory || options.autoRecord) || recordedEarly) return;
-      recordedEarly = true;
-      appendSearchHistory(rawQuery, props.scope, count, specialty, { auto: !recordHistory });
-    };
-    const scope = props.scope;
-    if (startedWithDiscovery && (scope === 'all' || scope === 'guidelines') && !specialty) {
-      const isCurrent = () =>
-        generation === searchGeneration && searchableQuery(query()) === trimmed;
-      void readDiscoveryClinicalTitles(trimmed, isCurrent)
-        .then((documents) => {
-          if (isCurrent() && documents.length > 0 && retainedTitles().length === 0) {
-            setFirstTitles({ query: trimmed, scope, specialty, documents });
-            rememberEarlySearch(documents.length);
-          }
-        })
-        .catch((cause: unknown) => {
-          console.warn('Clinical titles could not be read ahead of full search.', cause);
+    } catch (cause: unknown) {
+      console.warn('Search execution failed.', cause);
+      if (!isCurrent()) return;
+      if (props.core && props.core !== core && !options.retriedAfterSwap) {
+        void executeSearch(rawQuery, trimmed, recordHistory, {
+          ...options,
+          retriedAfterSwap: true,
         });
-    }
-    const shown = response();
-    const refreshOfShown = shown?.analysis.originalQuery === trimmed && !shown.partial;
-    // Search normalizes its own input; writing the trimmed text back into the field deleted the
-    // space or newline the doctor had just typed mid-sentence.
-    if (refreshOfShown) setRefreshing(true);
-    else if (!shown?.partial) setLoading(true);
-    setError(undefined);
-    if (!refreshOfShown) setContext(undefined);
-
-    performance.mark('minimed:search:core-start');
-    // Performance log: the core's search time and the section searched (never the words).
-    const endSearchSpan = perfSpan('search.core', { scope: props.scope });
-    // Text results first: the meaning model (119 MB, seconds to load on a phone) joins only a
-    // query that no result names — a drug typed by its name never waits for it.
-    const scopeMode = searchModeForScope(props.scope);
-    const request = {
-      query: trimmed,
-      analysisMode: props.scope === 'diagnosis' ? ('clinical' as const) : ('lookup' as const),
-      filters: props.filters ?? {},
-      limit: 20,
-      includeSuggestions: SHOW_SEARCH_SUGGESTIONS && props.scope === 'diagnosis',
-      ...(everywhere ? { sourceNames: false } : {}),
-    };
-    const isCurrent = () => generation === searchGeneration && searchableQuery(query()) === trimmed;
-    let quickShown = shown?.partial && shown.analysis.originalQuery === trimmed ? shown : undefined;
-    const showEarly = (value: SearchResponse): void => {
-      if (quickShown || refreshOfShown || value.groups.length === 0) return;
-      quickShown = orderQuickAnswer({ ...value, partial: true }, trimmed);
-      batch(() => {
-        setIdentitiesLate(false);
-        setAppended(new Set<string>());
-        setPendingResponse(undefined);
-        setResponse(quickShown);
-        setDraftAnalysis(value.analysis);
-        setLoading(false);
-        setRefinePending(true);
-      });
-      rememberEarlySearch(quickShown.groups.length);
-      if (!everywhere) void saveSearch(cacheIdentity(trimmed, specialty), dataVersion, quickShown);
-      perfMark('search.quick', { groups: value.groups.length });
-    };
-    if (quickShown) setRefinePending(true);
-
-    const preferred =
-      !refreshOfShown &&
-      !quickShown &&
-      !everywhere &&
-      !specialty &&
-      !startedWithDiscovery &&
-      props.scope === 'all' &&
-      core instanceof ScopedMedicalCore
-        ? inferSearchScope(classifyMedicalQueryIntent(trimmed))
-        : undefined;
-    if (preferred && core instanceof ScopedMedicalCore) {
-      const scoped = core.forScope(preferred);
-      let first = await scoped.search({ ...request, mode: 'lexical', quick: true });
-      if (!isCurrent()) return;
-      if (first.ok && first.value.partial && scopedSearchFoundNothing(first.value)) {
-        // The full scoped pass includes local spelling correction and aliases.
-        first = await scoped.search({ ...request, mode: 'lexical' });
-        if (!isCurrent()) return;
+        return;
       }
-      if (first.ok) showEarly(first.value);
-    }
-
-    // Discovery and cached partial answers keep the top rows while the full library is ranked.
-    let result = await core.search(
-      quickShown ? { ...request, mode: 'lexical' } : { ...request, mode: 'lexical', quick: true },
-    );
-    if (result.ok && result.value.partial) {
-      if (!isCurrent()) return;
-      showEarly(result.value);
-      result = await core.search({ ...request, mode: 'lexical' });
-    }
-    if (isCurrent()) setRefinePending(false);
-    performance.mark('minimed:search:core');
-    // Where the time went inside the core: its own total, the query model and the text branches.
-    endSearchSpan(
-      result.ok
-        ? {
-            ok: true,
-            coreMs: result.value.elapsedMs,
-            mode: result.value.modeUsed,
-            semantic: result.value.diagnostics.semantic.status,
-            semanticMs: result.value.diagnostics.semantic.elapsedMs,
-            semanticHits: result.value.diagnostics.semantic.candidateCount,
-            branches: result.value.diagnostics.branches.length,
-            branchMs: result.value.diagnostics.branches.reduce(
-              (total, branch) => total + branch.elapsedMs,
-              0,
-            ),
-            slowestBranchMs: result.value.diagnostics.branches.reduce(
-              (slowest, branch) => Math.max(slowest, branch.elapsedMs),
-              0,
-            ),
-            groups: result.value.groups.length,
-            // The size of the query, never its words.
-            words: trimmed.match(/[\p{L}\p{N}]+/gu)?.length ?? 0,
-            chars: trimmed.length,
-          }
-        : { ok: false },
-    );
-
-    if (generation !== searchGeneration || searchableQuery(query()) !== trimmed) return;
-    // A section that found nothing: the same words over all sources, before the list is shown, so
-    // the empty state never flashes (one loading state).
-    const widened = result.ok ? await searchOtherSectionsFor(trimmed, result.value) : undefined;
-    if (generation !== searchGeneration || searchableQuery(query()) !== trimmed) return;
-    setFallbackResult(widened);
-    setLoading(false);
-    setRefreshing(false);
-    if (!result.ok) {
-      if (props.core !== core) return;
-      setError(result.error.message);
-      return;
-    }
-
-    lastSearchedQuery = trimmed;
-    // A refresh after installed content changed never swaps the list under the reader: an
-    // identical outcome is applied silently, a different one is offered. Any other search of the
-    // query on screen (a return to the page, a retyped query) is applied at once, so «Обновить»
-    // never appears without a reason the reader can name.
-    const current = response();
-    if (
-      refreshOfShown &&
-      !recordHistory &&
-      !options.apply &&
-      options.reloadContextDocuments &&
-      current &&
-      !sameSearchOutcome(current, result.value)
-    ) {
-      setPendingResponse(result.value);
-    } else if (quickShown && response() === quickShown) {
-      // The quick answer is on screen: the full one never reshuffles it, its other results follow.
-      const merged = appendRefinedResponse(quickShown, result.value);
-      setPendingResponse(undefined);
-      batch(() => {
-        setAppended(merged.appended);
-        setIdentitiesLate(true);
-        setResponse(merged.response);
-      });
-    } else {
-      setPendingResponse(undefined);
-      setAppended(new Set<string>());
-      setIdentitiesLate(false);
-      setResponse(result.value);
-    }
-    setDraftAnalysis(result.value.analysis);
-    const resultDataVersion = startedWithDiscovery ? await searchDataVersion() : dataVersion;
-    if (generation !== searchGeneration || searchableQuery(query()) !== trimmed) return;
-    if (!everywhere)
-      void saveSearch(cacheIdentity(trimmed, specialty), resultDataVersion, result.value);
-    if (recordHistory || options.autoRecord) {
-      appendSearchHistory(rawQuery, props.scope, result.value, specialty, { auto: !recordHistory });
-    }
-    // One word is a name (a trade name finds its substance card through an alias, not a title),
-    // and so is a query some result's title carries: neither is a question for the model.
-    if (
-      scopeMode === 'auto' &&
-      (trimmed.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) > 1 &&
-      !result.value.groups.some((group) => titleNamesWords(group.title, trimmed))
-    ) {
-      void addMeaningResults(
-        core,
-        request,
-        generation,
-        trimmed,
-        specialty,
-        resultDataVersion,
-        everywhere,
-      );
-    }
-    if (options.reloadContextDocuments || contextDocuments().length === 0) {
-      await loadContextDocuments(core, generation, trimmed);
+      if (recordHistory || options.autoRecord) {
+        appendSearchHistory(rawQuery, props.scope, 0, specialty, { auto: !recordHistory });
+      }
+      setError('Не удалось выполнить поиск. Попробуйте ещё раз.');
+      setSearchProgressText(undefined);
+    } finally {
+      if (isCurrent()) {
+        setLoading(false);
+        setRefreshing(false);
+        setRefinePending(false);
+      }
     }
   }
 
@@ -1874,34 +2029,57 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   ): Promise<void> {
     setMeaningPending(true);
     const endSpan = perfSpan('search.meaning', { scope: props.scope });
-    const result = await core.search({ ...request, mode: 'auto' });
-    endSpan(
-      result.ok
-        ? {
-            ok: true,
-            mode: result.value.modeUsed,
-            semantic: result.value.diagnostics.semantic.status,
-            semanticMs: result.value.diagnostics.semantic.elapsedMs,
-          }
-        : { ok: false },
-    );
-    if (generation !== searchGeneration || searchableQuery(query()) !== trimmed) return;
-    setMeaningPending(false);
-    if (!result.ok || result.value.modeUsed === 'lexical') return;
-    const shown = response();
-    if (shown && sameSearchOutcome(shown, result.value)) return;
-    if (!shown) {
-      setResponse(result.value);
-    } else {
-      // Found by meaning: added under the text results, which stay where they are.
-      const merged = appendRefinedResponse(shown, result.value, appended());
-      batch(() => {
-        setAppended(merged.appended);
-        setResponse(merged.response);
-      });
+    try {
+      const result = await core.search({ ...request, mode: 'auto' });
+      endSpan(
+        result.ok
+          ? {
+              ok: true,
+              mode: result.value.modeUsed,
+              semantic: result.value.diagnostics.semantic.status,
+              semanticMs: result.value.diagnostics.semantic.elapsedMs,
+            }
+          : { ok: false },
+      );
+      if (generation !== searchGeneration || searchableQuery(query()) !== trimmed) return;
+      if (!result.ok || result.value.modeUsed === 'lexical') {
+        const count = response()?.groups.length ?? 0;
+        setSearchProgressText(
+          `Найдено ${count} ${pluralRu(count, 'документ', 'документа', 'документов')}`,
+        );
+        return;
+      }
+      const shown = response();
+      if (shown && sameSearchOutcome(shown, result.value)) {
+        setSearchProgressText(
+          `Найдено ${shown.groups.length} ${pluralRu(shown.groups.length, 'документ', 'документа', 'документов')}`,
+        );
+        return;
+      }
+      if (!shown) {
+        setResponse(result.value);
+      } else {
+        // Found by meaning: added under the text results, which stay where they are.
+        const merged = appendRefinedResponse(shown, result.value, appended());
+        batch(() => {
+          setAppended(merged.appended);
+          setResponse(merged.response);
+        });
+      }
+      const total = response()?.groups.length ?? result.value.groups.length;
+      setSearchProgressText(
+        `Найдено ${total} ${pluralRu(total, 'документ', 'документа', 'документов')} (с учётом смысла)`,
+      );
+      setDraftAnalysis(result.value.analysis);
+      if (!everywhere)
+        void saveSearch(cacheIdentity(trimmed, specialty), dataVersion, result.value);
+    } catch (cause: unknown) {
+      console.warn('Semantic search enrichment failed.', cause);
+    } finally {
+      if (generation === searchGeneration && searchableQuery(query()) === trimmed) {
+        setMeaningPending(false);
+      }
     }
-    setDraftAnalysis(result.value.analysis);
-    if (!everywhere) void saveSearch(cacheIdentity(trimmed, specialty), dataVersion, result.value);
   }
 
   /**
@@ -1919,7 +2097,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       allSourcesCore: config.core,
       request: {
         query: trimmed,
-        mode: searchModeForScope('all'),
+        mode: 'lexical',
         analysisMode: 'lookup',
         filters: {},
         limit: 20,
@@ -2374,24 +2552,14 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             />
           </Show>
 
-          {/* Holds the analysis row's place from the first keystroke, so the results slot below does
-            not drop when the analysis arrives. */}
-          <Show when={props.scope === 'diagnosis' && !activeAnalysis() && analysisLoading()}>
-            <section class="query-index query-index--content-sized" aria-hidden="true">
-              <div class="analysis-details query-index__details">
-                <div class="analysis-details__summary query-index__summary">
-                  <span class="query-index__summary-main">
-                    <span class="query-index__badge">Детали</span>
-                    <span class="query-index__text query-index__text--pending">
-                      Распознано 0 полей · показать детали
-                    </span>
-                  </span>
-                </div>
-              </div>
-            </section>
-          </Show>
-
-          <Show when={props.scope === 'diagnosis' && activeAnalysis()}>
+          <Show
+            when={
+              props.scope === 'diagnosis' &&
+              ((activeAnalysis()?.facts.length ?? 0) > 0 || response() || aspectQuery())
+                ? activeAnalysis()
+                : undefined
+            }
+          >
             {(analysis) => (
               <section class="query-index query-index--content-sized" aria-label="Разбор запроса">
                 <Show when={SHOW_SEARCH_SUGGESTIONS && analysis().suggestions.length > 0}>
@@ -2431,18 +2599,23 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                 <details class="analysis-details query-index__details">
                   <summary class="analysis-details__summary query-index__summary">
                     <span class="query-index__summary-main">
-                      <span class="query-index__badge">Детали</span>
+                      <AppGlyph name="sliders-horizontal" class="query-index__summary-icon" />
                       <span class="query-index__text">
                         {analysisLoading()
                           ? 'Обновляем разбор…'
-                          : `Распознано ${analysis().facts.length} ${pluralRu(
-                              analysis().facts.length,
-                              'поле',
-                              'поля',
-                              'полей',
-                            )} · показать детали`}
+                          : analysis().facts.length > 0
+                            ? `Распознано ${analysis().facts.length} ${pluralRu(
+                                analysis().facts.length,
+                                'параметр',
+                                'параметра',
+                                'параметров',
+                              )}`
+                            : aspectQuery()?.aspectLabel
+                              ? `Детали разбора · ${aspectQuery()?.aspectLabel ?? ''}`
+                              : 'Детали разбора'}
                       </span>
                     </span>
+                    <AppGlyph name="caret-down" class="query-index__summary-chevron" />
                   </summary>
                   <Show when={response()}>
                     {(searchResponse) => (
@@ -2558,9 +2731,18 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             <ClinicalAnalysisNote
               stage={clinicalStage({
                 analysing: analysisLoading(),
-                searching: loading(),
+                searching: loading() || refinePending() || meaningPending(),
                 refreshing: refreshing(),
               })}
+              progressText={searchProgressText()}
+              aspectLabel={aspectQuery()?.aspectLabel}
+              audienceLabel={aspectQuery()?.audienceLabel}
+              specialtySummary={
+                specialtyProfiles().length > 0
+                  ? `Профиль: ${specialtyProfileSummary(specialtyProfiles())}`
+                  : undefined
+              }
+              autoEnabled={props.autoRazborActive}
             />
           </Show>
 

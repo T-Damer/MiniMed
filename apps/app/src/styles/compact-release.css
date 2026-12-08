@@ -444,7 +444,7 @@
    left and thin clinical-reasoning capsule + circular submit button on the right. */
 .search-workspace-main .query-sheet {
   border: 1px solid color-mix(in srgb, var(--theme-border) 88%, var(--theme-accent) 12%);
-  border-radius: 1.35rem;
+  border-radius: var(--radius-search-field, 1.5rem);
   background: var(--theme-search-surface);
   box-shadow: 0 0.45rem 1.35rem rgb(36 30 20 / 12%);
   overflow: hidden;
@@ -489,7 +489,7 @@
   min-width: 2.15rem;
   min-height: 2.15rem;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-search-submit, 999px);
 }
 
 .search-workspace-main .query-mode-actions {
@@ -1149,7 +1149,7 @@ html.reader-outline-open .app-shell {
   place-items: center;
   padding: 0;
   border: 1px solid var(--theme-floating-border);
-  border-radius: 999px;
+  border-radius: var(--radius-header-icon, 999px);
   color: var(--theme-floating-text);
   background: var(--theme-floating-surface);
   box-shadow:

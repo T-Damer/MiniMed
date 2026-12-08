@@ -22,6 +22,7 @@
 }
 
 .header-actions__button {
+  border-radius: var(--radius-header-button, 999px);
   transition:
     transform var(--motion-fast, 120ms) var(--motion-ease, ease),
     background-color var(--theme-motion-control, 140ms ease-out),
@@ -52,7 +53,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-header-more, 999px);
   color: var(--theme-text);
   background: var(--theme-surface-raised);
   box-shadow:

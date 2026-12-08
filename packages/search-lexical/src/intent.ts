@@ -108,6 +108,12 @@ const MEDICAL_SIGNALS: readonly IntentSignal<MedicalBaseIntent>[] = [
   },
   {
     intent: 'treatment',
+    pattern: /(?:антибиотик[а-я]*|антибактериальн[а-я]*)\s+(?:при|для)/u,
+    weight: 4.8,
+    label: 'антибактериальная терапия',
+  },
+  {
+    intent: 'treatment',
     pattern: /(?:помощ[ьи]\s+при|что\s+делать\s+при|обработать\s+(?:ран|ожог|ссадин))/u,
     weight: 4.2,
     label: 'практическая помощь',
@@ -159,7 +165,8 @@ const MEDICAL_SIGNALS: readonly IntentSignal<MedicalBaseIntent>[] = [
   },
   {
     intent: 'diagnosis',
-    pattern: /(?:диагноз|дифференциальн|что\s+это|на\s+что\s+похож|причин[а-я]*\s+симптом)/u,
+    pattern:
+      /(?:диагноз|дифференциальн|критери[йяеию][а-я]*|что\s+это|на\s+что\s+похож|причин[а-я]*\s+симптом)/u,
     weight: 4.5,
     label: 'прямой диагностический вопрос',
   },
@@ -179,7 +186,7 @@ const MEDICAL_SIGNALS: readonly IntentSignal<MedicalBaseIntent>[] = [
   {
     intent: 'disease-reference',
     pattern:
-      /(?:что\s+такое|классификац|степен[ьи]\s+тяжест|прогноз|осложнен|течени[ея]\s+болезн)/u,
+      /(?:что\s+такое|классификац|патогенез|этиологи|степен[ьи]\s+тяжест|прогноз|осложнен|течени[ея]\s+болезн)/u,
     weight: 3.8,
     label: 'справка о заболевании',
   },

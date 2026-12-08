@@ -6,7 +6,7 @@
   min-height: var(--ui-button-height, 2.75rem);
   padding: var(--ui-button-padding-block, 0.6rem) var(--ui-button-padding-inline, 0.85rem);
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-button, 999px);
   color: var(--theme-text);
   background: var(--theme-surface-raised);
   font: inherit;
@@ -94,6 +94,7 @@
   min-height: var(--ui-icon-button-size, 2.75rem);
   aspect-ratio: 1;
   padding: 0;
+  border-radius: var(--radius-button-icon, 999px);
 }
 
 .ui-button:disabled {

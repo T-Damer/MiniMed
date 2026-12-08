@@ -150,6 +150,7 @@
 }
 
 .search-history-panel--reveal .search-history-panel__list {
+  direction: ltr;
   gap: 0.45rem;
 }
 
@@ -169,8 +170,10 @@
 }
 
 .search-history-panel--reveal .search-history-panel-body {
+  direction: rtl;
   overscroll-behavior: contain;
   padding-top: 0.75rem;
+  padding-inline-start: 0.35rem;
   height: 100%;
   box-sizing: border-box;
   scrollbar-color: var(--history-reveal-muted) transparent;
@@ -178,6 +181,7 @@
 }
 
 .search-history-panel--reveal .search-history-panel-empty {
+  direction: ltr;
   display: grid;
   min-height: 100%;
   box-sizing: border-box;

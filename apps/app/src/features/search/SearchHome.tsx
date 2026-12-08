@@ -59,6 +59,7 @@ import { SpecialtyProfilePicker } from '@/features/onboarding/SpecialtyProfilePi
 import { PRESCRIPTION_TOOL } from '@/features/prescription/prescription-tool';
 import { LazyDefinitionReferencePanel } from '@/features/reference/LazyDefinitionReferencePanel';
 import { ClinicalAnalysisEmptyCard } from '@/features/search/ClinicalAnalysisNote';
+import { shouldAutoEnableRazbor } from '@/features/search/clinical-aspect-query';
 import { sameDocumentList } from '@/features/search/document-list';
 import { homeDocumentOrder } from '@/features/search/homeDocumentOrder';
 import { prepareNavigationDocuments } from '@/features/search/navigation-documents';
@@ -992,6 +993,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   );
   /** The source the clinical-analysis switch returns to when it is turned off. */
   const [sourceScope, setSourceScope] = createSignal<SearchScope>('all');
+  const [autoRazborActive, setAutoRazborActive] = createSignal(false);
+  let manualRazborDismissedQuery = '';
   const clinicalAnalysis = () => scope() === 'diagnosis';
   /**
    * The chosen section (or its subsection) names the empty field's pill once it scrolled away, so
@@ -1008,11 +1011,43 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   const setClinicalAnalysis = (on: boolean): void => {
     if (on === clinicalAnalysis()) return;
     if (on && !allowSection('diagnosis')) return;
+    if (on) {
+      manualRazborDismissedQuery = '';
+      setAutoRazborActive(false);
+    } else {
+      manualRazborDismissedQuery = catalogQuery().trim();
+      setAutoRazborActive(false);
+    }
     batch(() => {
       if (on) setSourceScope(scope());
       setScope(on ? 'diagnosis' : sourceScope());
     });
   };
+  createEffect(() => {
+    const trimmed = catalogQuery().trim();
+    if (!trimmed) {
+      manualRazborDismissedQuery = '';
+      if (autoRazborActive() && scope() === 'diagnosis') {
+        setAutoRazborActive(false);
+        setScope(sourceScope());
+      }
+      return;
+    }
+    if (trimmed === manualRazborDismissedQuery) return;
+    const currentScope = scope();
+    if (
+      (currentScope === 'all' || currentScope === 'guidelines') &&
+      !specialty() &&
+      shouldAutoEnableRazbor(trimmed) &&
+      allowSection('diagnosis')
+    ) {
+      batch(() => {
+        setSourceScope(currentScope);
+        setAutoRazborActive(true);
+        setScope('diagnosis');
+      });
+    }
+  });
   /** A section (or one of its groups) is open: the back arrow resets the section filter. */
   const sectionOpen = () => scope() !== 'diagnosis' && (scope() !== 'all' || Boolean(specialty()));
   /**
@@ -1464,6 +1499,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           referenceCore={props.baseCore}
           onContentChanged={props.onContentChanged}
           scope={scope()}
+          autoRazborActive={autoRazborActive()}
           searchAllowed={scope() === 'personal' || props.baseCore !== undefined}
           searchPending={
             props.coreStatus !== undefined &&

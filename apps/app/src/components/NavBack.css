@@ -14,7 +14,7 @@
   min-height: var(--ui-icon-button-size, 2.75rem);
   padding: 0;
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-header-back, 999px);
   color: var(--theme-text);
   background: var(--theme-surface-raised);
   box-shadow:

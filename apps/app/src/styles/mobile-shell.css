@@ -576,13 +576,11 @@ body {
 }
 
 .analysis-details__summary {
-  padding: 0.625rem 0.75rem;
-  color: var(--theme-text-muted);
+  padding: 0.625rem 0.85rem;
+  color: var(--theme-text);
   cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: var(--type-micro);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
+  font-weight: 600;
   list-style: none;
 }
 

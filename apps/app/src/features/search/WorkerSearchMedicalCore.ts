@@ -142,7 +142,21 @@ export class WorkerSearchMedicalCore implements MedicalCore {
     if (!this.worker) return Promise.reject(new Error('Web Worker недоступен.'));
     const id = ++this.requestId;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (!this.pending.delete(id)) return;
+        this.disableWorker();
+        reject(new Error('Фоновый поиск не ответил вовремя.'));
+      }, 30_000);
+      this.pending.set(id, {
+        resolve: (result) => {
+          clearTimeout(timer);
+          resolve(result);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      });
       this.worker?.postMessage({
         ...message,
         id,
@@ -192,27 +206,27 @@ export class WorkerSearchMedicalCore implements MedicalCore {
   public async analyzeQuery(
     request: AnalyzeQueryRequest,
   ): Promise<Result<QueryAnalysis, LocalMedError>> {
-    return this.withInstalled(async (core) => {
-      if (core !== this.base) return core.analyzeQuery(request);
-      if (!(await this.canUseWorker())) return this.base.analyzeQuery(request);
-      try {
-        return (await this.request({ method: 'analyzeQuery', request })) as Result<
-          QueryAnalysis,
-          LocalMedError
-        >;
-      } catch {
-        return this.base.analyzeQuery(request);
-      }
-    });
+    // Query analysis is pure text parsing: never block it behind attaching installed SQLite packs.
+    const current = this.currentCore?.();
+    const target = current && current !== this ? current : this.base;
+    if (target !== this.base) return target.analyzeQuery(request);
+    if (!(await this.canUseWorker())) return this.base.analyzeQuery(request);
+    try {
+      return (await this.request({ method: 'analyzeQuery', request })) as Result<
+        QueryAnalysis,
+        LocalMedError
+      >;
+    } catch {
+      return this.base.analyzeQuery(request);
+    }
   }
 
   public async search(request: SearchRequest): Promise<Result<SearchResponse, LocalMedError>> {
-    const result =
-      request.quick && request.analysisMode === 'lookup'
-        ? await this.searchOnce(request)
-        : await this.withInstalled((core) =>
-            core === this.base ? this.searchOnce(request) : core.search(request),
-          );
+    const result = request.quick
+      ? await this.searchOnce(request)
+      : await this.withInstalled((core) =>
+          core === this.base ? this.searchOnce(request) : core.search(request),
+        );
     return rememberSearchedDocuments(result);
   }
 

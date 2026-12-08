@@ -85,39 +85,82 @@ export function ClinicalAnalysisEmptyCard(): JSX.Element {
  */
 export function ClinicalAnalysisNote(props: {
   readonly stage?: ClinicalStage | undefined;
+  readonly progressText?: string | undefined;
+  readonly aspectLabel?: string | undefined;
+  readonly audienceLabel?: string | undefined;
+  readonly specialtySummary?: string | undefined;
+  readonly autoEnabled?: boolean | undefined;
 }): JSX.Element {
   const [helpOpen, setHelpOpen] = createSignal(false);
+  const statusLine = () =>
+    props.progressText ?? (props.stage ? CLINICAL_STAGE_LABEL[props.stage] : undefined);
+  const hasMetaChips = () =>
+    Boolean(
+      props.aspectLabel || props.audienceLabel || props.specialtySummary || props.autoEnabled,
+    );
   return (
     <aside
       class="clinical-analysis-note"
+      classList={{ 'clinical-analysis-note--with-meta': hasMetaChips() }}
       aria-label="О клиническом разборе"
       aria-busy={props.stage !== undefined}
     >
-      <AppGlyph name="brain-fill" class="clinical-analysis-note__icon" />
-      <span class="clinical-analysis-note__label">Клинический разбор</span>
-      <span class="clinical-analysis-note__stage" role="status">
-        <Show when={props.stage} keyed>
-          {(stage) => (
-            <span class="clinical-analysis-note__stage-text">{CLINICAL_STAGE_LABEL[stage]}</span>
-          )}
-        </Show>
-      </span>
-      <SheetPopover
-        open={helpOpen()}
-        onOpenChange={setHelpOpen}
-        title="Клинический разбор"
-        placement="bottom-end"
-        triggerClass="clinical-analysis-note__help"
-        triggerLabel="О клиническом разборе"
-        triggerTitle="О клиническом разборе"
-        trigger="?"
-        contentClass="clinical-analysis-note__sheet"
-      >
-        <p class="clinical-analysis-note__text">
-          Читает случай, описанный свободным текстом: выделяет симптомы, факты и отрицания и ищет
-          рекомендации по смыслу. В выдаче — исходные документы.
-        </p>
-      </SheetPopover>
+      <div class="clinical-analysis-note__row">
+        <AppGlyph name="brain-fill" class="clinical-analysis-note__icon" />
+        <span class="clinical-analysis-note__label">Клинический разбор</span>
+        <span class="clinical-analysis-note__stage" role="status">
+          <Show when={statusLine()} keyed>
+            {(line) => <span class="clinical-analysis-note__stage-text">{line}</span>}
+          </Show>
+        </span>
+        <SheetPopover
+          open={helpOpen()}
+          onOpenChange={setHelpOpen}
+          title="Клинический разбор"
+          placement="bottom-end"
+          triggerClass="clinical-analysis-note__help"
+          triggerLabel="О клиническом разборе"
+          triggerTitle="О клиническом разборе"
+          trigger="?"
+          contentClass="clinical-analysis-note__sheet"
+        >
+          <p class="clinical-analysis-note__text">
+            Выделяет клинический аспект (симптомы, критерии, лечение, классификацию, патогенез),
+            возраст пациента и профиль специальностей, подбирая нужные разделы клинических
+            рекомендаций и справочников.
+          </p>
+        </SheetPopover>
+      </div>
+      <Show when={hasMetaChips()}>
+        <div class="clinical-analysis-note__chips">
+          <Show when={props.autoEnabled}>
+            <span class="clinical-analysis-note__chip clinical-analysis-note__chip--auto">
+              Авто
+            </span>
+          </Show>
+          <Show when={props.aspectLabel}>
+            {(label) => (
+              <span class="clinical-analysis-note__chip clinical-analysis-note__chip--aspect">
+                {label()}
+              </span>
+            )}
+          </Show>
+          <Show when={props.audienceLabel}>
+            {(label) => (
+              <span class="clinical-analysis-note__chip clinical-analysis-note__chip--audience">
+                {label()}
+              </span>
+            )}
+          </Show>
+          <Show when={props.specialtySummary}>
+            {(summary) => (
+              <span class="clinical-analysis-note__chip clinical-analysis-note__chip--profile">
+                {summary()}
+              </span>
+            )}
+          </Show>
+        </div>
+      </Show>
       <span
         class="clinical-analysis-note__progress"
         classList={{ 'clinical-analysis-note__progress--running': props.stage !== undefined }}
