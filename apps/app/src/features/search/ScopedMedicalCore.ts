@@ -47,7 +47,6 @@ import {
   type SourceNameIntent,
   sourceCatalogOfSliced,
 } from '@/features/search/source-names';
-import { WorkerSearchMedicalCore } from '@/features/search/WorkerSearchMedicalCore';
 
 export type { SearchScope };
 export type SearchAudience = 'children' | 'adults';
@@ -830,11 +829,9 @@ export class ScopedMedicalCore implements MedicalCore {
   public async search(request: SearchRequest): Promise<Result<SearchResponse, LocalMedError>> {
     if (
       request.quick &&
-      request.analysisMode === 'lookup' &&
-      this.scope === 'all' &&
+      (this.scope === 'all' || this.scope === 'diagnosis') &&
       !this.includedDocumentIds &&
-      this.base instanceof WorkerSearchMedicalCore &&
-      this.base.isDiscoveryOnly
+      request.sourceNames !== true
     ) {
       const result = await this.base.search(request);
       if (!result.ok) return result;

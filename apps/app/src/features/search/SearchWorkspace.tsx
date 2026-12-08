@@ -1,6 +1,7 @@
 import { Popover } from '@kobalte/core/popover';
 import type {
   ChunkContext,
+  CompiledKrBriefing,
   LocalMedError,
   MedicalCore,
   MedicalDocumentSummary,
@@ -55,6 +56,7 @@ import {
 } from '@/features/calculators/calculator-registry';
 import { getCalculatorSchema } from '@/features/calculators/calculator-schema-catalog';
 import type { AvailableCalculatorDefinition } from '@/features/calculators/calculator-types';
+import { loadKrBriefing, peekKrBriefing } from '@/features/clinical/kr-briefings-load';
 import { ComparisonSuggestionCard } from '@/features/drug-comparison/ComparisonSuggestionCard';
 import { parseComparisonQuery } from '@/features/drug-comparison/comparison-query';
 import { InteractionSuggestionCard } from '@/features/drug-interactions/InteractionSuggestionCard';
@@ -76,6 +78,8 @@ import { loadedModuleCatalog, loadModuleCatalog } from '@/features/modules/modul
 import { getContentModuleRuntime } from '@/features/modules/module-runtime-service';
 import { PersonalNoteMatches } from '@/features/notes/PersonalNoteMatches';
 import { DoseCard } from '@/features/prescription/DoseCard';
+import type { DoseIndex } from '@/features/prescription/dose-index';
+import { loadDoseIndex } from '@/features/prescription/dose-load';
 import { parseDoseQuery } from '@/features/prescription/dose-query';
 import { titleNamesWords } from '@/features/reader-dictionary/selection-term';
 import { appendRefinedResponse, orderQuickAnswer } from '@/features/search/append-refined';
@@ -104,7 +108,14 @@ import {
   splitResultSections,
 } from '@/features/search/condition-clusters';
 import { DrugClassCard } from '@/features/search/DrugClassCard';
+import { DrugSituationCard } from '@/features/search/DrugSituationCard';
 import { readDiscoveryClinicalTitles } from '@/features/search/discovery-clinical-titles';
+import { parseDrugSituationQuery } from '@/features/search/drug-situation-query';
+import {
+  extractKrAspectBrief,
+  type KrAspectBriefSnippet,
+  krOfficialIdFromDocumentId,
+} from '@/features/search/kr-aspect-brief';
 import {
   documentMatchesSearchScope,
   inferSearchScope,
@@ -149,7 +160,10 @@ import {
   scopedSearchFoundNothing,
   searchOtherSections,
 } from '@/features/search/search-scope-fallback';
-import { narrowSearchResponseForScope } from '@/features/search/search-scope-switch';
+import {
+  narrowSearchResponseForScope,
+  resolveScopeSwitchQuery,
+} from '@/features/search/search-scope-switch';
 import { RESULT_TYPE_VISUALS, resultTypeVisual } from '@/features/search/searchResultKindVisuals';
 import { prepareTitleIndex, readyTitleIndex, type TitleIndex } from '@/features/search/title-index';
 import { SemanticModelOffer } from '@/features/semantic/SemanticModelOffer';
@@ -1098,6 +1112,114 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     if (!hasExcerptContext(excerpt)) return undefined;
     return excerpt.length > 600 ? `${excerpt.slice(0, 600).replace(/\s+\S*$/u, '')}…` : excerpt;
   };
+  // Lazily loaded dose index used to recognize «<drug> <clinical situation>» queries (e.g.
+  // «Диазепам судорожный припадок») immediately on the main search screen.
+  const [doseIndex, setDoseIndex] = createSignal<DoseIndex | undefined>(undefined);
+  let doseIndexLoading = false;
+  createEffect(() => {
+    const trimmed = searchableQuery(query());
+    if (
+      doseIndex() ||
+      doseIndexLoading ||
+      props.scope === 'personal' ||
+      props.scope === 'legal' ||
+      (trimmed.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) < 2
+    ) {
+      return;
+    }
+    doseIndexLoading = true;
+    void loadDoseIndex()
+      .then((loaded) => setDoseIndex(loaded))
+      .catch(() => {
+        doseIndexLoading = false;
+      });
+  });
+  const drugSituationQuery = createMemo(() => {
+    const index = doseIndex();
+    if (
+      !index ||
+      (props.scope !== 'all' && props.scope !== 'medications' && props.scope !== 'diagnosis')
+    ) {
+      return null;
+    }
+    const trimmed = searchableQuery(query());
+    if (!trimmed) return null;
+    if (
+      parseInteractionQuery(trimmed) ||
+      parseComparisonQuery(trimmed) ||
+      parseDoseQuery(trimmed) ||
+      parseSafetyQuery(trimmed)
+    ) {
+      return null;
+    }
+    return parseDrugSituationQuery(trimmed, index);
+  });
+
+  // Per-document КР briefings (~15 KB each) hydrated non-blockingly for top КР hits when the
+  // clinician asks for a specific aspect (e.g. «Лечение шизофрении» → «Шизофрения · Лечение»).
+  const [krBriefings, setKrBriefings] = createSignal<ReadonlyMap<string, CompiledKrBriefing>>(
+    new Map(),
+  );
+  const krOfficialIdOf = (group: SearchResultGroup): string | null =>
+    krOfficialIdFromDocumentId(
+      group.targetDocumentId ?? group.documentId,
+      contextDocumentsById().get(group.documentId)?.metadata,
+    );
+  createEffect(() => {
+    const aspect = aspectQuery();
+    if (!aspect || aspect.isCalculatorRequest) return;
+    const topGroups = resultSections()
+      .named.slice(0, 4)
+      .map((cluster) => cluster.lead);
+    const officialIds = topGroups
+      .map(krOfficialIdOf)
+      .filter((id): id is string => id !== null)
+      .slice(0, 3);
+    if (officialIds.length === 0) return;
+    const known = untrack(krBriefings);
+    const missing: string[] = [];
+    const syncHits = new Map<string, CompiledKrBriefing>();
+    for (const officialId of officialIds) {
+      if (known.has(officialId)) continue;
+      const cached = peekKrBriefing(officialId);
+      if (cached) syncHits.set(officialId, cached);
+      else missing.push(officialId);
+    }
+    if (syncHits.size > 0) {
+      setKrBriefings((previous) => {
+        const next = new Map(previous);
+        for (const [id, briefing] of syncHits) next.set(id, briefing);
+        return next;
+      });
+    }
+    if (missing.length === 0) return;
+    let active = true;
+    onCleanup(() => {
+      active = false;
+    });
+    for (const officialId of missing) {
+      void loadKrBriefing(officialId)
+        .then((briefing) => {
+          if (!active || !briefing) return;
+          setKrBriefings((previous) => {
+            if (previous.has(officialId)) return previous;
+            const next = new Map(previous);
+            next.set(officialId, briefing);
+            return next;
+          });
+        })
+        .catch(() => undefined);
+    }
+  });
+  const krBriefForGroup = (group: SearchResultGroup): KrAspectBriefSnippet | undefined => {
+    const aspect = aspectQuery();
+    if (!aspect || aspect.isCalculatorRequest) return undefined;
+    const officialId = krOfficialIdOf(group);
+    if (!officialId) return undefined;
+    const briefing = krBriefings().get(officialId) ?? peekKrBriefing(officialId);
+    return briefing ? (extractKrAspectBrief(briefing, aspect.aspect) ?? undefined) : undefined;
+  };
+
   const clusterCard = (cluster: ResultCluster, inText = false): JSX.Element => (
     <SearchResultGroupCard
       group={cluster.lead}
@@ -1114,6 +1236,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       }
       onOpenDocument={openDocumentInArchive}
       sources={sourcesOf(cluster)}
+      krBrief={inText ? undefined : krBriefForGroup(cluster.lead)}
       inText={inText}
       loadContext={inText ? loadExcerptContext : undefined}
     />
@@ -1308,9 +1431,17 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       const carried = carryQuery;
       carryQuery = false;
       const keepActiveQuery = carried || searchableQuery(previousQuery).length >= 2;
-      const nextQuery = keepActiveQuery
-        ? previousQuery
-        : (saved?.query ?? (clinicalToggle ? previousQuery : (urlQuery ?? '')));
+      const nextQuery = resolveScopeSwitchQuery({
+        previousQuery,
+        keepActiveQuery,
+        clinicalToggle,
+        savedQuery: saved?.query,
+        urlQuery,
+      });
+      if (clinicalToggle && !nextQuery.trim()) {
+        sectionState.delete(scopeKey);
+        sectionState.delete(previousKey);
+      }
       const savedMatchesNextQuery =
         !props.catalogOnly &&
         saved &&
@@ -1344,7 +1475,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       // Opening a section from the list and returning to it is a page change: SearchHome keeps the
       // list's scroll and starts the section at the top, so only the other switches restore here.
       const pageChange = !clinicalToggle && (previousScope === 'all' || props.scope === 'all');
-      if (!pageChange)
+      if (!pageChange && !clinicalToggle)
         requestAnimationFrame(() =>
           window.scrollTo({
             top: saved?.scrollTop ?? 0,
@@ -1379,12 +1510,16 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const replay = event as CustomEvent<SearchReplayDetail>;
     const replayQuery = replay.detail?.entry.query;
     if (!replayQuery?.trim() || replay.detail.entry.scope !== props.scope) return;
+    if (searchTimer) clearTimeout(searchTimer);
     updateQuery(replayQuery, false);
-    // A history entry asks its query again. The versioned result cache answers at once when the
-    // installed data is the data the earlier answer was made with, and the search runs otherwise.
+    // A history entry asks its query again. Passing `apply: true` ensures an explicit history
+    // switch is never dropped behind an earlier in-flight search.
     requestAnimationFrame(() => {
       if (textarea) resizeField(textarea);
-      void runSearch(replayQuery, false, { specialty: replay.detail.entry.specialty });
+      void runSearch(replayQuery, false, {
+        specialty: replay.detail.entry.specialty,
+        apply: true,
+      });
     });
   };
 
@@ -1711,6 +1846,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         ? `${knownDocCount.toLocaleString('ru-RU')} ${pluralRu(knownDocCount, 'источник', 'источника', 'источников')}`
         : 'источники';
     const aspect = parseClinicalAspectQuery(trimmed);
+    const activeDoseIndex = doseIndex();
+    const drugSituation =
+      !aspect && activeDoseIndex ? parseDrugSituationQuery(trimmed, activeDoseIndex) : null;
     const queryForCore = aspect?.searchQuery ?? trimmed;
     const alignAspectResponse = (
       value: SearchResponse,
@@ -1756,6 +1894,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     let refreshOfShown = false;
     let scopeMode: SearchRequest['mode'] = 'lexical';
     let request: Omit<SearchRequest, 'mode'> | undefined;
+    let endSearchSpan:
+      | ((fields?: Readonly<Record<string, string | number | boolean>>) => void)
+      | undefined;
 
     try {
       startedWithDiscovery = coreIsBaseOnly();
@@ -1820,7 +1961,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
 
       performance.mark('minimed:search:core-start');
       // Performance log: the core's search time and the section searched (never the words).
-      const endSearchSpan = perfSpan('search.core', { scope: props.scope });
+      endSearchSpan = perfSpan('search.core', { scope: props.scope });
       // Text results first: the meaning model (119 MB, seconds to load on a phone) joins only a
       // query that no result names — a drug typed by its name never waits for it.
       scopeMode = searchModeForScope(props.scope);
@@ -1895,10 +2036,44 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         );
         result = await core.search({ ...request, mode: 'lexical' });
       }
+      // When a clinician searches «<drug> <clinical situation>» (e.g. «Диазепам судорожный
+      // припадок») and the strict multi-word query misses the drug itself, merge the drug's own
+      // lookup hits to the front so the substance and its instructions are always reachable.
+      if (result.ok && drugSituation && isCurrent()) {
+        const drugIds = new Set([`esklp.mnn.${drugSituation.slug}`, ...drugSituation.documentIds]);
+        const hasDrug = result.value.groups.some(
+          (group) =>
+            drugIds.has(group.documentId) ||
+            (group.targetDocumentId ? drugIds.has(group.targetDocumentId) : false),
+        );
+        if (!hasDrug) {
+          const drugResult = await core.search({
+            ...request,
+            query: drugSituation.drugLabel,
+            analysisMode: 'lookup',
+            mode: 'lexical',
+            limit: 6,
+          });
+          if (drugResult.ok && drugResult.value.groups.length > 0 && isCurrent()) {
+            const seenIds = new Set(drugResult.value.groups.map((group) => group.documentId));
+            result = {
+              ok: true,
+              value: {
+                ...result.value,
+                groups: [
+                  ...drugResult.value.groups,
+                  ...result.value.groups.filter((group) => !seenIds.has(group.documentId)),
+                ].slice(0, 20),
+                analysis: { ...result.value.analysis, originalQuery: trimmed },
+              },
+            };
+          }
+        }
+      }
       if (isCurrent()) setRefinePending(false);
       performance.mark('minimed:search:core');
       // Where the time went inside the core: its own total, the query model and the text branches.
-      endSearchSpan(
+      endSearchSpan?.(
         result.ok
           ? {
               ok: true,
@@ -1923,6 +2098,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             }
           : { ok: false },
       );
+      endSearchSpan = undefined;
 
       if (!isCurrent()) return;
       // A section that found nothing: the same words over all sources, before the list is shown, so
@@ -2055,6 +2231,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       setError('Не удалось выполнить поиск. Попробуйте ещё раз.');
       setSearchProgressText(undefined);
     } finally {
+      endSearchSpan?.({ cancelled: true });
       if (isCurrent()) {
         setLoading(false);
         setRefreshing(false);
@@ -2265,15 +2442,25 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     if (searchTimer) clearTimeout(searchTimer);
     lastSearchedQuery = '';
     lastAnalyzedQuery = '';
-    setQuery('');
-    setDraftAnalysis(undefined);
-    setResponse(undefined);
-    setPendingResponse(undefined);
-    setRefreshing(false);
-    setContext(undefined);
-    setError(undefined);
-    setLoading(false);
-    setSearchQueued(false);
+    sectionState.delete(activeScopeKey);
+    batch(() => {
+      setQuery('');
+      setTitleQuery('');
+      setFirstTitles(undefined);
+      setDraftAnalysis(undefined);
+      setResponse(undefined);
+      setFallbackResult(undefined);
+      setPendingResponse(undefined);
+      setAppended(new Set<string>());
+      setRefreshing(false);
+      setRefinePending(false);
+      setMeaningPending(false);
+      setSearchProgressText(undefined);
+      setContext(undefined);
+      setError(undefined);
+      setLoading(false);
+      setSearchQueued(false);
+    });
     requestAnimationFrame(() => {
       if (!textarea) return;
       resizeField(textarea);
@@ -2893,6 +3080,24 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             class="search-results-slot"
             data-testid={props.scope !== 'personal' && response() ? 'search-results' : undefined}
           >
+            <Show
+              when={(() => {
+                if (props.scope === 'personal') return undefined;
+                const matchedQuery = drugSituationQuery();
+                const loadedIndex = doseIndex();
+                return matchedQuery && loadedIndex
+                  ? { query: matchedQuery, index: loadedIndex }
+                  : undefined;
+              })()}
+            >
+              {(matched) => (
+                <DrugSituationCard
+                  core={props.core ?? props.referenceCore}
+                  index={matched().index}
+                  query={matched().query}
+                />
+              )}
+            </Show>
             <Show when={retainedTitles().length > 0}>
               <div class="search-results-slot__titles" data-testid="search-instant-titles">
                 <ListGroup class="search-results-section">

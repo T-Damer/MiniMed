@@ -1329,8 +1329,17 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     const next = SEARCH_SECTIONS.some((section) => section.id === entry.scope)
       ? entry.scope
       : 'all';
-    setGroups({ ...groups(), [next]: entry.specialty });
-    setScope(next);
+    batch(() => {
+      if (next !== 'diagnosis') {
+        setAutoRazborActive(false);
+        setSourceScope(next);
+        manualRazborDismissedQuery = entry.query.trim();
+      } else {
+        manualRazborDismissedQuery = '';
+      }
+      setGroups({ ...groups(), [next]: entry.specialty });
+      setScope(next);
+    });
     replaySearch({ ...entry, scope: next });
   };
   // A reader's «Искать везде» (selection dictionary) searches its text across every source.

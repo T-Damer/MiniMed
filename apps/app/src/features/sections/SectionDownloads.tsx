@@ -1,8 +1,5 @@
 import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from 'solid-js';
 
-import { Portal } from 'solid-js/web';
-
-import { bottomTraySlots } from '@/app/AppBottomTray';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { ClinicalGlyph } from '@/components/ClinicalGlyph';
@@ -28,6 +25,7 @@ import {
   selectionTotalLabel,
 } from '@/features/sections/section-plan';
 import { type SectionDownload, useSectionDownload } from '@/features/sections/use-section-download';
+import { pluralRu } from '@/i18n/labels';
 
 import '@/features/sections/section-downloads.css';
 
@@ -54,6 +52,19 @@ export function SectionDownloads(props: {
           section.drugGroups.some((group) => group.modules.some(download.isInstalled))),
     ),
   );
+  const removablePlan = createMemo(() => download.removalPlan(removableSelection()));
+  const clearRemovableSelection = (): void => {
+    for (const section of removableSelection()) {
+      if (download.isSelected(section.id)) download.toggleSection(section.id);
+    }
+  };
+  const removeSelectionLabel = (): string => {
+    if (download.removingIds().size > 0) return 'Удаляем…';
+    const count = removableSelection().length;
+    const plan = removablePlan();
+    const size = plan.bytes > 0 ? ` · ${formatModuleBytes(plan.bytes)}` : '';
+    return `Удалить · ${count} ${pluralRu(count, 'раздел', 'раздела', 'разделов')}${size}`;
+  };
   const variant = () => props.variant ?? 'page';
   const availableSections = createMemo(() =>
     (download.sections() ?? []).filter(
@@ -172,14 +183,14 @@ export function SectionDownloads(props: {
                         {installedSections().length}
                       </span>
                     </h3>
-                    <Show when={download.removalPlan(removableSelection()).modules.length > 0}>
+                    <Show when={removableSelection().length > 0}>
                       <button
                         type="button"
-                        class="section-downloads__remove-inline"
+                        class="section-downloads__select-all"
                         disabled={download.removingIds().size > 0}
-                        onClick={() => setPendingRemoval(removableSelection())}
+                        onClick={clearRemovableSelection}
                       >
-                        Удалить выбранное ({removableSelection().length})
+                        Снять выбор
                       </button>
                     </Show>
                   </div>
@@ -194,24 +205,31 @@ export function SectionDownloads(props: {
           </Show>
         )}
       </Show>
-      <Show
-        when={
-          download.removalPlan(removableSelection()).modules.length > 0 ||
-          download.removingIds().size > 0
-        }
-      >
-        <Portal mount={bottomTraySlots() ?? document.body}>
+      <Show when={removablePlan().modules.length > 0 || download.removingIds().size > 0}>
+        <section
+          class="section-downloads__remove-bar"
+          classList={{ 'section-downloads__remove-bar--onboarding': variant() === 'onboarding' }}
+          aria-label="Удаление выбранных разделов"
+        >
           <Button
-            class="section-downloads__remove-selection"
-            classList={{ 'section-downloads__remove-selection--fixed': !bottomTraySlots() }}
-            variant="icon"
-            aria-label="Удалить выбранные разделы с устройства"
-            title="Удалить выбранное"
+            class="section-downloads__remove-action"
+            variant="secondary"
             disabled={download.removingIds().size > 0}
             icon={<AppGlyph name="trash" class="section-downloads__remove-glyph" />}
             onClick={() => setPendingRemoval(removableSelection())}
+          >
+            {removeSelectionLabel()}
+          </Button>
+          <Button
+            class="section-downloads__remove-clear"
+            variant="icon"
+            aria-label="Снять выбор удаляемых разделов"
+            title="Снять выбор"
+            disabled={download.removingIds().size > 0}
+            icon={<AppGlyph name="close" class="section-downloads__remove-clear-glyph" />}
+            onClick={clearRemovableSelection}
           />
-        </Portal>
+        </section>
       </Show>
       <ConfirmationDialog
         open={pendingRemoval().length > 0}

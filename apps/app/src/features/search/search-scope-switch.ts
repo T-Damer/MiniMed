@@ -71,3 +71,24 @@ export function narrowSearchResponseForScope(
     groups: matchingGroups,
   };
 }
+
+/**
+ * Resolves the search-field text when `scope` or `specialty` changes.
+ *
+ * Toggling Clinical Breakdown («Разбор») on or off is a mode switch over the *same* search field,
+ * never a separate section tab: it must always keep `previousQuery` (including an empty string when
+ * the doctor just cleared the field and auto-Razbor turned off), never resurrecting a stale saved
+ * query from `sectionState`.
+ */
+export function resolveScopeSwitchQuery(options: {
+  readonly previousQuery: string;
+  readonly keepActiveQuery: boolean;
+  readonly clinicalToggle: boolean;
+  readonly savedQuery: string | undefined;
+  readonly urlQuery: string | undefined;
+}): string {
+  if (options.clinicalToggle || options.keepActiveQuery) {
+    return options.previousQuery;
+  }
+  return options.savedQuery ?? options.urlQuery ?? '';
+}

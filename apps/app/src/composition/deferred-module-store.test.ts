@@ -275,4 +275,52 @@ describe('a large module mounted from kept facts', () => {
       vi.useRealTimers();
     }
   });
+
+  it('never deadlocks when multiple callers hit the same cold budgeted stores concurrently', async () => {
+    let liveWorkers = 0;
+    let peakLiveWorkers = 0;
+
+    const make = (key: string) =>
+      createDeferredModuleStore({
+        key,
+        facts: factsStore(),
+        kept: { health: HEALTH },
+        maxOpenStores: 2,
+        methods: new Set([...METHODS, 'listSearchDocuments']),
+        open: async () => {
+          liveWorkers += 1;
+          peakLiveWorkers = Math.max(peakLiveWorkers, liveWorkers);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          const backing = realStore();
+          backing.listNavigationDocuments = vi.fn(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            return [{ id: `${key}-nav` }] as never;
+          });
+          backing.search = vi.fn(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            return [{ chunk: { id: `${key}-hit` } }] as never;
+          });
+          backing.close = vi.fn(async () => {
+            liveWorkers -= 1;
+          });
+          return backing;
+        },
+      });
+
+    const stores = ['m1', 'm2', 'm3', 'm4', 'm5'].map(make);
+    // Simulate concurrent catalog listing + navigation + search across all 5 stores with cap=2.
+    const results = await Promise.all(
+      stores.flatMap((store) => [
+        store.listNavigationDocuments?.(),
+        store.listSearchDocuments?.(),
+        store.search({} as never),
+      ]),
+    );
+    expect(results).toHaveLength(15);
+    expect(peakLiveWorkers).toBeLessThanOrEqual(2);
+    expect(liveWorkers).toBeLessThanOrEqual(2);
+
+    await Promise.all(stores.map((store) => store.close()));
+    expect(liveWorkers).toBe(0);
+  });
 });

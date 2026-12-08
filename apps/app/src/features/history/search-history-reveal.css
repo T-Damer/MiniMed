@@ -172,11 +172,13 @@
 .search-history-panel--reveal .search-history-panel-body {
   direction: rtl;
   overscroll-behavior: contain;
-  padding-top: 0.75rem;
-  padding-inline-start: 0.35rem;
+  padding-block: 0.375rem 1.25rem;
+  padding-inline-start: 0.375rem;
+  padding-inline-end: 0.625rem;
   height: 100%;
   box-sizing: border-box;
   scrollbar-color: var(--history-reveal-muted) transparent;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
 
@@ -213,6 +215,10 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  padding-block: 0.375rem;
+  padding-inline-start: max(0.5rem, var(--safe-left, 0px));
+  padding-inline-end: 0.375rem;
+  box-sizing: border-box;
   --theme-scrollbar-thumb: var(--history-reveal-muted);
 }
 

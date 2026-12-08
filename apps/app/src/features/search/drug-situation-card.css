@@ -1,0 +1,169 @@
+.drug-situation-card {
+  display: grid;
+  gap: 0.625rem;
+  margin-block-end: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 28%, var(--theme-border));
+  border-radius: var(--theme-radius-card, 0.875rem);
+  background: color-mix(in srgb, var(--theme-accent) 5%, var(--theme-surface-raised));
+}
+
+.drug-situation-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.drug-situation-card__heading {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.drug-situation-card__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--theme-accent-text, var(--theme-accent));
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.drug-situation-card__icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+}
+
+.drug-situation-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.drug-situation-card__drug-chip {
+  padding: 0.14rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
+  border-radius: 999px;
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent-text, var(--theme-accent));
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.drug-situation-card__situation-chip {
+  padding: 0.14rem 0.55rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.drug-situation-card__items {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.drug-situation-card__item {
+  display: grid;
+  gap: 0.375rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--theme-border) 75%, transparent);
+}
+
+.drug-situation-card__item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.drug-situation-card__item-meta {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.drug-situation-card__item-title {
+  color: var(--theme-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.drug-situation-card__item-form {
+  color: var(--theme-text-muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.drug-situation-card__jump,
+.drug-situation-card__open-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--theme-surface);
+  color: var(--theme-accent-text, var(--theme-accent));
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.drug-situation-card__open-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: none;
+}
+
+.drug-situation-card__passages {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.drug-situation-card__passage {
+  margin: 0;
+  color: var(--theme-text);
+  font-size: 0.84rem;
+  line-height: 1.48;
+}
+
+.drug-situation-card__status,
+.drug-situation-card__fallback-note {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.drug-situation-card__fallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+@media (hover: hover) {
+  .drug-situation-card__drug-chip:hover,
+  .drug-situation-card__jump:hover,
+  .drug-situation-card__open-btn:hover {
+    border-color: var(--theme-accent);
+    background: var(--theme-accent-soft);
+  }
+}

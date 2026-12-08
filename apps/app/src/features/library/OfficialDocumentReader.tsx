@@ -317,14 +317,26 @@ const emptyFindState: DocumentFindResultState = {
 
 const NO_DOCUMENTS: readonly MedicalDocumentSummary[] = [];
 
+const KR_SECTION_ANCHOR_PREFIX = 'kr-section:';
+
+function resolveInitialAnchor(
+  sections: ReturnType<typeof visibleReaderSections>,
+  anchor: string | null | undefined,
+): string | null | undefined {
+  if (!anchor?.startsWith(KR_SECTION_ANCHOR_PREFIX)) return anchor;
+  const sourceTitle = anchor.slice(KR_SECTION_ANCHOR_PREFIX.length);
+  return findKrSchemeSection(sections, sourceTitle)?.anchor ?? anchor;
+}
+
 function sectionIndexForAnchor(
   sections: ReturnType<typeof visibleReaderSections>,
   anchor: string | null | undefined,
 ): number {
-  if (!anchor) return -1;
+  const resolved = resolveInitialAnchor(sections, anchor);
+  if (!resolved) return -1;
   return sections.findIndex(
     (section) =>
-      section.anchor === anchor || section.chunks.some((chunk) => chunk.anchor === anchor),
+      section.anchor === resolved || section.chunks.some((chunk) => chunk.anchor === resolved),
   );
 }
 
@@ -1434,9 +1446,10 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     }
     // The route mounts before its asynchronous document arrives. Scroll after the target renders,
     // once per document/anchor; later section batches must not reset the reader's position.
+    const resolvedAnchor = resolveInitialAnchor(orderedSections(), anchor);
     const frame = requestAnimationFrame(() => {
-      const target = anchor ? globalThis.document.getElementById(anchor) : null;
-      if (anchor && !target) return;
+      const target = resolvedAnchor ? globalThis.document.getElementById(resolvedAnchor) : null;
+      if (resolvedAnchor && !target) return;
       if (target) {
         target.scrollIntoView({ behavior: 'instant', block: 'start' });
         // The page below the anchor may not have mounted yet: the scroll then stops at the page

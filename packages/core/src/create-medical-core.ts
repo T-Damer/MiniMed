@@ -2230,21 +2230,17 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         analysis: plan.analysis,
         suggestions: plan.analysis.suggestions,
         groups: visibleGroups,
-        ...(options.discoveryOnly
-          ? {
-              matchedDocuments: visibleGroups.flatMap(({ documentId }) => {
-                const document = documents.get(documentId);
-                return document
-                  ? [
-                      {
-                        ...document,
-                        ageGroups: metadataStrings(document.metadata ?? {}, 'ageGroups'),
-                      },
-                    ]
-                  : [];
-              }),
-            }
-          : {}),
+        matchedDocuments: visibleGroups.flatMap(({ documentId }) => {
+          const document = documents.get(documentId);
+          return document
+            ? [
+                {
+                  ...document,
+                  ageGroups: metadataStrings(document.metadata ?? {}, 'ageGroups'),
+                },
+              ]
+            : [];
+        }),
         diagnostics: {
           ftsQuery: branchHits.map(({ diagnostics }) => diagnostics.ftsQuery).join(' || '),
           candidateCount: new Set(branchHits.flatMap(({ hits }) => hits.map((hit) => hit.chunk.id)))

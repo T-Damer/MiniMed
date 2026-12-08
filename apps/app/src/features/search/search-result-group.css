@@ -145,3 +145,111 @@
 .search-results-section {
   margin-block-end: 0.625rem;
 }
+
+/* Inline КР brief/scheme section preview surfaced on smart aspect queries («Шизофрения · Лечение»). */
+.result-group__brief {
+  padding: 0 0.75rem 0.625rem;
+}
+
+.result-group__brief-open {
+  display: grid;
+  width: 100%;
+  gap: 0.4rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 26%, var(--theme-border));
+  border-radius: 0.6875rem;
+  background: color-mix(in srgb, var(--theme-accent) 6%, var(--theme-surface));
+  color: var(--theme-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease);
+}
+
+.result-group__brief-open:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+
+.result-group__brief-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.5rem;
+}
+
+.result-group__brief-tag {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--theme-accent-text, var(--theme-accent));
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.result-group__brief-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+}
+
+.result-group__brief-heading {
+  overflow-wrap: anywhere;
+}
+
+.result-group__brief-section {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+
+.result-group__brief-arrow {
+  width: 0.78rem;
+  height: 0.78rem;
+  flex: none;
+}
+
+.result-group__brief-points {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-inline-start: 1rem;
+  color: var(--theme-text);
+  font-size: 0.8125rem;
+  line-height: 1.42;
+}
+
+.result-group__brief-point {
+  margin: 0;
+}
+
+.result-group__brief-drugs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.result-group__brief-drug {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--theme-surface-raised);
+  color: var(--theme-text-muted);
+  font-size: 0.74rem;
+  font-weight: 550;
+}
+
+@media (hover: hover) {
+  .result-group__brief-open:hover {
+    border-color: var(--theme-accent);
+    background: var(--theme-accent-soft);
+  }
+}

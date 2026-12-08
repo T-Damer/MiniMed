@@ -5,6 +5,7 @@ import { IcdText } from '@/components/IcdText';
 import { ListRow } from '@/components/ListRow';
 import { isIcd11DocumentId } from '@/features/icd11/icd11-document';
 import { AtcMatchBadge } from '@/features/medications/AtcMatchBadge';
+import type { KrAspectBriefSnippet } from '@/features/search/kr-aspect-brief';
 import { SearchResultFragment } from '@/features/search/SearchResultFragment';
 import {
   orderResultsForDisplay,
@@ -35,6 +36,7 @@ export function SearchResultGroupCard(props: {
   readonly source?: string | undefined;
   readonly onOpenDocument: (documentId: string, anchor?: string | null) => void;
   readonly sources?: readonly ResultSource[] | undefined;
+  readonly krBrief?: KrAspectBriefSnippet | undefined;
   readonly inText?: boolean | undefined;
   readonly loadContext?: ((result: SearchResult) => Promise<string | undefined>) | undefined;
 }): JSX.Element {
@@ -73,6 +75,44 @@ export function SearchResultGroupCard(props: {
             )}
           </For>
         </ul>
+      )}
+    </Show>
+  );
+  const krBriefBlock = (): JSX.Element => (
+    <Show when={props.krBrief}>
+      {(brief) => (
+        <div class="result-group__brief" data-testid="search-result-kr-brief">
+          <button
+            type="button"
+            class="result-group__brief-open"
+            onClick={() => props.onOpenDocument(props.group.documentId, brief().sectionAnchor)}
+          >
+            <span class="result-group__brief-head">
+              <span class="result-group__brief-tag">
+                <AppGlyph name="graph" class="result-group__brief-icon" />
+                <span class="result-group__brief-heading">{brief().heading}</span>
+              </span>
+              <span class="result-group__brief-section">
+                <span>{brief().sectionTitle}</span>
+                <AppGlyph name="arrow-right" class="result-group__brief-arrow" />
+              </span>
+            </span>
+            <Show when={brief().points.length > 0}>
+              <ul class="result-group__brief-points">
+                <For each={brief().points}>
+                  {(point) => <li class="result-group__brief-point">{point}</li>}
+                </For>
+              </ul>
+            </Show>
+            <Show when={brief().drugs.length > 0}>
+              <span class="result-group__brief-drugs">
+                <For each={brief().drugs}>
+                  {(drug) => <span class="result-group__brief-drug">{drug}</span>}
+                </For>
+              </span>
+            </Show>
+          </button>
+        </div>
       )}
     </Show>
   );
@@ -165,8 +205,11 @@ export function SearchResultGroupCard(props: {
               </Show>
             </Show>
           </div>
-        ) : props.sources?.length ? (
-          sources()
+        ) : props.krBrief || props.sources?.length ? (
+          <>
+            {krBriefBlock()}
+            {sources()}
+          </>
         ) : undefined
       }
     />

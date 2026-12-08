@@ -1,7 +1,10 @@
 import type { SearchResponse, SearchResult, SearchResultGroup } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { narrowSearchResponseForScope } from '@/features/search/search-scope-switch';
+import {
+  narrowSearchResponseForScope,
+  resolveScopeSwitchQuery,
+} from '@/features/search/search-scope-switch';
 
 function makeResult(documentId: string): SearchResult {
   return {
@@ -112,5 +115,43 @@ describe('narrowSearchResponseForScope', () => {
     const narrowed = narrowSearchResponseForScope(response, 'all', docs);
     expect(narrowed?.partial).toBe(true);
     expect(narrowed?.groups).toHaveLength(3);
+  });
+});
+
+describe('resolveScopeSwitchQuery', () => {
+  it('never resurrects a stale saved query when clearing in Razbor mode turns auto-Razbor off', () => {
+    expect(
+      resolveScopeSwitchQuery({
+        previousQuery: '',
+        keepActiveQuery: false,
+        clinicalToggle: true,
+        savedQuery: 'Лечение шизофрении',
+        urlQuery: 'Лечение шизофрении',
+      }),
+    ).toBe('');
+  });
+
+  it('keeps a 1-character or active query when toggling Razbor on or off', () => {
+    expect(
+      resolveScopeSwitchQuery({
+        previousQuery: 'Л',
+        keepActiveQuery: false,
+        clinicalToggle: true,
+        savedQuery: 'Лечение шизофрении',
+        urlQuery: undefined,
+      }),
+    ).toBe('Л');
+  });
+
+  it('restores saved section query when switching between separate sections with an empty field', () => {
+    expect(
+      resolveScopeSwitchQuery({
+        previousQuery: '',
+        keepActiveQuery: false,
+        clinicalToggle: false,
+        savedQuery: 'Цефтриаксон',
+        urlQuery: undefined,
+      }),
+    ).toBe('Цефтриаксон');
   });
 });

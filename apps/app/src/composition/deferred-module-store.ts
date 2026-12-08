@@ -92,9 +92,10 @@ function ensureBudgetConsumerRegistered(): void {
   });
 }
 
-function wakeBudgetWaiter(): void {
-  const next = budgetWaiters.shift();
-  next?.();
+function wakeAllBudgetWaiters(): void {
+  if (budgetWaiters.length === 0) return;
+  const waiters = budgetWaiters.splice(0, budgetWaiters.length);
+  for (const wake of waiters) wake();
 }
 
 function findIdleBudgetVictim(except: ActiveDeferredEntry): ActiveDeferredEntry | undefined {
@@ -140,6 +141,8 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
     options.idleCloseMs !== undefined && options.idleCloseMs > 0 ? options.idleCloseMs : undefined;
 
   let opened: Promise<MedicalStore> | undefined;
+  let opening: Promise<MedicalStore> | undefined;
+  const pendingListings = new Map<KeptListing, Promise<unknown>>();
   let documentIds: ReadonlySet<string> | undefined;
   let closed = false;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -163,16 +166,17 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
     lastUsedAt: 0,
     evicting: false,
     async evict(): Promise<void> {
-      if (this.evicting) return;
+      if (this.evicting || this.inFlight > 0) return;
       clearIdleTimer();
       const pending = opened;
       if (!pending) {
         activeBudgetedEntries.delete(this);
-        wakeBudgetWaiter();
+        wakeAllBudgetWaiters();
         return;
       }
       this.evicting = true;
       opened = undefined;
+      opening = undefined;
       try {
         const store = await pending;
         await store.close();
@@ -181,7 +185,7 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
       } finally {
         this.evicting = false;
         activeBudgetedEntries.delete(this);
-        wakeBudgetWaiter();
+        wakeAllBudgetWaiters();
       }
     },
   };
@@ -216,18 +220,22 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
   };
 
   /** The real store, opened and initialised once per live worker lifecycle. */
-  const real = async (): Promise<MedicalStore> => {
-    if (closed) throw new Error('The module store is closed.');
+  const real = (): Promise<MedicalStore> => {
+    if (closed) return Promise.reject(new Error('The module store is closed.'));
     clearIdleTimer();
-    if (!opened) {
+    if (opened) return opened;
+    if (opening) return opening;
+    // Only one caller per cold store acquires a budget slot and opens the worker; concurrent
+    // callers for the same store await `opening` instead of entering `budgetWaiters` (where a
+    // second waiter holding `inFlight > 0` could prevent eviction and deadlock the entire budget).
+    const start = (async (): Promise<MedicalStore> => {
       await acquireBudgetSlot();
       if (closed) {
         activeBudgetedEntries.delete(budgetEntry);
-        wakeBudgetWaiter();
+        wakeAllBudgetWaiters();
         throw new Error('The module store is closed.');
       }
-    }
-    if (!opened) {
+      if (opened) return opened;
       waiting.delete(real);
       const pending = options.open().then(async (store) => {
         try {
@@ -243,17 +251,25 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
         }
       });
       opened = pending;
-      pending.catch(() => {
+      try {
+        return await pending;
+      } catch (cause) {
         // The file did not open: what was kept about it is not trusted at the next start.
         options.facts.save(options.key, {});
         if (opened === pending) opened = undefined;
         if (maxOpenStores !== undefined) {
           activeBudgetedEntries.delete(budgetEntry);
-          wakeBudgetWaiter();
+          wakeAllBudgetWaiters();
         }
-      });
-    }
-    return opened;
+        throw cause;
+      }
+    })();
+    opening = start;
+    const clearOpening = (): void => {
+      if (opening === start) opening = undefined;
+    };
+    void start.then(clearOpening, clearOpening);
+    return start;
   };
 
   const withRealStore = async <T>(run: (store: MedicalStore) => Promise<T>): Promise<T> => {
@@ -266,7 +282,7 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
       budgetEntry.inFlight = Math.max(0, budgetEntry.inFlight - 1);
       budgetEntry.lastUsedAt = Date.now();
       if (budgetEntry.inFlight === 0) {
-        if (budgetWaiters.length > 0) wakeBudgetWaiter();
+        if (budgetWaiters.length > 0) wakeAllBudgetWaiters();
         else scheduleIdleClose();
       }
     }
@@ -316,18 +332,33 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
           waiting.delete(real);
           const pending = opened;
           opened = undefined;
+          opening = undefined;
+          pendingListings.clear();
           try {
             if (pending) await (await pending).close();
           } finally {
             activeBudgetedEntries.delete(budgetEntry);
-            wakeBudgetWaiter();
+            wakeAllBudgetWaiters();
           }
         };
       }
       if (isKeptListing(property)) {
         return async (): Promise<unknown> => {
           if (property in kept.listings && !closed) return kept.listings[property];
-          return withRealStore(async (store) => {
+          if (
+            property === 'listSearchDocuments' &&
+            'listNavigationDocuments' in kept.listings &&
+            !closed
+          ) {
+            return kept.listings['listNavigationDocuments'];
+          }
+          const existing =
+            pendingListings.get(property) ??
+            (property === 'listSearchDocuments'
+              ? pendingListings.get('listNavigationDocuments')
+              : undefined);
+          if (existing) return existing;
+          const run = withRealStore(async (store) => {
             const method = store[property] as (() => Promise<unknown>) | undefined;
             // An optional listing the store does not have: the caller's own fallback applies.
             if (typeof method !== 'function') throw new Error(`The store has no ${property}.`);
@@ -336,6 +367,12 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
             remember();
             return answer;
           });
+          pendingListings.set(property, run);
+          const clearPending = (): void => {
+            if (pendingListings.get(property) === run) pendingListings.delete(property);
+          };
+          void run.then(clearPending, clearPending);
+          return run;
         };
       }
       return async (...args: unknown[]): Promise<unknown> => {

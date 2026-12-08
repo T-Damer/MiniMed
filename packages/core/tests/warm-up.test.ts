@@ -376,12 +376,13 @@ describe('a quick first answer (SearchRequest.quick)', () => {
     }
   });
 
-  it('never answers a clinical analysis quickly', async () => {
+  it('streams a partial quick answer for cold clinical analysis before indexes are ready', async () => {
     const core = createCore();
     try {
       const clinical = await core.search({ ...request, analysisMode: 'clinical', quick: true });
       if (!clinical.ok) throw new Error(clinical.error.message);
-      expect(clinical.value.partial).toBeUndefined();
+      expect(clinical.value.partial).toBe(true);
+      expect(clinical.value.groups.length).toBeGreaterThan(0);
     } finally {
       await core.close();
     }

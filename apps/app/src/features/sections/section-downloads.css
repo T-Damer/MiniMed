@@ -90,32 +90,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.section-downloads__select-all,
-.section-downloads__remove-inline {
+.section-downloads__select-all {
   padding: 0.25rem 0.55rem;
   border: 0;
   border-radius: 999px;
   background: transparent;
+  color: var(--theme-accent-text, var(--theme-accent));
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
 }
 
-.section-downloads__select-all {
-  color: var(--theme-accent-text, var(--theme-accent));
-}
-
-.section-downloads__remove-inline {
-  color: var(--theme-danger);
-}
-
 @media (hover: hover) {
   .section-downloads__select-all:hover {
     background: var(--theme-accent-soft);
-  }
-
-  .section-downloads__remove-inline:hover {
-    background: color-mix(in srgb, var(--theme-danger) 12%, transparent);
   }
 }
 
@@ -195,23 +183,62 @@
   outline: 2px solid var(--theme-surface);
 }
 
-.ui-button.section-downloads__remove-selection {
-  flex: none;
-  border-radius: 50%;
-  color: var(--theme-danger);
-  background: var(--theme-surface);
+.section-downloads__remove-bar {
+  position: sticky;
+  z-index: 3;
+  bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.5rem);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--theme-danger) 32%, var(--theme-border));
+  border-radius: var(--theme-radius-card, 0.875rem);
+  background: color-mix(in srgb, var(--theme-surface-raised) 96%, transparent);
+  box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--theme-text) 14%, transparent);
+  -webkit-backdrop-filter: blur(0.625rem);
+  backdrop-filter: blur(0.625rem);
 }
 
-.ui-button.section-downloads__remove-selection--fixed {
-  position: fixed;
-  z-index: var(--z-scroll-top, 45);
-  left: max(0.75rem, var(--safe-left, 0px));
-  bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem);
+.platform-android .section-downloads__remove-bar {
+  background: var(--theme-surface-raised);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.section-downloads__remove-bar--onboarding {
+  bottom: 0.5rem;
+}
+
+.ui-button.section-downloads__remove-action {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.625rem;
+  border-color: color-mix(in srgb, var(--theme-danger) 42%, var(--theme-border));
+  background: color-mix(in srgb, var(--theme-danger) 10%, var(--theme-surface));
+  color: var(--theme-danger);
+  font-weight: 650;
+}
+
+.ui-button.section-downloads__remove-clear {
+  flex: none;
+  color: var(--theme-text-muted);
 }
 
 .section-downloads__remove-glyph {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.section-downloads__remove-clear-glyph {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (hover: hover) {
+  .ui-button.section-downloads__remove-action:hover:not(:disabled) {
+    border-color: var(--theme-danger);
+    background: color-mix(in srgb, var(--theme-danger) 16%, var(--theme-surface));
+  }
 }
 
 .section-downloads__glyph {
