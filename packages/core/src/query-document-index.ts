@@ -256,19 +256,23 @@ export class QueryDocumentIndex {
         const due = slice();
         if (due) await due;
       }
-      this.linkedProducts ??= new Map(
-        [...products].map(([substance, linked]) => [
+      const linkedMap = new Map<string, string[]>();
+      for (const [substance, linked] of products) {
+        linkedMap.set(
           substance,
           linked
             .toSorted(
               (left, right) =>
                 Number(right.sourceType === 'official_drug_instruction') -
                   Number(left.sourceType === 'official_drug_instruction') ||
-                left.id.localeCompare(right.id),
+                (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
             )
             .map((document) => document.id),
-        ]),
-      );
+        );
+        const due = slice();
+        if (due) await due;
+      }
+      this.linkedProducts ??= linkedMap;
     }
     if (!this.pointersByTarget) {
       const pointers = new Map<string, string[]>();

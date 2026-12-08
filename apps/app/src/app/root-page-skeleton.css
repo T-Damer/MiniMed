@@ -1,15 +1,23 @@
 .root-page-skeleton {
+  position: relative;
   display: grid;
+  min-height: calc(100dvh - var(--shell-top-inset));
+  align-content: start;
   gap: 1rem;
   padding: calc(var(--safe-top) - var(--shell-top-inset) + 0.875rem) clamp(0.75rem, 4vw, 1.125rem)
     calc(5rem + var(--nav-safe-bottom));
+  /* Paint the dark hero top band and matching route sheet on frame 0 while the lazy tab chunk
+     mounts, preventing a headerless bright flash on first visit. */
+  background:
+    linear-gradient(180deg, var(--page-hero-band, var(--shell-bar, #47453f)) 0 100%) 0 0 / 100%
+    calc(var(--safe-top) - var(--shell-top-inset) + 5.75rem) no-repeat,
+    var(--folder-light, var(--route-desk-gradient));
 }
 
 /* The feed placeholder paints the same full-height surface as the loaded tab. */
 .root-page-skeleton--news {
   min-height: calc(100dvh - var(--shell-top-inset));
   align-content: start;
-  background: var(--route-desk-gradient);
 }
 
 .root-page-skeleton__header,

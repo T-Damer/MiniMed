@@ -69,6 +69,25 @@ body {
   --shell-top-inset: 0px;
 }
 
+/* On native shells and full-bleed phone viewports, match the backdrop under every view to the
+   dark hero top band and the route sheet below it so an unmounted header or lazy swap never
+   flashes bright `--desk` behind the header area. */
+.app-shell--native:not(.app-shell--booting):not(.app-shell--medical-image) {
+  background:
+    linear-gradient(180deg, var(--page-hero-band, var(--shell-bar, #47453f)) 0 100%) 0 0 / 100%
+    calc(var(--safe-top) + 6.25rem) no-repeat,
+    var(--folder-light, var(--desk));
+}
+
+@media (max-width: 1040px) {
+  .app-shell:not(.app-shell--booting):not(.app-shell--medical-image) {
+    background:
+      linear-gradient(180deg, var(--page-hero-band, var(--shell-bar, #47453f)) 0 100%) 0 0 / 100%
+      calc(var(--safe-top) + 6.25rem) no-repeat,
+      var(--folder-light, var(--desk));
+  }
+}
+
 @media (display-mode: standalone), (display-mode: fullscreen) {
   .app-shell {
     --shell-top-inset: 0px;

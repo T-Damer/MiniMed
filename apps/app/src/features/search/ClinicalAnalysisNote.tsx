@@ -78,10 +78,11 @@ export function ClinicalAnalysisEmptyCard(): JSX.Element {
 }
 
 /**
- * «Клинический разбор» above the results while the mode is on: one quiet line, the explanation of
- * what the mode does sits behind its «?» button instead of in the page. While the pass runs, the
- * row says which stage it is in and a thin bar moves along its bottom edge: progress in place,
- * never a spinner of its own.
+ * Compact status bar for Clinical Breakdown:
+ * - Before a query is entered (empty mode): one quiet row with the «?» explanation.
+ * - While searching/refining (`stage !== undefined`): live stage + progress bar + active chips.
+ * - Once search finishes (`hideWhenIdle && stage === undefined`): hidden automatically so results
+ *   start right below the compact «Детали разбора» row without stacked status boxes.
  */
 export function ClinicalAnalysisNote(props: {
   readonly stage?: ClinicalStage | undefined;
@@ -90,82 +91,91 @@ export function ClinicalAnalysisNote(props: {
   readonly audienceLabel?: string | undefined;
   readonly specialtySummary?: string | undefined;
   readonly autoEnabled?: boolean | undefined;
+  /** Hide the note once the search pass completes and results are on screen. */
+  readonly hideWhenIdle?: boolean | undefined;
 }): JSX.Element {
   const [helpOpen, setHelpOpen] = createSignal(false);
+  const running = () => props.stage !== undefined;
+  const visible = () => running() || !props.hideWhenIdle;
   const statusLine = () =>
-    props.progressText ?? (props.stage ? CLINICAL_STAGE_LABEL[props.stage] : undefined);
+    running()
+      ? (props.progressText ?? (props.stage ? CLINICAL_STAGE_LABEL[props.stage] : undefined))
+      : undefined;
   const hasMetaChips = () =>
+    running() &&
     Boolean(
       props.aspectLabel || props.audienceLabel || props.specialtySummary || props.autoEnabled,
     );
   return (
-    <aside
-      class="clinical-analysis-note"
-      classList={{ 'clinical-analysis-note--with-meta': hasMetaChips() }}
-      aria-label="О клиническом разборе"
-      aria-busy={props.stage !== undefined}
-    >
-      <div class="clinical-analysis-note__row">
-        <AppGlyph name="brain-fill" class="clinical-analysis-note__icon" />
-        <span class="clinical-analysis-note__label">Клинический разбор</span>
-        <span class="clinical-analysis-note__stage" role="status">
-          <Show when={statusLine()} keyed>
-            {(line) => <span class="clinical-analysis-note__stage-text">{line}</span>}
-          </Show>
-        </span>
-        <SheetPopover
-          open={helpOpen()}
-          onOpenChange={setHelpOpen}
-          title="Клинический разбор"
-          placement="bottom-end"
-          triggerClass="clinical-analysis-note__help"
-          triggerLabel="О клиническом разборе"
-          triggerTitle="О клиническом разборе"
-          trigger="?"
-          contentClass="clinical-analysis-note__sheet"
-        >
-          <p class="clinical-analysis-note__text">
-            Выделяет клинический аспект (симптомы, критерии, лечение, классификацию, патогенез),
-            возраст пациента и профиль специальностей, подбирая нужные разделы клинических
-            рекомендаций и справочников.
-          </p>
-        </SheetPopover>
-      </div>
-      <Show when={hasMetaChips()}>
-        <div class="clinical-analysis-note__chips">
-          <Show when={props.autoEnabled}>
-            <span class="clinical-analysis-note__chip clinical-analysis-note__chip--auto">
-              Авто
-            </span>
-          </Show>
-          <Show when={props.aspectLabel}>
-            {(label) => (
-              <span class="clinical-analysis-note__chip clinical-analysis-note__chip--aspect">
-                {label()}
-              </span>
-            )}
-          </Show>
-          <Show when={props.audienceLabel}>
-            {(label) => (
-              <span class="clinical-analysis-note__chip clinical-analysis-note__chip--audience">
-                {label()}
-              </span>
-            )}
-          </Show>
-          <Show when={props.specialtySummary}>
-            {(summary) => (
-              <span class="clinical-analysis-note__chip clinical-analysis-note__chip--profile">
-                {summary()}
-              </span>
-            )}
-          </Show>
+    <Show when={visible()}>
+      <aside
+        class="clinical-analysis-note"
+        classList={{ 'clinical-analysis-note--with-meta': hasMetaChips() }}
+        aria-label="О клиническом разборе"
+        aria-busy={running()}
+      >
+        <div class="clinical-analysis-note__row">
+          <AppGlyph name="brain-fill" class="clinical-analysis-note__icon" />
+          <span class="clinical-analysis-note__label">Клинический разбор</span>
+          <span class="clinical-analysis-note__stage" role="status">
+            <Show when={statusLine()} keyed>
+              {(line) => <span class="clinical-analysis-note__stage-text">{line}</span>}
+            </Show>
+          </span>
+          <SheetPopover
+            open={helpOpen()}
+            onOpenChange={setHelpOpen}
+            title="Клинический разбор"
+            placement="bottom-end"
+            triggerClass="clinical-analysis-note__help"
+            triggerLabel="О клиническом разборе"
+            triggerTitle="О клиническом разборе"
+            trigger="?"
+            contentClass="clinical-analysis-note__sheet"
+          >
+            <p class="clinical-analysis-note__text">
+              Выделяет клинический аспект (симптомы, критерии, лечение, классификацию, патогенез),
+              возраст пациента и подходящие профили специальностей, подбирая исходные документы и
+              нужные разделы клинических рекомендаций.
+            </p>
+          </SheetPopover>
         </div>
-      </Show>
-      <span
-        class="clinical-analysis-note__progress"
-        classList={{ 'clinical-analysis-note__progress--running': props.stage !== undefined }}
-        aria-hidden="true"
-      />
-    </aside>
+        <Show when={hasMetaChips()}>
+          <div class="clinical-analysis-note__chips">
+            <Show when={props.autoEnabled}>
+              <span class="clinical-analysis-note__chip clinical-analysis-note__chip--auto">
+                Авто
+              </span>
+            </Show>
+            <Show when={props.aspectLabel}>
+              {(label) => (
+                <span class="clinical-analysis-note__chip clinical-analysis-note__chip--aspect">
+                  {label()}
+                </span>
+              )}
+            </Show>
+            <Show when={props.audienceLabel}>
+              {(label) => (
+                <span class="clinical-analysis-note__chip clinical-analysis-note__chip--audience">
+                  {label()}
+                </span>
+              )}
+            </Show>
+            <Show when={props.specialtySummary}>
+              {(summary) => (
+                <span class="clinical-analysis-note__chip clinical-analysis-note__chip--profile">
+                  {summary()}
+                </span>
+              )}
+            </Show>
+          </div>
+        </Show>
+        <span
+          class="clinical-analysis-note__progress"
+          classList={{ 'clinical-analysis-note__progress--running': running() }}
+          aria-hidden="true"
+        />
+      </aside>
+    </Show>
   );
 }

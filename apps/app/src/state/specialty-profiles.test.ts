@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_HOME_HUB_ORDER,
+  inferSpecialtyProfilesFromQuery,
+  inferSpecialtyProfilesFromResults,
   normalizeSpecialtyProfiles,
   rankAssessmentSpecialtiesByProfile,
   rankCalculatorSectionsByProfile,
@@ -99,6 +101,69 @@ describe('specialty profiles', () => {
         'minimed.clinical.cardiology-vascular.ru',
       ]).map((group) => group.documentId),
     ).toEqual(['doc.exact', 'doc.cardio']);
+  });
+
+  it('keeps exact-title schizophrenia guidelines above unrelated pediatric comorbidity hits', () => {
+    const docs = new Map<string, MedicalDocumentSummary>([
+      [
+        'kr.schiz.adult',
+        {
+          ...makeSummary('kr.schiz.adult', ['psychiatry', 'addiction-medicine']),
+          title: 'Шизофрения',
+        },
+      ],
+      [
+        'kr.schiz.child',
+        {
+          ...makeSummary('kr.schiz.child', ['psychiatry', 'child-psychiatry', 'pediatrics']),
+          title: 'Шизофрения',
+        },
+      ],
+      [
+        'kr.nafld.child',
+        {
+          ...makeSummary('kr.nafld.child', ['pediatrics', 'gastroenterology']),
+          title: 'Метаболически ассоциированная жировая болезнь печени у детей',
+        },
+      ],
+      [
+        'kr.scrotum.child',
+        {
+          ...makeSummary('kr.scrotum.child', ['pediatrics', 'urology']),
+          title: 'Острые заболевания и травмы органов мошонки и полового члена у детей',
+        },
+      ],
+    ]);
+    const groups: SearchResultGroup[] = [
+      { ...makeGroup('kr.schiz.adult', 1.0), title: 'Шизофрения' },
+      { ...makeGroup('kr.schiz.child', 1.0), title: 'Шизофрения' },
+      {
+        ...makeGroup('kr.nafld.child', 1.15),
+        title: 'Метаболически ассоциированная жировая болезнь печени у детей',
+      },
+      {
+        ...makeGroup('kr.scrotum.child', 1.14),
+        title: 'Острые заболевания и травмы органов мошонки и полового члена у детей',
+      },
+    ];
+    const ranked = rankSearchGroupsByProfile(
+      groups,
+      docs,
+      ['minimed.clinical.pediatrics-general.ru'],
+      'шизофрения',
+    );
+    expect(ranked.slice(0, 2).map((group) => group.documentId)).toEqual([
+      'kr.schiz.child',
+      'kr.schiz.adult',
+    ]);
+    expect(inferSpecialtyProfilesFromQuery('Лечение шизофрении')).toEqual([
+      'minimed.clinical.psychiatry-addiction.ru',
+      'minimed.clinical.pediatrics-general.ru',
+    ]);
+    expect(inferSpecialtyProfilesFromResults(groups, docs, 'шизофрения')).toEqual([
+      'minimed.clinical.psychiatry-addiction.ru',
+      'minimed.clinical.pediatrics-general.ru',
+    ]);
   });
 
   it('ranks home hub cards, calculator sections, assessment banks, and documents by profile', () => {

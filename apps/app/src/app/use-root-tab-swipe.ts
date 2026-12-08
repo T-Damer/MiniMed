@@ -17,10 +17,69 @@ const VELOCITY_THRESHOLD_PX_PER_MS = 0.45;
 const ANDROID_EDGE_GUARD_PX = 22;
 /** Wider edge guard on iOS Safari / WebKit so native edge back/forward swipes are never stolen. */
 const IOS_EDGE_GUARD_PX = 44;
-const MAX_PREVIEW_DRAG_PX = 44;
-const MAX_EDGE_BOUNCE_PX = 16;
+const MAX_PREVIEW_DRAG_PX = 30;
+const MAX_EDGE_BOUNCE_PX = 14;
 const BUBBLE_STRETCH_DISTANCE_PX = 140;
 const SETTLE_MS = 180;
+
+/**
+ * Picks the inner content elements to shift during horizontal tab drag while keeping the opaque
+ * `.page-surface` sheet and dark `.page-hero` top band anchored edge-to-edge (no bright/tan
+ * backdrop tear along the screen edge).
+ */
+export function collectSwipePreviewTargets(pane: HTMLElement | null): HTMLElement[] {
+  if (!pane) return [];
+  const targets = new Set<HTMLElement>();
+  const hero = pane.querySelector<HTMLElement>('.page--hero');
+  if (hero) {
+    for (const selector of ['.page__above-header', '.page__description']) {
+      const node = hero.querySelector<HTMLElement>(`:scope > ${selector}`);
+      if (node && !node.hidden) targets.add(node);
+    }
+    let sibling = hero.nextElementSibling;
+    while (sibling) {
+      if (
+        sibling instanceof HTMLElement &&
+        !sibling.hidden &&
+        sibling.getAttribute('aria-hidden') !== 'true' &&
+        sibling.getAttribute('role') !== 'dialog'
+      ) {
+        targets.add(sibling);
+      }
+      sibling = sibling.nextElementSibling;
+    }
+    const surface = pane.querySelector<HTMLElement>('.page-surface');
+    if (surface) {
+      for (const child of Array.from(surface.children)) {
+        if (
+          child instanceof HTMLElement &&
+          !child.hidden &&
+          child.getAttribute('aria-hidden') !== 'true' &&
+          child !== hero &&
+          !child.contains(hero)
+        ) {
+          targets.add(child);
+        }
+      }
+    }
+    if (targets.size > 0) return Array.from(targets);
+  }
+  const searchHome = pane.querySelector<HTMLElement>('.search-home');
+  if (searchHome) {
+    for (const child of Array.from(searchHome.children)) {
+      if (
+        child instanceof HTMLElement &&
+        !child.hidden &&
+        child.getAttribute('aria-hidden') !== 'true' &&
+        !child.classList.contains('page-hero')
+      ) {
+        targets.add(child);
+      }
+    }
+    if (targets.size > 0) return Array.from(targets);
+  }
+  return [pane];
+}
 
 function isIosTouchDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -83,7 +142,7 @@ export function useRootTabSwipe(options: RootTabSwipeOptions): void {
   let startedAt = 0;
   let lockedDirection: HorizontalSwipeDirection | undefined;
   let targetView: RootView | null = null;
-  let activePane: HTMLElement | null = null;
+  let previewTargets: HTMLElement[] = [];
   let navCache: NavStretchCache | null = null;
   let frame = 0;
   let previewPx = 0;
@@ -139,8 +198,9 @@ export function useRootTabSwipe(options: RootTabSwipeOptions): void {
 
   const paintPreview = (): void => {
     frame = 0;
-    if (activePane) {
-      activePane.style.transform = previewPx === 0 ? '' : `translate3d(${previewPx}px, 0, 0)`;
+    const transform = previewPx === 0 ? '' : `translate3d(${previewPx}px, 0, 0)`;
+    for (const element of previewTargets) {
+      element.style.transform = transform;
     }
     if (navCache) {
       const p = stretchProgress;
@@ -160,22 +220,24 @@ export function useRootTabSwipe(options: RootTabSwipeOptions): void {
   const resetPane = (animate: boolean): void => {
     cancelAnimationFrame(frame);
     frame = 0;
-    const pane = activePane;
+    const targets = previewTargets;
     const lastOffset = previewPx;
-    activePane = null;
+    previewTargets = [];
     previewPx = 0;
     resetNavStretch();
-    if (!pane) return;
-    pane.style.transform = '';
+    if (targets.length === 0) return;
     const duration = animate ? motionMs(SETTLE_MS) : 0;
-    if (duration > 0 && Math.abs(lastOffset) > 1 && typeof pane.animate === 'function') {
-      pane.animate(
-        [
-          { transform: `translate3d(${lastOffset}px, 0, 0)` },
-          { transform: 'translate3d(0, 0, 0)' },
-        ],
-        { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-      );
+    for (const element of targets) {
+      element.style.transform = '';
+      if (duration > 0 && Math.abs(lastOffset) > 1 && typeof element.animate === 'function') {
+        element.animate(
+          [
+            { transform: `translate3d(${lastOffset}px, 0, 0)` },
+            { transform: 'translate3d(0, 0, 0)' },
+          ],
+          { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        );
+      }
     }
   };
 
@@ -247,7 +309,9 @@ export function useRootTabSwipe(options: RootTabSwipeOptions): void {
       lockedDirection = direction;
       targetView = candidate;
       if (candidate) options.onPrefetch?.(candidate);
-      activePane = document.querySelector<HTMLElement>('.app-view.active');
+      previewTargets = collectSwipePreviewTargets(
+        document.querySelector<HTMLElement>('.app-view.active:not(.app-view--reader-underlay)'),
+      );
       navCache = measureNavStretch(items, activeId, candidate);
     }
 

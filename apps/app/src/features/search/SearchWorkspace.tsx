@@ -178,7 +178,12 @@ import {
   type SearchCacheIdentity,
   writeCachedSearch,
 } from '@/state/search-result-cache';
-import { rankSearchGroupsByProfile, specialtyProfileSummary } from '@/state/specialty-profiles';
+import {
+  inferSpecialtyProfilesFromResults,
+  rankSearchGroupsByProfile,
+  specialtyProfileSummary,
+  titleRelevanceTier,
+} from '@/state/specialty-profiles';
 
 type ClinicalEditionsModule = typeof import('@/features/modules/clinical-editions');
 
@@ -860,6 +865,20 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         );
       });
   });
+  const activeQueryTopic = createMemo(
+    () => aspectQuery()?.expandedTopic ?? searchableQuery(query()),
+  );
+  const inferredQueryProfiles = createMemo(() => {
+    if (props.scope === 'personal' || props.specialty) return [] as readonly string[];
+    return inferSpecialtyProfilesFromResults(
+      response()?.groups ?? [],
+      contextDocumentsById(),
+      activeQueryTopic(),
+    );
+  });
+  const effectiveSpecialtyProfiles = createMemo(() =>
+    inferredQueryProfiles().length > 0 ? inferredQueryProfiles() : specialtyProfiles(),
+  );
   const visibleGroups = createMemo(() => {
     const rawGroups = response()?.groups ?? [];
     const module = editions();
@@ -874,7 +893,12 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           );
         });
     if (props.scope === 'personal' || props.specialty) return deduped;
-    const ranked = rankSearchGroupsByProfile(deduped, documents, specialtyProfiles());
+    const ranked = rankSearchGroupsByProfile(
+      deduped,
+      documents,
+      effectiveSpecialtyProfiles(),
+      activeQueryTopic(),
+    );
     const wantedAudience = aspectQuery()?.audience;
     if (!wantedAudience) return ranked;
     const wantedLabel = wantedAudience === 'children' ? 'дети' : 'взрослые';
@@ -1722,9 +1746,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
 
     // The skeleton covers the (short) read of a saved copy for a query not yet on screen.
     if (response()?.analysis.originalQuery !== trimmed) setLoading(true);
-    setSearchProgressText(
-      aspect ? `Ищем «${aspect.aspectLabel}» · ${docCountText}…` : `Проверяем ${docCountText}…`,
-    );
+    setSearchProgressText(aspect ? `Ищем «${aspect.aspectLabel}»…` : `Ищем · ${docCountText}…`);
 
     let result: Result<SearchResponse, LocalMedError> | undefined;
     let startedWithDiscovery = coreIsBaseOnly();
@@ -1748,9 +1770,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       if (saved && !saved.partial) {
         performance.mark('minimed:search:saved');
         lastSearchedQuery = trimmed;
-        setSearchProgressText(
-          `Найдено ${saved.groups.length} ${pluralRu(saved.groups.length, 'документ', 'документа', 'документов')} · из кэша`,
-        );
+        setSearchProgressText(undefined);
         const shownResponse = response();
         if (shownResponse && (recordHistory || options.autoRecord))
           appendSearchHistory(rawQuery, props.scope, shownResponse, specialty, {
@@ -1773,8 +1793,12 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         appendSearchHistory(rawQuery, props.scope, count, specialty, { auto: !recordHistory });
       };
       const scope = props.scope;
-      if (startedWithDiscovery && (scope === 'all' || scope === 'guidelines') && !specialty) {
-        void readDiscoveryClinicalTitles(trimmed, isCurrent)
+      if (
+        startedWithDiscovery &&
+        (scope === 'all' || scope === 'guidelines' || scope === 'diagnosis') &&
+        !specialty
+      ) {
+        void readDiscoveryClinicalTitles(queryForCore, isCurrent)
           .then((documents) => {
             if (isCurrent() && documents.length > 0 && retainedTitles().length === 0) {
               setFirstTitles({ query: trimmed, scope, specialty, documents });
@@ -1822,9 +1846,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           setDraftAnalysis(aligned.analysis);
           setLoading(false);
           setRefinePending(true);
-          setSearchProgressText(
-            `Предварительно: ${ordered.groups.length} · проверяем полные тексты…`,
-          );
+          setSearchProgressText(`Найдено ${ordered.groups.length} · уточняем…`);
         });
         rememberEarlySearch(ordered.groups.length);
         if (!everywhere) void saveSearch(cacheIdentity(trimmed, specialty), dataVersion, ordered);
@@ -1838,9 +1860,14 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         !everywhere &&
         !specialty &&
         !startedWithDiscovery &&
-        props.scope === 'all' &&
         core instanceof ScopedMedicalCore
-          ? inferSearchScope(classifyMedicalQueryIntent(trimmed))
+          ? props.scope === 'all'
+            ? inferSearchScope(classifyMedicalQueryIntent(trimmed))
+            : props.scope === 'diagnosis'
+              ? aspect?.isCalculatorRequest
+                ? 'calculators'
+                : 'guidelines'
+              : undefined
           : undefined;
       if (preferred && core instanceof ScopedMedicalCore) {
         const scoped = core.forScope(preferred);
@@ -1861,7 +1888,11 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       if (result.ok && result.value.partial) {
         if (!isCurrent()) return;
         showEarly(result.value);
-        setSearchProgressText(`Проверяем полные тексты · ${docCountText}…`);
+        setSearchProgressText(
+          result.value.groups.length > 0
+            ? `Найдено ${result.value.groups.length} · проверяем остальные…`
+            : `Проверяем полные тексты…`,
+        );
         result = await core.search({ ...request, mode: 'lexical' });
       }
       if (isCurrent()) setRefinePending(false);
@@ -1920,10 +1951,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
 
       lastSearchedQuery = trimmed;
       const finalResponse = alignAspectResponse(result.value, aspect);
-      const elapsedLabel = `${Math.max(1, Math.round(finalResponse.elapsedMs))} мс`;
-      setSearchProgressText(
-        `Проверено: ${docCountText} · найдено ${finalResponse.groups.length} (${elapsedLabel})`,
-      );
+      setSearchProgressText(undefined);
       // A refresh after installed content changed never swaps the list under the reader: an
       // identical outcome is applied silently, a different one is offered. Any other search of the
       // query on screen (a return to the page, a retyped query) is applied at once, so «Обновить»
@@ -1939,14 +1967,35 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       ) {
         setPendingResponse(finalResponse);
       } else if (quickShown && response() === quickShown) {
-        // The quick answer is on screen: the full one never reshuffles it, its other results follow.
-        const merged = appendRefinedResponse(quickShown, finalResponse);
-        setPendingResponse(undefined);
-        batch(() => {
-          setAppended(merged.appended);
-          setIdentitiesLate(true);
-          setResponse(merged.response);
-        });
+        const quickTopTier = quickShown.groups[0]
+          ? titleRelevanceTier(quickShown.groups[0].title, queryForCore)
+          : 0;
+        const finalTopTier = finalResponse.groups[0]
+          ? titleRelevanceTier(finalResponse.groups[0].title, queryForCore)
+          : 0;
+        const shouldReplaceWithBetterLead =
+          finalResponse.groups.length > 0 &&
+          (finalTopTier > quickTopTier ||
+            (Boolean(aspect) &&
+              finalResponse.groups[0]?.documentId !== quickShown.groups[0]?.documentId &&
+              finalTopTier >= 2));
+        if (shouldReplaceWithBetterLead) {
+          setPendingResponse(undefined);
+          batch(() => {
+            setAppended(new Set<string>());
+            setIdentitiesLate(false);
+            setResponse(finalResponse);
+          });
+        } else {
+          // The quick answer is on screen: the full one never reshuffles it, its other results follow.
+          const merged = appendRefinedResponse(quickShown, finalResponse);
+          setPendingResponse(undefined);
+          batch(() => {
+            setAppended(merged.appended);
+            setIdentitiesLate(true);
+            setResponse(merged.response);
+          });
+        }
       } else {
         setPendingResponse(undefined);
         setAppended(new Set<string>());
@@ -2658,6 +2707,30 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                         </span>
                       )}
                     </Show>
+                    <Show when={aspectQuery()?.aspectLabel}>
+                      {(label) => (
+                        <span class="fact-tag">
+                          <small class="fact-tag__label">аспект</small>
+                          {label()}
+                        </span>
+                      )}
+                    </Show>
+                    <Show when={aspectQuery()?.audienceLabel}>
+                      {(label) => (
+                        <span class="fact-tag">
+                          <small class="fact-tag__label">аудитория</small>
+                          {label()}
+                        </span>
+                      )}
+                    </Show>
+                    <Show when={effectiveSpecialtyProfiles().length > 0}>
+                      <span class="fact-tag">
+                        <small class="fact-tag__label">
+                          {inferredQueryProfiles().length > 0 ? 'профили по запросу' : 'профиль'}
+                        </small>
+                        {specialtyProfileSummary(effectiveSpecialtyProfiles())}
+                      </span>
+                    </Show>
                     <For each={analysis().facts}>
                       {(fact) => (
                         <span
@@ -2738,11 +2811,12 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
               aspectLabel={aspectQuery()?.aspectLabel}
               audienceLabel={aspectQuery()?.audienceLabel}
               specialtySummary={
-                specialtyProfiles().length > 0
-                  ? `Профиль: ${specialtyProfileSummary(specialtyProfiles())}`
+                effectiveSpecialtyProfiles().length > 0
+                  ? `${inferredQueryProfiles().length > 0 ? 'Профили' : 'Профиль'}: ${specialtyProfileSummary(effectiveSpecialtyProfiles())}`
                   : undefined
               }
               autoEnabled={props.autoRazborActive}
+              hideWhenIdle={Boolean(response()) || searchableQuery(query()).length > 0}
             />
           </Show>
 

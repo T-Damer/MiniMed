@@ -568,7 +568,7 @@
 }
 
 .search-workspace-main .query-index__details {
-  padding-bottom: 0.75rem;
+  padding-bottom: 0;
 }
 
 .search-workspace-main .query-index__details[open] {
@@ -580,9 +580,13 @@
   transform: none;
 }
 
-.search-workspace-main .query-index__suggestions,
-.search-workspace-main .analysis-details__summary {
+.search-workspace-main .query-index__suggestions {
   padding-block: 0.4375rem;
+}
+
+.search-workspace-main .analysis-details__summary {
+  min-height: 2.75rem;
+  padding-block: 0.625rem;
 }
 
 .search-workspace-main .example-row {

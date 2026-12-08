@@ -43,7 +43,7 @@ const DETAIL_ITEM_DURATION_MS = motion.base;
 const DETAIL_ITEM_STAGGER_MS = 18;
 const DETAIL_MAX_ITEMS = 6;
 const DETAIL_ENTER_KEYFRAMES: Keyframe[] = [
-  { opacity: 0, transform: 'translateY(6px)' },
+  { opacity: 0.78, transform: 'translate3d(0, 6px, 0)' },
   { opacity: 1, transform: 'none' },
 ];
 
@@ -59,12 +59,11 @@ function detailEnterTargets(detailContainer: HTMLElement): HTMLElement[] {
   const direct = Array.from(subpage.children).filter(
     (child): child is HTMLElement => child instanceof HTMLElement,
   );
-  // If a subpage puts all cards inside a single content wrapper after the heading, unwrap that
-  // wrapper so each section enters element-by-element instead of as one block.
+  // Keep the route header stationary and opaque; animate only the content blocks below it.
   const expanded: HTMLElement[] = [];
   for (const child of direct) {
+    if (child.matches('header.page')) continue;
     if (
-      !child.matches('header.page') &&
       child.children.length > 1 &&
       !child.matches('section.settings-section, .paper-card, ul, ol')
     ) {

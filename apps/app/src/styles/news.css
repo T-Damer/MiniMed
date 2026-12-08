@@ -295,7 +295,9 @@
   height: 58%;
 }
 
-/* Logos are drawn for white: they sit on a white disc with a little air, in both themes. */
+/* Logos are drawn for white: they sit on a white disc with a little air, in both themes.
+   No per-tile opacity-0 mount animation: kept-alive tabs toggle `display: none`, which would
+   restart the animation and blank out every avatar/tile for a frame on tab return. */
 .news-avatar__image {
   display: block;
   box-sizing: border-box;
@@ -304,7 +306,6 @@
   padding: 12%;
   background: #fff;
   object-fit: contain;
-  animation: news-fade-in var(--motion-base) var(--motion-ease-out) both;
 }
 
 @keyframes news-fade-in {
@@ -430,7 +431,6 @@
   position: relative;
   display: grid;
   min-width: 0;
-  animation: news-fade-in var(--motion-base) var(--motion-ease-out) both;
 }
 
 .news-grid__tile {

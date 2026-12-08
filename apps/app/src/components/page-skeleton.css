@@ -22,9 +22,50 @@
 }
 
 .page-skeleton__page-header {
+  position: relative;
+  z-index: 1;
   display: grid;
   gap: var(--theme-space-2, 0.5rem);
   min-width: 0;
+  padding-bottom: calc(var(--page-hero-lip, 1.25rem) + 0.375rem);
+}
+
+/* Paint the dark hero top band immediately on frame 0 while a lazy subpage loads so the top strip
+   never flashes bright sand before the real `<Page hero={...}>` mounts. */
+.page-skeleton__page-header::before {
+  position: absolute;
+  z-index: -1;
+  top: calc(-1 * var(--page-hero-bleed-top, 0px));
+  right: calc(-1 * var(--page-hero-bleed-x, 0px));
+  bottom: var(--page-hero-lip, 1.25rem);
+  left: calc(-1 * var(--page-hero-bleed-x, 0px));
+  background: var(--page-hero-band, var(--shell-bar, #47453f));
+  pointer-events: none;
+  content: "";
+}
+
+.page-skeleton__page-header::after {
+  position: absolute;
+  z-index: -1;
+  right: calc(-1 * var(--page-hero-bleed-x, 0px));
+  bottom: 0;
+  left: calc(-1 * var(--page-hero-bleed-x, 0px));
+  height: var(--page-hero-lip, 1.25rem);
+  background:
+    radial-gradient(
+      circle at 100% 100%,
+      transparent calc(var(--page-hero-lip, 1.25rem) - 0.5px),
+      var(--page-hero-band, var(--shell-bar, #47453f)) var(--page-hero-lip, 1.25rem)
+    )
+    left bottom / var(--page-hero-lip, 1.25rem) var(--page-hero-lip, 1.25rem) no-repeat,
+    radial-gradient(
+      circle at 0 100%,
+      transparent calc(var(--page-hero-lip, 1.25rem) - 0.5px),
+      var(--page-hero-band, var(--shell-bar, #47453f)) var(--page-hero-lip, 1.25rem)
+    )
+    right bottom / var(--page-hero-lip, 1.25rem) var(--page-hero-lip, 1.25rem) no-repeat;
+  pointer-events: none;
+  content: "";
 }
 
 .page-skeleton__header {

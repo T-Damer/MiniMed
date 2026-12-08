@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COMPACT_ROOT_VIEWS, ROOT_VIEWS } from '@/app/root-view';
 import { resolveRootTabSwipeTarget } from '@/app/use-root-tab-swipe';
@@ -21,5 +23,18 @@ describe('resolveRootTabSwipeTarget', () => {
     expect(resolveRootTabSwipeTarget(ROOT_VIEWS, 'search', 'left')).toBe('modules');
     expect(resolveRootTabSwipeTarget(ROOT_VIEWS, 'modules', 'right')).toBe('search');
     expect(resolveRootTabSwipeTarget(ROOT_VIEWS, 'settings', 'left')).toBeNull();
+  });
+});
+
+describe('zero-blink tab arrival contract', () => {
+  it('never fades the tab-enter keyframes to opacity 0 or swaps animation-name on swipe clear', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../styles/global.css'), 'utf8');
+    const block = css.slice(
+      css.indexOf(':root {\n  --tab-enter-x:'),
+      css.indexOf('/* Unified circular checkboxes'),
+    );
+    expect(block).not.toMatch(/opacity:\s*0\s*;/u);
+    expect(block).not.toContain('animation-name:');
+    expect(block).toContain('.page--hero > .page__above-header');
   });
 });

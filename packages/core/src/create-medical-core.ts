@@ -2711,12 +2711,10 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
           if (early) return early;
         }
       }
-      // When the first-search indexes are not ready, answer with the typed text now.
-      if (
-        parsed.data.quick === true &&
-        parsed.data.analysisMode === 'lookup' &&
-        (!lookupExpansion || !queryDocumentIndex)
-      ) {
+      // When the first-search indexes are not ready, answer with the typed text now (for both
+      // lookup and clinical modes) so cold mobile searches stream early matches instead of waiting
+      // tens of seconds for full-catalog indexing across every installed pack.
+      if (parsed.data.quick === true && (!lookupExpansion || !queryDocumentIndex)) {
         return runQuickSearch(parsed.data);
       }
       const searched = await searchWithFallbacks(parsed.data);

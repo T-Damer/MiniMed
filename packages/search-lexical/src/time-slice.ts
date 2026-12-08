@@ -19,8 +19,15 @@ function yieldMacrotask(): Promise<void> {
   });
 }
 
+function hasPendingInput(): boolean {
+  const scheduling = (
+    globalThis as { navigator?: { scheduling?: { isInputPending?: () => boolean } } }
+  ).navigator?.scheduling;
+  return typeof scheduling?.isInputPending === 'function' && scheduling.isInputPending();
+}
+
 function nextTask(forceMacrotask: boolean): Promise<void> {
-  if (!forceMacrotask) {
+  if (!forceMacrotask && !hasPendingInput()) {
     const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
     if (typeof scheduler?.yield === 'function') return scheduler.yield();
   }

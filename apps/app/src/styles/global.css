@@ -132,12 +132,32 @@ select {
   -webkit-user-select: text;
 }
 
-/* Frame-0 compositor arrival for non-search root tabs (Files, News, Settings, etc.): eliminates the
-   1-frame opacity flash and layout-thrash stutter caused by post-paint multi-block JS animations. */
+/* Frame-0 compositor arrival for non-search root tabs (Files, News, Settings, etc.):
+   keep `.app-view`, `.page-surface`, and the dark `.page-hero` band 100% opaque and stationary
+   from frame 0 so tab switches never blink through to the shell backdrop. Only the inner header
+   row and content below the hero glide gently into place.
+   Use ONE `animation-name` parameterized by `--tab-enter-x` / `--tab-enter-y`: clearing
+   `data-tab-swipe-dir` after the transition must never swap `animation-name` and replay the
+   animation (which made every UI element jump 280 ms after navigation finished). */
+:root {
+  --tab-enter-x: 0px;
+  --tab-enter-y: 5px;
+}
+
+:root[data-tab-swipe-dir="forward"] {
+  --tab-enter-x: 14px;
+  --tab-enter-y: 0px;
+}
+
+:root[data-tab-swipe-dir="back"] {
+  --tab-enter-x: -14px;
+  --tab-enter-y: 0px;
+}
+
 @keyframes app-view-tab-enter {
   from {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    opacity: 0.86;
+    transform: translate3d(var(--tab-enter-x, 0px), var(--tab-enter-y, 5px), 0);
   }
 
   to {
@@ -146,53 +166,38 @@ select {
   }
 }
 
-@keyframes app-view-tab-enter-forward {
-  from {
-    opacity: 0;
-    transform: translate3d(18px, 0, 0);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes app-view-tab-enter-back {
-  from {
-    opacity: 0;
-    transform: translate3d(-18px, 0, 0);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
+.app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay)
+  :is(
+    .page--hero > .page__above-header,
+    .page--hero > .page__description,
+    .page--hero ~ :not([hidden]):not([aria-hidden="true"]):not([role="dialog"]),
+    .page-surface > :not(.page--hero):not(:has(.page--hero)):not([hidden]):not([aria-hidden="true"])
+  ) {
   animation: app-view-tab-enter var(--motion-base, 180ms)
     var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
-:root[data-tab-swipe-dir="forward"]
-  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
-  animation-name: app-view-tab-enter-forward;
-}
-
-:root[data-tab-swipe-dir="back"]
-  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
-  animation-name: app-view-tab-enter-back;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
+  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay)
+    :is(
+      .page--hero > .page__above-header,
+      .page--hero > .page__description,
+      .page--hero ~ :not([hidden]):not([aria-hidden="true"]):not([role="dialog"]),
+      .page-surface
+        > :not(.page--hero):not(:has(.page--hero)):not([hidden]):not([aria-hidden="true"])
+    ) {
     animation: none;
   }
 }
 
 :root[data-motion="off"]
-  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
+  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay)
+  :is(
+    .page--hero > .page__above-header,
+    .page--hero > .page__description,
+    .page--hero ~ :not([hidden]):not([aria-hidden="true"]):not([role="dialog"]),
+    .page-surface > :not(.page--hero):not(:has(.page--hero)):not([hidden]):not([aria-hidden="true"])
+  ) {
   animation: none;
 }
 

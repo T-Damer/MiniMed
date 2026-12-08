@@ -362,10 +362,151 @@ export function documentProfileMatchScore(
   return score;
 }
 
+const QUERY_SPECIALTY_HINTS: readonly {
+  readonly pattern: RegExp;
+  readonly profileIds: readonly string[];
+}[] = [
+  {
+    pattern:
+      /(?:шизофрен|шизоаффектив|шизотипич|биполярн|\bбар\b|депресс|психоз|бред|тревожн|паническ|окр\b|аутизм|сдвг|анорекс|булими|деменц|алкогол|наркоман|суицид)/iu,
+    profileIds: [
+      'minimed.clinical.psychiatry-addiction.ru',
+      'minimed.clinical.pediatrics-general.ru',
+    ],
+  },
+  {
+    pattern: /(?:подагр|ревматоид|артрит|волчанк|склеродерм|спондилоартрит|васкулит|остеоартроз)/iu,
+    profileIds: ['minimed.clinical.rheumatology.ru', 'minimed.clinical.internal-medicine.ru'],
+  },
+  {
+    pattern: /(?:колит|гастрит|панкреатит|гепатит|цирроз|язвенн|гэрб|холецистит|крона|срк\b)/iu,
+    profileIds: ['minimed.clinical.gastro-hepatology.ru', 'minimed.clinical.pediatrics-general.ru'],
+  },
+  {
+    pattern: /(?:гоноре|гонококк|сифилис|хламид|трихомон|псориаз|дерматит|экзем|крапивниц|акне)/iu,
+    profileIds: [
+      'minimed.clinical.dermatology-venereology.ru',
+      'minimed.clinical.infectious-diseases.ru',
+    ],
+  },
+  {
+    pattern: /(?:инфаркт|стенокард|гипертенз|аритм|фибрилляц|сердечн|миокардит|эндокардит|тэла)/iu,
+    profileIds: ['minimed.clinical.cardiology-vascular.ru'],
+  },
+  {
+    pattern: /(?:инсульт|эпилепс|мигрен|паркинсон|рассеянн|полинейропат|менингит|энцефалит)/iu,
+    profileIds: ['minimed.clinical.neurology-neurosurgery.ru'],
+  },
+  {
+    pattern:
+      /(?:пневмон|бронхит|астм|хобл|тонзиллит|фарингит|отит|синусит|стрептококк|орви|грипп)/iu,
+    profileIds: [
+      'minimed.clinical.respiratory-allergy.ru',
+      'minimed.clinical.pediatrics-general.ru',
+      'minimed.clinical.infectious-diseases.ru',
+    ],
+  },
+  {
+    pattern: /(?:диабет|тиреоид|гипотиреоз|тиреотоксикоз|ожирен|акромегал|надпочечник)/iu,
+    profileIds: ['minimed.clinical.endocrinology.ru', 'minimed.clinical.pediatrics-general.ru'],
+  },
+  {
+    pattern: /(?:пиелонефрит|гломерулонефрит|цистит|мочекамен|почечн|хбп\b|скф\b|простатит)/iu,
+    profileIds: ['minimed.clinical.nephrology-urology.ru'],
+  },
+];
+
+function normalizeTopicTokens(text: string): readonly string[] {
+  return text
+    .toLocaleLowerCase('ru')
+    .replaceAll('ё', 'е')
+    .split(/[^a-zа-я0-9]+/u)
+    .filter((token) => token.length >= 3);
+}
+
+function titleStem(token: string): string {
+  return token.length >= 6 ? token.slice(0, -2) : token.length >= 4 ? token.slice(0, -1) : token;
+}
+
+/**
+ * Classifies how directly a group's title names the searched clinical topic:
+ * 3 = exact normalized title match, 2 = title contains every topic stem, 1 = partial overlap, 0 = unrelated title.
+ */
+export function titleRelevanceTier(title: string, queryHint: string | undefined): number {
+  const hint = queryHint?.trim();
+  if (!hint) return 0;
+  const normalizedTitle = title.toLocaleLowerCase('ru').replaceAll('ё', 'е').trim();
+  const normalizedHint = hint.toLocaleLowerCase('ru').replaceAll('ё', 'е').trim();
+  if (normalizedTitle === normalizedHint) return 3;
+  const hintTokens = normalizeTopicTokens(normalizedHint);
+  if (hintTokens.length === 0) return 0;
+  const titleTokens = normalizeTopicTokens(normalizedTitle);
+  if (titleTokens.length === 0) return 0;
+  if (hintTokens.length === 1 && titleTokens.length === 1 && titleTokens[0] === hintTokens[0]) {
+    return 3;
+  }
+  const matched = hintTokens.filter((token) => {
+    const stem = titleStem(token);
+    return titleTokens.some((word) => word === token || word.startsWith(stem));
+  }).length;
+  if (matched === hintTokens.length) {
+    return titleTokens.length <= hintTokens.length + 2 ? 3 : 2;
+  }
+  return matched > 0 ? 1 : 0;
+}
+
+/** Infers relevant clinical specialty profiles directly from query keywords (only known profiles). */
+export function inferSpecialtyProfilesFromQuery(query: string): readonly string[] {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const matched = new Set<string>();
+  for (const hint of QUERY_SPECIALTY_HINTS) {
+    if (!hint.pattern.test(trimmed)) continue;
+    for (const id of hint.profileIds) {
+      if (PROFILE_BY_ID.has(id)) matched.add(id);
+    }
+  }
+  return [...matched];
+}
+
+/**
+ * Infers relevant clinical specialty profiles from top title-matching search results
+ * (for example, «Шизофрения» matches both Psychiatry and Pediatrics clinical guidelines).
+ */
+export function inferSpecialtyProfilesFromResults(
+  groups: readonly SearchResultGroup[],
+  documentsById: ReadonlyMap<string, MedicalDocumentSummary>,
+  queryHint: string | undefined,
+): readonly string[] {
+  const fromQuery = inferSpecialtyProfilesFromQuery(queryHint ?? '');
+  const matched = new Set<string>(fromQuery);
+  const hint = queryHint?.trim();
+  const candidates = hint
+    ? groups.filter((group) => titleRelevanceTier(group.title, hint) >= 2).slice(0, 6)
+    : groups.slice(0, 4);
+  for (const group of candidates) {
+    const summary = documentsById.get(group.documentId);
+    if (!summary) continue;
+    const collection = summary.metadata?.['collection'];
+    if (typeof collection === 'string' && PROFILE_BY_ID.has(collection)) {
+      matched.add(collection);
+    }
+    for (const profile of SPECIALTY_PROFILES) {
+      const primary = profile.documentSpecialties[0];
+      if (primary && summary.specialties.includes(primary)) {
+        matched.add(profile.id);
+      }
+    }
+  }
+  return [...matched].slice(0, 4);
+}
+
 /**
  * Gentle deterministic profile boost for search result groups:
  * - No-op when `profileIds` is empty (preserves benchmark & default ordering identically).
  * - Never hides non-matching results.
+ * - Never lets a non-title-matching body mention (e.g. a pediatric comorbidity hit) jump above
+ *   an exact title match promoted by `create-medical-core` whose raw `bestScore` may be lower.
  * - Keeps the top-scoring group anchored if it has a large relevance lead (> 1.35×),
  *   while floating profile-matched groups within a comparable relevance band above unrelated specialties.
  */
@@ -373,20 +514,33 @@ export function rankSearchGroupsByProfile(
   groups: readonly SearchResultGroup[],
   documentsById: ReadonlyMap<string, MedicalDocumentSummary>,
   profileIds: readonly string[],
+  queryHint?: string,
 ): readonly SearchResultGroup[] {
   if (profileIds.length === 0 || groups.length <= 1) return groups;
   const slugs = selectedDocumentSpecialties(profileIds);
+
+  // `create-medical-core` orders groups by calibrated relevance (exact title matches & clinical
+  // guidelines first), so raw `bestScore` is not strictly monotonic across tiers. Enforce a
+  // monotonic base score so a lower-ranked item with a bigger raw BM25 number can never leapfrog
+  // a higher-ranked exact match.
+  let runningCeiling = Number.POSITIVE_INFINITY;
   const scored = groups.map((group, index) => {
     const summary = documentsById.get(group.documentId);
     const matches = documentProfileMatchScore(summary, profileIds, slugs) > 0;
-    // Bounded boost (+22%) lifts same-specialty clinical guidelines/references over unrelated
-    // specialties of similar lexical/semantic score without overriding strong exact matches.
-    const boostedScore = matches ? group.bestScore * 1.22 : group.bestScore;
-    return { group, index, matches, boostedScore };
+    const tier = titleRelevanceTier(group.title, queryHint);
+    const effectiveBase = Math.min(runningCeiling, group.bestScore);
+    runningCeiling = effectiveBase;
+    const boostedScore = matches ? effectiveBase * 1.22 : effectiveBase;
+    return { group, index, tier, matches, boostedScore };
   });
   if (!scored.some((entry) => entry.matches)) return groups;
   return scored
-    .toSorted((left, right) => right.boostedScore - left.boostedScore || left.index - right.index)
+    .toSorted(
+      (left, right) =>
+        right.tier - left.tier ||
+        right.boostedScore - left.boostedScore ||
+        left.index - right.index,
+    )
     .map((entry) => entry.group);
 }
 
