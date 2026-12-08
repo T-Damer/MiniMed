@@ -1,16 +1,23 @@
-import type { CompiledKrBriefing, KrSchemeSection, MedicalSection } from '@localmed/contracts';
+import type { CompiledKrBriefing } from '@localmed/contracts';
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { afterBodyScrollUnlocked } from '@/components/body-scroll-lock';
 import { HorizontalScroller } from '@/components/HorizontalScroller';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { KrTreatmentMap } from '@/features/clinical/KrTreatmentMap';
+import {
+  findKrSchemeSection,
+  type KrSchemeDocumentSection,
+  normalizeKrSchemeText,
+  resolveKrSchemeSourceContent,
+} from '@/features/clinical/kr-scheme-resolve';
 import { afterLayersClosed } from '@/state/history-layer';
 import '@/features/clinical/kr-briefing-panel.css';
 
 export function KrScheme(props: {
   briefing: CompiledKrBriefing;
-  sections: readonly Pick<MedicalSection, 'anchor' | 'title'>[];
+  sections: readonly KrSchemeDocumentSection[];
   renderText: (text: string) => JSX.Element;
   openReference: (name: string, id?: string | null) => void;
   onOpenSource: (anchor: string) => void;
@@ -58,12 +65,6 @@ export function KrScheme(props: {
     );
   });
   const current = () => stages()[index()];
-  const normalizeExcerpt = (value: string): string =>
-    value
-      .toLocaleLowerCase('ru')
-      .replaceAll('ё', 'е')
-      .replace(/[^\p{L}\p{N}]+/gu, ' ')
-      .trim();
   const items = createMemo(() => {
     const stage = current();
     const raw =
@@ -72,37 +73,19 @@ export function KrScheme(props: {
     const seen = new Set<string>();
     const unique: string[] = [];
     for (const item of list) {
-      const key = normalizeExcerpt(item);
+      const key = normalizeKrSchemeText(item);
       if (!key || seen.has(key)) continue;
       seen.add(key);
       unique.push(item);
     }
     return unique;
   });
-  const shownItemKeys = createMemo(() => new Set(items().map(normalizeExcerpt)));
-  const uniqueSourceExcerpts = (source: KrSchemeSection): readonly string[] => {
-    const candidates = source.points?.map((point) => point.quote) ?? source.paragraphs;
-    const seen = new Set(shownItemKeys());
-    const result: string[] = [];
-    for (const paragraph of candidates) {
-      const key = normalizeExcerpt(paragraph);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      result.push(paragraph);
-    }
-    return result;
-  };
+  const shownItemKeys = createMemo(() => new Set(items().map(normalizeKrSchemeText)));
   const references = createMemo(() => {
     const ids = new Set(current()?.sources.map((source) => source.sectionId));
-    const words = (value: string) =>
-      value
-        .toLocaleLowerCase('ru')
-        .replaceAll('ё', 'е')
-        .replace(/[^\p{L}\p{N}]+/gu, ' ')
-        .trim();
     const text =
       ' ' +
-      words(
+      normalizeKrSchemeText(
         [...items(), ...(current()?.sources.flatMap((source) => source.paragraphs) ?? [])].join(
           ' ',
         ),
@@ -112,24 +95,19 @@ export function KrScheme(props: {
       (link) =>
         link.sectionId &&
         ids.has(link.sectionId) &&
-        text.includes(' ' + words(link.canonical) + ' '),
+        text.includes(' ' + normalizeKrSchemeText(link.canonical) + ' '),
     );
   });
-  const sourceAnchor = (source: Pick<KrSchemeSection, 'sourceTitle'>) => {
-    const normalize = (value: string) =>
-      value
-        .toLocaleLowerCase('ru')
-        .replace(/[^а-яёa-z0-9]+/gu, ' ')
-        .trim();
-    const target = normalize(source.sourceTitle);
-    return props.sections.find((section) => normalize(section.title) === target)?.anchor;
-  };
+  const sourceAnchor = (sourceTitle: string) =>
+    findKrSchemeSection(props.sections, sourceTitle)?.anchor;
   const jumpToAnchor = (anchor: string): void => {
     close();
-    // Wait until OverlayDialog releases body scroll lock and pops its history layer; otherwise
-    // history.back() triggers reader-jump-history restore and snaps scroll back to the top.
+    // Wait until OverlayDialog pops its history layer AND releases body scroll lock (which
+    // otherwise restores savedScrollY = 0 after exit animation and wipes out chrome.scrollTo).
     afterLayersClosed(() => {
-      props.onOpenSource(anchor);
+      afterBodyScrollUnlocked(() => {
+        requestAnimationFrame(() => props.onOpenSource(anchor));
+      });
     });
   };
   return (
@@ -194,12 +172,13 @@ export function KrScheme(props: {
               >
                 <KrTreatmentMap
                   briefing={props.briefing}
+                  sections={props.sections}
                   renderText={props.renderText}
                   onOpenSource={(title) => {
-                    const anchor = sourceAnchor({ sourceTitle: title });
+                    const anchor = sourceAnchor(title);
                     if (anchor) jumpToAnchor(anchor);
                   }}
-                  hasSource={(title) => Boolean(sourceAnchor({ sourceTitle: title }))}
+                  hasSource={(title) => Boolean(sourceAnchor(title))}
                 />
               </Show>
               <Show when={references().length > 0}>
@@ -215,9 +194,12 @@ export function KrScheme(props: {
               </Show>
               <For each={stage().sources}>
                 {(source) => {
-                  const [expanded, setExpanded] = createSignal(false);
-                  const excerpts = () => uniqueSourceExcerpts(source);
-                  const anchor = () => sourceAnchor(source);
+                  const resolved = createMemo(() =>
+                    resolveKrSchemeSourceContent(source, props.sections, shownItemKeys()),
+                  );
+                  const [expanded, setExpanded] = createSignal(resolved().defaultExpanded);
+                  const excerpts = () => resolved().excerpts;
+                  const anchor = () => resolved().anchor;
                   return (
                     <Show
                       when={excerpts().length > 0}
@@ -247,6 +229,7 @@ export function KrScheme(props: {
                       <details
                         class="kr-scheme__source"
                         classList={{ 'kr-scheme__source--open': expanded() }}
+                        open={expanded()}
                         onToggle={(event) => setExpanded(event.currentTarget.open)}
                       >
                         <summary class="kr-scheme__source-title">

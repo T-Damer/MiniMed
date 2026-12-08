@@ -21,7 +21,13 @@ function swipeHost(from: HTMLElement): HTMLElement {
 }
 
 function swipeUnderlay(host: HTMLElement): HTMLElement | null {
-  return host.parentElement?.querySelector<HTMLElement>('.app-view--reader-underlay') ?? null;
+  const parent = host.parentElement;
+  if (!parent) return null;
+  return (
+    parent.querySelector<HTMLElement>('.document-back-preview') ??
+    parent.querySelector<HTMLElement>('.app-view--reader-underlay') ??
+    null
+  );
 }
 
 function underlayOffsetPx(shiftPx: number, widthPx: number): number {
@@ -53,8 +59,11 @@ function setBackShift(host: HTMLElement, shiftPx: number): void {
 function clearBackShift(host: HTMLElement): void {
   host.classList.remove('app-view--back-swipe');
   host.style.removeProperty('--document-back-shift');
-  const underlay = swipeUnderlay(host);
-  if (underlay) {
+  const parent = host.parentElement;
+  if (!parent) return;
+  for (const underlay of Array.from(
+    parent.querySelectorAll<HTMLElement>('.document-back-preview, .app-view--reader-underlay'),
+  )) {
     underlay.classList.remove('app-view--reader-underlay-swiping');
     underlay.style.removeProperty('--document-underlay-shift');
   }

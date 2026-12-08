@@ -72,7 +72,7 @@
   min-height: 3.5rem;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 0.875rem;
+  padding: 0.55rem 1.15rem 0.55rem 0.9rem;
   color: var(--theme-text);
   text-decoration: none;
   transition:
@@ -203,6 +203,51 @@
   height: 0.875rem;
   flex: 0 0 auto;
   color: var(--theme-text-faint);
+}
+
+.settings-install-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.85rem 0.85rem 0.85rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 32%, var(--theme-border));
+  border-radius: var(--theme-radius-panel, 1rem);
+  background: color-mix(in srgb, var(--theme-accent-soft) 55%, var(--theme-surface-raised));
+}
+
+.settings-install-banner__tile {
+  margin-top: 0.1rem;
+}
+
+.settings-install-banner__copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.settings-install-banner__title {
+  color: var(--theme-text);
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.settings-install-banner__text {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.38;
+}
+
+.settings-install-banner__close {
+  flex: none;
+  margin: -0.25rem -0.25rem 0 0;
+}
+
+.settings-install-banner__close-glyph {
+  width: 1rem;
+  height: 1rem;
 }
 
 /* Coloured icon tile: the same palette in both themes, a white glyph on a muted colour. */

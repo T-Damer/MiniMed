@@ -79,10 +79,9 @@ export function useFullDownload(
 
   const start: FullDownload['start'] = async (options): Promise<void> => {
     const current = plan();
-    if (
-      !current ||
-      (!options?.confirmed && !confirmBatchDownload(current.pending, undefined, current.modelBytes))
-    )
+    if (!current) return;
+    const toFetch = current.pending.length > 0 ? current.pending : current.failed;
+    if (!options?.confirmed && !confirmBatchDownload(toFetch, undefined, current.modelBytes))
       return;
     if (current.modelBytes > 0) {
       void import('@/features/semantic/e5-model-store').then(({ installE5Model }) =>
@@ -93,7 +92,7 @@ export function useFullDownload(
         }),
       );
     }
-    await installer.start(current.pending, { confirmed: true });
+    await installer.start(toFetch, { confirmed: true });
   };
 
   const active = (): boolean =>

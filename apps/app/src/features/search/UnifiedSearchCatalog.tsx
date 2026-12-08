@@ -35,6 +35,7 @@ export function UnifiedSearchCatalog(props: {
   readonly error: string | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly specialtyProfiles?: readonly string[] | undefined;
+  readonly onEditSpecialty?: (() => void) | undefined;
   readonly onOpenTool: () => void;
 }): JSX.Element {
   const tools = () =>
@@ -140,6 +141,7 @@ export function UnifiedSearchCatalog(props: {
               query=""
               documents={props.documents}
               specialtyProfiles={props.specialtyProfiles}
+              onEditSpecialty={props.onEditSpecialty}
             />
           )}
         </Show>

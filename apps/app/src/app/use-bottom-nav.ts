@@ -278,10 +278,15 @@ export function useBottomNav<V extends string = RootView>(options: {
     }
     const targetIndex = bottomNavDragIndex() ?? gesture.startIndex;
     const target = items()[targetIndex];
-    if (gesture.moved && commit) {
+    const tappedSlop =
+      !gesture.moved &&
+      commit &&
+      event?.target instanceof Element &&
+      !event.target.closest('.app-nav-button');
+    if ((gesture.moved || tappedSlop) && commit) {
       suppressNavClickUntil = performance.now() + 350;
       if (target && target.id !== options.view()) {
-        hapticFeedback('medium');
+        hapticFeedback(gesture.moved ? 'medium' : 'light');
         uiSounds.play('forward');
         options.navigate(target.id);
       }

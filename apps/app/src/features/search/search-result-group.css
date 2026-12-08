@@ -22,6 +22,28 @@
   text-wrap: wrap;
 }
 
+.result-group-header__audience {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-inline-start: 0.45rem;
+  padding: 0.08rem 0.48rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--theme-surface-muted, var(--theme-surface));
+  color: var(--theme-text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+
+.result-group-header__audience--children {
+  border-color: color-mix(in srgb, var(--theme-accent) 44%, var(--theme-border));
+  background: color-mix(in srgb, var(--theme-accent) 14%, var(--theme-surface));
+  color: var(--theme-accent-text, var(--theme-accent));
+}
+
 .search-result-item__disclosure {
   display: grid;
   width: 2.75rem;

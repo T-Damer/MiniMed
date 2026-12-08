@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 7 December 2026
-> Release version: `0.6.167` (public prerelease toward `1.0`)
+> Updated: 8 December 2026
+> Release version: `0.6.168` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -28,6 +28,13 @@ the rest use a local model to select among source statements for each available 
 The compiler prepares pathway titles for all 763 editions. Explicit conditions occur in 593 editions; 400 editions have multiple treatment branches. The map groups actions under their explicit source conditions and opens the source quotation directly beneath the selected action. Phase markers and branch connectors occupy independent grid columns.
 The release gate checks the registry set, individual payloads, selected theses, section identity, source checksum, quoted text, caption presence per edition and the source wording of conditional branches.
 This is an extraction and provenance check. It does not establish independent clinical review.
+
+## Post-0.6.167 iOS/Android UX polish, KR criteria & SwipeBack — 0.6.168 (2026-12-08)
+
+- **Hero shader, Clean Apple style & tab transitions**: `PageHeroInkShader` adds `setMotionScale` so the WebGL shader decelerates smoothly over an 850 ms fade-out onto the static poster (`PageHeroVideo`); Clean Apple (`data-theme-style="clean"`) disables hero ink/shader completely on Search Home and History reveal (`theme-clean.css`). Root tabs (`notes`, `news`, `settings`, etc.) use a frame-0 CSS fade/slide (`data-page-enter-style="gentle"`) instead of post-paint multi-block JS animations, eliminating tab-switch flicker.
+- **iOS gestures, BottomNav figure-8 stretch & PWA ergonomics**: `use-root-tab-swipe.ts` enforces a 44 px iOS edge guard and animates a GPU-composited figure-8 bubble stretch (`.app-bottom-nav__bubble-lobe` + `.app-bottom-nav__bubble-waist`) proportional to drag progress; `.app-bottom-nav::before` expands touch hit-slop (`use-bottom-nav.ts` routes taps on the hit-slop to the nearest tab); global UI chrome disables stray text selection (`user-select: none`); `SettingsList` adds a dismissible iOS Safari non-PWA «Установите как приложение» card (`ios-install-hint.ts`) with a passive dot badge on the Settings tab, wider right chevron padding (`settings-list.css`), and fixed History close drop-shadow (`search-history-reveal.css`).
+- **Downloads, specialty filter & DICOM viewer**: `FullDownloadOffer` / `use-full-download` keep «Скачать всё» available with failed-module retry; `SectionDownloads` (`variant="page"`) splits **«Доступно для загрузки»** and **«Скачано на устройство»**; `DocumentLibrary` turns the «Сначала: …» summary into a higher-contrast clickable button opening the specialty picker; `MedicalImageViewerSkeleton` + `peekUserLibraryDocument` give DICOM/Volume files one consistent dark fullscreen loading shell, and opening DICOM from Search Home no longer hijacks the «Мои файлы» tab (`App.tsx`).
+- **KR Schemes, chained SwipeBack & adult/pediatric KR search**: `kr-scheme-resolve.ts` matches shortened briefing section titles to full Minzdrav headings, expands diagnostic criteria stubs and cross-references (e.g. `"изложены в разделе 1.6"`) inline in `KrScheme` and `KrCarePath`, and waits for `afterBodyScrollUnlocked` (`body-scroll-lock.ts`) so section jumps reliably scroll; `DocumentPageHost` + `use-document-edge-swipe.ts` show a lightweight previous-document underlay (`.document-back-preview`) when swiping back through chained documents; `condition-clusters.ts` reads `ageGroups`/`ageCategories`/`population(s)` + Unicode title fallback so adult and pediatric КР always appear as separate search cards with a prominent **«Дети»** badge (`SearchResultGroupCard`, `DocumentLibrary`).
 
 ## Adaptive hero shader, HyperOS 60 Hz video cap, and whole-screen tab swipe — 0.6.167 (2026-12-07)
 

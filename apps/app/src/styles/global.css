@@ -80,6 +80,103 @@ select {
   font: inherit;
 }
 
+/* Native-app feel: keep buttons, tabs, chrome, and interactive tiles non-selectable on long-press
+   while leaving document text, notes, transcripts, and form inputs freely selectable. */
+:where(
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="menuitem"],
+  nav,
+  label,
+  .app-bottom-nav,
+  .app-bottom-wing,
+  .page-header,
+  .search-home-hub,
+  .search-quick-access,
+  .settings-list,
+  .section-downloads__row,
+  .document-library-grid__header,
+  .clinical-tabs-drop,
+  .home-quick-notes
+) {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:where(input, textarea, [contenteditable=""], [contenteditable="true"]) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Frame-0 compositor arrival for non-search root tabs (Files, News, Settings, etc.): eliminates the
+   1-frame opacity flash and layout-thrash stutter caused by post-paint multi-block JS animations. */
+@keyframes app-view-tab-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes app-view-tab-enter-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes app-view-tab-enter-back {
+  from {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
+  animation: app-view-tab-enter var(--motion-base, 180ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+:root[data-tab-swipe-dir="forward"]
+  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
+  animation-name: app-view-tab-enter-forward;
+}
+
+:root[data-tab-swipe-dir="back"]
+  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
+  animation-name: app-view-tab-enter-back;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
+    animation: none;
+  }
+}
+
+:root[data-motion="off"]
+  .app-view.active[data-page-enter-style="gentle"]:not(.app-view--reader-underlay) {
+  animation: none;
+}
+
 /* Unified circular checkboxes across select/multi-select controls in the app. */
 :where(input[type="checkbox"]) {
   appearance: none;

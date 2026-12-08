@@ -16,6 +16,7 @@ import { Heading } from '@/components/Text';
 import { displayDocumentTitle } from '@/features/library/document-display';
 import { KnowledgeGraph } from '@/features/library/KnowledgeGraph';
 import { selectGraphNeighborhood } from '@/features/library/knowledge-graph-model';
+import { audienceLabel } from '@/features/search/condition-clusters';
 import { prepareNavigationDocuments } from '@/features/search/navigation-documents';
 import { searchResultDocumentKind } from '@/features/search/ScopedMedicalCore';
 import { RESULT_KIND_VISUALS } from '@/features/search/searchResultKindVisuals';
@@ -33,6 +34,7 @@ interface DocumentLibraryProps {
   readonly query?: string;
   readonly documents?: readonly MedicalDocumentSummary[];
   readonly specialtyProfiles?: readonly string[] | undefined;
+  readonly onEditSpecialty?: (() => void) | undefined;
 }
 
 type LibraryMode = 'list' | 'graph';
@@ -274,24 +276,58 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
                 </span>
               </span>
               <Show when={activeProfiles().length > 0}>
-                <span
-                  class="document-library-grid__profile-pill"
-                  data-testid="document-library-profile-pill"
+                <Show
+                  when={props.onEditSpecialty}
+                  fallback={
+                    <span
+                      class="document-library-grid__profile-pill"
+                      data-testid="document-library-profile-pill"
+                    >
+                      <span class="document-library-grid__profile-icons" aria-hidden="true">
+                        <For each={activeProfiles().slice(0, 3)}>
+                          {(profile) => (
+                            <ClinicalGlyph
+                              name={profile.glyph}
+                              class="document-library-grid__profile-glyph"
+                            />
+                          )}
+                        </For>
+                      </span>
+                      <span class="document-library-grid__profile-label">
+                        Сначала: {specialtyProfileSummary(props.specialtyProfiles ?? [])}
+                      </span>
+                    </span>
+                  }
                 >
-                  <span class="document-library-grid__profile-icons" aria-hidden="true">
-                    <For each={activeProfiles().slice(0, 3)}>
-                      {(profile) => (
-                        <ClinicalGlyph
-                          name={profile.glyph}
-                          class="document-library-grid__profile-glyph"
-                        />
-                      )}
-                    </For>
-                  </span>
-                  <span class="document-library-grid__profile-label">
-                    Сначала: {specialtyProfileSummary(props.specialtyProfiles ?? [])}
-                  </span>
-                </span>
+                  {(editSpecialty) => (
+                    <button
+                      type="button"
+                      class="document-library-grid__profile-pill document-library-grid__profile-pill--interactive"
+                      data-testid="document-library-profile-pill"
+                      aria-label={`Изменить профиль поиска: ${specialtyProfileSummary(props.specialtyProfiles ?? [])}`}
+                      onClick={() => editSpecialty()()}
+                    >
+                      <span class="document-library-grid__profile-icons" aria-hidden="true">
+                        <For each={activeProfiles().slice(0, 3)}>
+                          {(profile) => (
+                            <ClinicalGlyph
+                              name={profile.glyph}
+                              class="document-library-grid__profile-glyph"
+                            />
+                          )}
+                        </For>
+                      </span>
+                      <span class="document-library-grid__profile-label">
+                        Сначала: {specialtyProfileSummary(props.specialtyProfiles ?? [])}
+                      </span>
+                      <AppGlyph
+                        name="caret-down"
+                        class="document-library-grid__profile-caret"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  )}
+                </Show>
               </Show>
             </div>
           </Show>
@@ -309,13 +345,21 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
                 rowSize={props.embedded ? 68 : 136}
               >
                 {(document, index) => {
-                  const visual = RESULT_KIND_VISUALS[searchResultDocumentKind(document)];
+                  const kind = searchResultDocumentKind(document);
+                  const visual = RESULT_KIND_VISUALS[kind];
                   if (props.embedded) {
                     const signal = documentClinicalSignals(document).find(
                       (item) => item.icon !== 'overview',
                     );
                     const detail =
                       specialtyLabels(document.specialties).join(' · ') || visual.label;
+                    const audience =
+                      kind === 'clinical-recommendation'
+                        ? audienceLabel(document.metadata, {
+                            ageGroups: document.ageGroups,
+                            title: document.title,
+                          })
+                        : undefined;
                     return (
                       <button
                         type="button"
@@ -336,6 +380,9 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
                         </span>
                         <strong class="source-document-row__title">
                           <IcdText text={displayDocumentTitle(document)} />
+                          <Show when={audience === 'дети'}>
+                            <span class="source-document-row__audience">Дети</span>
+                          </Show>
                         </strong>
                         <span class="source-document-row__detail">{detail}</span>
                       </button>

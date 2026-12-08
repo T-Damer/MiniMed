@@ -1594,17 +1594,45 @@ html.app-chrome-hidden .document-overlay-paper::before {
 .document-library-grid__profile-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
   min-width: 0;
   max-width: 100%;
-  min-height: 1.85rem;
-  padding: 0.22rem 0.62rem;
-  border: 1px solid color-mix(in srgb, var(--theme-accent) 42%, var(--theme-border));
+  min-height: 1.95rem;
+  padding: 0.25rem 0.72rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 46%, var(--theme-border));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--theme-accent-soft) 65%, var(--theme-surface-raised));
-  color: var(--theme-text);
-  font-size: 0.78rem;
-  font-weight: 600;
+  background: color-mix(in srgb, var(--theme-accent) 15%, var(--theme-surface-raised));
+  color: var(--theme-accent-text, var(--theme-text));
+  font-size: 0.8rem;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+}
+
+.document-library-grid__profile-pill--interactive {
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background-color var(--motion-fast, 140ms) var(--motion-ease, ease),
+    border-color var(--motion-fast, 140ms) var(--motion-ease, ease);
+}
+
+@media (hover: hover) {
+  .document-library-grid__profile-pill--interactive:hover {
+    border-color: color-mix(in srgb, var(--theme-accent) 68%, var(--theme-border));
+    background: color-mix(in srgb, var(--theme-accent) 22%, var(--theme-surface-raised));
+  }
+}
+
+.document-library-grid__profile-pill--interactive:focus-visible {
+  outline: 2px solid var(--theme-focus-ring, var(--theme-accent));
+  outline-offset: 2px;
+}
+
+.document-library-grid__profile-caret {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+  opacity: 0.85;
 }
 
 .document-library-grid__profile-icons {

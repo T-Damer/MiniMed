@@ -93,6 +93,8 @@ void main() {
 export interface InkShaderController {
   start(): void;
   stop(): void;
+  /** Smoothly eases shader time velocity (`1` = normal drift, `0` = coast to a gentle rest). */
+  setMotionScale(target: number): void;
   dispose(): void;
   readonly supported: boolean;
 }
@@ -142,6 +144,7 @@ export function createInkShaderController(
       supported: false,
       start: () => undefined,
       stop: () => undefined,
+      setMotionScale: () => undefined,
       dispose: () => undefined,
     };
   }
@@ -156,6 +159,7 @@ export function createInkShaderController(
       supported: false,
       start: () => undefined,
       stop: () => undefined,
+      setMotionScale: () => undefined,
       dispose: () => undefined,
     };
   }
@@ -172,6 +176,7 @@ export function createInkShaderController(
       supported: false,
       start: () => undefined,
       stop: () => undefined,
+      setMotionScale: () => undefined,
       dispose: () => undefined,
     };
   }
@@ -199,6 +204,8 @@ export function createInkShaderController(
   let elapsedSeconds = 2.4;
   let lastTickAt = 0;
   let renderedFrames = 0;
+  let motionScale = 1;
+  let targetMotionScale = 1;
 
   const resize = (): boolean => {
     const cssWidth = canvas.clientWidth || window.innerWidth;
@@ -223,7 +230,8 @@ export function createInkShaderController(
     const dt = lastTickAt > 0 ? Math.min(0.1, (now - lastTickAt) / 1000) : 0;
     lastTickAt = now;
     lastDrawAt = now;
-    elapsedSeconds += dt;
+    motionScale += (targetMotionScale - motionScale) * Math.min(1, dt * 4.5);
+    elapsedSeconds += dt * motionScale;
     gl.uniform2f(resLocation, canvas.width, canvas.height);
     gl.uniform1f(timeLocation, elapsedSeconds);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -246,6 +254,9 @@ export function createInkShaderController(
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
+    },
+    setMotionScale(target: number) {
+      targetMotionScale = Math.max(0, Math.min(1, target));
     },
     dispose() {
       if (disposed) return;

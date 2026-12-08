@@ -73,6 +73,7 @@ import {
   OPEN_FLOATING_WINDOW_EVENT,
   type OpenFloatingWindowDetail,
 } from '@/state/floating-windows';
+import { showIosInstallHint } from '@/state/ios-install-hint';
 import { restoreLastPage, trackLastPage } from '@/state/last-page';
 import { installExternalLinkInterceptor } from '@/state/native-system-ui';
 import {
@@ -236,7 +237,22 @@ export function App(): JSX.Element {
       : expandedNavigation()
         ? navigation.view()
         : compactRootView(navigation.view(), currentHash(), herbalOrigin());
-  const navigateTab = (next: RootView): void => {
+  let tabSwipeDirClearTimer: number | undefined;
+  const clearTabSwipeDir = (): void => {
+    if (tabSwipeDirClearTimer !== undefined) {
+      window.clearTimeout(tabSwipeDirClearTimer);
+      tabSwipeDirClearTimer = undefined;
+    }
+    delete document.documentElement.dataset['tabSwipeDir'];
+  };
+  onCleanup(clearTabSwipeDir);
+  const navigateTab = (next: RootView, options?: { readonly fromSwipe?: boolean }): void => {
+    if (options?.fromSwipe) {
+      if (tabSwipeDirClearTimer !== undefined) window.clearTimeout(tabSwipeDirClearTimer);
+      tabSwipeDirClearTimer = window.setTimeout(clearTabSwipeDir, 280);
+    } else {
+      clearTabSwipeDir();
+    }
     // A narrowed app's tab opens the address the profile declares for it.
     const profileTab = activeProfile()?.navigation.find((item) => item.id === next);
     if (profileTab) {
@@ -244,9 +260,12 @@ export function App(): JSX.Element {
       return;
     }
     if (!expandedNavigation() && next === 'notes') {
-      // «Мои файлы» is a tab like the others: a place the history may already hold is stepped back to.
+      // Swiping to «Мои файлы» from Search/other tabs opens the Files catalog directly instead of
+      // reopening a DICOM/document previously launched from Search Home.
       visitRoute(
-        navView() === 'notes' ? USER_LIBRARY_CATALOG_HASH : filesTabHash(lastPersonalHash),
+        options?.fromSwipe || navView() === 'notes'
+          ? USER_LIBRARY_CATALOG_HASH
+          : filesTabHash(lastPersonalHash),
       );
       return;
     }
@@ -300,7 +319,7 @@ export function App(): JSX.Element {
       !navigation.documentReadActive() &&
       !profileHidesNavigation(activeProfile()) &&
       !isFullScreen(currentHash()),
-    onNavigate: navigateTab,
+    onNavigate: (next) => navigateTab(next, { fromSwipe: true }),
     onPrefetch: preloadRootView,
   });
   // The first screen renders under the boot surface (index.html) and is revealed once its code
@@ -362,10 +381,20 @@ export function App(): JSX.Element {
         replaceRoute(profile.home);
         return;
       }
-      setHerbalOrigin((origin) => herbalBookOrigin(currentHash(), hash, origin));
+      const previousHash = currentHash();
+      setHerbalOrigin((origin) => herbalBookOrigin(previousHash, hash, origin));
       setCurrentHash(hash);
-      if (hash.startsWith('#/notes') || hash.startsWith(USER_LIBRARY_CATALOG_HASH))
+      // Remember personal document routes only when navigated from the Files/Notes tab — opening
+      // an example DICOM/MRI scan from Search Home must not hijack the «Мои файлы» tab later.
+      if (hash.startsWith('#/notes') || isUserLibraryCatalogRoute(hash.replace(/^#\/?/u, ''))) {
         lastPersonalHash = hash;
+      } else if (
+        parseDocumentReadRoute(hash)?.kind === 'user' &&
+        (previousHash.startsWith('#/notes') ||
+          isUserLibraryCatalogRoute(previousHash.replace(/^#\/?/u, '')))
+      ) {
+        lastPersonalHash = hash;
+      }
     };
     refresh();
     window.addEventListener('hashchange', refresh);
@@ -545,9 +574,7 @@ export function App(): JSX.Element {
         data-reader-underlay-scroll={
           isReaderUnderlay() ? String(navigation.readerUnderlayScroll()) : undefined
         }
-        data-page-enter-style={
-          id === 'settings' || id === 'notes' || id === 'modules' ? 'gentle' : undefined
-        }
+        data-page-enter-style={id !== 'search' ? 'gentle' : undefined}
         class="app-view"
         classList={{
           ...navigation.rootViewClasses(id),
@@ -875,8 +902,11 @@ export function App(): JSX.Element {
                 dueReminderCount={session.dueReminderCount}
                 newsUnreadCount={newsUnreadCount}
                 appUpdateReady={() =>
-                  Boolean(session.appUpdateWorker() || session.availableApkUrl())
+                  Boolean(
+                    session.appUpdateWorker() || session.availableApkUrl() || showIosInstallHint(),
+                  )
                 }
+                iosInstallHint={() => showIosInstallHint()}
                 bubbleStyle={bottomNav.bubbleStyle}
                 bindNav={bottomNav.bindNav}
                 onPrefetch={preloadRootView}

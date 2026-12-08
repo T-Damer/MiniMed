@@ -2,6 +2,15 @@ let lockCount = 0;
 let savedOverflow = '';
 let savedGutter = '';
 let savedScrollY = 0;
+const unlockListeners: (() => void)[] = [];
+
+export function afterBodyScrollUnlocked(run: () => void): void {
+  if (lockCount === 0) {
+    run();
+    return;
+  }
+  unlockListeners.push(run);
+}
 
 export function lockBodyScroll(): () => void {
   if (lockCount === 0) {
@@ -27,6 +36,9 @@ export function lockBodyScroll(): () => void {
       document.documentElement.style.overflow = savedOverflow;
       document.documentElement.style.scrollbarGutter = savedGutter;
       window.scrollTo(0, savedScrollY);
+      while (unlockListeners.length > 0) {
+        unlockListeners.shift()?.();
+      }
     }
   };
 }

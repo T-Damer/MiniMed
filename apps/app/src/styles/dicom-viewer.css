@@ -620,6 +620,30 @@
   border-radius: 0;
 }
 
+.medical-image-viewer--fullscreen-skeleton {
+  min-height: 100dvh;
+  height: 100dvh;
+}
+
+.medical-image-viewer__skeleton-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: var(--ui-button-height, 2.5rem);
+}
+
+.medical-image-viewer__skeleton-pill {
+  display: inline-block;
+  width: 4.5rem;
+  height: 1.9rem;
+  border-radius: var(--theme-radius-panel);
+  background: rgb(255 255 255 / 7%);
+}
+
+.medical-image-viewer__skeleton-pill--wide {
+  width: 8.5rem;
+}
+
 .app-shell--medical-image {
   height: 100dvh;
   min-height: 100dvh;

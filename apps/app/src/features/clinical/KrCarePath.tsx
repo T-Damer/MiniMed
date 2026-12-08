@@ -2,9 +2,14 @@ import type { CompiledKrBriefing } from '@localmed/contracts';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { buildKrCarePath } from '@/features/clinical/clinicalPathNodes';
+import {
+  type KrSchemeDocumentSection,
+  resolveCarePathReferencedExcerpts,
+} from '@/features/clinical/kr-scheme-resolve';
 
 export function KrCarePath(props: {
   briefing: CompiledKrBriefing;
+  sections?: readonly KrSchemeDocumentSection[] | undefined;
   renderText: (text: string) => JSX.Element;
   hasSource: (title: string) => boolean;
   openSource: (title: string) => void;
@@ -64,30 +69,57 @@ export function KrCarePath(props: {
                                 <Show when={selected() === node}>
                                   <div class="kr-path__detail">
                                     <For each={node.statements}>
-                                      {(statement) => (
-                                        <div class="kr-path__record">
-                                          <p class="kr-path__statement">
-                                            {props.renderText(statement.quote ?? statement.text)}
-                                          </p>
-
-                                          <Show
-                                            when={props.hasSource(statement.source)}
-                                            fallback={
-                                              <small class="kr-path__citation">
-                                                {statement.source}
-                                              </small>
-                                            }
-                                          >
-                                            <button
-                                              type="button"
-                                              class="kr-path__source"
-                                              onClick={() => props.openSource(statement.source)}
+                                      {(statement) => {
+                                        const text = () => statement.quote ?? statement.text;
+                                        const referenced = () =>
+                                          props.sections
+                                            ? resolveCarePathReferencedExcerpts(
+                                                text(),
+                                                props.sections,
+                                              )
+                                            : null;
+                                        const targetSource = () =>
+                                          referenced()?.targetTitle ?? statement.source;
+                                        return (
+                                          <div class="kr-path__record">
+                                            <Show
+                                              when={referenced()}
+                                              fallback={
+                                                <p class="kr-path__statement">
+                                                  {props.renderText(text())}
+                                                </p>
+                                              }
                                             >
-                                              {statement.source} ↗
-                                            </button>
-                                          </Show>
-                                        </div>
-                                      )}
+                                              {(resolved) => (
+                                                <For each={resolved().paragraphs}>
+                                                  {(paragraph) => (
+                                                    <p class="kr-path__statement">
+                                                      {props.renderText(paragraph)}
+                                                    </p>
+                                                  )}
+                                                </For>
+                                              )}
+                                            </Show>
+
+                                            <Show
+                                              when={props.hasSource(targetSource())}
+                                              fallback={
+                                                <small class="kr-path__citation">
+                                                  {targetSource()}
+                                                </small>
+                                              }
+                                            >
+                                              <button
+                                                type="button"
+                                                class="kr-path__source"
+                                                onClick={() => props.openSource(targetSource())}
+                                              >
+                                                {targetSource()} ↗
+                                              </button>
+                                            </Show>
+                                          </div>
+                                        );
+                                      }}
                                     </For>
                                   </div>
                                 </Show>

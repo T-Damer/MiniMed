@@ -32,6 +32,7 @@ import { QueryHighlightedText } from '@/components/HighlightedText';
 import { PageSkeletonBody, PageSkeletonOutline, SkeletonLines } from '@/components/PageSkeleton';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { loadKrBriefing, peekKrBriefing } from '@/features/clinical/kr-briefings-load';
+import { findKrSchemeSection } from '@/features/clinical/kr-scheme-resolve';
 import {
   createReaderBookmark,
   ReaderActionsMenu,
@@ -2419,9 +2420,9 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                           const source = briefing().schemeSections?.find(
                             (section) => section.stage === 'classification',
                           );
-                          const anchor = orderedSections().find(
-                            (section) => section.title.trim() === source?.sourceTitle.trim(),
-                          )?.anchor;
+                          const anchor = source
+                            ? findKrSchemeSection(orderedSections(), source.sourceTitle)?.anchor
+                            : undefined;
                           return anchor ? () => chrome.scrollTo(anchor) : undefined;
                         })()}
                         onOpenDrug={openBriefReference}

@@ -102,24 +102,71 @@ export function clusterResultGroups(
   });
 }
 
+function normalizeAudienceToken(raw: string): readonly string[] {
+  const token = raw.trim().toLowerCase().replaceAll('ё', 'е');
+  if (!token) return [];
+  if (
+    token === 'both' ||
+    token === 'adults_and_children' ||
+    token === 'взрослые и дети' ||
+    token === 'дети и взрослые'
+  ) {
+    return ['взрослые', 'дети'];
+  }
+  if (
+    token === 'children' ||
+    token === 'child' ||
+    token === 'adolescents' ||
+    token === 'pediatric' ||
+    token === 'дети' ||
+    token === 'детский' ||
+    token === 'педиатрия' ||
+    token === 'подростки'
+  ) {
+    return ['дети'];
+  }
+  if (token === 'adults' || token === 'adult' || token === 'взрослые' || token === 'взрослый') {
+    return ['взрослые'];
+  }
+  return [token];
+}
+
+function rawAudienceTokens(value: unknown): readonly string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === 'string');
+  }
+  return [];
+}
+
 /**
  * Whom a document says it is for, in the words shown on a card: «взрослые», «дети», «взрослые и
- * дети». Read from the source's own age categories; undefined when it names none.
+ * дети». Reads `ageCategories`, `ageGroups`, `population(s)` and title fallback; undefined when
+ * none is stated.
  */
 export function audienceLabel(
   metadata: Readonly<Record<string, unknown>> | undefined,
+  options?: {
+    readonly ageGroups?: readonly string[] | undefined;
+    readonly title?: string | undefined;
+  },
 ): string | undefined {
-  const categories = metadata?.['ageCategories'];
-  if (!Array.isArray(categories)) return undefined;
-  const names = [
-    ...new Set(
-      categories
-        .filter((category): category is string => typeof category === 'string')
-        .map((category) => category.trim().toLowerCase())
-        .filter(Boolean),
-    ),
-  ].toSorted();
-  return names.length > 0 ? names.join(' и ') : undefined;
+  const sources = [
+    ...rawAudienceTokens(metadata?.['ageCategories']),
+    ...(options?.ageGroups ?? []),
+    ...rawAudienceTokens(metadata?.['ageGroups']),
+    ...rawAudienceTokens(metadata?.['populations']),
+    ...rawAudienceTokens(metadata?.['population']),
+  ];
+  const names = [...new Set(sources.flatMap(normalizeAudienceToken))].toSorted();
+  if (names.length > 0) return names.join(' и ');
+  if (options?.title) {
+    if (/(?:^|[^\p{L}])у\s+детей(?:$|[^\p{L}])|\(дети\)/iu.test(options.title)) return 'дети';
+    if (/(?:^|[^\p{L}])у\s+взрослых(?:$|[^\p{L}])|\(взрослые\)/iu.test(options.title)) {
+      return 'взрослые';
+    }
+  }
+  return undefined;
 }
 
 /**

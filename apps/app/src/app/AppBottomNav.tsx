@@ -21,6 +21,7 @@ export function AppBottomNav(props: {
   readonly newsUnreadCount: Accessor<number>;
   /** A dot on «Настройки»; nothing floats above the bar (owner 2026-10-19). */
   readonly appUpdateReady: Accessor<boolean>;
+  readonly iosInstallHint?: Accessor<boolean>;
   readonly bubbleStyle: () => string;
   readonly bindNav: (element: HTMLElement) => void;
   readonly onPrefetch: (next: RootView) => void;
@@ -48,7 +49,9 @@ export function AppBottomNav(props: {
           return `${item.label}, непрочитанных: ${props.newsUnreadCount()}`;
         }
         if (item.id === 'settings' && props.appUpdateReady()) {
-          return `${item.label}, доступно обновление приложения`;
+          return props.iosInstallHint?.()
+            ? `${item.label}, можно установить приложение на экран «Домой»`
+            : `${item.label}, доступно обновление приложения`;
         }
         return item.label;
       }}

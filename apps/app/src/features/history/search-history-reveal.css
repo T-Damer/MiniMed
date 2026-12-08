@@ -79,13 +79,14 @@
 /* Shadow, drawer and page use the same translation curve, including interrupted transitions. */
 .search-history-drawer-backdrop--reveal::before {
   position: absolute;
+  z-index: -1;
   inset: 0;
   border-radius: 1.25rem;
   box-shadow: -0.375rem 0.75rem 2rem var(--history-reveal-shadow);
   translate: 0 0;
   scale: 1;
   opacity: 0;
-  transform-origin: left top;
+  transform-origin: left var(--history-reveal-origin, 0px);
   pointer-events: none;
   transition:
     translate var(--history-reveal-duration) var(--motion-ease-out),
@@ -98,6 +99,11 @@
   translate: var(--history-reveal-width) 4.5dvh;
   scale: var(--history-reveal-scale);
   opacity: 1;
+}
+
+.search-history-drawer-backdrop--reveal.closing::before {
+  opacity: 0;
+  transition: opacity 70ms ease-out;
 }
 
 .search-history-drawer-backdrop.search-history-drawer-backdrop--reveal.closing {

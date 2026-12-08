@@ -312,6 +312,21 @@
   line-height: 1.25;
 }
 
+.source-document-row__audience {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-inline-start: 0.4rem;
+  padding: 0.05rem 0.42rem;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 44%, var(--theme-border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-accent) 14%, var(--theme-surface));
+  color: var(--theme-accent-text, var(--theme-accent));
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 .source-document-row__detail {
   color: var(--theme-text-muted);
   font-size: 0.8125rem;

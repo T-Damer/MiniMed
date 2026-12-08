@@ -20,33 +20,53 @@ export function FullDownloadOffer(props: {
     () => true,
     () => true,
   );
-  const label = () => fullDownloadLabel(download.plan(), download.active(), download.paused());
+  const label = () => {
+    const plan = download.plan();
+    if (plan && plan.pending.length === 0 && plan.failed.length > 0 && !download.active()) {
+      return `Повторить · Скачать всё (${plan.failed.length})`;
+    }
+    return fullDownloadLabel(plan, download.active(), download.paused());
+  };
   const complete = () => {
     const plan = download.plan();
-    return plan !== undefined && plan.pending.length === 0 && plan.modelBytes === 0;
+    return (
+      plan !== undefined &&
+      plan.pending.length === 0 &&
+      plan.failed.length === 0 &&
+      plan.modelBytes === 0
+    );
   };
   return (
-    <Show when={!download.failed() && !complete()}>
+    <Show when={!download.failed()}>
       <section class="full-download-offer paper-card" data-testid="full-download-offer">
-        <Button
-          class="full-download-offer__button"
-          variant="primary"
-          disabled={download.plan() === undefined || download.active()}
-          icon={
-            <Show when={download.active()} fallback={<AppGlyph name="download" />}>
-              <Show
-                when={download.paused()}
-                fallback={<DownloadProgressMark state="running" progress={null} />}
-              >
-                <AppGlyph name="pause" />
-              </Show>
-            </Show>
+        <Show
+          when={!complete()}
+          fallback={
+            <p class="full-download-offer__note">
+              Все разделы справочников и поиск по смыслу уже скачаны на устройство.
+            </p>
           }
-          onClick={() => void download.start()}
         >
-          {label()}
-        </Button>
-        <p class="full-download-offer__note">Рекомендуем: справочники и поиск по жалобам</p>
+          <Button
+            class="full-download-offer__button"
+            variant="primary"
+            disabled={download.plan() === undefined || download.active()}
+            icon={
+              <Show when={download.active()} fallback={<AppGlyph name="download" />}>
+                <Show
+                  when={download.paused()}
+                  fallback={<DownloadProgressMark state="running" progress={null} />}
+                >
+                  <AppGlyph name="pause" />
+                </Show>
+              </Show>
+            }
+            onClick={() => void download.start()}
+          >
+            {label()}
+          </Button>
+          <p class="full-download-offer__note">Рекомендуем: справочники и поиск по жалобам</p>
+        </Show>
       </section>
     </Show>
   );

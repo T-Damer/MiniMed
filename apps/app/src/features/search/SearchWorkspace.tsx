@@ -858,15 +858,16 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   );
   // Whom a result is written for; a name can be one recommendation for adults and another for
   // children, and the card has to say which.
-  const audienceOf = (group: SearchResultGroup): string | undefined =>
-    audienceLabel(contextDocumentsById().get(group.documentId)?.metadata);
+  const audienceOf = (group: SearchResultGroup): string | undefined => {
+    const document = contextDocumentsById().get(group.documentId);
+    return audienceLabel(document?.metadata, {
+      ageGroups: document?.ageGroups?.length ? document.ageGroups : group.ageGroups,
+      title: group.title,
+    });
+  };
   const qualifierOf = (group: SearchResultGroup): string | undefined => {
     if (!repeatedTitles().has(group.title)) return undefined;
-    const parts = [
-      group.documentKind === 'clinical-recommendation' ? audienceOf(group) : undefined,
-      resultQualifier(contextDocumentsById().get(group.documentId)),
-    ].filter((part): part is string => Boolean(part));
-    return parts.length > 0 ? parts.join(' · ') : undefined;
+    return resultQualifier(contextDocumentsById().get(group.documentId));
   };
   // One condition, one card: the sources of the same name fold under the recommendation.
   // What a later answer added is clustered on its own, after the first results: a card on screen
@@ -1007,7 +1008,10 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     return (
       <SearchResultGroupCard
         group={group()}
-        qualifier={audienceLabel(document.metadata)}
+        audience={audienceLabel(document.metadata, {
+          ageGroups: document.ageGroups,
+          title: document.title,
+        })}
         selectedChunkId={context()?.focusChunkId}
         action={props.groupAction?.(group())}
         onOpenDocument={openDocumentInArchive}
@@ -1034,6 +1038,11 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       group={cluster.lead}
       selectedChunkId={context()?.focusChunkId}
       action={props.groupAction?.(cluster.lead)}
+      audience={
+        cluster.lead.documentKind === 'clinical-recommendation'
+          ? audienceOf(cluster.lead)
+          : undefined
+      }
       qualifier={qualifierOf(cluster.lead)}
       source={
         inText ? resultQualifier(contextDocumentsById().get(cluster.lead.documentId)) : undefined

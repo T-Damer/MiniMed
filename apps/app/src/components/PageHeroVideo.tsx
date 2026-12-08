@@ -9,14 +9,15 @@ import { subscribeAppPreferences } from '@/state/app-preferences';
 import { isLowEndDevice, watchDevicePower } from '@/state/device-power';
 import { historyRevealVisible } from '@/state/history-reveal';
 import { motionMs, motionRate } from '@/state/motion';
+import { getThemeStyle, subscribeThemeStyle, type ThemeStyle } from '@/state/theme';
 import '@/components/PageHeroVideo.css';
 
 /** Wait briefly past the opening drag/slide frames so GLSL compilation never stalls touch input. */
 const SHADER_LAUNCH_DELAY_MS = 110;
 /** Play the ink shader briefly on Search Home entrance, then settle on the static poster (PERF6). */
 const HOME_SHADER_BURST_MS = 3_000;
-/** Keep the canvas mounted while opacity cross-fades back to the static poster before losing GL. */
-const SHADER_FADE_OUT_MS = 320;
+/** Keep the canvas mounted slightly past the 850 ms opacity cross-fade so GL never snaps mid-fade. */
+const SHADER_FADE_OUT_MS = 960;
 
 function InkShaderCanvas(props: {
   readonly active: boolean;
@@ -43,8 +44,14 @@ function InkShaderCanvas(props: {
   });
 
   createEffect(() => {
-    if (!controller || !controller.supported) return;
-    if (props.active) controller.start();
+    if (!controller?.supported) return;
+    if (props.active) {
+      controller.setMotionScale(1);
+      controller.start();
+    } else {
+      // Gently coast to a near-stop while CSS opacity cross-fades back into the static poster.
+      controller.setMotionScale(0.12);
+    }
   });
 
   return (
@@ -75,6 +82,7 @@ function InkShaderCanvas(props: {
 export function PageHeroVideo(): JSX.Element {
   let band!: HTMLSpanElement;
   const lowEnd = isLowEndDevice();
+  const [themeStyle, setThemeStyle] = createSignal<ThemeStyle>(getThemeStyle());
   const [visible, setVisible] = createSignal(false);
   const [conserve, setConserve] = createSignal(true);
   const [reducedMotion, setReducedMotion] = createSignal(false);
@@ -94,9 +102,10 @@ export function PageHeroVideo(): JSX.Element {
     }
   };
 
-  const shown = () => visible() || historyRevealVisible();
+  const cleanTheme = () => themeStyle() === 'clean';
+  const shown = () => !cleanTheme() && (visible() || historyRevealVisible());
   const canRunShader = () =>
-    !lowEnd && !docHidden() && !reducedMotion() && !motionOff() && !conserve();
+    !cleanTheme() && !lowEnd && !docHidden() && !reducedMotion() && !motionOff() && !conserve();
   const shouldAnimate = () =>
     canRunShader() && shown() && (historyRevealVisible() || homeBurstActive());
 
@@ -224,6 +233,7 @@ export function PageHeroVideo(): JSX.Element {
 
     const stopPower = watchDevicePower((value) => setConserve(value));
     const stopPreferences = subscribeAppPreferences(onPrefs);
+    const stopThemeStyle = subscribeThemeStyle((next) => setThemeStyle(next));
     document.addEventListener('visibilitychange', onVisibility);
     reduced.addEventListener('change', onReduced);
     onCleanup(() => {
@@ -231,6 +241,7 @@ export function PageHeroVideo(): JSX.Element {
       viewObserver?.disconnect();
       stopPower();
       stopPreferences();
+      stopThemeStyle();
       document.removeEventListener('visibilitychange', onVisibility);
       reduced.removeEventListener('change', onReduced);
     });

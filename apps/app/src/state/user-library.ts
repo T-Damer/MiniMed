@@ -822,11 +822,32 @@ async function readAllPages(database: IDBDatabase): Promise<readonly UserLibrary
   });
 }
 
+const documentMetaCache = new Map<string, UserLibraryDocument>();
+
+function rememberDocumentMeta(document: UserLibraryDocument): void {
+  documentMetaCache.set(document.id, document);
+}
+
+function forgetDocumentMeta(id: string): void {
+  documentMetaCache.delete(id);
+}
+
+export function peekUserLibraryDocument(id: string): UserLibraryDocument | null {
+  return id ? (documentMetaCache.get(id) ?? null) : null;
+}
+
+export function isPeekedMedicalImageDocument(id: string): boolean {
+  const cached = peekUserLibraryDocument(id);
+  return cached ? isUserLibraryMedicalImageFile(cached.mimeType, cached.fileName) : false;
+}
+
 export async function listUserLibraryDocuments(): Promise<readonly UserLibraryDocument[]> {
   if (!('indexedDB' in globalThis) || !indexedDB) return [];
   const database = await openDatabase();
   try {
     const documents = await readAllDocuments(database);
+    documentMetaCache.clear();
+    for (const document of documents) rememberDocumentMeta(document);
     return documents.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   } finally {
     database.close();
@@ -863,7 +884,12 @@ export async function getUserLibraryDocument(id: string): Promise<UserLibraryDoc
       request.onerror = () =>
         reject(request.error ?? new Error('Не удалось прочитать личный документ.'));
     });
-    return document && isDocument(document) ? document : null;
+    if (document && isDocument(document)) {
+      rememberDocumentMeta(document);
+      return document;
+    }
+    forgetDocumentMeta(id);
+    return null;
   } finally {
     database.close();
   }
@@ -1292,6 +1318,7 @@ export async function renameUserLibraryDocument(id: string, title: string): Prom
       transaction.onerror = () =>
         reject(transaction.error ?? new Error('Не удалось переименовать документ.'));
     });
+    rememberDocumentMeta(updated);
     emitLibraryChanged();
   } finally {
     database.close();
@@ -1314,16 +1341,18 @@ export async function markUserLibraryDocumentOpened(id: string): Promise<void> {
   if (!existing) return;
   const database = await openDatabase();
   try {
+    const opened: UserLibraryDocument = {
+      ...existing,
+      lastOpenedAt: new Date().toISOString(),
+    };
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(DOCUMENTS_STORE, 'readwrite');
-      transaction.objectStore(DOCUMENTS_STORE).put({
-        ...existing,
-        lastOpenedAt: new Date().toISOString(),
-      });
+      transaction.objectStore(DOCUMENTS_STORE).put(opened);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () =>
         reject(transaction.error ?? new Error('Не удалось обновить документ.'));
     });
+    rememberDocumentMeta(opened);
     emitLibraryChanged();
   } finally {
     database.close();
@@ -1353,6 +1382,7 @@ export async function removeUserLibraryDocument(id: string): Promise<void> {
     });
     const { removeUserHighlightsForDocuments } = await import('@/state/user-library-highlights');
     await removeUserHighlightsForDocuments([id]);
+    forgetDocumentMeta(id);
     emitLibraryChanged();
   } finally {
     database.close();
@@ -1438,6 +1468,7 @@ async function writeUserLibraryDocumentPatch(
       transaction.onerror = () =>
         reject(transaction.error ?? new Error('Не удалось обновить документ.'));
     });
+    rememberDocumentMeta(updated);
     emitLibraryChanged();
     return updated;
   } finally {
@@ -1796,6 +1827,7 @@ export async function addUserLibraryFile(
   } finally {
     database.close();
   }
+  rememberDocumentMeta(document);
   options?.onProgress?.(0.85);
   emitLibraryChanged();
   if (!options?.skipProcessing) {
@@ -1866,6 +1898,7 @@ export async function replaceUserLibraryFile(
   } finally {
     database.close();
   }
+  rememberDocumentMeta(updated);
   emitLibraryChanged();
   if (!options.skipProcessing) {
     scheduleUserLibraryThumbnail(updated, file);
@@ -1946,6 +1979,7 @@ export async function saveUserLibraryDraft(
   } finally {
     database.close();
   }
+  rememberDocumentMeta(updated);
   emitLibraryChanged();
   scheduleUserLibraryThumbnail(updated, file);
   // The ingest queue marks the document failed itself when the read fails; the caller still learns.

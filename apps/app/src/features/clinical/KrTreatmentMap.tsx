@@ -4,11 +4,13 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { KrCarePath } from '@/features/clinical/KrCarePath';
 import { resolveContentUrl } from '@/features/clinical/kr-briefings-load';
+import type { KrSchemeDocumentSection } from '@/features/clinical/kr-scheme-resolve';
 import { MediaViewer } from '@/features/library/document-rich-block';
 import '@/features/clinical/kr-treatment-map.css';
 
 export function KrTreatmentMap(props: {
   briefing: CompiledKrBriefing;
+  sections?: readonly KrSchemeDocumentSection[];
   hasSource: (title: string) => boolean;
   onOpenSource: (title: string) => void;
   renderText: (text: string) => JSX.Element;
@@ -24,6 +26,7 @@ export function KrTreatmentMap(props: {
     <div class="kr-map">
       <KrCarePath
         briefing={props.briefing}
+        sections={props.sections}
         renderText={props.renderText}
         hasSource={props.hasSource}
         openSource={props.onOpenSource}

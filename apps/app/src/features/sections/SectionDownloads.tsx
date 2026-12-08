@@ -55,9 +55,36 @@ export function SectionDownloads(props: {
     ),
   );
   const variant = () => props.variant ?? 'page';
-  const totalLabel = () => selectionTotalLabel(download.selectedCount(), download.plan());
-  const startDisabled = () =>
-    download.selectedCount() === 0 || download.plan().pending.length === 0;
+  const availableSections = createMemo(() =>
+    (download.sections() ?? []).filter(
+      (section) => download.status(section).install !== 'complete',
+    ),
+  );
+  const installedSections = createMemo(() =>
+    (download.sections() ?? []).filter(
+      (section) => download.status(section).install === 'complete',
+    ),
+  );
+  const selectedAvailableCount = createMemo(
+    () => availableSections().filter((section) => download.isSelected(section.id)).length,
+  );
+  const allAvailableSelected = () =>
+    availableSections().length > 0 && selectedAvailableCount() === availableSections().length;
+  const toggleAllAvailable = (): void => {
+    const list = availableSections();
+    const shouldSelect = !allAvailableSelected();
+    for (const section of list) {
+      if (download.isSelected(section.id) !== shouldSelect) download.toggleSection(section.id);
+    }
+  };
+  const totalLabel = () => {
+    const count = variant() === 'page' ? selectedAvailableCount() : download.selectedCount();
+    return selectionTotalLabel(count, download.plan());
+  };
+  const startDisabled = () => {
+    const count = variant() === 'page' ? selectedAvailableCount() : download.selectedCount();
+    return count === 0 || download.plan().pending.length === 0;
+  };
 
   const renderActionBar = (): JSX.Element => (
     <div
@@ -96,13 +123,74 @@ export function SectionDownloads(props: {
             when={sections().length > 0}
             fallback={<p class="section-downloads__note">Разделы пока недоступны.</p>}
           >
-            <Show when={variant() !== 'onboarding'}>{renderActionBar()}</Show>
-            <ul class="section-downloads__list" aria-label="Разделы медицины">
-              <For each={sections()}>
-                {(section) => <SectionItem section={section} download={download} />}
-              </For>
-            </ul>
-            <Show when={variant() === 'onboarding'}>{renderActionBar()}</Show>
+            <Show
+              when={variant() === 'page'}
+              fallback={
+                <>
+                  <ul class="section-downloads__list" aria-label="Разделы медицины">
+                    <For each={sections()}>
+                      {(section) => <SectionItem section={section} download={download} />}
+                    </For>
+                  </ul>
+                  {renderActionBar()}
+                </>
+              }
+            >
+              <Show when={availableSections().length > 0}>
+                <div class="section-downloads__group-block">
+                  <div class="section-downloads__group-head">
+                    <h3 class="section-downloads__group-heading">
+                      Доступно для загрузки{' '}
+                      <span class="section-downloads__group-count">
+                        {availableSections().length}
+                      </span>
+                    </h3>
+                    <Show when={availableSections().length > 1}>
+                      <button
+                        type="button"
+                        class="section-downloads__select-all"
+                        onClick={toggleAllAvailable}
+                      >
+                        {allAvailableSelected() ? 'Снять выбор' : 'Выбрать все'}
+                      </button>
+                    </Show>
+                  </div>
+                  {renderActionBar()}
+                  <ul class="section-downloads__list" aria-label="Доступные для загрузки разделы">
+                    <For each={availableSections()}>
+                      {(section) => <SectionItem section={section} download={download} />}
+                    </For>
+                  </ul>
+                </div>
+              </Show>
+              <Show when={installedSections().length > 0}>
+                <div class="section-downloads__group-block section-downloads__group-block--installed">
+                  <div class="section-downloads__group-head">
+                    <h3 class="section-downloads__group-heading">
+                      Скачано на устройство{' '}
+                      <span class="section-downloads__group-count">
+                        {installedSections().length}
+                      </span>
+                    </h3>
+                    <Show when={download.removalPlan(removableSelection()).modules.length > 0}>
+                      <button
+                        type="button"
+                        class="section-downloads__remove-inline"
+                        disabled={download.removingIds().size > 0}
+                        onClick={() => setPendingRemoval(removableSelection())}
+                      >
+                        Удалить выбранное ({removableSelection().length})
+                      </button>
+                    </Show>
+                  </div>
+                  <ul class="section-downloads__list" aria-label="Скачанные разделы">
+                    <For each={installedSections()}>
+                      {(section) => <SectionItem section={section} download={download} />}
+                    </For>
+                  </ul>
+                </div>
+              </Show>
+            </Show>
           </Show>
         )}
       </Show>

@@ -121,17 +121,32 @@ html[data-theme-style="clean"] body {
   background: var(--theme-background);
 }
 
-/* Clean search home top: pure neutral canvas at rest; dark backdrop only while history reveal opens. */
-html[data-theme-style="clean"]:not(.search-history-reveal-surface) .page-hero-video-layer {
+/* Clean Apple style: disable hero ink artwork and WebGL shader everywhere (Search Home & History). */
+html[data-theme-style="clean"] .page-hero-video-layer {
   background: var(--theme-background);
 }
 
-html[data-theme-style="clean"]:not(.search-history-reveal-surface) .page-hero-video__poster {
-  opacity: 0;
+html[data-theme-style="clean"] .page-hero-video__poster,
+html[data-theme-style="clean"] .page-hero-video__shader {
+  display: none;
 }
 
-html[data-theme-style="clean"].search-history-reveal-surface .page-hero-video-layer {
-  background: #1c1c1e;
+html[data-theme-style="clean"].search-history-reveal-surface {
+  --history-reveal-background: #e5e5ea;
+  --history-reveal-ink: #1c1c1e;
+  --history-reveal-muted: #636366;
+  --history-reveal-row: #ffffff;
+  --history-reveal-shadow: rgb(0 0 0 / 16%);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme-style="clean"].search-history-reveal-surface {
+    --history-reveal-background: #1c1c1e;
+    --history-reveal-ink: #f2f2f7;
+    --history-reveal-muted: #98989f;
+    --history-reveal-row: #2c2c2e;
+    --history-reveal-shadow: rgb(0 0 0 / 60%);
+  }
 }
 
 html[data-theme-style="clean"] .search-home__mark {
@@ -240,10 +255,16 @@ html[data-theme-style="clean"] .app-bottom-nav .app-nav-button--active {
   color: var(--theme-accent);
 }
 
-html[data-theme-style="clean"] .app-bottom-nav__bubble {
+html[data-theme-style="clean"] .app-bottom-nav__bubble,
+html[data-theme-style="clean"] .app-bottom-nav__bubble-lobe,
+html[data-theme-style="clean"] .app-bottom-nav__bubble-waist {
   border: 0;
   background: #ebebf2;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 4%);
+}
+
+html[data-theme-style="clean"] .app-bottom-nav__bubble-waist {
+  box-shadow: none;
 }
 
 html[data-theme-style="clean"] .app-bottom-wing.app-bottom-wing--left {
@@ -506,10 +527,16 @@ html[data-theme-style="clean"] .search-section-picker__profile-dot--red {
     color: var(--theme-accent);
   }
 
-  html[data-theme-style="clean"] .app-bottom-nav__bubble {
+  html[data-theme-style="clean"] .app-bottom-nav__bubble,
+  html[data-theme-style="clean"] .app-bottom-nav__bubble-lobe,
+  html[data-theme-style="clean"] .app-bottom-nav__bubble-waist {
     border: 0;
     background: #2c2c2e;
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+  }
+
+  html[data-theme-style="clean"] .app-bottom-nav__bubble-waist {
+    box-shadow: none;
   }
 
   html[data-theme-style="clean"] .app-bottom-wing--left .app-bottom-tray__btn,

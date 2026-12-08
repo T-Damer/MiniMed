@@ -108,11 +108,17 @@
     box-shadow: none;
   }
 
-  .app-bottom-nav__bubble {
+  .app-bottom-nav__bubble,
+  .app-bottom-nav__bubble-lobe,
+  .app-bottom-nav__bubble-waist {
     border-color: color-mix(in srgb, #d4cbb4 72%, rgb(255 255 255 / 28%));
     background:
       radial-gradient(circle at 35% 18%, rgb(255 255 255 / 32%), transparent 58%),
       linear-gradient(145deg, #e8e0cc, #d4cbb4);
+  }
+
+  .app-bottom-nav__bubble-waist {
+    border-color: transparent;
   }
 
   @media (hover: hover) and (pointer: fine) {

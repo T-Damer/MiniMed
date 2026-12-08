@@ -11,6 +11,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  Suspense,
 } from 'solid-js';
 import { toast } from 'solid-sonner';
 import { AppBreadcrumbs } from '@/components/AppBreadcrumbs';
@@ -46,6 +47,7 @@ import {
   useDocumentBookReadingMode,
 } from '@/features/library/document-reading-mode';
 import { MediaViewer } from '@/features/library/document-rich-block';
+import { MedicalImageViewerSkeleton } from '@/features/library/MedicalImageViewerSkeleton';
 import { PaginatedTextEditor } from '@/features/library/PaginatedTextEditor';
 import { PinchZoomSurface } from '@/features/library/PinchZoomSurface';
 import { ReaderSectionPath } from '@/features/library/ReaderSectionPath';
@@ -97,6 +99,7 @@ import {
   isUserLibraryTextLikeMime,
   isUserLibraryVolumeFile,
   listUserLibraryPages,
+  peekUserLibraryDocument,
   renameUserLibraryDocument,
   saveUserLibraryDraft,
   USER_LIBRARY_EVENT,
@@ -219,7 +222,9 @@ function WordOverlay(props: {
 
 export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element {
   const origin = props.origin;
-  const [libraryDocument, setLibraryDocument] = createSignal<UserLibraryDocument | null>(null);
+  const [libraryDocument, setLibraryDocument] = createSignal<UserLibraryDocument | null>(
+    peekUserLibraryDocument(props.documentId),
+  );
   const [pages, setPages] = createSignal<readonly UserLibraryPage[]>([]);
   const [imageUrl, setImageUrl] = createSignal<string | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
@@ -1620,21 +1625,39 @@ export function UserDocumentReader(props: UserDocumentReaderProps): JSX.Element 
 
                   <Show when={isDicom() && meta()}>
                     {(current) => (
-                      <DicomViewer
-                        documentId={current().id}
-                        title={current().title}
-                        onBack={leaveMedicalViewer}
-                      />
+                      <Suspense
+                        fallback={
+                          <MedicalImageViewerSkeleton
+                            title={current().title}
+                            onBack={leaveMedicalViewer}
+                          />
+                        }
+                      >
+                        <DicomViewer
+                          documentId={current().id}
+                          title={current().title}
+                          onBack={leaveMedicalViewer}
+                        />
+                      </Suspense>
                     )}
                   </Show>
 
                   <Show when={isVolume() && meta()}>
                     {(current) => (
-                      <VolumeViewer
-                        documentId={current().id}
-                        title={current().title}
-                        onBack={leaveMedicalViewer}
-                      />
+                      <Suspense
+                        fallback={
+                          <MedicalImageViewerSkeleton
+                            title={current().title}
+                            onBack={leaveMedicalViewer}
+                          />
+                        }
+                      >
+                        <VolumeViewer
+                          documentId={current().id}
+                          title={current().title}
+                          onBack={leaveMedicalViewer}
+                        />
+                      </Suspense>
                     )}
                   </Show>
 

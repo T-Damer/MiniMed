@@ -12,6 +12,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   type JSX,
   lazy,
   onCleanup,
@@ -19,7 +20,9 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { toast } from 'solid-sonner';
+import { AppGlyph } from '@/components/AppGlyph';
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { loadComparisonIndex } from '@/features/drug-comparison/comparison-load';
 import { DocumentNotFound } from '@/features/library/DocumentNotFound';
@@ -43,6 +46,7 @@ import {
   OPENING_DOCUMENT_TITLE,
   rememberDocumentSummaries,
 } from '@/features/library/document-title-hints';
+import { MedicalImageViewerSkeleton } from '@/features/library/MedicalImageViewerSkeleton';
 import { tidyScannedDocument } from '@/features/library/scan-text-tidy';
 import { migrateLegacyUserDocumentHash } from '@/features/library/user-library-routing';
 import { allmedMatchesProduct } from '@/features/medications/allmed-matching';
@@ -165,6 +169,7 @@ import { stripHistoryLayerFlag } from '@/state/history-entries';
 import { stepHistoryBackOnce } from '@/state/history-layer';
 import { perfMark, perfSpan } from '@/state/perf-log';
 import { coreServesInstalledSet } from '@/state/search-data-version';
+import { isPeekedMedicalImageDocument, peekUserLibraryDocument } from '@/state/user-library';
 
 let officialReaderModulePromise:
   | Promise<{
@@ -426,8 +431,40 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     return current;
   };
 
+  const documentBackPreviewCache = new Map<string, readonly string[]>();
+
+  function captureDocumentBackPreview(href: string): void {
+    if (!href || typeof globalThis.document === 'undefined') return;
+    const paper = globalThis.document.querySelector<HTMLElement>(
+      '.app-view--document-read .document-overlay-paper',
+    );
+    if (!paper) return;
+    const lines: string[] = [];
+    const blocks = Array.from(
+      paper.querySelectorAll<HTMLElement>(
+        'h2, h3, p, li, .kr-brief__definition, .document-overlay-section__title',
+      ),
+    );
+    for (const block of blocks) {
+      const text = block.textContent?.replace(/\s+/gu, ' ').trim();
+      if (!text || text.length < 12) continue;
+      lines.push(text.length > 220 ? `${text.slice(0, 217).trimEnd()}…` : text);
+      if (lines.length >= 8) break;
+    }
+    if (lines.length === 0) return;
+    if (documentBackPreviewCache.size >= 16) {
+      const oldest = documentBackPreviewCache.keys().next().value;
+      if (oldest !== undefined) documentBackPreviewCache.delete(oldest);
+    }
+    documentBackPreviewCache.set(href, lines);
+  }
+
   const navigateTrail = (href: string, options?: DocumentNavigateOptions): void => {
     const current = trail();
+    const activeCrumb = current?.crumbs[current.crumbs.length - 1];
+    if (activeCrumb && href !== activeCrumb.href) {
+      captureDocumentBackPreview(activeCrumb.href);
+    }
     // The place the reader's back control leads to is the entry below this one: go there by
     // stepping back, so a crumb tap behaves like «Назад» instead of stacking the page again.
     if (!options?.replace && current && href === documentReaderBackTarget(current)) {
@@ -2078,9 +2115,58 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const current = route();
     return current?.kind === 'user' ? current.pageIndex : undefined;
   };
+  const previousCrumb = () => {
+    const crumbs = trail()?.crumbs;
+    return crumbs && crumbs.length >= 2 ? crumbs[crumbs.length - 2] : undefined;
+  };
+  const previewMount = (): Element | undefined =>
+    typeof globalThis.document === 'undefined'
+      ? undefined
+      : (globalThis.document.querySelector('.app-main') ?? undefined);
 
   return (
     <>
+      <Show when={previousCrumb()}>
+        {(prev) => {
+          const mount = previewMount();
+          const lines = () => documentBackPreviewCache.get(prev().href) ?? [];
+          return (
+            <Show when={mount}>
+              {(target) => (
+                <Portal mount={target()}>
+                  <aside class="document-back-preview" aria-hidden="true">
+                    <div class="document-back-preview__chrome">
+                      <span class="document-back-preview__back">
+                        <AppGlyph name="arrow-left" class="document-back-preview__back-icon" />
+                      </span>
+                      <span class="document-back-preview__crumb">{prev().title}</span>
+                    </div>
+                    <div class="document-back-preview__paper">
+                      <h2 class="document-back-preview__title">{prev().title}</h2>
+                      <Show
+                        when={lines().length > 0}
+                        fallback={
+                          <div class="document-back-preview__skeleton">
+                            <span class="document-back-preview__skeleton-line document-back-preview__skeleton-line--long" />
+                            <span class="document-back-preview__skeleton-line" />
+                            <span class="document-back-preview__skeleton-line document-back-preview__skeleton-line--short" />
+                            <span class="document-back-preview__skeleton-line document-back-preview__skeleton-line--long" />
+                            <span class="document-back-preview__skeleton-line" />
+                          </div>
+                        }
+                      >
+                        <For each={lines()}>
+                          {(line) => <p class="document-back-preview__line">{line}</p>}
+                        </For>
+                      </Show>
+                    </div>
+                  </aside>
+                </Portal>
+              )}
+            </Show>
+          );
+        }}
+      </Show>
       <Show when={unreadableRoute()}>
         <DocumentNotFound
           onBack={() => navigateDocumentReaderBack(null, navigateTrail)}
@@ -2091,7 +2177,19 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
         <>
           <Show when={userDocumentId()} keyed>
             {(documentId) => (
-              <Suspense fallback={<PageSkeleton variant="reader" />}>
+              <Suspense
+                fallback={
+                  isPeekedMedicalImageDocument(documentId) ? (
+                    <MedicalImageViewerSkeleton
+                      standalone
+                      title={peekUserLibraryDocument(documentId)?.title}
+                      onBack={() => navigateDocumentReaderBack(trail(), navigateTrail)}
+                    />
+                  ) : (
+                    <PageSkeleton variant="reader" />
+                  )
+                }
+              >
                 <UserDocumentReader
                   documentId={documentId}
                   {...(userPageIndex() !== undefined

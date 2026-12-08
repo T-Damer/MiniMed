@@ -53,6 +53,8 @@ export function BottomNav<V extends string>(props: {
       onPointerUp={props.onPointerUp}
       onPointerCancel={props.onPointerCancel}
     >
+      <span class="app-bottom-nav__bubble-waist" aria-hidden="true" />
+      <span class="app-bottom-nav__bubble-lobe" aria-hidden="true" />
       <span class="app-bottom-nav__bubble" style={props.bubbleStyle()} aria-hidden="true" />
       <For each={props.items()}>
         {(item, index) => {

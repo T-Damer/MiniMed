@@ -115,6 +115,10 @@ describe('one name, two audiences', () => {
   it('reads the audience from the age categories the source gives', () => {
     expect(audienceLabel({ ageCategories: ['Дети'] })).toBe('дети');
     expect(audienceLabel({ ageCategories: ['Дети', 'Взрослые'] })).toBe('взрослые и дети');
+    expect(audienceLabel({ ageGroups: ['children'] })).toBe('дети');
+    expect(audienceLabel({ ageGroups: ['adults'] })).toBe('взрослые');
+    expect(audienceLabel(undefined, { ageGroups: ['children', 'adults'] })).toBe('взрослые и дети');
+    expect(audienceLabel(undefined, { title: 'Бронхиальная астма у детей' })).toBe('дети');
     expect(audienceLabel({ ageCategories: [] })).toBeUndefined();
     expect(audienceLabel(undefined)).toBeUndefined();
   });

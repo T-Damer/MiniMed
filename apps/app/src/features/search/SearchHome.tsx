@@ -560,6 +560,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
               error={catalogError()}
               onRetry={retryCatalog}
               specialtyProfiles={specialtyProfiles()}
+              onEditSpecialty={() => setProfileSheetOpen(true)}
             />
           </Show>
         </div>

@@ -364,6 +364,10 @@ export function useRootNavigation() {
         return;
       }
       const view = document.querySelector('.app-view.active:not(.app-view--reader-underlay)');
+      if (view?.matches('[data-page-enter-style="gentle"]')) {
+        stopEnter();
+        return;
+      }
       // A skeleton is the page's placeholder: its entry is the real content's, when that arrives.
       if (view?.querySelector('.page-skeleton__paper, .page-skeleton__bar')) return;
       if (animatePageEnter(view)) {
@@ -392,9 +396,9 @@ export function useRootNavigation() {
     // then (a lazy chunk) is waited for, two frames at least, and tried again until it is there.
     const changedAt = performance.now();
     const activeView = document.querySelector('.app-view.active:not(.app-view--reader-underlay)');
-    // Files/settings are intentionally never faded to zero. Hand off their small translation
-    // before paint on the same task as a tab switch, when its content is already present.
-    if (activeView?.matches('[data-page-enter-style="gentle"]') && animatePageEnter(activeView)) {
+    // Kept-alive root tabs with `data-page-enter-style="gentle"` animate on frame 0 via CSS
+    // `@keyframes app-view-tab-enter`, avoiding any post-paint blink or multi-block layout thrash.
+    if (activeView?.matches('[data-page-enter-style="gentle"]')) {
       stopEnter();
       return;
     }

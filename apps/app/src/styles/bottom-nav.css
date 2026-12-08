@@ -52,6 +52,16 @@
   touch-action: pan-y;
 }
 
+/* Generous invisible hit-slop around the floating capsule (especially on iPhone PWA above the home
+   indicator) so near-miss thumb taps route to the nearest tab instead of hitting content below. */
+.app-bottom-nav::before {
+  position: absolute;
+  inset: -0.625rem -0.5rem -1.125rem -0.5rem;
+  border-radius: 999px;
+  content: "";
+  pointer-events: auto;
+}
+
 .app-bottom-nav .app-nav-item {
   position: relative;
   z-index: var(--z-raised);
@@ -75,7 +85,9 @@
   backdrop-filter: none;
 }
 
-.app-bottom-nav__bubble {
+.app-bottom-nav__bubble,
+.app-bottom-nav__bubble-lobe,
+.app-bottom-nav__bubble-waist {
   box-sizing: border-box;
   position: absolute;
   z-index: var(--z-base);
@@ -92,6 +104,9 @@
     0 0.25rem 0.625rem rgb(21 19 15 / 22%),
     0 1px 0 rgb(255 255 255 / 55%) inset;
   pointer-events: none;
+}
+
+.app-bottom-nav__bubble {
   transform: scale(1);
   transition:
     translate 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -101,7 +116,24 @@
   will-change: translate, transform;
 }
 
-.app-bottom-nav--dragging .app-bottom-nav__bubble {
+.app-bottom-nav__bubble-lobe,
+.app-bottom-nav__bubble-waist {
+  top: 0;
+  left: 0;
+  width: 2.625rem;
+  height: 2.625rem;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.app-bottom-nav__bubble-waist {
+  border-color: transparent;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.app-bottom-nav--dragging .app-bottom-nav__bubble,
+.app-bottom-nav--swipe-stretch .app-bottom-nav__bubble {
   transition: none;
 }
 

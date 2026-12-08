@@ -19,6 +19,7 @@ import {
   useSettingsStatuses,
 } from '@/features/settings/use-settings-statuses';
 import { activeProfile } from '@/state/app-profile';
+import { dismissIosInstallHint, showIosInstallHint } from '@/state/ios-install-hint';
 import {
   consumeAndRestoreReturnTo,
   type ReturnToLocation,
@@ -147,6 +148,33 @@ export function SettingsList(props: SettingsListProps): JSX.Element {
           </Show>
         }
       >
+        <Show when={showIosInstallHint()}>
+          <section
+            class="settings-install-banner paper-card"
+            data-testid="ios-pwa-install-banner"
+            aria-label="Установите как приложение"
+          >
+            <span class="settings-tile settings-tile--blue settings-install-banner__tile">
+              <AppGlyph name="share" class="settings-tile__glyph" />
+            </span>
+            <div class="settings-install-banner__copy">
+              <strong class="settings-install-banner__title">Установите как приложение</strong>
+              <p class="settings-install-banner__text">
+                Нажмите «Поделиться» внизу Safari, затем «На экран „Домой“» — откроется на весь
+                экран без панели браузера.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="icon"
+              class="settings-install-banner__close"
+              aria-label="Скрыть подсказку об установке"
+              title="Скрыть"
+              icon={<AppGlyph name="close" class="settings-install-banner__close-glyph" />}
+              onClick={() => dismissIosInstallHint()}
+            />
+          </section>
+        </Show>
         <For each={groups}>
           {(group) => (
             <ul class="settings-list__group">

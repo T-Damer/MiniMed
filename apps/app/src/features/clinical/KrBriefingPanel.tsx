@@ -2,7 +2,6 @@ import type {
   CompiledKrBriefing,
   KrBriefTreatmentLine,
   MedicalDocumentSummary,
-  MedicalSection,
 } from '@localmed/contracts';
 import {
   createEffect,
@@ -18,6 +17,7 @@ import {
 } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
+import { afterBodyScrollUnlocked } from '@/components/body-scroll-lock';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { KrDiagnosisDetails } from '@/features/clinical/KrDiagnosisDetails';
 import { KrSickLeaveDetails } from '@/features/clinical/KrSickLeaveDetails';
@@ -27,6 +27,7 @@ import {
   krDrugLinks,
   krSickLeaveResults,
 } from '@/features/clinical/kr-briefing-tabs';
+import type { KrSchemeDocumentSection } from '@/features/clinical/kr-scheme-resolve';
 import { peekSickLeaveData } from '@/features/sick-leave/sick-leave-data';
 import { afterLayersClosed } from '@/state/history-layer';
 
@@ -68,7 +69,7 @@ function BriefBulletList(props: { readonly items: readonly string[] }): JSX.Elem
 export function KrBriefingPanel(props: {
   readonly briefing: CompiledKrBriefing;
   readonly availableDocuments?: readonly MedicalDocumentSummary[] | undefined;
-  readonly sections?: readonly Pick<MedicalSection, 'anchor' | 'title'>[] | undefined;
+  readonly sections?: readonly KrSchemeDocumentSection[] | undefined;
   readonly renderText?: ((text: string) => JSX.Element) | undefined;
   readonly onOpenSource?: ((anchor: string) => void) | undefined;
   readonly onClassificationSource?: (() => void) | undefined;
@@ -221,7 +222,9 @@ export function KrBriefingPanel(props: {
                     onClick={() => {
                       setActiveTab(null);
                       afterLayersClosed(() => {
-                        open()();
+                        afterBodyScrollUnlocked(() => {
+                          requestAnimationFrame(() => open()());
+                        });
                       });
                     }}
                   >

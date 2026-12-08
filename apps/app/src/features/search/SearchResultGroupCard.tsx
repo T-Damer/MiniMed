@@ -30,6 +30,7 @@ export function SearchResultGroupCard(props: {
   readonly group: SearchResultGroup;
   readonly selectedChunkId: string | undefined;
   readonly action: JSX.Element;
+  readonly audience?: string | undefined;
   readonly qualifier?: string | undefined;
   readonly source?: string | undefined;
   readonly onOpenDocument: (documentId: string, anchor?: string | null) => void;
@@ -75,6 +76,14 @@ export function SearchResultGroupCard(props: {
       )}
     </Show>
   );
+  const audienceBadge = () => {
+    const raw = props.audience?.trim().toLowerCase();
+    if (!raw) return undefined;
+    if (raw === 'дети') return { label: 'Дети', children: true };
+    if (raw === 'взрослые') return { label: 'Взрослые', children: false };
+    if (raw === 'взрослые и дети') return { label: 'Взрослые и дети', children: false };
+    return { label: raw.slice(0, 1).toUpperCase() + raw.slice(1), children: false };
+  };
   const subtitle = () => (
     <>
       <span class="result-group-header__kind-label">{kind().label}</span>
@@ -98,6 +107,18 @@ export function SearchResultGroupCard(props: {
       title={
         <strong class="result-group-header__title search-result-item__title">
           <IcdText text={softBreakPluses(title().title)} />
+          <Show when={audienceBadge()}>
+            {(badge) => (
+              <span
+                class="result-group-header__audience"
+                classList={{
+                  'result-group-header__audience--children': badge().children,
+                }}
+              >
+                {badge().label}
+              </span>
+            )}
+          </Show>
         </strong>
       }
       subtitle={props.inText ? undefined : subtitle()}
