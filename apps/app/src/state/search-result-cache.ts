@@ -2,6 +2,7 @@ import type { SearchResponse } from '@localmed/contracts';
 
 import type { SearchScope } from '@/features/search/ScopedMedicalCore';
 import { registerMemoryConsumer } from '@/state/memory-budget';
+import { nextMacrotask } from '@/state/yield-task';
 
 /**
  * Device-local copies of completed and in-progress searches (owner 2026-10-07, versioned 2026-10-08): a query asked
@@ -230,11 +231,19 @@ export async function readCachedSearch(
 ): Promise<CachedSearch | null> {
   const key = searchCacheKey(identity, dataVersion);
   let stored = memory.get(key);
+  let loadedFromDisk = false;
   if (!stored && available()) {
     const value: unknown = await withStore('readonly', (store) => requestResult(store.get(key)));
-    if (isStoredSearch(value) && value.dataVersion === dataVersion) stored = value;
+    if (isStoredSearch(value) && value.dataVersion === dataVersion) {
+      stored = value;
+      loadedFromDisk = true;
+    }
   }
   if (!stored) return null;
+  if (loadedFromDisk) {
+    // Let the IDBTransaction.oncomplete task finish before downstream UI renders the response.
+    await nextMacrotask(undefined);
+  }
   const used: StoredSearch = { ...stored, usedAt: new Date(now).toISOString() };
   remember(used);
   if (available() && !used.response.partial) {
@@ -260,6 +269,38 @@ export async function readCachedSearch(
   return { response: used.response, savedAt: used.savedAt };
 }
 
+const pendingDiskWrites = new Map<string, StoredSearch>();
+let diskFlushScheduled = false;
+
+function scheduleIdleFlush(): void {
+  if (diskFlushScheduled || pendingDiskWrites.size === 0) return;
+  diskFlushScheduled = true;
+  const run = (): void => {
+    diskFlushScheduled = false;
+    const entries = [...pendingDiskWrites.values()];
+    pendingDiskWrites.clear();
+    if (entries.length === 0 || !available()) return;
+    const latestDataVersion = entries[entries.length - 1]?.dataVersion;
+    void withStore('readwrite', async (store) => {
+      for (const entry of entries) {
+        if (entry.response.partial) {
+          const persisted: unknown = await requestResult(store.get(entry.key));
+          if (isStoredSearch(persisted) && !persisted.response.partial) continue;
+        }
+        await requestResult(store.put(entry));
+      }
+      if (latestDataVersion) await trimStore(store, latestDataVersion);
+    }).catch((cause: unknown) => {
+      console.error('Не удалось сохранить результаты поиска в кэш.', cause);
+    });
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(run, { timeout: 2_000 });
+  } else {
+    setTimeout(run, 0);
+  }
+}
+
 export async function writeCachedSearch(
   identity: SearchCacheIdentity,
   dataVersion: string,
@@ -276,22 +317,16 @@ export async function writeCachedSearch(
   };
   const previous = memory.get(record.key);
   if (response.partial && previous && !previous.response.partial) return;
-  if (!available()) {
-    remember(record);
-    return;
-  }
-  await withStore('readwrite', async (store) => {
-    if (response.partial) {
-      const persisted: unknown = await requestResult(store.get(record.key));
-      if (isStoredSearch(persisted) && !persisted.response.partial) return;
-    }
-    remember(record);
-    await requestResult(store.put(record));
-    await trimStore(store, dataVersion);
-  });
+  remember(record);
+  if (!available()) return;
+  // Persist off the search-paint critical path so structured-cloning large responses never stalls
+  // the main thread during rendering (perf log 0.6.171: up to 503 ms in IDBTransaction.oncomplete).
+  pendingDiskWrites.set(record.key, record);
+  scheduleIdleFlush();
 }
 
 export async function clearSearchResultCache(): Promise<void> {
+  pendingDiskWrites.clear();
   memory.clear();
   if (!available()) return;
   await withStore('readwrite', (store) => requestResult(store.clear()));

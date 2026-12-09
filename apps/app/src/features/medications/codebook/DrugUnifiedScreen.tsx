@@ -31,6 +31,7 @@ import { AtcCodeSheet } from '@/features/medications/AtcCodeSheet';
 import { loadAtcNames } from '@/features/medications/atc-names';
 import { atcCodeFromText } from '@/features/medications/atc-text-links';
 import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
+import { BriefLinkedText } from '@/features/medications/codebook/BriefLinkedText';
 import { ConditionTermPopover } from '@/features/medications/codebook/ConditionTermPopover';
 import { DrugFormModal } from '@/features/medications/codebook/DrugFormModal';
 import {
@@ -59,6 +60,7 @@ import {
   findDocumentSectionAnchor,
   findParentSectionAnchor,
   formatCodebookSafetyDetail,
+  formatReceptorAction,
   groupDrugForms,
   localizeRegimenIndication,
   type MatchedKrRef,
@@ -66,6 +68,7 @@ import {
   mergeConditionLevels,
   normalizeDrugNameKey,
   type OrganSeverity,
+  previewClinicalItemText,
   type ResolvedAvoidCombination,
   resolveAvoidCombinations,
   safetyLevelFromCodebook,
@@ -236,8 +239,6 @@ function IntensityBars(props: {
   );
 }
 
-const CLINICAL_ITEM_CLAMP_CHARS = 240;
-
 function ClinicalItemsBlock(props: {
   readonly kind: 'indications' | 'contraindications';
   readonly items: readonly ClinicalSectionItem[];
@@ -265,12 +266,10 @@ function ClinicalItemsBlock(props: {
     <ul class="drug-uni-clinical-list">
       <For each={props.items}>
         {(item, index) => {
-          const isLong = () => item.text.length > CLINICAL_ITEM_CLAMP_CHARS;
+          const preview = () => previewClinicalItemText(item.text);
+          const isLong = () => preview().folded;
           const expanded = () => expandedKeys().has(index());
-          const shownText = () =>
-            isLong() && !expanded()
-              ? `${item.text.slice(0, CLINICAL_ITEM_CLAMP_CHARS).replace(/\s+\S*$/u, '')}…`
-              : item.text;
+          const shownText = () => (isLong() && !expanded() ? preview().preview : item.text);
           const icdCode = () => item.icd10 ?? item.icd11?.[0] ?? null;
           const matchedKrs = () => props.matchedKrs?.get(item) ?? [];
           const hasLinks = () =>
@@ -279,17 +278,27 @@ function ClinicalItemsBlock(props: {
           return (
             <li
               class="drug-uni-clinical-item"
-              classList={{ 'drug-uni-clinical-item--danger': isContra() }}
+              classList={{
+                'drug-uni-clinical-item--danger': isContra(),
+                'drug-uni-clinical-item--expandable': isLong(),
+                'drug-uni-clinical-item--expanded': isLong() && expanded(),
+              }}
             >
               <div class="drug-uni-clinical-item__body">
-                <p class="drug-uni-clinical-item__text">{shownText()}</p>
-                <Show when={isLong()}>
+                <Show
+                  when={isLong()}
+                  fallback={<p class="drug-uni-clinical-item__text">{shownText()}</p>}
+                >
                   <button
                     type="button"
-                    class="drug-uni-clinical-item__more"
+                    class="drug-uni-clinical-item__toggle"
+                    aria-expanded={expanded()}
                     onClick={() => toggleExpanded(index())}
                   >
-                    {expanded() ? 'Свернуть' : 'Показать полностью'}
+                    <span class="drug-uni-clinical-item__text">{shownText()}</span>
+                    <span class="drug-uni-clinical-item__more">
+                      {expanded() ? 'Свернуть' : 'Показать ещё'}
+                    </span>
                   </button>
                 </Show>
                 <Show when={hasLinks()}>
@@ -384,7 +393,7 @@ function DecodedTermsBlock(props: {
             <li class="drug-uni-terms__item">
               <Show
                 when={targetCode()}
-                fallback={<span class="drug-uni-terms__text">{item.label}</span>}
+                fallback={<BriefLinkedText text={item.label} class="drug-uni-terms__text" />}
               >
                 <ConditionTermPopover
                   term={item}
@@ -1147,12 +1156,22 @@ export function DrugUnifiedScreen(props: {
     return 'unknown';
   });
 
-  // Child age pill («С 0 л», «С 3 л», «18+», etc.)
+  // Child age pill («С 0 л», «С 3 л», «18+», etc.) — never show a more permissive age than
+  // an explicit pediatric restriction in the codebook (e.g. bromocriptine 7+ vs misparsed 0).
   const childAgePill = createMemo<string | undefined>(() => {
     const perm = clinical()?.permittedAge;
-    if (perm && perm.status !== 'unknown') return perm.badgeLabel;
-    const minAge = props.compiledDrug?.children?.minAgeY ?? props.compiledDrug?.safety.minAgeY;
-    if (minAge != null) return formatCompactMinAgeYears(minAge);
+    const cbMinAgeY = props.compiledDrug?.children?.minAgeY ?? props.compiledDrug?.safety.minAgeY;
+    if (perm && perm.status !== 'unknown') {
+      if (
+        cbMinAgeY != null &&
+        cbMinAgeY > 0 &&
+        (perm.minAgeDays === null || perm.minAgeDays < cbMinAgeY * 365.25 - 30)
+      ) {
+        return formatCompactMinAgeYears(cbMinAgeY);
+      }
+      return perm.badgeLabel;
+    }
+    if (cbMinAgeY != null) return formatCompactMinAgeYears(cbMinAgeY);
     return undefined;
   });
 
@@ -2376,7 +2395,7 @@ export function DrugUnifiedScreen(props: {
                       {(eff) => (
                         <li class="drug-uni-cb-effects__item">
                           <div class="drug-uni-cb-effects__head">
-                            <span class="drug-uni-cb-effects__name">{eff.label}</span>
+                            <BriefLinkedText text={eff.label} class="drug-uni-cb-effects__name" />
                             <Show when={!eff.confirmed}>
                               <span class="drug-uni-badge drug-uni-badge--dashed">
                                 предположительно
@@ -2844,11 +2863,16 @@ export function DrugUnifiedScreen(props: {
                     <For each={props.compiledDrug?.targets ?? []}>
                       {(t) => {
                         const rec = () => props.dict?.rec[t.r];
+                        const formattedAction = () => formatReceptorAction(t.action);
                         return (
                           <li class="drug-uni-rec-table__item">
                             <div class="drug-uni-rec-table__row">
                               <span class="drug-uni-rec-table__name">{rec()?.name ?? t.r}</span>
-                              <span class="drug-uni-rec-table__action">{t.action}</span>
+                              <span
+                                class={`drug-uni-rec-table__action drug-uni-rec-table__action--${formattedAction().tone}`}
+                              >
+                                {formattedAction().label}
+                              </span>
                               <Show when={!t.confirmed}>
                                 <span class="drug-uni-badge drug-uni-badge--dashed">
                                   предположительно
@@ -2871,7 +2895,7 @@ export function DrugUnifiedScreen(props: {
                       {(eff) => (
                         <li class="drug-uni-cb-effects__item">
                           <div class="drug-uni-cb-effects__head">
-                            <span class="drug-uni-cb-effects__name">{eff.label}</span>
+                            <BriefLinkedText text={eff.label} class="drug-uni-cb-effects__name" />
                             <Show when={!eff.confirmed}>
                               <span class="drug-uni-badge drug-uni-badge--dashed">
                                 предположительно

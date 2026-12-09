@@ -13,6 +13,7 @@ export function documentMarkdownTables(text: string): readonly {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined) return [];
+    const width = Math.max(0, ...node.children.map((row) => row.children.length));
     return [
       {
         start,
@@ -21,8 +22,10 @@ export function documentMarkdownTables(text: string): readonly {
           kind: 'table' as const,
           caption: '',
           rows: node.children.map((row, rowIndex) => ({
-            cells: row.children.map((cell, column) => ({
-              text: markdownNodeText(cell),
+            cells: Array.from({ length: width }, (_, column) => ({
+              text: row.children[column]
+                ? markdownNodeText(row.children[column]).replace(/<br\s*\/?\s*>/giu, '\n')
+                : '',
               header: rowIndex === 0,
               rowSpan: 1,
               colSpan: 1,

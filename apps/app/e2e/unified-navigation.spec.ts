@@ -37,7 +37,8 @@ test('keeps source and tool lookup together and restores the six-section layout 
   await expect(page.locator('.unified-catalog .document-library-card').first()).toBeVisible();
   await nav.getByRole('button', { name: 'Мои файлы', exact: true }).click();
   await expect(page).toHaveURL(/#\/modules\/documents\/user/u);
-  await nav.getByRole('button', { name: /^Настройки/u }).click();
+  await nav.getByRole('button', { name: 'Поиск', exact: true }).click();
+  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
   await openSettingsPage(page, 'Внешний вид');
   const legacy = page.getByRole('switch', { name: 'Отдельные вкладки разделов' });
   await legacy.click();

@@ -32,6 +32,7 @@ import {
   ECG_PHOTO_CALIPER_ID,
 } from '@/features/calculators/calculator-registry';
 import { conversationSession } from '@/features/conversations/conversation-session';
+import { QueueProgressBadge } from '@/features/downloads/QueueProgressBadge';
 import { DRUG_COMPARISON_TOOL } from '@/features/drug-comparison/drug-comparison-tool';
 import { DRUG_INTERACTION_TOOL } from '@/features/drug-interactions/drug-interaction-tool';
 import { SearchHistoryPanel } from '@/features/history/SearchHistoryPanel';
@@ -100,6 +101,8 @@ import { searchSectionFromHash, searchSectionHash } from '@/features/search/sear
 import {
   matchingCatalogToolsSliced,
   SEARCH_SECTIONS,
+  SETTINGS_SEARCH_RESULT,
+  type SearchCatalogResult,
   type SearchCatalogTool,
   searchCatalogSections,
   searchCatalogSectionsSliced,
@@ -165,6 +168,8 @@ interface SearchHomeProps {
   readonly active: boolean;
   readonly splitNavigation?: boolean;
   readonly onOpenKnowledgeBase: () => void;
+  readonly onOpenSettings: () => void;
+  readonly appUpdateReady?: boolean;
 }
 
 /** A row of the «?» panel. Accessors keep the row's state live while the panel is open. */
@@ -380,7 +385,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     readonly scope: SearchScope;
     readonly group: string | undefined;
     readonly query: string;
-    readonly matches: readonly SearchCatalogTool[];
+    readonly matches: readonly SearchCatalogResult[];
   }>();
   const visibleTools = () => {
     const query = catalogQuery();
@@ -622,6 +627,14 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   const [imagingOpen, setImagingOpen] = createSignal(false);
   /** Everything in «Все инструменты»: the app's real features by section, nothing else. */
   const builtInTools = createMemo((): readonly QuickTool[] => [
+    {
+      id: SETTINGS_SEARCH_RESULT.id,
+      title: SETTINGS_SEARCH_RESULT.title,
+      kindLabel: SETTINGS_SEARCH_RESULT.description,
+      icon: SETTINGS_SEARCH_RESULT.icon,
+      ageScope: SETTINGS_SEARCH_RESULT.ageScope,
+      href: SETTINGS_SEARCH_RESULT.href,
+    },
     {
       id: APP_TOOL_IDS.conversation,
       title: 'Запись беседы',
@@ -1500,6 +1513,19 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
             <span class="search-help-sheet__version">v{RELEASE_VERSION}</span>
           </nav>
         </SheetPopover>
+        <button
+          type="button"
+          class="ui-button ui-button--icon search-mode-help search-mode-settings"
+          aria-label="Настройки"
+          title={props.appUpdateReady ? 'Настройки · Доступно обновление' : 'Настройки'}
+          onClick={props.onOpenSettings}
+        >
+          <AppGlyph name="system" class="search-mode-settings__icon" />
+          <QueueProgressBadge dock />
+          <Show when={props.appUpdateReady}>
+            <span class="app-nav-badge app-nav-badge--app-update" aria-hidden="true" />
+          </Show>
+        </button>
       </div>
 
       <div class="search-workspace-main">

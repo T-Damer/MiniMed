@@ -455,13 +455,12 @@ html.app-chrome-hidden .document-overlay-paper::before {
   margin: 0 0 1.875rem;
 }
 
-/* Registration details of a medication: last, small, and left out of copied text. */
+/* Registration details of a medication: last and small, but still selectable. */
 .document-overlay-section--administrative {
   --document-section-title-size: 0.9375rem;
   --document-text-size: 0.8125rem;
   --document-text-color: var(--theme-text-muted);
   color: var(--theme-text-muted);
-  user-select: none;
 }
 
 .document-overlay-section__title--active {
@@ -729,7 +728,7 @@ html.app-chrome-hidden .document-overlay-paper::before {
   text-align: right;
 }
 
-.document-rich-table__table caption {
+.document-rich-table__caption {
   padding: 0.625rem;
   color: var(--theme-text-muted);
   font-family: var(--font-serif);
@@ -737,8 +736,7 @@ html.app-chrome-hidden .document-overlay-paper::before {
   text-align: left;
 }
 
-.document-rich-table__table th,
-.document-rich-table__table td {
+.document-rich-table__cell--inline {
   max-width: 24rem;
   padding: 0.5rem 0.625rem;
   border: 1px solid var(--theme-border);
@@ -749,7 +747,7 @@ html.app-chrome-hidden .document-overlay-paper::before {
   white-space: pre-wrap;
 }
 
-.document-rich-table__table th {
+.document-rich-table__cell--header.document-rich-table__cell--inline {
   background: var(--theme-surface-muted);
   font-weight: 650;
 }
@@ -895,7 +893,7 @@ html.app-chrome-hidden .document-overlay-paper::before {
   background: var(--theme-surface-raised);
 }
 
-.media-viewer__table caption {
+.media-viewer__table-caption {
   padding: 0.625rem;
   color: var(--theme-text-muted);
   font-family: var(--font-serif);
@@ -903,8 +901,7 @@ html.app-chrome-hidden .document-overlay-paper::before {
   text-align: left;
 }
 
-.media-viewer__table th,
-.media-viewer__table td {
+.document-rich-table__cell--viewer {
   max-width: 24rem;
   padding: 0.5rem 0.625rem;
   border: 1px solid var(--theme-border);
@@ -916,7 +913,7 @@ html.app-chrome-hidden .document-overlay-paper::before {
   background: var(--theme-surface-raised);
 }
 
-.media-viewer__table th {
+.document-rich-table__cell--viewer.document-rich-table__cell--header {
   background: var(--theme-surface-muted);
   font-weight: 650;
 }
@@ -2373,4 +2370,20 @@ html.app-chrome-hidden .document-overlay-paper::before {
 }
 .boot-card__progress {
   font-variant-numeric: tabular-nums;
+}
+
+/* Native text handles must be able to cross prose, including inline actions and tables. */
+.document-overlay-paper,
+.document-overlay-section,
+.document-overlay-section__title--copy,
+.document-overlay-section__paragraph,
+.document-text-chunk,
+.document-inline-link,
+.document-inline-tool-link,
+.document-inline-link__label,
+.document-rich-table__scroller,
+.document-rich-table__table,
+.document-rich-table__cell {
+  -webkit-user-select: text;
+  user-select: text;
 }

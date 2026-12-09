@@ -376,11 +376,14 @@ describe('uniquePresentations', () => {
   it('counts «100.0мг» and «100 мг» as one strength', () => {
     expect(
       uniquePresentations([
+        presentation('400 мг'),
         presentation('100.0мг'),
+        presentation('0,1 г'),
+        presentation('50 мг'),
         presentation('100 мг'),
         presentation('200 мг'),
       ]).map((item) => item.strength),
-    ).toEqual(['100.0мг', '200 мг']);
+    ).toEqual(['50 мг', '100.0мг', '200 мг', '400 мг']);
   });
 });
 

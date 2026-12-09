@@ -28,3 +28,18 @@ describe('overlay sheet sizing', () => {
     expect(css).toMatch(/padding-block-end: calc\(1\.5rem \+ var\(--safe-bottom, 0px\)\)/u);
   });
 });
+
+describe('sheet snap-back', () => {
+  it('transitions the released transform without replaying the entrance', () => {
+    expect(rule('.overlay-dialog.overlay-dialog--sheet')).toContain(
+      'transition: transform var(--motion-base) var(--motion-ease-out)',
+    );
+    expect(rule('.overlay-dialog.overlay-dialog--dragging')).toContain('transition: none');
+    expect(rule('.overlay-backdrop--interacted:not(.overlay-backdrop--closing)')).toContain(
+      'animation: none',
+    );
+    expect(css).toContain(
+      '.overlay-dialog--sheet.overlay-dialog--interacted:not(.overlay-dialog--closing)',
+    );
+  });
+});

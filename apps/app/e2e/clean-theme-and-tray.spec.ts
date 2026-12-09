@@ -20,7 +20,7 @@ test.describe('Apple Clean theme and redesigned multitasking / floating-window d
     await waitForSearchReady(page);
 
     // 1. Open Settings -> Внешний вид and switch Стиль интерфейса to «Чистый (Apple)».
-    await page.locator('.app-bottom-nav').getByRole('button', { name: 'Настройки' }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await page.getByText('Внешний вид').click();
     const styleControl = page.getByTestId('settings-theme-style');
     await expect(styleControl).toBeVisible();
@@ -29,15 +29,17 @@ test.describe('Apple Clean theme and redesigned multitasking / floating-window d
     await page.waitForTimeout(250);
     await page.screenshot({ path: 'playwright/clean-light-settings.png' });
 
-    // 2. Open Search + a calculator route so Clinical Tabs (2+ tabs) and Floating Window both show in the unified left satellite capsule.
+    // 2. Return to Search. The multitasking control is in the bottom nav.
     await page.locator('.app-bottom-nav').getByRole('button', { name: 'Поиск' }).click();
     await expect(page.locator('.search-home')).toBeVisible();
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'playwright/clean-light-home.png' });
 
-    // Open a specific calculator from the quick-access strip so Clinical Tabs (2+ tabs) and Floating Window both show in the unified left satellite capsule.
+    // Open a calculator so Clinical Tabs (2+ tabs) appears in the satellite capsule.
     await page.locator('.search-quick-access__chip').nth(1).click();
-    await expect(page.getByTestId('tray-floating-window-button')).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.locator('.app-bottom-nav').getByRole('button', { name: 'Многозадачность' }),
+    ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('clinical-tabs-button')).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(250);
     await page.screenshot({ path: 'playwright/clean-light-tray-both.png' });
@@ -60,7 +62,9 @@ test.describe('Apple Clean theme and redesigned multitasking / floating-window d
     await page.keyboard.press('Escape');
 
     // 3. Switch to Dark mode in Clean theme and verify OLED dark Home.
-    await page.locator('.app-bottom-nav').getByRole('button', { name: 'Настройки' }).click();
+    await page.locator('.app-bottom-nav').getByRole('button', { name: 'Поиск' }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await page.getByText('Внешний вид').click();
     await page.getByText('Тёмная', { exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme-style', 'clean');

@@ -18,7 +18,6 @@ import { externalUrlLabel } from '@/components/external-url-label';
 import { segmentTextWithExternalUrls } from '@/components/external-url-segments';
 import { QueryHighlightedText } from '@/components/HighlightedText';
 import { HorizontalScroller } from '@/components/HorizontalScroller';
-import { stripKnownHtmlMarkup } from '@/components/html-markup';
 import { createLineClamp } from '@/components/line-clamp';
 import { useInlinePreviewBounds } from '@/components/useInlinePreviewBounds';
 import { findAssessmentBySlug } from '@/features/assessments/assessment-catalog';
@@ -44,9 +43,10 @@ import {
   loadMedicationLinkSummary,
   type MedicationLinkSummary,
 } from '@/features/library/medication-link-preview';
+import { hasActiveReaderSelection } from '@/features/library/reader-selection-range';
+import { segmentReaderToolLinks } from '@/features/library/reader-tool-links';
 import type { ResolvedReferenceImage } from '@/features/library/reference-image-assets';
 import { segmentTextWithAtcCodes } from '@/features/medications/atc-text-links';
-import { segmentTextWithToolLinks } from '@/features/tool-links/document-tool-links';
 import { getClinicalTabsEnabled } from '@/state/app-preferences';
 import { openClinicalTabInBackground } from '@/state/clinical-tabs';
 import { openDocumentOverlay } from '@/state/document-navigation';
@@ -60,6 +60,22 @@ import '@/features/library/document-cells.css';
 
 /** The code sheet of a code met in a text; its chunk loads on the first tap. */
 const AtcTextCodeSheet = lazy(() => import('@/features/medications/AtcTextCodeSheet'));
+
+function activateReaderLinkFromKeyboard(
+  event: KeyboardEvent & { currentTarget: HTMLSpanElement },
+): void {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  event.currentTarget.click();
+}
+
+/** A native button is an atomic inline box, breaking native selection at its edges. */
+function ReaderInlineTrigger(props: JSX.HTMLAttributes<HTMLSpanElement>): JSX.Element {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: keep prose in the same selectable inline formatting context.
+    <span {...props} role="button" tabIndex={0} onKeyDown={activateReaderLinkFromKeyboard} />
+  );
+}
 
 type TextSlice<T extends { readonly value: string }> = T & { readonly offset: number };
 
@@ -291,12 +307,12 @@ function InlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element {
             closing={props.closing}
             closingRangeOffset={(props.rangeOffset ?? 0) + props.segment.value.length}
           >
-            <button
-              type="button"
+            <ReaderInlineTrigger
               class="document-inline-link"
               aria-expanded={false}
               aria-haspopup="dialog"
               onClick={(event) => {
+                if (hasActiveReaderSelection()) return;
                 event.preventDefault();
                 event.stopPropagation();
                 setEngaged(true);
@@ -313,7 +329,7 @@ function InlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element {
                 activeStart={props.activeStart}
                 rangeOffset={props.rangeOffset}
               />
-            </button>
+            </ReaderInlineTrigger>
           </InlineLinkFrame>
         </span>
       }
@@ -439,13 +455,14 @@ function EngagedInlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element 
           closing={props.closing}
           closingRangeOffset={(props.rangeOffset ?? 0) + props.segment.value.length}
         >
-          <button
-            type="button"
+          <ReaderInlineTrigger
             class="document-inline-link"
             classList={{ 'document-inline-link--open': open() }}
             aria-expanded={open()}
             aria-haspopup="dialog"
-            onClick={activate}
+            onClick={() => {
+              if (!hasActiveReaderSelection()) void activate();
+            }}
           >
             <HighlightedLabel
               text={props.segment.value}
@@ -458,7 +475,7 @@ function EngagedInlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element 
               activeStart={props.activeStart}
               rangeOffset={props.rangeOffset}
             />
-          </button>
+          </ReaderInlineTrigger>
         </InlineLinkFrame>
       </Popover.Anchor>
       <Popover.Portal>
@@ -685,13 +702,13 @@ function AtcInlineLink(props: {
   const [open, setOpen] = createSignal(false);
   return (
     <>
-      <button
-        type="button"
+      <ReaderInlineTrigger
         class="document-inline-link document-inline-atc-link"
         data-testid="atc-inline-link"
         aria-haspopup="dialog"
         aria-label={`Код АТХ ${props.code}: пояснить по уровням`}
         onClick={() => {
+          if (hasActiveReaderSelection()) return;
           setOpened(true);
           setOpen(true);
         }}
@@ -707,7 +724,7 @@ function AtcInlineLink(props: {
           activeStart={props.activeStart}
           rangeOffset={props.rangeOffset}
         />
-      </button>
+      </ReaderInlineTrigger>
       <Show when={opened()}>
         <Suspense>
           <AtcTextCodeSheet
@@ -773,14 +790,15 @@ function EngagedInlineExternalUrlLink(props: InlineExternalUrlLinkProps): JSX.El
       overflowPadding={8}
     >
       <Popover.Anchor as="span" class="document-inline-preview">
-        <button
-          type="button"
+        <ReaderInlineTrigger
           class="document-inline-link document-inline-link--flow"
           classList={{ 'document-inline-link--open': open() }}
           aria-expanded={open()}
           aria-haspopup="dialog"
           title={props.href}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            if (!hasActiveReaderSelection()) setOpen((value) => !value);
+          }}
         >
           <HighlightedLabel
             text={title()}
@@ -797,7 +815,7 @@ function EngagedInlineExternalUrlLink(props: InlineExternalUrlLinkProps): JSX.El
             activeStart={props.activeStart}
             rangeOffset={props.rangeOffset}
           />
-        </button>
+        </ReaderInlineTrigger>
       </Popover.Anchor>
       <Popover.Portal>
         <Popover.Content
@@ -845,13 +863,13 @@ function InlineExternalUrlLink(props: InlineExternalUrlLinkProps): JSX.Element {
       when={engaged()}
       fallback={
         <span class="document-inline-preview">
-          <button
-            type="button"
+          <ReaderInlineTrigger
             class="document-inline-link document-inline-link--flow"
             aria-expanded={false}
             aria-haspopup="dialog"
             title={props.href}
             onClick={(event) => {
+              if (hasActiveReaderSelection()) return;
               event.preventDefault();
               event.stopPropagation();
               setEngaged(true);
@@ -872,7 +890,7 @@ function InlineExternalUrlLink(props: InlineExternalUrlLinkProps): JSX.Element {
               activeStart={props.activeStart}
               rangeOffset={props.rangeOffset}
             />
-          </button>
+          </ReaderInlineTrigger>
         </span>
       }
     >
@@ -958,13 +976,14 @@ function EngagedInlineToolLink(props: InlineToolLinkProps): JSX.Element {
           {...props}
           closingRangeOffset={(props.rangeOffset ?? 0) + props.value.length}
         >
-          <button
-            type="button"
+          <ReaderInlineTrigger
             class={`document-inline-link document-inline-tool-link ${props.kind}-inline-link`}
             classList={{ 'document-inline-link--open': open() }}
             aria-expanded={open()}
             aria-haspopup="dialog"
-            onClick={() => setOpen((value) => !value)}
+            onClick={() => {
+              if (!hasActiveReaderSelection()) setOpen((value) => !value);
+            }}
           >
             <HighlightedLabel
               text={props.value}
@@ -977,7 +996,7 @@ function EngagedInlineToolLink(props: InlineToolLinkProps): JSX.Element {
               activeStart={props.activeStart}
               rangeOffset={props.rangeOffset}
             />
-          </button>
+          </ReaderInlineTrigger>
         </InlineLinkFrame>
       </Popover.Anchor>
       <Popover.Portal>
@@ -1025,12 +1044,12 @@ function InlineToolLink(props: InlineToolLinkProps): JSX.Element {
             {...props}
             closingRangeOffset={(props.rangeOffset ?? 0) + props.value.length}
           >
-            <button
-              type="button"
+            <ReaderInlineTrigger
               class={`document-inline-link document-inline-tool-link ${props.kind}-inline-link`}
               aria-expanded={false}
               aria-haspopup="dialog"
               onClick={(event) => {
+                if (hasActiveReaderSelection()) return;
                 event.preventDefault();
                 event.stopPropagation();
                 setEngaged(true);
@@ -1047,7 +1066,7 @@ function InlineToolLink(props: InlineToolLinkProps): JSX.Element {
                 activeStart={props.activeStart}
                 rangeOffset={props.rangeOffset}
               />
-            </button>
+            </ReaderInlineTrigger>
           </InlineLinkFrame>
         </span>
       }
@@ -1098,13 +1117,14 @@ function EngagedInlineReferenceLink(props: InlineReferenceLinkProps): JSX.Elemen
       overflowPadding={8}
     >
       <Popover.Anchor as="span" class="document-inline-preview">
-        <button
-          type="button"
+        <ReaderInlineTrigger
           class="document-inline-link document-inline-reference"
           classList={{ 'document-inline-link--open': open() }}
           aria-expanded={open()}
           aria-haspopup="dialog"
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            if (!hasActiveReaderSelection()) setOpen((value) => !value);
+          }}
         >
           <HighlightedLabel
             text={props.displayText}
@@ -1117,7 +1137,7 @@ function EngagedInlineReferenceLink(props: InlineReferenceLinkProps): JSX.Elemen
             activeStart={props.activeStart}
             rangeOffset={props.rangeOffset}
           />
-        </button>
+        </ReaderInlineTrigger>
       </Popover.Anchor>
       <Popover.Portal>
         <Popover.Content
@@ -1148,12 +1168,12 @@ function InlineReferenceLink(props: InlineReferenceLinkProps): JSX.Element {
       when={engaged()}
       fallback={
         <span class="document-inline-preview">
-          <button
-            type="button"
+          <ReaderInlineTrigger
             class="document-inline-link document-inline-reference"
             aria-expanded={false}
             aria-haspopup="dialog"
             onClick={(event) => {
+              if (hasActiveReaderSelection()) return;
               event.preventDefault();
               event.stopPropagation();
               setEngaged(true);
@@ -1170,7 +1190,7 @@ function InlineReferenceLink(props: InlineReferenceLinkProps): JSX.Element {
               activeStart={props.activeStart}
               rangeOffset={props.rangeOffset}
             />
-          </button>
+          </ReaderInlineTrigger>
         </span>
       }
     >
@@ -1191,7 +1211,7 @@ function LinkedPlainText(props: {
   readonly rangeOffset?: number | undefined;
 }): JSX.Element {
   return (
-    <For each={withInlineLinkPunctuation(segmentTextWithToolLinks(props.text))}>
+    <For each={withInlineLinkPunctuation(segmentReaderToolLinks(props.text))}>
       {(segment) => {
         if (segment.kind === 'text') {
           return (
@@ -1536,9 +1556,7 @@ export function DocumentText(props: {
     },
   );
   const groups = createMemo(() =>
-    addSearchOffsets(
-      groupBlocks(parseDocumentText(stripKnownHtmlMarkup(props.text), props.sourceSpans)),
-    ),
+    addSearchOffsets(groupBlocks(parseDocumentText(props.text, props.sourceSpans))),
   );
   const inline = (text: string, rangeOffset: number): JSX.Element => (
     <InlineDocumentText

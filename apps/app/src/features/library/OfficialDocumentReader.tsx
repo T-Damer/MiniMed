@@ -90,6 +90,10 @@ import { ReaderSectionPath } from '@/features/library/ReaderSectionPath';
 import { createReaderJumpHistory } from '@/features/library/reader-jump-history';
 import { readerMetaParts } from '@/features/library/reader-meta-line';
 import {
+  hasActiveReaderSelection,
+  whenReaderSelectionClears,
+} from '@/features/library/reader-selection-range';
+import {
   presentReaderChunkText,
   presentReaderSectionTitle,
   readerChunkFindText,
@@ -757,25 +761,6 @@ function ClinicalMedicationLinksPanel(props: {
   );
 }
 
-/**
- * Runs `apply` now, or once the reader's text selection is gone. Links join a document's text a
- * moment after it opens, which re-renders the text: a word selected in between (to look it up, to
- * copy it) lost its selection and its menu.
- */
-function whenNothingIsSelected(apply: () => void): void {
-  const selected = (): boolean => window.getSelection()?.isCollapsed === false;
-  if (!selected()) {
-    apply();
-    return;
-  }
-  const onChange = (): void => {
-    if (selected()) return;
-    document.removeEventListener('selectionchange', onChange);
-    apply();
-  };
-  document.addEventListener('selectionchange', onChange);
-}
-
 export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.Element {
   /** A medication card saves the product (its stable card id), other pages save themselves. */
   const bookmarkItem = (document: MedicalDocument): ItemRefInput => {
@@ -831,16 +816,22 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     setRenderStage('tables');
 
     let work: number | undefined;
+    let resume: (() => void) | undefined;
     let afterPaint: number | undefined;
     const frame = requestAnimationFrame(() => {
       // rAF itself runs before paint; avoid reconciling inline links in that first frame.
       afterPaint = window.setTimeout(() => {
-        setRenderStage('links');
-        work = scheduleIdleWork(() => setRenderStage('graphics'), null);
+        resume = whenReaderSelectionClears(() => {
+          setRenderStage('links');
+          work = scheduleIdleWork(() => {
+            resume = whenReaderSelectionClears(() => setRenderStage('graphics'));
+          }, null);
+        });
       }, 0);
     });
     onCleanup(() => {
       cancelAnimationFrame(frame);
+      resume?.();
       if (afterPaint !== undefined) window.clearTimeout(afterPaint);
       if (work !== undefined) cancelIdleWork(work);
     });
@@ -953,7 +944,14 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     window.addEventListener('scroll', onActiveScroll, { passive: true });
 
     const scheduleNext = (): void => {
-      if (cancelled || count >= sections.length) return;
+      if (
+        cancelled ||
+        count >= sections.length ||
+        idleHandle !== undefined ||
+        deferTimer !== undefined ||
+        hasActiveReaderSelection()
+      )
+        return;
       const waitMs = scrollQuietUntil - performance.now();
       if (waitMs > 0) {
         deferTimer = window.setTimeout(() => {
@@ -967,7 +965,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
 
     const appendBatch = (deadline?: IdleWorkDeadline): void => {
       idleHandle = undefined;
-      if (cancelled) return;
+      if (cancelled || hasActiveReaderSelection()) return;
       if (performance.now() < scrollQuietUntil) {
         scheduleNext();
         return;
@@ -983,8 +981,10 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
       }
     };
 
+    window.document.addEventListener('selectionchange', scheduleNext);
     scheduleNext();
     onCleanup(() => {
+      window.document.removeEventListener('selectionchange', scheduleNext);
       cancelled = true;
       window.removeEventListener('scroll', onActiveScroll);
       if (deferTimer !== undefined) window.clearTimeout(deferTimer);
@@ -1485,6 +1485,12 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   // the links join it when the index, built in short steps, is ready.
   const [preparedLinkLists, setPreparedLinkLists] = createSignal(0);
   const documentLinkMatcher = createMemo(() => {
+    let active = true;
+    let resume: (() => void) | undefined;
+    onCleanup(() => {
+      active = false;
+      resume?.();
+    });
     if (!linksReady()) return null;
     const document = props.document;
     if (!document) return null;
@@ -1492,7 +1498,10 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     preparedLinkLists();
     if (documents.length > 0 && !isDocumentLinkMatcherReady(documents)) {
       void prepareDocumentLinkMatcher(documents).then(
-        () => whenNothingIsSelected(() => setPreparedLinkLists((count) => count + 1)),
+        () => {
+          if (active)
+            resume = whenReaderSelectionClears(() => setPreparedLinkLists((count) => count + 1));
+        },
         (error: unknown) => {
           console.error('Не удалось подготовить ссылки между документами.', error);
         },
@@ -2585,7 +2594,10 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                             tabIndex={0}
                             role="button"
                             aria-label={`Скопировать ссылку на раздел «${section.title}»`}
-                            onClick={() => void copySectionLink(documentValue().id, section.anchor)}
+                            onClick={() => {
+                              if (!hasActiveReaderSelection())
+                                void copySectionLink(documentValue().id, section.anchor);
+                            }}
                             onKeyDown={(event: KeyboardEvent) => {
                               if (event.key === 'Enter' || event.key === ' ') {
                                 event.preventDefault();

@@ -1154,3 +1154,55 @@ describe('isRecommendationOrItsPointer (roadmap item 12)', () => {
     expect(isRecommendationOrItsPointer(undefined)).toBe(false);
   });
 });
+
+it('promotes the actual INN pointer over linked monographs, brand instructions and a definition', () => {
+  const target = 'esklp.mnn.мельдоний';
+  const pointer = 'core.catalog.pointer.medication.meldonium';
+  const documents = [
+    {
+      id: pointer,
+      title: 'МЕЛЬДОНИЙ',
+      sourceType: 'core_catalog_pointer',
+      metadata: {
+        catalogFamily: 'medication',
+        targetDocumentId: target,
+        standardizedInn: 'МЕЛЬДОНИЙ',
+      },
+    },
+    {
+      id: 'drug.allmed.1836',
+      title: 'Мельдоний',
+      sourceType: 'allmed_reference',
+      metadata: { linkedMnnDocumentId: target },
+    },
+    {
+      id: 'drug.allmed.896',
+      title: 'Милдронат',
+      sourceType: 'allmed_reference',
+      metadata: { linkedMnnDocumentId: target },
+    },
+    {
+      id: 'instruction',
+      title: 'Милдронат: инструкция',
+      sourceType: 'official_drug_instruction',
+      metadata: { inn: ['Мельдоний'] },
+    },
+    {
+      id: 'combination',
+      title: 'Комбинация',
+      sourceType: 'official_drug_instruction',
+      metadata: { inn: ['Мельдоний', 'Другое вещество'] },
+    },
+    { id: 'reference', title: 'Мельдоний', sourceType: 'medical_reference', metadata: {} },
+  ];
+  const groups = documents
+    .toSorted((a, b) => Number(a.id === pointer) - Number(b.id === pointer))
+    .map((doc, index) => group(doc.id, doc.title, 10 - index));
+  const found = collapseGroupsByTargetDocument(
+    groups,
+    new Map(documents.map((doc) => [doc.id, doc])),
+    'Мельдоний',
+  );
+  expect(found.map((entry) => entry.documentId)).toEqual([pointer, 'combination', 'reference']);
+  expect(found[0]?.results).toEqual(groups.at(-1)?.results);
+});

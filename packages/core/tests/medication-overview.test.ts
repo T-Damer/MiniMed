@@ -182,8 +182,8 @@ describe('drug overview line', () => {
     expect(pointer?.results[0]?.sectionPath).toEqual(['Фармакологическое действие']);
     const chunkIds = pointer?.results.map((result) => result.chunkId) ?? [];
     expect(new Set(chunkIds).size).toBe(chunkIds.length);
-    // A record with another title («Амоксициллин ДС») is another answer and stays.
-    expect(response.value.groups.map((group) => group.documentId)).toContain('allmed.other');
+    // Linked brand monographs of the exact same single INN collapse into the canonical INN card.
+    expect(response.value.groups.map((group) => group.documentId)).not.toContain('allmed.other');
   });
 
   it('keeps the passage a dose form asks for', async () => {

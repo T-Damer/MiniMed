@@ -252,10 +252,10 @@ describe('searching drugs by ATC code (ATC5)', () => {
       },
     };
     const core = createCore({ drugCodes: withClasses });
-    // M05 is also a diagnosis: the card leads and no drug-group card pushes it down.
+    // M05 is also a diagnosis: the ICD card leads first while the colliding ATC group remains reachable.
     const icd = await lookup('M05', { core });
-    expect(icd.drugClass).toBeUndefined();
     expect(icd.groups[0]?.documentId).toBe('card.m05');
+    expect(icd.drugClass?.groups[0]?.code).toBe('M05');
     // J05 is no card of the corpus: the group card shows.
     expect((await lookup('J05', { core })).drugClass?.label).toBe('Группа J05');
   });

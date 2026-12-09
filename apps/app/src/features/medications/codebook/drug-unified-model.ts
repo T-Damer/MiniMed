@@ -14,6 +14,7 @@ import { icd10ChapterOf } from '@/features/icd11/icd10-chapters';
 import type { ConditionId, ConditionLevel } from '@/features/medication-safety/drug-conditions';
 import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
 import type { DecodedTerm } from '@/features/medications/codebook/drug-codebook-load';
+import { uniqueDoseStrengths } from '@/features/medications/dose-strength';
 import { type DrugRelatedProduct, displayDrugName } from '@/features/medications/drug-screen';
 import type { MedicationProduct } from '@/features/medications/medication-record';
 import { CLINICAL_TERM_GLOSSARY } from '@/features/medications/pharmacology/clinical-terms';
@@ -81,6 +82,78 @@ const FORM_CATEGORY_ORDER: readonly DrugFormCategoryId[] = [
   'topical',
   'other',
 ];
+
+export function isCombinationDrugName(name: string | null | undefined): boolean {
+  if (!name) return false;
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  return /\s*\+\s*/u.test(trimmed) || /\[[^[\]]+\+[^[\]]+\]/u.test(trimmed);
+}
+
+export type ReceptorActionTone = 'agonist' | 'antagonist' | 'partial' | 'modulator' | 'neutral';
+
+export interface FormattedReceptorAction {
+  readonly label: string;
+  readonly tone: ReceptorActionTone;
+}
+
+/** Localizes raw English receptor action tokens into Russian labels with semantic colour tones. */
+export function formatReceptorAction(action: string | null | undefined): FormattedReceptorAction {
+  const norm = (action ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/gu, '_');
+  switch (norm) {
+    case 'agonist':
+    case 'full_agonist':
+    case 'direct_agonist':
+      return { label: 'Агонист', tone: 'agonist' };
+    case 'activator':
+    case 'stimulator':
+    case 'opener':
+      return { label: 'Активатор', tone: 'agonist' };
+    case 'partial_agonist':
+      return { label: 'Частичный агонист', tone: 'partial' };
+    case 'inverse_agonist':
+      return { label: 'Обратный агонист', tone: 'antagonist' };
+    case 'antagonist':
+    case 'competitive_antagonist':
+    case 'non_competitive_antagonist':
+      return { label: 'Антагонист', tone: 'antagonist' };
+    case 'inhibitor':
+    case 'reuptake_inhibitor':
+      return { label: 'Ингибитор', tone: 'antagonist' };
+    case 'blocker':
+    case 'channel_blocker':
+      return { label: 'Блокатор', tone: 'antagonist' };
+    case 'modulator':
+    case 'allosteric_modulator':
+      return { label: 'Модулятор', tone: 'modulator' };
+    case 'pam':
+    case 'positive_allosteric_modulator':
+      return { label: 'Позитивный модулятор', tone: 'agonist' };
+    case 'nam':
+    case 'negative_allosteric_modulator':
+      return { label: 'Негативный модулятор', tone: 'antagonist' };
+    case 'inducer':
+      return { label: 'Индуктор', tone: 'modulator' };
+    case 'substrate':
+      return { label: 'Субстрат', tone: 'neutral' };
+    case 'binder':
+    case 'ligand':
+      return { label: 'Связывание', tone: 'neutral' };
+    default:
+      if (!norm || norm === 'other' || norm === 'unknown') {
+        return { label: 'Взаимодействие', tone: 'neutral' };
+      }
+      if (/agonist/u.test(norm)) return { label: 'Агонист', tone: 'agonist' };
+      if (/antagonist/u.test(norm)) return { label: 'Антагонист', tone: 'antagonist' };
+      if (/inhibit/u.test(norm)) return { label: 'Ингибитор', tone: 'antagonist' };
+      if (/block/u.test(norm)) return { label: 'Блокатор', tone: 'antagonist' };
+      if (/modulat/u.test(norm)) return { label: 'Модулятор', tone: 'modulator' };
+      return { label: action?.trim() || 'Взаимодействие', tone: 'neutral' };
+  }
+}
 
 export function normalizeDrugNameKey(value: string): string {
   return value
@@ -174,7 +247,7 @@ export function groupDrugForms(
       key,
       label,
       ...(form.variantTag ? { variantTag: form.variantTag } : {}),
-      strengths: form.strengths,
+      strengths: uniqueDoseStrengths(form.strengths),
       compiled: form,
     });
   }
@@ -256,7 +329,7 @@ export function buildTradeNameItems(options: {
       }
       if (form.variantTag) bucket.variants.add(form.variantTag);
       if (form.form) bucket.forms.add(capitalizeFirst(form.form));
-      for (const s of form.strengths.slice(0, 4)) bucket.strengths.add(s);
+      for (const s of uniqueDoseStrengths(form.strengths).slice(0, 6)) bucket.strengths.add(s);
     }
   }
 
@@ -272,8 +345,12 @@ export function buildTradeNameItems(options: {
       if (pres.strength) productStrengths.add(pres.strength);
     }
     const instId = rel.product.instructionDocumentId;
+    const isCombination =
+      isCombinationDrugName(options.inn) || isCombinationDrugName(rel.product.inn);
     const hasDistinctInstruction = Boolean(
-      instId && (!options.currentDocumentId || instId !== options.currentDocumentId),
+      isCombination &&
+        instId &&
+        (!options.currentDocumentId || instId !== options.currentDocumentId),
     );
     const existing = byKey.get(key);
     if (!existing) {
@@ -288,7 +365,7 @@ export function buildTradeNameItems(options: {
           : {}),
         variantTags: [...(cbMeta?.variants ?? [])],
         forms: [...productForms],
-        strengths: [...productStrengths],
+        strengths: uniqueDoseStrengths([...productStrengths]),
         product: rel.product,
         hasDistinctInstruction,
       });
@@ -308,7 +385,7 @@ export function buildTradeNameItems(options: {
       highlighted: matchesHighlighted(tn, options.highlightedTradeName),
       variantTags: [...(cbMeta?.variants ?? [])],
       forms: [...(cbMeta?.forms ?? [])],
-      strengths: [...(cbMeta?.strengths ?? [])],
+      strengths: uniqueDoseStrengths([...(cbMeta?.strengths ?? [])]),
       hasDistinctInstruction: false,
     });
   }
@@ -584,6 +661,52 @@ export function cleanCodebookLabel(raw: string): string {
     text = text.slice(0, -1).trim();
   }
   return text.charAt(0).toLocaleUpperCase('ru-RU') + text.slice(1);
+}
+
+/**
+ * Thresholds for folding a single long clinical paragraph (AGENTS.md: fold only when hiding ≥ 3
+ * lines — never chop off a few trailing words with «…»).
+ */
+export const CLINICAL_ITEM_FOLD_MIN_LENGTH = 360;
+const CLINICAL_ITEM_PREVIEW_TARGET = 260;
+const CLINICAL_ITEM_MIN_HIDDEN_CHARS = 100;
+const TRAILING_DANGLING_WORD_RE =
+  /(?:[\s,;:]+(?:в|во|на|при|для|и|или|а|с|со|по|к|ко|о|об|от|из|у|до|за|под|над|без|не|но))+$/iu;
+
+/**
+ * Builds a clean, semantically intact preview for very long clinical items (ending at a sentence,
+ * semicolon, or full word boundary with no dangling preposition), or leaves shorter items whole.
+ */
+export function previewClinicalItemText(text: string): {
+  readonly folded: boolean;
+  readonly preview: string;
+} {
+  const trimmed = text.trim();
+  if (trimmed.length <= CLINICAL_ITEM_FOLD_MIN_LENGTH) {
+    return { folded: false, preview: trimmed };
+  }
+  const minCut = Math.floor(CLINICAL_ITEM_PREVIEW_TARGET * 0.6);
+  const searchWindow = trimmed.slice(0, CLINICAL_ITEM_PREVIEW_TARGET + 50);
+  let cut = -1;
+  for (const sep of ['. ', '; ']) {
+    const idx = searchWindow.lastIndexOf(sep);
+    if (idx >= minCut) cut = Math.max(cut, idx + 1);
+  }
+  if (cut < minCut) {
+    const spaceIdx = trimmed.slice(0, CLINICAL_ITEM_PREVIEW_TARGET).lastIndexOf(' ');
+    cut = spaceIdx >= minCut ? spaceIdx : CLINICAL_ITEM_PREVIEW_TARGET;
+  }
+  let head = trimmed.slice(0, cut).replace(/[,;:\s]+$/u, '');
+  if (!head.endsWith('.')) {
+    head = head.replace(TRAILING_DANGLING_WORD_RE, '').replace(/[,;:\s]+$/u, '');
+  }
+  if (head.length < minCut || trimmed.length - head.length < CLINICAL_ITEM_MIN_HIDDEN_CHARS) {
+    return { folded: false, preview: trimmed };
+  }
+  return {
+    folded: true,
+    preview: head.endsWith('.') ? `${head} …` : `${head}…`,
+  };
 }
 
 /** Deduplicates decoded codebook terms, preferring longer complete labels over truncated prefixes. */

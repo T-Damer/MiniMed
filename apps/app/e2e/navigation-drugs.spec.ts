@@ -105,8 +105,8 @@ test('the interaction checker keeps its drugs in the address and its drug names 
 
   // Leave for another tab and come back through the tab bar: the drug is still chosen.
   const nav = page.locator('.app-bottom-nav');
-  await nav.getByRole('button', { name: 'Настройки', exact: true }).click();
-  await expect(page).toHaveURL(/#\/settings$/u);
+  await nav.getByRole('button', { name: 'Лента', exact: true }).click();
+  await expect(page).toHaveURL(/#\/news$/u);
   await nav.getByRole('button', { name: 'Поиск', exact: true }).click();
   await page.goto(`${E2E_ASSET_ORIGIN}/#/notes/drug-interactions?c=${encodeURIComponent(slug)}`);
   await expect(page.getByTestId('interaction-item')).toHaveCount(1);

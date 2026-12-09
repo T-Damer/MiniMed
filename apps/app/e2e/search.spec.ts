@@ -1044,9 +1044,8 @@ test('shows the doctor-facing knowledge-base catalog', async ({ page }) => {
   ).toBeVisible();
   await page.locator('article[aria-label="Открыть набор «Клинические рекомендации»"]').click();
   await expect(page).toHaveURL(/#\/modules\/documents\/recommendations/u);
-  await expect(page.locator('.module-catalog-toolbar')).toHaveClass(
-    /knowledge-subroute-heading--blurred/u,
-  );
+  await expect(page.locator('.module-page-header.page--hero')).toBeVisible();
+  await expect(page.getByTestId('module-catalog-header-search')).toBeVisible();
   await expect(
     page.locator('article[aria-label="Открыть раздел «Инфекционные болезни и эпидемиология»"]'),
   ).toBeVisible();
@@ -1219,10 +1218,7 @@ test('shows a settings update checker and nav dot when a web update is waiting',
   });
 
   await expect(page.locator('.app-nav-badge--app-update')).toBeVisible();
-  await page
-    .locator('.app-bottom-nav')
-    .getByRole('button', { name: /Настройки/u })
-    .click();
+  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
   await openSettingsPage(page, 'Основные');
   await expect(page.getByTestId('settings-status-general')).toHaveText('Есть обновление');
   await expect(page.getByRole('heading', { name: 'Обновление приложения' })).toBeVisible();

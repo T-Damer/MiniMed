@@ -114,7 +114,12 @@ function decorateHast(tree: RenderedHastRoot, lazyBlocks: boolean): void {
       );
     }
 
+    if (node.tagName === 'th' || node.tagName === 'td') {
+      addClass(node, 'safe-markdown__table-cell');
+      if (node.tagName === 'th') addClass(node, 'safe-markdown__table-cell--header');
+    }
     if (node.tagName === 'table' && parent && index !== undefined) {
+      addClass(node, 'safe-markdown__table');
       parent.children[index] = {
         type: 'element',
         tagName: 'div',

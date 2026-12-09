@@ -1,4 +1,5 @@
 import { classifyMedicalQueryIntent } from '@localmed/search-lexical';
+import { parseDrugClassSafetyQuery } from '@/features/search/drug-class-safety-query';
 
 export type ClinicalAspectKind =
   | 'symptoms'
@@ -224,6 +225,7 @@ export function parseClinicalAspectQuery(query: string): ParsedClinicalAspectQue
   const trimmed = query.trim();
   const wordCount = trimmed.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
   if (wordCount < 2) return undefined;
+  if (parseDrugClassSafetyQuery(trimmed)) return undefined;
 
   const matchedRule = ASPECT_RULES.find((rule) => rule.pattern.test(trimmed));
   if (!matchedRule) return undefined;
@@ -267,6 +269,8 @@ export function shouldAutoEnableRazbor(query: string): boolean {
   const trimmed = query.trim();
   const words = trimmed.match(/[\p{L}\p{N}]+/gu) ?? [];
   if (words.length < 2) return false;
+
+  if (parseDrugClassSafetyQuery(trimmed)) return true;
 
   const aspect = parseClinicalAspectQuery(trimmed);
   if (aspect) return aspect.autoRazbor;

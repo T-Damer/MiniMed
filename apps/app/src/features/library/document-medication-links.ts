@@ -1,6 +1,7 @@
 import type { MedicalDocumentSummary } from '@localmed/contracts';
 import { isSameDocumentFamily } from '@localmed/core';
 import { segmentTextWithExternalUrls } from '@/components/external-url-segments';
+import { stripKnownHtmlMarkup } from '@/components/html-markup';
 import { documentMarkdownTables } from '@/features/library/document-markdown-tables';
 import {
   type DocumentTableBlock,
@@ -12,6 +13,7 @@ import {
   SOURCE_BLOCK_SEPARATOR,
   storedBlockCount,
 } from '@/features/library/instruction-text-repair';
+import { isReaderLinkCaseAllowed, readerAcronymCase } from '@/features/library/reader-link-case';
 import {
   joinWrappedLines,
   punctuationContinuesProse,
@@ -101,6 +103,20 @@ function sourceSpanKind(sourceSpans: unknown, index: number): string | undefined
   if (!span || typeof span !== 'object') return undefined;
   const kind = (span as { readonly kind?: unknown }).kind;
   return typeof kind === 'string' ? kind : undefined;
+}
+
+/** A full-height extraction block without column separators is prose, not a recoverable grid. */
+function isFlattenedPageCandidate(sourceSpans: unknown, index: number, text: string): boolean {
+  if (!Array.isArray(sourceSpans) || text.length < 500 || text.includes('|')) return false;
+  const span: unknown = sourceSpans[index];
+  if (!span || typeof span !== 'object' || !('bbox' in span)) return false;
+  const bbox = span.bbox;
+  return (
+    Array.isArray(bbox) &&
+    typeof bbox[1] === 'number' &&
+    typeof bbox[3] === 'number' &&
+    bbox[3] - bbox[1] >= 200
+  );
 }
 
 function implicitListStarts(lines: readonly { readonly text: string }[]): ReadonlySet<number> {
@@ -231,17 +247,20 @@ export function parseDocumentText(
   // A block the instruction repair made of several stored blocks counts for all of them, so the
   // PDF geometry of the blocks after it still lines up.
   let nextSourceIndex = 0;
-  const lines = value.split(SOURCE_BLOCK_SEPARATOR).flatMap((block) => {
-    const sourceIndex = nextSourceIndex;
-    nextSourceIndex += storedBlockCount(block);
-    return splitInlineDashList(
-      resolveWrapMarks(block)
-        .trim()
-        .replace(/\s*([•▪◦●○])\s*/gu, '\n$1 '),
-    )
-      .split('\n')
-      .map((text) => ({ sourceIndex, text: withoutLineMarks(text.trim()) }));
-  });
+  const lines = stripKnownHtmlMarkup(value)
+    .split(SOURCE_BLOCK_SEPARATOR)
+    .flatMap((block) => {
+      const sourceIndex = nextSourceIndex;
+      nextSourceIndex += storedBlockCount(block);
+      const flattenedPage = isFlattenedPageCandidate(sourceSpans, sourceIndex, block);
+      return splitInlineDashList(
+        resolveWrapMarks(block)
+          .trim()
+          .replace(/\s*([•▪◦●○])\s*/gu, '\n$1 '),
+      )
+        .split('\n')
+        .map((text) => ({ sourceIndex, flattenedPage, text: withoutLineMarks(text.trim()) }));
+    });
   const implicitList = implicitListStarts(lines);
   let activeListIndent: number | undefined;
   let previousSourceIndex: number | undefined;
@@ -298,12 +317,12 @@ export function parseDocumentText(
       previousSourceIndex = line.sourceIndex;
       continue;
     }
-    if (sourceSpanKind(sourceSpans, line.sourceIndex) === 'table_candidate') {
+    if (
+      sourceSpanKind(sourceSpans, line.sourceIndex) === 'table_candidate' &&
+      !line.flattenedPage
+    ) {
       // A scanned row keeps its cells apart with « | »; a text-layer cell is a line of its own.
-      const cells = line.text
-        .split(/\s+\|\s+|\s*\|\|\s*/u)
-        .map((cell) => cell.trim())
-        .filter((cell) => cell.length > 0);
+      const cells = line.text.split(/(?<=\s)\|(?=\s)|\s*\|\|\s*/u).map((cell) => cell.trim());
       blocks.push({ kind: 'cell', text: line.text, cells });
       activeListIndent = undefined;
       previousSourceIndex = line.sourceIndex;
@@ -481,12 +500,15 @@ function createMatcherIndex(): {
       if (folded.length < PREFIX_LENGTH) return;
       const prefix = folded.slice(0, PREFIX_LENGTH);
       const bucket = buckets.get(prefix) ?? [];
+      const exactCase =
+        readerAcronymCase(link.phrase) ??
+        (/^[\p{Lu}]{3}$/u.test(link.phrase) ? link.phrase : undefined);
       bucket.push({
         documentId: link.documentId,
         linkKind: link.kind,
         folded,
         title: link.title ?? link.preview?.title ?? link.phrase,
-        ...(/^[\p{Lu}]{3}$/u.test(link.phrase) ? { exactCase: link.phrase } : {}),
+        ...(exactCase ? { exactCase } : {}),
         ...(link.preview ? { preview: link.preview } : {}),
       });
       buckets.set(prefix, bucket);
@@ -550,7 +572,9 @@ function matcherOverBuckets(
             if (excluded?.(link.documentId)) continue;
             const end = matchFoldedPhraseAt(text, index, link.folded);
             if (end < 0) continue;
-            if (link.exactCase && text.slice(index, end) !== link.exactCase) continue;
+            const written = text.slice(index, end);
+            if ((link.exactCase && written !== link.exactCase) || !isReaderLinkCaseAllowed(written))
+              continue;
             best = { end, link };
             break;
           }

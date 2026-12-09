@@ -303,3 +303,28 @@
 .search-history-panel--reveal {
   animation: none;
 }
+
+/* The item's own view timeline tracks the nearest scrollport. Fully visible rows are at rest;
+   only the part entering through the lower edge scales, with no JS work or time-based loop. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion="off"]) .search-history-panel__entry--depth {
+      animation: history-entry-depth auto linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 100%;
+      transform-origin: center bottom;
+    }
+  }
+}
+
+@keyframes history-entry-depth {
+  from {
+    transform: scale(0.93);
+    opacity: 0.8;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

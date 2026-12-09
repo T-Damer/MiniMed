@@ -21,9 +21,6 @@ export { bottomTraySlots };
 
 export function AppBottomTray(props: {
   readonly recorderEnabled: Accessor<boolean>;
-  readonly showFloatingWindowToggle: Accessor<boolean>;
-  readonly floatingWindowActive: Accessor<boolean>;
-  readonly onToggleFloatingWindow: () => void;
   readonly children: JSX.Element;
 }): JSX.Element {
   const [slotCount, setSlotCount] = createSignal(0);
@@ -50,9 +47,7 @@ export function AppBottomTray(props: {
   const recordingPaused = (): boolean => conversationSession.paused();
   const recordingTime = (): string => formatRecordingDuration(conversationSession.elapsedMs());
 
-  const hasLeftWing = createMemo(
-    () => props.showFloatingWindowToggle() || recordingActive() || slotCount() > 0,
-  );
+  const hasLeftWing = createMemo(() => recordingActive() || slotCount() > 0);
   return (
     <>
       <div
@@ -63,26 +58,6 @@ export function AppBottomTray(props: {
         aria-hidden={!hasLeftWing()}
         data-testid="app-bottom-wing-left"
       >
-        <Show when={props.showFloatingWindowToggle()}>
-          <button
-            type="button"
-            class="app-bottom-tray__btn app-bottom-tray__btn--icon"
-            classList={{ 'app-bottom-tray__btn--active': props.floatingWindowActive() }}
-            data-testid="tray-floating-window-button"
-            aria-label={
-              props.floatingWindowActive()
-                ? 'Вернуть страницу в обычный режим'
-                : 'Открыть страницу в маленьком окне'
-            }
-            title={props.floatingWindowActive() ? 'Вернуть в обычный режим' : 'Маленькое окно'}
-            onClick={props.onToggleFloatingWindow}
-          >
-            <AppGlyph
-              name={props.floatingWindowActive() ? 'browsers' : 'frame-corners'}
-              class="app-bottom-tray__icon"
-            />
-          </button>
-        </Show>
         <Show when={recordingActive()}>
           <button
             type="button"

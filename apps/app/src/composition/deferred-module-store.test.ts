@@ -323,4 +323,62 @@ describe('a large module mounted from kept facts', () => {
     await Promise.all(stores.map((store) => store.close()));
     expect(liveWorkers).toBe(0);
   });
+
+  it('prunes search and vector calls by kept documentIds, specialties, and embedding profiles without opening the worker', async () => {
+    const open = vi.fn(async () => realStore());
+    const store = createDeferredModuleStore({
+      key: 'pruned',
+      facts: factsStore(),
+      kept: {
+        health: HEALTH,
+        listings: {
+          listDocumentIdentities: [{ id: 'doc-1', versionId: 'v1' }],
+          listNavigationDocuments: [{ id: 'doc-1', metadata: { specialties: ['cardiology'] } }],
+          listEmbeddingProfiles: [{ id: 'e5-v1' }],
+        },
+      },
+      methods: new Set([...METHODS, 'rankLexicalMatches', 'scoreVectors']),
+      open,
+    });
+
+    expect(store.isWarm?.()).toBe(false);
+    expect(
+      await store.search({
+        ftsQuery: 'test',
+        terms: ['test'],
+        filters: { documentIds: ['other'] },
+        limit: 10,
+      }),
+    ).toEqual([]);
+    expect(
+      await store.rankLexicalMatches?.({
+        ftsQuery: 'test',
+        terms: ['test'],
+        filters: { specialties: ['psychiatry'] },
+        limit: 10,
+      }),
+    ).toEqual([]);
+    expect(
+      await store.scoreVectors?.({
+        profileId: 'different-profile',
+        vector: [1],
+        norm: 1,
+        filters: {},
+        limit: 10,
+      }),
+    ).toEqual([]);
+    expect(open).not.toHaveBeenCalled();
+
+    // Matching filter opens the worker and reports warm until closed.
+    await store.search({
+      ftsQuery: 'test',
+      terms: ['test'],
+      filters: { documentIds: ['doc-1'], specialties: ['cardiology'] },
+      limit: 10,
+    });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(store.isWarm?.()).toBe(true);
+    await store.close();
+    expect(store.isWarm?.()).toBe(false);
+  });
 });

@@ -123,6 +123,25 @@ export interface SearchCatalogTool {
   /** An action card that starts making a tool of one's own: it is no tool for a patient, so it has no age badge. */
   readonly createsNew?: true;
 }
+/** An app route is searchable without adding it to clinical tool inventories or counts. */
+export type SearchCatalogResult =
+  | SearchCatalogTool
+  | (Omit<SearchCatalogTool, 'scope'> & {
+      readonly scope: 'app';
+    });
+
+export const SETTINGS_SEARCH_RESULT: SearchCatalogResult = {
+  id: 'minimed.app.settings',
+  scope: 'app',
+  icon: 'system',
+  title: 'Настройки',
+  description: 'Параметры приложения',
+  aliases: ['параметры', 'обновления', 'загрузки', 'тема'],
+  group: '',
+  href: '#/settings',
+  ageScope: anyAgeScope('Функция приложения не зависит от возраста пациента.'),
+};
+
 export function searchCatalogTools(): readonly SearchCatalogTool[] {
   return [
     ...getAssessmentCatalog().map(
@@ -279,9 +298,9 @@ export function matchingCatalogTools(
   group: string | undefined,
   query: string,
   ageFilter: ToolAgeFilter = 'all',
-): readonly SearchCatalogTool[] {
+): readonly SearchCatalogResult[] {
   return [...matchingCatalogToolSteps(rows, scope, group, query, ageFilter)].filter(
-    (entry): entry is SearchCatalogTool => entry !== undefined,
+    (entry): entry is SearchCatalogResult => entry !== undefined,
   );
 }
 
@@ -291,8 +310,8 @@ export async function matchingCatalogToolsSliced(
   group: string | undefined,
   query: string,
   signal: AbortSignal,
-): Promise<readonly SearchCatalogTool[]> {
-  const result: SearchCatalogTool[] = [];
+): Promise<readonly SearchCatalogResult[]> {
+  const result: SearchCatalogResult[] = [];
   const slice = createTimeSlicer();
   for (const entry of matchingCatalogToolSteps(rows, scope, group, query, 'all')) {
     if (signal.aborted) return [];
@@ -309,9 +328,11 @@ function* matchingCatalogToolSteps(
   group: string | undefined,
   query: string,
   ageFilter: ToolAgeFilter,
-): Generator<SearchCatalogTool | undefined> {
+): Generator<SearchCatalogResult | undefined> {
   // The «create your own» card is an action, not a tool for a patient: no age filter hides it.
   const searching = scope === 'all' && query.trim() !== '';
+  if (searching && !group && toolNamesQuery(SETTINGS_SEARCH_RESULT, query))
+    yield SETTINGS_SEARCH_RESULT;
   const custom = [
     ...(scope === 'assessments' || searching ? [CUSTOM_QUESTIONNAIRE] : []),
     ...(scope === 'calculators' || searching ? [CUSTOM_CALCULATOR] : []),
@@ -367,7 +388,7 @@ export function queryAsksForTool(query: string): boolean {
  * aliases whole («ИМТ», «070/у»). A bare disease name that a scale only mentions in an inflected
  * form («депрессия» ~ «послеродовой депрессии») names no tool.
  */
-export function toolNamesQuery(tool: SearchCatalogTool, query: string): boolean {
+export function toolNamesQuery(tool: SearchCatalogResult, query: string): boolean {
   const typed = wordsOf(query);
   if (typed.length === 0) return false;
   const joined = typed.join(' ');
@@ -384,7 +405,7 @@ export function toolNamesQuery(tool: SearchCatalogTool, query: string): boolean 
  */
 export function toolsFollowResults(
   query: string,
-  tools: readonly SearchCatalogTool[],
+  tools: readonly SearchCatalogResult[],
   leadIsDrug = false,
 ): boolean {
   if (query.trim() === '' || tools.length === 0 || queryAsksForTool(query)) return false;

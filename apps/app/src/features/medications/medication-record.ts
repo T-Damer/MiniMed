@@ -2,6 +2,7 @@ import type { MedicalDocument } from '@localmed/contracts';
 
 import { allmedMatchesProduct } from '@/features/medications/allmed-matching';
 import { atcNodeCodes } from '@/features/medications/atc-code';
+import { normalizeDoseUnitKey } from '@/features/medications/dose-strength';
 import type { InstructionSourceClass } from '@/features/medications/instruction-source';
 
 export interface MedicationPackage {
@@ -254,13 +255,6 @@ export function safePackagingImageReference(value: unknown): string | null {
   return reference;
 }
 
-function normalizedStrength(value: string): string {
-  return value.replace(/\d+(?:[.,]\d+)?/gu, (number) => {
-    const normalized = Number(number.replace(',', '.'));
-    return Number.isFinite(normalized) ? String(normalized) : number;
-  });
-}
-
 interface EsklpVariant {
   readonly tradeKey: string;
   readonly registrationKey: string;
@@ -351,7 +345,7 @@ export function parseEsklpMedicationProducts(
     if (value === null) return null;
     const known = strengths.get(value);
     if (known !== undefined) return known;
-    const normalized = normalizedStrength(identity(value));
+    const normalized = normalizeDoseUnitKey(value);
     strengths.set(value, normalized);
     return normalized;
   };

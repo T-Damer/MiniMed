@@ -91,4 +91,22 @@ describe('extractDrugClinicalSignals', () => {
     expect(result.permittedAge.summary).toContain('с рождения');
     expect(result.permittedAge.minAgeDays).toBe(0);
   });
+
+  it('treats negated age ranges in dosage section («не следует применять у детей в возрасте от 0 до 7 лет») as permitted from 7 years, not 0', () => {
+    const result = extractDrugClinicalSignals([
+      {
+        type: 'dosage',
+        title: 'Способ применения и дозы',
+        chunks: [
+          {
+            text: 'Не следует применять у детей в возрасте от 0 до 7 лет. У детей старше 7 лет применяют при пролактиноме по 1,25 мг 2–3 раза в сутки.',
+            anchor: 'd-bromo',
+          },
+        ],
+      },
+    ]);
+
+    expect(result.permittedAge.badgeLabel).toBe('С 7 л');
+    expect(result.permittedAge.minAgeDays).toBeGreaterThan(2500);
+  });
 });

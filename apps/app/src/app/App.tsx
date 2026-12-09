@@ -21,10 +21,14 @@ import { LazyBoundary } from '@/app/LazyBoundary';
 import { showPageRestoredNotice } from '@/app/page-restored-notice';
 import { RootPageSkeleton } from '@/app/RootPageSkeleton';
 import {
+  type BottomNavView,
   COMPACT_ROOT_VIEWS,
   compactRootView,
   filesTabHash,
+  floatingWindowView,
   herbalBookOrigin,
+  mainBottomNavItems,
+  mainBottomNavView,
   ROOT_VIEWS,
   type RootView,
   type RootViewItem,
@@ -226,7 +230,7 @@ export function App(): JSX.Element {
   const [currentHash, setCurrentHash] = createSignal(window.location.hash);
   let lastPersonalHash = USER_LIBRARY_CATALOG_HASH;
   const expandedNavigation = () => splitNavigation() && Boolean(session.ready());
-  const navItems = (): readonly RootViewItem[] =>
+  const rootNavItems = (): readonly RootViewItem[] =>
     activeProfile()?.navigation ?? (expandedNavigation() ? ROOT_VIEWS : COMPACT_ROOT_VIEWS);
   // The tab the herbal book was opened from (it is a search section and a files folder).
   const [herbalOrigin, setHerbalOrigin] = createSignal<RootView | undefined>();
@@ -237,6 +241,14 @@ export function App(): JSX.Element {
       : expandedNavigation()
         ? navigation.view()
         : compactRootView(navigation.view(), currentHash(), herbalOrigin());
+  const navItems = createMemo(() =>
+    activeProfile() ? rootNavItems() : mainBottomNavItems(rootNavItems()),
+  );
+  const dockView = () =>
+    activeProfile() ? navView() : mainBottomNavView(navView(), navigation.documentReadActive());
+  const swipeItems = createMemo(() =>
+    activeProfile() ? rootNavItems() : rootNavItems().filter((item) => item.id !== 'settings'),
+  );
   let tabSwipeDirClearTimer: number | undefined;
   const clearTabSwipeDir = (): void => {
     if (tabSwipeDirClearTimer !== undefined) {
@@ -310,7 +322,7 @@ export function App(): JSX.Element {
       !personalLibraryActive() &&
       !personalDocumentActive());
   useRootTabSwipe({
-    items: navItems,
+    items: swipeItems,
     activeView: navView,
     enabled: () =>
       !showingBootScreen() &&
@@ -507,7 +519,7 @@ export function App(): JSX.Element {
     // The compact «Мои файлы» tab is the file list of the knowledge-base view.
     const pending = [
       ...new Set<RootView>([
-        ...navItems().map((item) => item.id),
+        ...rootNavItems().map((item) => item.id),
         ...(searchless ? [] : (['modules'] as const)),
       ]),
     ].filter((view) => view !== navigation.view());
@@ -541,9 +553,12 @@ export function App(): JSX.Element {
   );
   const newsUnreadCount = useNewsUnreadCount();
   const bottomNav = useBottomNav({
-    view: navView,
+    view: dockView,
     items: navItems,
-    navigate: navigateTab,
+    navigate: (next: BottomNavView) => {
+      if (next === 'windows') toggleFloatingWindow();
+      else navigateTab(next);
+    },
     enabled: () => true,
   });
   useFindShortcut();
@@ -563,8 +578,27 @@ export function App(): JSX.Element {
   };
 
   const currentRoute = (): string => currentHash() || `#/${navigation.view()}`;
+  const currentWindowView = () =>
+    floatingWindowView(navigation.view(), navigation.documentReadActive());
   const currentFloatingWindow = () =>
-    floatingWindows.windowForRoute(navigation.view(), currentRoute());
+    floatingWindows.windowForRoute(currentWindowView(), currentRoute());
+
+  const toggleFloatingWindow = (): void => {
+    const windowState = currentFloatingWindow();
+    if (windowState) {
+      collapseFloatingWindow(windowState.id);
+      return;
+    }
+    if (!session.ready() || currentWindowView() === 'settings') {
+      toast('Маленькое окно пока недоступно.');
+      return;
+    }
+    const route = currentRoute();
+    const opened = floatingWindowsEnabled()
+      ? floatingWindows.open(currentWindowView(), route)
+      : floatingWindows.openTransient(currentWindowView(), route, route);
+    if (!opened) toast('Открыто максимум маленьких окон — закройте одно, чтобы добавить новое.');
+  };
 
   const rootPane = (id: RootView, content: () => JSX.Element): JSX.Element => {
     const isReaderUnderlay = (): boolean =>
@@ -762,6 +796,10 @@ export function App(): JSX.Element {
             splitNavigation={splitNavigation()}
             active={navigation.view() === 'search' && !navigation.documentReadActive()}
             onOpenKnowledgeBase={() => navigation.navigate('modules')}
+            onOpenSettings={() => visitRoute('#/settings')}
+            appUpdateReady={Boolean(
+              session.appUpdateWorker() || session.availableApkUrl() || showIosInstallHint(),
+            )}
           />
         ))}
         <Show
@@ -872,27 +910,10 @@ export function App(): JSX.Element {
             }}
             class="app-bottom-dock"
           >
-            <AppBottomTray
-              recorderEnabled={() => !activeProfile()}
-              showFloatingWindowToggle={() =>
-                Boolean(
-                  session.ready() && floatingWindowsEnabled() && navigation.view() !== 'settings',
-                )
-              }
-              floatingWindowActive={() => Boolean(currentFloatingWindow())}
-              onToggleFloatingWindow={() => {
-                const windowState = currentFloatingWindow();
-                if (windowState) {
-                  collapseFloatingWindow(windowState.id);
-                } else if (!floatingWindows.open(navigation.view(), currentRoute())) {
-                  toast('Открыто максимум маленьких окон — закройте одно, чтобы добавить новое.');
-                }
-              }}
-            >
+            <AppBottomTray recorderEnabled={() => !activeProfile()}>
               <AppBottomNav
                 class="app-bottom-dock__nav"
-                downloadsReady={() => Boolean(session.ready())}
-                view={navView}
+                view={dockView}
                 items={navItems}
                 dragIndex={bottomNav.dragIndex}
                 dragging={bottomNav.dragging}
@@ -909,7 +930,9 @@ export function App(): JSX.Element {
                 iosInstallHint={() => showIosInstallHint()}
                 bubbleStyle={bottomNav.bubbleStyle}
                 bindNav={bottomNav.bindNav}
-                onPrefetch={preloadRootView}
+                onPrefetch={(next) => {
+                  if (next !== 'windows') preloadRootView(next);
+                }}
                 onPointerDown={bottomNav.handlePointerDown}
                 onPointerMove={bottomNav.handlePointerMove}
                 onPointerUp={bottomNav.handlePointerUp}
@@ -957,14 +980,7 @@ export function App(): JSX.Element {
                 : 'Открыть страницу в маленьком окне'
             }
             title={currentFloatingWindow() ? 'Вернуть в обычный режим' : 'Маленькое окно'}
-            onClick={() => {
-              const windowState = currentFloatingWindow();
-              if (windowState) {
-                collapseFloatingWindow(windowState.id);
-              } else if (!floatingWindows.open(navigation.view(), currentRoute())) {
-                toast('Открыто максимум маленьких окон — закройте одно, чтобы добавить новое.');
-              }
-            }}
+            onClick={toggleFloatingWindow}
           >
             <AppGlyph
               name={currentFloatingWindow() ? 'browsers' : 'frame-corners'}

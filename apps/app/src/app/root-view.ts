@@ -37,6 +37,29 @@ export interface NavItem<V extends string = string> {
 
 export type RootViewItem = NavItem<RootView>;
 
+/** Windows is an action in the dock, not a root route. */
+export type BottomNavView = RootView | 'windows';
+export type BottomNavItem = NavItem<BottomNavView>;
+
+const WINDOWS_ITEM: BottomNavItem = {
+  id: 'windows',
+  label: 'Многозадачность',
+  icon: 'browsers',
+};
+
+export function mainBottomNavItems(items: readonly RootViewItem[]): readonly BottomNavItem[] {
+  return items.map((item) => (item.id === 'settings' ? WINDOWS_ITEM : item));
+}
+
+export function mainBottomNavView(view: RootView, reading: boolean): BottomNavView {
+  return reading ? 'windows' : view;
+}
+
+/** Readers keep their origin tab, but their actual route belongs to the knowledge base. */
+export function floatingWindowView(view: RootView, reading: boolean): RootView {
+  return reading ? 'modules' : view;
+}
+
 export const ROOT_VIEWS: readonly RootViewItem[] = [
   { id: 'search', label: 'Поиск', icon: 'search' },
   { id: 'modules', label: 'База знаний', icon: 'modules' },

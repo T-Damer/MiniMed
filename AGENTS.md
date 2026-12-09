@@ -237,6 +237,14 @@ reported.
   forms, calendars) are already validated; do not add «врач не проверял» notes to them. Draft or
   machine-extracted content may carry one short status badge, not a stack of warnings.
 - **No raw data in UI.** Never render JSON, internal ids, schema keys or pipeline notes to the user.
+- **Pervasive clinical cross-linking (owner 2026-12-09).** Every medical text surface in the app
+  (official documents, clinical recommendations, КР schemes and care paths, drug briefs, monitoring/risk
+  lists, quotes, and definitions) must cross-link medical terms, syndromes, Russian and English
+  abbreviations (such as `CMV`, `PEEP`, `QTc`, `ЭКГ`, `СКФ`), drugs, ATC classes, calculators,
+  assessments, and definitions to each other. Never leave unlinked medical terms where a definition,
+  calculator, or document exists, while strictly guarding everyday Russian homograph words (e.g.
+  «Ваш» must never match «ВАШ» unless ALL-CAPS). Never ship mid-word or unclosed-parenthesis
+  truncated clinical text in briefs or schemas.
 - **Inputs look fillable.** Inputs are large enough to read as the main task; a field's fill rule is
   an icon button in its label that opens a tooltip, shown only when the field has a rule — no
   always-visible «Правило заполнения» rows (they add scroll).

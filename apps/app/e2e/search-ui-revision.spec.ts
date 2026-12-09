@@ -176,7 +176,8 @@ for (const width of [375, 1280]) {
     await expect(page).toHaveURL(/#\/notes\/patients/u);
     // A fresh profile creates the encrypted vault silently: no dialog over the patients page.
     await expect(page.locator('.patient-vault-dialog')).toHaveCount(0);
-    await nav.getByRole('button', { name: /^Настройки/u }).click();
+    await nav.getByRole('button', { name: 'Поиск', exact: true }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await openSettingsPage(page, 'Внешний вид');
     await expect(
       page

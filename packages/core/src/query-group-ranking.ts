@@ -538,6 +538,87 @@ function isCanonicalSubstanceGroup(document: SearchDocumentDescriptor | undefine
 }
 
 /**
+ * A standalone INN lookup has one primary substance record. Use explicit substance links
+ * and the complete ingredient set, never a substring of a trade name or combination.
+ * Both the text retrieval and the title-first presentation use this decision.
+ */
+export function exactMedicationPrimary<T extends SearchDocumentDescriptor>(
+  query: string,
+  documents: readonly T[],
+): T | undefined {
+  const key = normalizeSurfaceText(query).trim();
+  if (key.length < 3) return undefined;
+  const candidates = documents.filter(
+    (document) => isCanonicalSubstanceGroup(document) && medicationIngredientKey(document) === key,
+  );
+  return (
+    candidates.find((document) => document.sourceType === 'official_registry_summary') ??
+    candidates[0]
+  );
+}
+
+function medicationIngredientKey(document: SearchDocumentDescriptor): string | undefined {
+  const raw =
+    document.metadata?.['standardizedInn'] ??
+    document.metadata?.['inn'] ??
+    (isCanonicalSubstanceGroup(document) ? document.title : undefined);
+  const names = typeof raw === 'string' ? [raw] : Array.isArray(raw) ? raw : [];
+  if (!names.length || !names.every((name): name is string => typeof name === 'string'))
+    return undefined;
+  return (
+    names
+      .flatMap((name) => name.split(/\s*\+\s*/u))
+      .map(canonicalMedicationGroupTitle)
+      .filter(Boolean)
+      .toSorted()
+      .join('+') || undefined
+  );
+}
+
+export function sharesMedicationSubstance(
+  document: SearchDocumentDescriptor,
+  primary: SearchDocumentDescriptor,
+): boolean {
+  if (!isMedicationDeduplicableDocument(document)) return false;
+  const key = medicationIngredientKey(primary);
+  const ingredient = medicationIngredientKey(document);
+  if (ingredient !== undefined) return ingredient === key;
+  const target = primary.metadata?.['targetDocumentId'] ?? primary.id;
+  return (
+    document.id === target ||
+    document.metadata?.['targetDocumentId'] === target ||
+    document.metadata?.['linkedMnnDocumentId'] === target ||
+    document.metadata?.['mnnDocumentId'] === target
+  );
+}
+
+/** Keep the actual canonical record and its own excerpts; never transfer another drug's chunks. */
+export function collapseExactMedicationGroups(
+  groups: readonly SearchResultGroup[],
+  documentsById: ReadonlyMap<string, SearchDocumentDescriptor>,
+  query: string,
+): readonly SearchResultGroup[] {
+  const candidates = groups.flatMap((group) => {
+    const doc = documentsById.get(group.documentId);
+    return doc ? [{ ...doc, title: doc.title ?? group.title }] : [];
+  });
+  const primary = exactMedicationPrimary(query, candidates);
+  if (!primary) return groups;
+  const lead = groups.find((group) => group.documentId === primary.id);
+  if (!lead) return groups;
+  return [
+    lead,
+    ...groups.filter((group) => {
+      const doc = documentsById.get(group.documentId);
+      return (
+        group.documentId !== lead.documentId &&
+        (!doc || !sharesMedicationSubstance({ ...doc, title: doc.title ?? group.title }, primary))
+      );
+    }),
+  ];
+}
+
+/**
  * Completeness tier for medication cards that share the exact same canonical drug title or INN.
  * A full ЕСКЛП substance card (which opens the unified DrugScreen with all trade names, forms,
  * ATC and the best instruction) beats individual PDF instructions, amendments, Allmed stubs,
@@ -646,6 +727,7 @@ export function collapseGroupsByTargetDocument(
   documentsById: ReadonlyMap<string, SearchDocumentDescriptor>,
   query?: string,
 ): readonly SearchResultGroup[] {
+  groups = query ? collapseExactMedicationGroups(groups, documentsById, query) : groups;
   const identities = groups.map((group) => resolvedGroupIdentity(group.documentId, documentsById));
   // A reference monograph of the substance (an Allmed card) that carries the substance's own name
   // is the same answer as the registry card of that substance, spelt «Амоксициллин» there and

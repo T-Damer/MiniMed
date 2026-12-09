@@ -1,5 +1,5 @@
 import { type Accessor, type JSX, Show } from 'solid-js';
-import type { RootView, RootViewItem } from '@/app/root-view';
+import type { BottomNavItem, BottomNavView } from '@/app/root-view';
 import { BottomNav } from '@/components/BottomNav';
 import { QueueProgressBadge } from '@/features/downloads/QueueProgressBadge';
 
@@ -9,9 +9,8 @@ function compactCount(value: number, cap: number): string {
 
 export function AppBottomNav(props: {
   readonly class?: string;
-  readonly view: Accessor<RootView>;
-  readonly items: Accessor<readonly RootViewItem[]>;
-  readonly downloadsReady?: Accessor<boolean>;
+  readonly view: Accessor<BottomNavView>;
+  readonly items: Accessor<readonly BottomNavItem[]>;
   readonly dragIndex: Accessor<number | undefined>;
   readonly dragging: Accessor<boolean>;
   readonly pressed: Accessor<boolean>;
@@ -19,17 +18,17 @@ export function AppBottomNav(props: {
   readonly downloadedModuleCount: Accessor<number>;
   readonly dueReminderCount: Accessor<number>;
   readonly newsUnreadCount: Accessor<number>;
-  /** A dot on «Настройки»; nothing floats above the bar (owner 2026-10-19). */
+  /** Profiles without Search Home keep their Settings tab. */
   readonly appUpdateReady: Accessor<boolean>;
   readonly iosInstallHint?: Accessor<boolean>;
   readonly bubbleStyle: () => string;
   readonly bindNav: (element: HTMLElement) => void;
-  readonly onPrefetch: (next: RootView) => void;
+  readonly onPrefetch: (next: BottomNavView) => void;
   readonly onPointerDown: (event: PointerEvent) => void;
   readonly onPointerMove: (event: PointerEvent) => void;
   readonly onPointerUp: (event: PointerEvent) => void;
   readonly onPointerCancel: (event: PointerEvent) => void;
-  readonly onItemClick: (next: RootView) => void;
+  readonly onItemClick: (next: BottomNavView) => void;
 }): JSX.Element {
   return (
     <BottomNav

@@ -38,6 +38,7 @@ import {
   isIcd11Document,
   isIcd11DocumentId,
 } from '@/features/icd11/icd11-document';
+import { icdParentCode, icdResultTitle, icdRubricCode } from '@/features/search/icd-result-title';
 import { refineResponseHighlights } from '@/features/search/search-highlight';
 import type { SearchScope } from '@/features/search/search-scopes';
 import { RESULT_TYPE_VISUALS } from '@/features/search/searchResultKindVisuals';
@@ -838,7 +839,7 @@ export class ScopedMedicalCore implements MedicalCore {
       return {
         ok: true,
         value: refineResponseHighlights(
-          this.presentResponse(request, result.value, result.value.matchedDocuments ?? []),
+          await this.presentResponse(request, result.value, result.value.matchedDocuments ?? []),
         ),
       };
     }
@@ -984,15 +985,15 @@ export class ScopedMedicalCore implements MedicalCore {
       });
     }
     return result.ok
-      ? { ok: true, value: this.presentResponse(request, result.value, documents) }
+      ? { ok: true, value: await this.presentResponse(request, result.value, documents) }
       : result;
   }
 
-  private presentResponse(
+  private async presentResponse(
     request: SearchRequest,
     response: SearchResponse,
     documents: readonly SearchDocumentDescriptor[],
-  ): SearchResponse {
+  ): Promise<SearchResponse> {
     // Scopes without a source-type list (diagnosis) search the whole core: ICD-11 is dropped here.
     const withoutIcd11 =
       this.scope === 'all' || this.scope === 'icd11' ? response : dropIcd11Groups(response);
@@ -1030,18 +1031,42 @@ export class ScopedMedicalCore implements MedicalCore {
       summaries,
       this.scope,
     );
+    // Search descriptors are deliberately compact and omit the classification path. Resolve
+    // parent rubrics from the same catalog when present, otherwise read only the matched leaf.
+    const parentCodes = new Set(
+      resultDocuments.flatMap((document) => {
+        const parent = icdParentCode(document);
+        return parent ? [parent] : [];
+      }),
+    );
+    const rubricTitles = new Map<string, string>();
+    if (parentCodes.size > 0) {
+      for (const document of documents) {
+        const code = icdRubricCode(document);
+        if (code && parentCodes.has(code)) rubricTitles.set(code, document.title);
+      }
+    }
     return {
       ...scopedResponse,
-      groups: strictIdentityRanked.map((group) => {
-        const document = summaries.get(group.documentId);
-        const contentKind =
-          document?.metadata?.['contentMode'] === 'module-pointer'
-            ? 'pointer'
-            : document?.sourceType.endsWith('_summary')
-              ? 'summary'
-              : 'full-text';
-        return { ...group, contentKind };
-      }),
+      groups: await Promise.all(
+        strictIdentityRanked.map(async (group) => {
+          const document = summaries.get(group.documentId);
+          const contentKind =
+            document?.metadata?.['contentMode'] === 'module-pointer'
+              ? 'pointer'
+              : document?.sourceType.endsWith('_summary')
+                ? 'summary'
+                : 'full-text';
+          const parent = icdParentCode(document);
+          const rubric = parent ? rubricTitles.get(parent) : undefined;
+          let title = icdResultTitle(group.title, document, rubric);
+          if (parent && !rubric && title === group.title && this.base.getDocumentSummary) {
+            const summary = await this.base.getDocumentSummary(group.documentId);
+            if (summary.ok) title = icdResultTitle(group.title, summary.value);
+          }
+          return { ...group, title, contentKind };
+        }),
+      ),
     };
   }
 

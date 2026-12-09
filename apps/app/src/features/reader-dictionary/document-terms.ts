@@ -1,4 +1,5 @@
 import type { MedicalSection } from '@localmed/contracts';
+import { isReaderLinkCaseAllowed } from '@/features/library/reader-link-case';
 
 import { titleNamesWords } from '@/features/reader-dictionary/selection-term';
 
@@ -74,7 +75,7 @@ export function findDocumentTerm(
   selection: string,
 ): DocumentTerm | undefined {
   const wanted = plain(selection);
-  if (!wanted) return undefined;
+  if (!wanted || !isReaderLinkCaseAllowed(selection.trim())) return undefined;
   const wordCount = wanted.split(' ').length;
   for (const entry of terms) {
     if (entry.kind !== 'abbreviation') continue;

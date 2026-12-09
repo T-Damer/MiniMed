@@ -996,7 +996,7 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
       class="module-page"
       classList={{ 'page-surface': !props.embedded, 'page-grain': !props.embedded }}
     >
-      <Show when={!props.embedded || catalogOverviewVisible()}>
+      <Show when={catalogOverviewVisible()}>
         <Page
           hero={PAGE_HEROES.modules}
           class="module-page-header"
@@ -1046,22 +1046,17 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
           class="module-page-header"
           navigation={<NavBack aria-label="Назад" onClick={() => props.onBack?.()} />}
           title={<Heading depth={1}>Нормы и расчёты</Heading>}
-          actions={
-            <SearchField
-              class="route-search module-page-header__search"
-              value={catalogQuery()}
-              onInput={setCatalogQuery}
-              onClear={() => setCatalogQuery('')}
-              label="Поиск по нормам и расчётам"
-              hideLabel
-              placeholder="Поиск по разделу"
-            />
-          }
+          headerSearch={{
+            value: catalogQuery(),
+            onInput: setCatalogQuery,
+            onClear: () => setCatalogQuery(''),
+            placeholder: 'Нормы и расчёты',
+            ariaLabel: 'Поиск по нормам и расчётам',
+          }}
         />
       </Show>
       <Show
         when={
-          props.embedded &&
           barTitle() &&
           regularCollection() !== 'reference' &&
           !lawsSpecialty() &&
@@ -1086,16 +1081,20 @@ export function ModuleCatalogView(props: ModuleCatalogViewProps): JSX.Element {
             />
           }
           title={<Heading depth={1}>{barTitle()}</Heading>}
-          actions={
-            <SearchField
-              class="route-search module-page-header__search"
-              value={catalogQuery()}
-              onInput={setCatalogQuery}
-              onClear={() => setCatalogQuery('')}
-              label="Поиск по текущему разделу"
-              hideLabel
-              placeholder="Поиск в текущем разделе"
-            />
+          headerSearch={{
+            value: catalogQuery(),
+            onInput: setCatalogQuery,
+            onClear: () => setCatalogQuery(''),
+            placeholder: barTitle() ?? 'Поиск в текущем разделе',
+            ariaLabel: barTitle() ? `Поиск: ${barTitle()}` : 'Поиск по текущему разделу',
+            testId: 'module-catalog-header-search',
+          }}
+          description={
+            recommendationBrowserOpen()
+              ? browsingSection()
+                ? activeCategory()?.title
+                : 'Клинические рекомендации Минздрава России'
+              : undefined
           }
         />
       </Show>

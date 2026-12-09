@@ -1,10 +1,10 @@
 import { createEffect, createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
-
 import { highlightSegments } from '@/features/anchoring/highlight-sync';
 import { type AnchorUnit, createQuoteSelector } from '@/features/anchoring/text-anchor';
 import { isAskAiActionVisible } from '@/features/ask-ai/ask-ai-config';
 import { captureActiveReaderContext } from '@/features/ask-ai/ask-ai-context';
 import { openAskAiForExcerpt } from '@/features/ask-ai/ask-ai-state';
+import { HighlightNoteDialog } from '@/features/library/HighlightNoteDialog';
 import {
   HIGHLIGHT_QUOTE_LIMIT,
   type HighlightPopupPlacement,
@@ -12,6 +12,7 @@ import {
   highlightQuoteMatches,
 } from '@/features/library/highlight-popup-placement';
 import { highlightStatusNote } from '@/features/library/highlight-status';
+import { readerSelectionRange } from '@/features/library/reader-selection-range';
 import { UserHighlightPopup } from '@/features/library/UserHighlightPopup';
 import { createDocumentHighlightStore } from '@/features/library/use-document-highlights';
 import { openReaderDictionary } from '@/features/reader-dictionary/reader-dictionary-state';
@@ -21,7 +22,6 @@ import {
   removeUserHighlight,
   USER_HIGHLIGHT_COLORS,
   type UserDocumentHighlight,
-  updateUserHighlightNote,
   userHighlightColor,
 } from '@/state/user-library-highlights';
 
@@ -122,8 +122,8 @@ function selectionSnapshot(
   containerSelector: string,
 ): SelectionSnapshot | null {
   const selection = document.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
-  const range = selection.getRangeAt(0);
+  const range = readerSelectionRange(surface, selection);
+  if (!selection || !range) return null;
   const targets: SelectionTarget[] = [];
   const containers = Array.from(surface.querySelectorAll<HTMLElement>(containerSelector));
   for (const [index, container] of containers.entries()) {
@@ -234,6 +234,7 @@ export function UserDocumentHighlights(props: {
   });
   const highlights = store.highlights;
   const [popup, setPopup] = createSignal<PopupState | null>(null);
+  const [editingHighlight, setEditingHighlight] = createSignal<UserDocumentHighlight | null>(null);
 
   const containerFor = (surface: HTMLElement, anchor: string): HTMLElement | null =>
     surface.querySelector<HTMLElement>(`#${CSS.escape(anchor)}`);
@@ -406,89 +407,95 @@ export function UserDocumentHighlights(props: {
   });
 
   return (
-    <Show when={popup()}>
-      {(popupValue) => (
-        <UserHighlightPopup
-          x={popupValue().x}
-          y={popupValue().y}
-          placement={popupValue().placement}
-          initialHighlightNote={
-            popupValue().remove.length === 1 ? popupValue().remove[0]?.note : undefined
-          }
-          onSaveNote={
-            popupValue().remove.length === 1
-              ? async (note) => {
-                  const target = popupValue().remove[0];
-                  if (!target) return;
-                  await updateUserHighlightNote(target.id, note);
-                  setPopup(null);
-                }
-              : undefined
-          }
-          note={
-            popupValue().remove.length === 1
-              ? highlightStatusNote(popupValue().remove[0] as UserDocumentHighlight)
-              : undefined
-          }
-          onClose={() => setPopup(null)}
-          onLookup={
-            popupValue().lookup
-              ? () => {
-                  const text = popupValue().lookup;
-                  if (text) openReaderDictionary(text);
-                  document.getSelection()?.removeAllRanges();
-                  setPopup(null);
-                }
-              : undefined
-          }
-          onAskAi={
-            popupValue().lookup && isAskAiActionVisible()
-              ? () => {
-                  const text = popupValue().lookup;
-                  if (text) {
-                    const captured = captureActiveReaderContext(text, {
-                      surface: props.surface(),
-                      documentId: props.documentId,
-                    });
-                    openAskAiForExcerpt({ excerpt: text, ...captured });
+    <>
+      <Show when={popup()}>
+        {(popupValue) => (
+          <UserHighlightPopup
+            x={popupValue().x}
+            y={popupValue().y}
+            placement={popupValue().placement}
+            initialHighlightNote={
+              popupValue().remove.length === 1 ? popupValue().remove[0]?.note : undefined
+            }
+            onEditNote={
+              popupValue().remove.length === 1
+                ? () => {
+                    const target = popupValue().remove[0];
+                    if (!target) return;
+                    document.getSelection()?.removeAllRanges();
+                    setPopup(null);
+                    setEditingHighlight(target);
                   }
-                  document.getSelection()?.removeAllRanges();
-                  setPopup(null);
-                }
-              : undefined
-          }
-          onAdd={
-            popupValue().add
-              ? async (color) => {
-                  const targets = popupValue().add;
-                  if (!targets) return;
-                  for (const target of targets) {
-                    await addUserHighlight({
-                      documentId: props.documentId,
-                      pageAnchor: target.pageAnchor,
-                      start: target.start,
-                      end: target.end,
-                      quote: target.quote,
-                      selector: target.selector,
-                      color,
-                    });
+                : undefined
+            }
+            note={
+              popupValue().remove.length === 1
+                ? highlightStatusNote(popupValue().remove[0] as UserDocumentHighlight)
+                : undefined
+            }
+            onClose={() => setPopup(null)}
+            onLookup={
+              popupValue().lookup
+                ? () => {
+                    const text = popupValue().lookup;
+                    if (text) openReaderDictionary(text);
+                    document.getSelection()?.removeAllRanges();
+                    setPopup(null);
                   }
-                  document.getSelection()?.removeAllRanges();
-                  setPopup(null);
-                }
-              : undefined
-          }
-          onRemove={
-            popupValue().remove.length > 0
-              ? async () => {
-                  for (const target of popupValue().remove) await removeUserHighlight(target.id);
-                  document.getSelection()?.removeAllRanges();
-                  setPopup(null);
-                }
-              : undefined
-          }
-        />
-      )}
-    </Show>
+                : undefined
+            }
+            onAskAi={
+              popupValue().lookup && isAskAiActionVisible()
+                ? () => {
+                    const text = popupValue().lookup;
+                    if (text) {
+                      const captured = captureActiveReaderContext(text, {
+                        surface: props.surface(),
+                        documentId: props.documentId,
+                      });
+                      openAskAiForExcerpt({ excerpt: text, ...captured });
+                    }
+                    document.getSelection()?.removeAllRanges();
+                    setPopup(null);
+                  }
+                : undefined
+            }
+            onAdd={
+              popupValue().add
+                ? async (color) => {
+                    const targets = popupValue().add;
+                    if (!targets) return;
+                    for (const target of targets) {
+                      await addUserHighlight({
+                        documentId: props.documentId,
+                        pageAnchor: target.pageAnchor,
+                        start: target.start,
+                        end: target.end,
+                        quote: target.quote,
+                        selector: target.selector,
+                        color,
+                      });
+                    }
+                    document.getSelection()?.removeAllRanges();
+                    setPopup(null);
+                  }
+                : undefined
+            }
+            onRemove={
+              popupValue().remove.length > 0
+                ? async () => {
+                    for (const target of popupValue().remove) await removeUserHighlight(target.id);
+                    document.getSelection()?.removeAllRanges();
+                    setPopup(null);
+                  }
+                : undefined
+            }
+          />
+        )}
+      </Show>
+      <Show when={editingHighlight()} keyed>
+        {(item) => <HighlightNoteDialog item={item} onClose={() => setEditingHighlight(null)} />}
+      </Show>
+    </>
   );
 }

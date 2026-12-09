@@ -24,3 +24,9 @@ describe('documentTextSearchText', () => {
     expect(documentTextBlockSearchText({ kind: 'paragraph', text: 'А **б**' })).toBe('А б');
   });
 });
+
+it('counts the same multiline GFM table cells as the reader', () => {
+  expect(documentTextSearchText('| A | B |\n| --- | --- |\n| One<br>Two | Three |')).toBe(
+    'A\nB\nOne\nTwo\nThree',
+  );
+});

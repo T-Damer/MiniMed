@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { atcGroupTarget } from '@/features/medications/medication-routing';
 import atcNames from './atc-names.json';
 import {
   classOfCode,
@@ -123,4 +124,19 @@ describe('the group a typed ATC code names (QA 0.6.60)', () => {
     expect(await classOfSearchQuery('J05AX13')).toBeNull();
     expect(await classOfSearchQuery('метформин 500')).toBeNull();
   });
+});
+
+it('looks up benzodiazepine inflections and connects the actual ATC groups', () => {
+  for (const query of ['Бензодиазепин', 'Бензодиазепины', 'бензодиазепинами']) {
+    expect(codes(query)).toEqual(['N05BA', 'N05CD', 'N03AE']);
+    // Benzodiazepine-like agents have their own group; they are not benzodiazepines.
+    expect(codes(query)).not.toContain('N05CF');
+  }
+  for (const code of ['N05BA', 'N05CD', 'N03AE', 'N05CF', 'J01', 'C09']) {
+    expect(classOfCode(atcNames.names, code)?.groups[0]?.code).toBe(code);
+    expect(atcGroupTarget(code)).toEqual({
+      kind: 'tree',
+      hash: `#/modules/documents/medications/atc/${code}`,
+    });
+  }
 });

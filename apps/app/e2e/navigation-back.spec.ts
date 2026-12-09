@@ -114,7 +114,7 @@ test.describe('back returns where the user came from', () => {
     await waitForHomeSections(page);
     const start = await place(page);
 
-    await nav.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await expect(page).toHaveURL(/#\/settings$/u);
     const atSettings = await place(page);
     expect(atSettings.entries).toBe(start.entries + 1);
@@ -122,7 +122,7 @@ test.describe('back returns where the user came from', () => {
     // Back to the first tab and again to settings: the history holds both places already.
     await nav.getByRole('button', { name: 'Поиск', exact: true }).click();
     await expect(page.getByTestId('search-input')).toBeVisible();
-    await nav.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await expect(page).toHaveURL(/#\/settings$/u);
     expect((await place(page)).entries).toBeLessThanOrEqual(atSettings.entries + 1);
 

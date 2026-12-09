@@ -104,6 +104,13 @@ const SEED = ContentPackSeedSchema.parse({
     pointer('кларитромицин', 'КЛАРИТРОМИЦИН'),
     pointer('азитромицин-орнидазол', 'АЗИТРОМИЦИН+ОРНИДАЗОЛ'),
     pointer('амоксициллин', 'АМОКСИЦИЛЛИН'),
+    fixtureDocument(
+      'mkb.j01',
+      'J01 Острый синусит',
+      'J01 Острый синусит.',
+      { mkbCode: 'J01' },
+      'rls_mkb_reference',
+    ),
     // A group of its own for the code query: an INN, a commoner chemical name, a rarer INN.
     pointer('тилорон', 'ТИЛОРОН'),
     pointer('диоксотетрагидроксинафталин', 'ДИОКСОТЕТРАГИДРОКСИТЕТРАГИДРОНАФТАЛИН'),
@@ -266,6 +273,38 @@ describe('a drug class named whole (item 12)', () => {
 });
 
 describe('an ATC group code typed whole (QA 0.6.60, «J05AX»)', () => {
+  it('keeps an exact ICD rubric hit while also exposing its colliding ATC code', async () => {
+    const core = createCore({
+      drugCodes: {
+        ...directory,
+        classOf: async () => ({
+          label: 'Антибактериальные препараты',
+          groups: [{ code: 'J01', name: null }],
+          code: 'J01',
+        }),
+      },
+    });
+    const result = await lookup('J01', { core });
+    expect(result.drugClass?.groups[0]?.code).toBe('J01');
+    expect(result.groups[0]?.documentId).toBe('mkb.j01');
+    expect(result.groups.some((group) => group.atcMatch?.code.startsWith('J01'))).toBe(true);
+  });
+
+  it('keeps a known ATC destination even when no member is locally indexed', async () => {
+    const core = createCore({
+      drugCodes: {
+        ...directory,
+        classOf: async () => ({
+          label: 'Производные бензодиазепина',
+          groups: [{ code: 'N05BA', name: null }],
+          code: 'N05BA',
+        }),
+      },
+    });
+    const result = await lookup('N05BA', { core });
+    expect(result.drugClass?.groups).toEqual([{ code: 'N05BA', name: null, drugCount: 0 }]);
+  });
+
   it('shows the group card first, then its drugs by common use with the chemical name last', async () => {
     const response = await lookup('J01FZ');
     expect(response.drugClass).toEqual({

@@ -9,13 +9,32 @@ import {
 } from '@/features/library/highlight-popup-placement';
 import { UserHighlightPopup } from '@/features/library/UserHighlightPopup';
 import { openReaderDictionary } from '@/features/reader-dictionary/reader-dictionary-state';
-import { cleanSelection } from '@/features/reader-dictionary/selection-term';
+import {
+  cleanSelection,
+  looksLikeRussianAdjective,
+} from '@/features/reader-dictionary/selection-term';
 
 interface LookupPopup {
   readonly x: number;
   readonly y: number;
   readonly placement: HighlightPopupPlacement;
   readonly text: string;
+  readonly contextPhrase?: string;
+}
+
+/** Captures the adjacent following (or preceding) word when selecting a Russian adjective so the dictionary can resolve meaning in context. */
+function adjacentContextPhrase(range: Range, selected: string): string | undefined {
+  if (selected.includes(' ') || !looksLikeRussianAdjective(selected)) return undefined;
+  const container = range.endContainer;
+  if (container.nodeType !== Node.TEXT_NODE) return undefined;
+  const full = container.textContent ?? '';
+  const after = full.slice(range.endOffset, range.endOffset + 48);
+  const nextWord = /^\s+([а-яёa-z-]{3,32})/iu.exec(after)?.[1];
+  if (nextWord) return `${selected} ${nextWord}`;
+  const before = full.slice(Math.max(0, range.startOffset - 48), range.startOffset);
+  const prevWord = /([а-яёa-z-]{3,32})\s+$/iu.exec(before)?.[1];
+  if (prevWord) return `${prevWord} ${selected}`;
+  return undefined;
 }
 
 function isTouchPrimary(): boolean {
@@ -36,11 +55,13 @@ function popupForSelection(surface: HTMLElement): LookupPopup | null {
     window.visualViewport?.height ?? window.innerHeight,
     isTouchPrimary(),
   );
+  const contextPhrase = adjacentContextPhrase(range, text);
   return {
     x: rect.left + rect.width / 2,
     y: placement === 'above' ? rect.top : rect.bottom,
     placement,
     text,
+    ...(contextPhrase ? { contextPhrase } : {}),
   };
 }
 
@@ -82,7 +103,7 @@ export function ReaderSelectionLookup(props: {
           placement={current().placement}
           onClose={() => setPopup(null)}
           onLookup={() => {
-            openReaderDictionary(current().text);
+            openReaderDictionary(current().text, { contextPhrase: current().contextPhrase });
             document.getSelection()?.removeAllRanges();
             setPopup(null);
           }}

@@ -50,3 +50,17 @@
   line-height: 1.4;
   vertical-align: top;
 }
+
+.document-cells,
+.document-cells__list,
+.document-cells__scroller,
+.document-cells__table,
+.document-cells__cell,
+.document-cells__td {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.document-cells__td {
+  overflow-wrap: anywhere;
+}

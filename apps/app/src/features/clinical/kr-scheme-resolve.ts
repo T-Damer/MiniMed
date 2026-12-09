@@ -68,9 +68,67 @@ export function findKrSchemeSection(
       );
     });
     if (byBody) return byBody;
+
+    // Fallback: match by significant token overlap when headings are shortened/reworded.
+    const targetWords = targetBody.split(' ').filter((word) => word.length >= 4);
+    if (targetWords.length > 0) {
+      let best: KrSchemeDocumentSection | undefined;
+      let bestScore = 0;
+      for (const section of sections) {
+        const candidateBody = stripSectionNumber(section.title);
+        const candidateWords = new Set(candidateBody.split(' ').filter((w) => w.length >= 4));
+        let overlap = 0;
+        for (const word of targetWords) {
+          if (candidateWords.has(word)) overlap += 1;
+        }
+        const ratio = overlap / targetWords.length;
+        if (overlap > 0 && ratio >= 0.6 && ratio > bestScore) {
+          bestScore = ratio;
+          best = section;
+        }
+      }
+      if (best) return best;
+    }
   }
 
   return undefined;
+}
+
+const LEADING_LIST_ORDINAL_RE = /^\s*(\d{1,3})\s*[.)]\s+/u;
+
+/**
+ * Ensures numbered scheme items (e.g. `"1. ..."`, `"3. ..."`, `"2. ..."`) always appear in strict
+ * ascending numeric order while preserving the relative positions of non-numbered items.
+ */
+export function sortNumberedSchemeItems(items: readonly string[]): readonly string[] {
+  if (items.length < 2) return items;
+  const result = [...items];
+  let index = 0;
+  while (index < result.length) {
+    const firstMatch = LEADING_LIST_ORDINAL_RE.exec(result[index] ?? '');
+    if (!firstMatch) {
+      index += 1;
+      continue;
+    }
+    let end = index + 1;
+    while (end < result.length && LEADING_LIST_ORDINAL_RE.test(result[end] ?? '')) {
+      end += 1;
+    }
+    if (end - index >= 2) {
+      const run = result.slice(index, end).map((text, offset) => ({
+        text,
+        ordinal: Number(LEADING_LIST_ORDINAL_RE.exec(text)?.[1] ?? Number.MAX_SAFE_INTEGER),
+        offset,
+      }));
+      run.sort((left, right) => left.ordinal - right.ordinal || left.offset - right.offset);
+      for (let i = 0; i < run.length; i += 1) {
+        const sortedItem = run[i];
+        if (sortedItem) result[index + i] = sortedItem.text;
+      }
+    }
+    index = end;
+  }
+  return result;
 }
 
 export function extractReferencedSectionNumber(text: string): string | null {
@@ -189,7 +247,7 @@ export function resolveKrSchemeSourceContent(
   }
 
   return {
-    excerpts,
+    excerpts: sortNumberedSchemeItems(excerpts),
     anchor: ownSection?.anchor ?? referencedSection?.anchor,
     defaultExpanded: criteria && excerpts.length > 0,
   };

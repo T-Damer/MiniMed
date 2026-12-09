@@ -25,6 +25,7 @@ import {
   localizeRegimenIndication,
   matchKrLinksForIndication,
   mergeConditionLevels,
+  previewClinicalItemText,
   resolveAvoidCombinations,
   safetyLevelFromCodebook,
 } from '@/features/medications/codebook/drug-unified-model';
@@ -597,5 +598,30 @@ describe('drug-unified-model', () => {
     expect(schizo.customNote).toBe('Лечение шизофрении у взрослых и детей с 13 лет');
     expect(schizo.icd10?.chapterRoman).toBe('V');
     expect(schizo.definition).toContain('психическое расстройство');
+  });
+
+  it('keeps moderate clinical items whole and folds very long ones cleanly without mid-word or dangling preposition cuts', () => {
+    const shortItem = 'Острый период ишемического инсульта (в составе комплексной терапии).';
+    expect(previewClinicalItemText(shortItem)).toEqual({
+      folded: false,
+      preview: shortItem,
+    });
+
+    // Near threshold where a sentence cut leaves fewer than 100 hidden chars: show whole, no pointless «…».
+    const nearThreshold =
+      'Длинное клиническое показание для комплексной терапии хронических состояний и осложнений у взрослых и пожилых пациентов. Второе предложение с подробным описанием клинической ситуации и особенностей течения болезни у разных групп. Третье предложение уточняет показания в периоде реабилитации. Показано также в составе поддерживающей схемы при рецидивах у взрослых.';
+    expect(nearThreshold.length).toBeGreaterThan(360);
+    expect(previewClinicalItemText(nearThreshold).folded).toBe(false);
+
+    // Lipopolysaccharide full indication (~1200 chars): folds at a clean sentence/word boundary
+    // without dangling prepositions («в») or mid-word cuts («гинекологи», «тера…»).
+    const lipo =
+      'Лекарственный препарат показан взрослым, подросткам и детям в возрасте от 2 лет. Широкий спектр лечебно-профилактического действия лекарственного препарата Пирогенал обусловливает эффективность его использования как неспецифического средства при лечении различных заболеваний в хирургической, нейрохирургической, урологической, гинекологической, кожно-венерологической, терапевтической, психиатрической практике, офтальмологии, педиатрии, наркологии и т.д. Как пирогенный лекарственный препарат его применяют в случаях показания к пиротерапии (дерматовенерология, наркология, психиатрия).';
+    const preview = previewClinicalItemText(lipo);
+    expect(preview.folded).toBe(true);
+    expect(preview.preview).not.toMatch(/\s[вксоуиа]…$/iu);
+    expect(preview.preview).not.toContain('гинекологи…');
+    expect(preview.preview.length).toBeGreaterThanOrEqual(160);
+    expect(preview.preview.length).toBeLessThan(lipo.length - 100);
   });
 });

@@ -53,7 +53,7 @@ test.describe('scroll restoration', () => {
 
     // Another tab and back: the results are where they were left.
     const nav = page.locator('.app-bottom-nav');
-    await nav.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await expect(page).toHaveURL(/#\/settings$/u);
     await nav.getByRole('button', { name: 'Поиск', exact: true }).click();
     await expect(page.getByTestId('search-results')).toBeVisible();

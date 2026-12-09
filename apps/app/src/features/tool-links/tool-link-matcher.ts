@@ -23,6 +23,8 @@ interface IndexedPhrase<Kind extends string> {
   readonly definition: ToolLinkDefinition<Kind>;
   readonly normalized: string;
   readonly pattern: string;
+  /** True when every registered form of this phrase is a short ALL-CAPS abbreviation (e.g. «ВАШ», «SDS»). */
+  readonly requireUppercase: boolean;
 }
 
 function normalizePhrase(value: string): string {
@@ -173,6 +175,47 @@ function isUnitUse(text: string, start: number, linkedText: string): boolean {
   );
 }
 
+/**
+ * Short Russian acronyms whose lowercase/Titlecase forms are everyday Russian words (e.g. «Ваш»
+ * vs «ВАШ» = Визуальная аналоговая шкала). These MUST match strictly in ALL-CAPS so normal prose
+ * is never auto-linked as a clinical scale or calculator.
+ */
+const UPPERCASE_ONLY_ABBREVS = new Set([
+  'ваш',
+  'воз',
+  'ад',
+  'сон',
+  'мир',
+  'дар',
+  'код',
+  'год',
+  'час',
+  'пол',
+  'род',
+  'дом',
+  'сад',
+  'суд',
+  'мед',
+  'ток',
+  'нос',
+  'рот',
+  'бок',
+  'вес',
+  'вид',
+  'лад',
+  'шаг',
+  'шум',
+]);
+
+/**
+ * When a tool alias is an everyday-word homograph acronym (e.g. «ВАШ», «ВОЗ»), reject ordinary
+ * Titlecase or lowercase words like «Ваш» or «ваш».
+ */
+function matchesRequiredCase(linkedText: string, requireUppercase: boolean): boolean {
+  if (!requireUppercase) return true;
+  return isAbbreviation(linkedText);
+}
+
 function targetKey(definition: ToolLinkDefinition<string>): string {
   return `${definition.kind}\u0000${definition.id}\u0000${definition.slug}`;
 }
@@ -181,14 +224,19 @@ export function createToolLinkMatcher<Kind extends string>(
   definitions: readonly ToolLinkDefinition<Kind>[],
 ): ToolLinkMatcher<Kind> {
   const candidates = new Map<string, Map<string, ToolLinkDefinition<Kind>>>();
+  const uppercaseOnly = new Map<string, boolean>();
 
   for (const definition of definitions) {
     for (const phrase of definition.phrases) {
-      const normalized = normalizePhrase(phrase);
+      const trimmed = phrase.trim();
+      const normalized = normalizePhrase(trimmed);
       if (normalized.length < 3) continue;
       const targets = candidates.get(normalized) ?? new Map();
       targets.set(targetKey(definition), definition);
       candidates.set(normalized, targets);
+      const prevUpper = uppercaseOnly.get(normalized);
+      const currUpper = isAbbreviation(trimmed) && UPPERCASE_ONLY_ABBREVS.has(normalized);
+      uppercaseOnly.set(normalized, prevUpper === undefined ? currUpper : prevUpper && currUpper);
     }
   }
 
@@ -205,6 +253,7 @@ export function createToolLinkMatcher<Kind extends string>(
       definition,
       normalized,
       pattern: phrasePattern(normalized),
+      requireUppercase: uppercaseOnly.get(normalized) ?? false,
     });
   }
 
@@ -266,6 +315,7 @@ export function createToolLinkMatcher<Kind extends string>(
         if (!phrase) continue;
         const start = match.index + (match[1] ?? '').length;
         if (start < reached) continue;
+        if (!matchesRequiredCase(linkedText, phrase.requireUppercase)) continue;
         if (isUnitUse(text, start, linkedText)) continue;
         found.push([start, linkedText, phrase]);
         reached = start + linkedText.length;
@@ -282,10 +332,12 @@ export function createToolLinkMatcher<Kind extends string>(
       for (const phrase of groupPhrases.get(folded) ?? []) {
         const phraseEnd = phraseEndAt(text, start, phrase.normalized);
         if (phraseEnd < 0) continue;
-        // A rejected match still consumes its words, as the single expression did.
+        const linkedText = text.slice(start, phraseEnd);
+        if (!matchesRequiredCase(linkedText, phrase.requireUppercase)) continue;
+        // A rejected unit-use match still consumes its words, as the single expression did.
         reached = phraseEnd;
-        if (!isUnitUse(text, start, text.slice(start, phraseEnd))) {
-          found.push([start, text.slice(start, phraseEnd), phrase]);
+        if (!isUnitUse(text, start, linkedText)) {
+          found.push([start, linkedText, phrase]);
         }
         return;
       }

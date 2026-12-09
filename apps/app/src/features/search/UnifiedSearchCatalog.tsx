@@ -9,7 +9,7 @@ import type { InstalledMountProgress } from '@/features/modules/browser-module-r
 import type { SearchScope } from '@/features/search/ScopedMedicalCore';
 import { SearchSectionWait } from '@/features/search/SearchSectionWait';
 import type { SearchCoreStatus } from '@/features/search/search-core-status';
-import type { SearchCatalogTool } from '@/features/search/searchCatalog';
+import type { SearchCatalogResult } from '@/features/search/searchCatalog';
 import {
   ItemCollectionMenu,
   ItemFavoriteButton,
@@ -30,7 +30,7 @@ export function UnifiedSearchCatalog(props: {
   readonly hideDocuments?: boolean;
   readonly catalogOnly?: boolean;
   readonly documents: readonly MedicalDocumentSummary[];
-  readonly tools: readonly SearchCatalogTool[];
+  readonly tools: readonly SearchCatalogResult[];
   readonly loading: boolean;
   readonly error: string | undefined;
   readonly onRetry?: (() => void) | undefined;
@@ -75,7 +75,9 @@ export function UnifiedSearchCatalog(props: {
                     </span>
                     <strong class="source-document-row__title">{entry.title}</strong>
                     <span class="source-document-row__detail">{entry.description}</span>
-                    <ToolAgeBadge scope={entry.ageScope} class="unified-catalog__age-badge" />
+                    <Show when={entry.scope !== 'app'}>
+                      <ToolAgeBadge scope={entry.ageScope} class="unified-catalog__age-badge" />
+                    </Show>
                   </a>
                   {/* Siblings of the link, layered over its corner: buttons cannot nest in <a>. */}
                   <div class="unified-catalog__tool-pins">

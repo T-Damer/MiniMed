@@ -62,3 +62,13 @@ describe('document terms', () => {
     expect(noisy).toEqual([]);
   });
 });
+
+it('does not interpret a possessive pronoun as an ambiguous abbreviation', () => {
+  const terms = parseDocumentTerms([
+    section('Список сокращений', 'ВАШ — визуальная аналоговая шкала'),
+  ]);
+  expect(findDocumentTerm(terms, 'Ваш')).toBeUndefined();
+  expect(findDocumentTerm(terms, '«Ваш»')).toBeUndefined();
+  expect(findDocumentTerm(terms, 'ваш')).toBeUndefined();
+  expect(findDocumentTerm(terms, 'ВАШ')?.term).toBe('ВАШ');
+});

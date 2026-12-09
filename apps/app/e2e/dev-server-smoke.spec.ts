@@ -35,7 +35,8 @@ test('dev server smoke: search, knowledge base, settings', async ({ page, reques
   await expect(page.getByRole('heading', { name: /встроенных документов/u })).toBeVisible();
 
   await page.getByRole('button', { name: 'Назад к разделам' }).click();
-  await navigationButton(page, 'Настройки').click();
+  await navigationButton(page, 'Поиск').click();
+  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Локальная модель', level: 2 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Проверить устройство' })).toBeVisible();
 });

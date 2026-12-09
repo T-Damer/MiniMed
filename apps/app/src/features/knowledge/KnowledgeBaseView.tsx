@@ -23,6 +23,7 @@ import { ModuleCatalogView } from '@/features/modules/ModuleCatalogView';
 import { SearchCoreStatusNote } from '@/features/search/SearchCoreStatusNote';
 import type { SearchCoreStatus } from '@/features/search/search-core-status';
 import { navigateBack } from '@/state/app-back';
+import { isDocumentReadRoute } from '@/state/document-route';
 
 type KnowledgeRoute = 'conditions' | 'documents' | 'herbal' | 'medications';
 
@@ -79,14 +80,20 @@ export function KnowledgeBaseView(props: KnowledgeBaseViewProps): JSX.Element {
     if (backHash) navigateBack(backHash);
   };
 
+  let lastHash = window.location.hash;
   const handleHashChange = (): void => {
     migrateLegacyUserDocumentHash();
     canonicalizeDocumentsHash();
     const nextHash = window.location.hash;
+    const wasReader = isDocumentReadRoute(lastHash);
+    lastHash = nextHash;
     if (!shouldResetKnowledgeCatalogScroll(nextHash)) return;
     setRoute(routeFromLocation());
     setDocumentsRoute(documentsRouteFromLocation());
-    if (!document.documentElement.classList.contains('using-root-view-transition')) {
+    if (
+      !(wasReader && isMedicationCatalogRoute(nextHash)) &&
+      !document.documentElement.classList.contains('using-root-view-transition')
+    ) {
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
   };
@@ -156,6 +163,7 @@ export function KnowledgeBaseView(props: KnowledgeBaseViewProps): JSX.Element {
             <Show when={route() === 'medications'}>
               <MedicationCatalogView
                 core={state().core}
+                status={state().status}
                 onBack={leaveCatalogPage}
                 {...(props.onContentChanged ? { onContentChanged: props.onContentChanged } : {})}
                 {...(props.onOpenInstalledCatalog

@@ -140,10 +140,7 @@ export function useBottomNav<V extends string = RootView>(options: {
 
   const syncBottomNavBubble = (allowMotion = true): void => {
     if (disposed) return;
-    const activeIndex = Math.max(
-      0,
-      items().findIndex((item) => item.id === options.view()),
-    );
+    const activeIndex = items().findIndex((item) => item.id === options.view());
     bottomNavGeometry = readBottomNavGeometry();
     const geometry = bottomNavGeometry;
     const button = geometry?.buttons[activeIndex];
@@ -256,6 +253,8 @@ export function useBottomNav<V extends string = RootView>(options: {
   };
 
   const bubbleStyle = (): string => {
+    if (bottomNavDragIndex() === undefined && !items().some((item) => item.id === options.view()))
+      return 'opacity:0';
     const position = bottomNavBubble();
     const motion = bottomNavBubbleMotion();
     const pressScale = bottomNavPressed() ? 0.92 : 1;

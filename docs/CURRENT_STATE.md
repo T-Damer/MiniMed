@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 8 December 2026
-> Release version: `0.6.171` (public prerelease toward `1.0`)
+> Updated: 10 December 2026
+> Release version: `0.6.172` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -28,6 +28,13 @@ the rest use a local model to select among source statements for each available 
 The compiler prepares pathway titles for all 763 editions. Explicit conditions occur in 593 editions; 400 editions have multiple treatment branches. The map groups actions under their explicit source conditions and opens the source quotation directly beneath the selected action. Phase markers and branch connectors occupy independent grid columns.
 The release gate checks the registry set, individual payloads, selected theses, section identity, source checksum, quoted text, caption presence per edition and the source wording of conditional branches.
 This is an extraction and provenance check. It does not establish independent clinical review.
+
+## 0.6.172 QA batch, performance log fixes, pervasive cross-linking & codebook repair (2026-12-10)
+
+- **Performance log (`0.6.171` Xiaomi 14) bottlenecks**: eliminated 6,512 `worker-open` thrashing & 56–493 s `search.core` stalls via filter-pruning (`documentIds`, `specialties`, `profileId`) in `DeferredModuleStore`, warm-first scheduling + 4-way large-pack batching (`LEXICAL_LARGE_BATCH_PACKS`) in `MultiMedicalStore.searchCompact`, higher `maxOpenDeferredStores` (6–8 on ≥6–8 GB devices) in `memory-budget.ts`, idle-deferred IndexedDB writes in `search-result-cache.ts`, and in-memory caching + macrotask yield in `installed-substance-reader.ts`.
+- **Systematic codebook truncation repair, pediatric age, receptor profile, TN modal, doses & overflow**: added source-MD `repairClippedCodebookText` + D2 agonist target voting + numeric unit-deduped strengths in `scripts/compile-drug-codebook.ts` and republished `apps/app/public/content/drug-codebook.json.gz`; fixed negated pediatric ranges (`от 0 до 7 лет`) in `drug-clinical-extract.ts` and reconciled codebook age floors in `DrugUnifiedScreen.tsx`; localized & color-coded receptor actions (blue agonist / red inhibitor-antagonist-blocker); restricted «Открыть инструкцию этого ТН» to combination drugs; fixed flex `min-width: 0` + `overflow-wrap: anywhere` modal overflow on long drug names; added `BriefLinkedText` cross-linking across drug briefs and КР schemes and recorded the pervasive cross-linking rule in `AGENTS.md`.
+- **Shell navigation, history, modal snap-back, reader highlights/selection/tables & dictionary**: replaced Settings in bottom nav with Multitasking (active in readers), placed Settings top-right on Search Home and searchable via «Настройки»; added CSS view-timeline scroll-zoom in Search History and smooth drag snap-back in `OverlayDialog`; added `HighlightNoteDialog` modal with accent quote watermark, color swatches & delete; fixed trailing selection cursor jump and malformed table parsing («Рокона») plus ALL-CAPS enforcement for homograph acronyms («ВАШ» vs «Ваш»); overhauled `ReaderDictionarySheet` / `selection-term.ts` (6 s timeout + `quick: true`, local abbreviation/term glossary, vowel-typo/inflection normalization, adjective context capture, multi-word breakdown, full drug card opening).
+- **Search, ATC, ICD-10, КР schemes, receptor flower, Medications catalog cache & Clinical Razbor**: collapsed duplicate single-INN drug hits («Мельдоний»), surfaced clickable ATC group cards («Бензодиазепин(ы)») and parent-enriched ICD-10 leaf titles (`T42.4 Отравление: бензодиазепинами`); fixed КР scheme English/Russian abbreviation links (`CMV`), numeric list ordering (`1, 2, 3`), and `afterBodyScrollUnlocked → afterLayersClosed` section jump; toggled `DrugReceptorFlower` petals to 1–2 word clinical effects on hub click; added versioned Medications catalog cache + header/count loading indicators + `dose-strength.ts` numeric sorting/unit dedup; added typo-tolerant `DrugClassSafetyCard` in Clinical Razbor («Антибиотики беременность»).
 
 ## Clinical aspect search, Auto-Razbor, live progress, history & pill radius tokens — 0.6.169–0.6.171 (2026-12-08)
 

@@ -119,6 +119,8 @@ export interface MedicalStore {
     matches: readonly LexicalMatch[],
     compactMetadata: boolean,
   ): Promise<readonly LexicalHit[]>;
+  /** Optional hint for multi-pack scheduling: true when this store's backing worker is already warm. */
+  isWarm?(): boolean;
   searchVector(request: VectorSearchRequest): Promise<readonly VectorHit[]>;
   /**
    * Optional two-phase vector search for multi-pack scans: the best `request.limit` scores after

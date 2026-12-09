@@ -82,7 +82,9 @@ function renderTableMarkup(block: DocumentTableBlock, tableClass: string): strin
       .join('');
     return `<tr class="media-print__row">${cells}</tr>`;
   });
-  const caption = block.caption ? `<caption>${escapeHtml(block.caption)}</caption>` : '';
+  const caption = block.caption
+    ? `<caption class={props.inline ? "document-rich-table__caption" : "media-viewer__table-caption"}>${escapeHtml(block.caption)}</caption>`
+    : '';
   const firstIsHeader = block.rows[0]?.cells.every((cell) => cell.header && cell.rowSpan === 1);
   const heading = firstIsHeader
     ? `<thead class="media-print__heading">${rows.shift()}</thead>`
@@ -341,7 +343,7 @@ function RichTableMarkup(props: {
                     const lead = columnIndex() === 0 && cell.colSpan === 1;
                     const pinRow =
                       props.pinned && rowIndex() === 0 && row.cells.every((value) => value.header);
-                    return `${props.inline && lead ? ' document-rich-table__cell--lead' : ''}${
+                    return `${props.inline ? ' document-rich-table__cell--inline' : ' document-rich-table__cell--viewer'}${props.inline && lead ? ' document-rich-table__cell--lead' : ''}${
                       pinRow ? ' document-rich-table__cell--pin-row' : ''
                     }${props.pinned && lead ? ' document-rich-table__cell--pin-column' : ''}`;
                   };
@@ -374,7 +376,7 @@ function RichTableMarkup(props: {
                       }
                     >
                       <th
-                        class={`document-rich-table__cell document-rich-table__cell--${cell.align ?? 'left'}${cellClass()}`}
+                        class={`document-rich-table__cell document-rich-table__cell--header document-rich-table__cell--${cell.align ?? 'left'}${cellClass()}`}
                         rowSpan={cell.rowSpan}
                         colSpan={cell.colSpan}
                       >

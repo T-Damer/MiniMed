@@ -1,4 +1,3 @@
-import { stripKnownHtmlMarkup } from '@/components/html-markup';
 import {
   type DocumentTextBlock,
   parseDocumentText,
@@ -16,7 +15,7 @@ export function documentTextBlockSearchText(block: DocumentTextBlock): string | 
 
 /** The searchable text of a chunk: the visible text of its blocks, one per line. */
 export function documentTextSearchText(text: string, sourceSpans?: unknown): string {
-  return parseDocumentText(stripKnownHtmlMarkup(text), sourceSpans)
+  return parseDocumentText(text, sourceSpans)
     .flatMap((block) => {
       const searchText = documentTextBlockSearchText(block);
       return searchText === null ? [] : [searchText];

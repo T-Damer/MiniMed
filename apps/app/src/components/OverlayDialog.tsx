@@ -1,4 +1,5 @@
 import {
+  batch,
   createEffect,
   createRenderEffect,
   createSignal,
@@ -104,6 +105,12 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
   const presentation = () => props.presentation ?? 'sheet';
   const [dragOffset, setDragOffset] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
+  // Once a sheet is touched, its entrance must never restart when the drag class is removed.
+  const [interacted, setInteracted] = createSignal(false);
+  const engageDrag = (): void => {
+    setInteracted(true);
+    setDragging(true);
+  };
   const [dragPanelHeight, setDragPanelHeight] = createSignal(0);
   let drag:
     | {
@@ -180,6 +187,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
       afterExit = undefined;
       window.clearTimeout(fallback);
       window.clearTimeout(hold);
+      setDragOffset(0);
       setClosing(false);
     };
     // Called when the exit has played and when the owner closes: ends the dialog once both are true.
@@ -227,6 +235,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
           exitControls?.revert();
           ended = false;
           setDragOffset(0);
+          setInteracted(false);
           setClosing(false);
           setMounted(true);
           return;
@@ -308,7 +317,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
       } catch {
         // Synthetic or already-released pointer events may not support capture.
       }
-      setDragging(true);
+      engageDrag();
     }
   };
 
@@ -344,9 +353,18 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
       } catch {
         // Touch drag continues via non-passive touchmove below if capture is unavailable.
       }
-      setDragging(true);
+      engageDrag();
     }
     setDragOffset(sheetDragOffset(drag.engagedY, event.clientY));
+  };
+
+  const releaseDrag = (engaged: boolean, offset: number, close: boolean): void => {
+    if (offset > 0 && engaged) armClickSuppression();
+    batch(() => {
+      if (engaged) setDragOffset(close ? offset : 0);
+      setDragging(false);
+      if (engaged && close) closeDialog();
+    });
   };
 
   const finishDrag = (clientY: number, timeStamp: number, cancelled: boolean): void => {
@@ -355,12 +373,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
     const offset = wasEngaged ? sheetDragOffset(drag.engagedY, clientY) : 0;
     const close = wasEngaged && sheetDragShouldClose(offset, timeStamp - drag.engagedTime);
     drag = undefined;
-    setDragging(false);
-    if (!wasEngaged) return;
-    if (offset > 0) armClickSuppression();
-    // A sheet released to close leaves from where the finger let go, not from its resting place.
-    if (!cancelled && close) closeDialog();
-    else setDragOffset(0);
+    releaseDrag(wasEngaged, offset, !cancelled && close);
   };
 
   const endDrag = (event: PointerEvent): void => {
@@ -429,7 +442,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
         engagedY: touch.clientY,
         engagedTime: event.timeStamp,
       };
-      if (immediate) setDragging(true);
+      if (immediate) engageDrag();
     };
 
     const onTouchMove = (event: TouchEvent): void => {
@@ -463,7 +476,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
         touchState.engagedTime = event.timeStamp;
         // Cancel pointer-side tracking so touch events solely own the gesture without double updates.
         drag = undefined;
-        setDragging(true);
+        engageDrag();
       }
       if (event.cancelable) event.preventDefault();
       setDragOffset(sheetDragOffset(touchState.engagedY, touch.clientY));
@@ -479,11 +492,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
         wasEngaged && sheetDragShouldClose(offset, event.timeStamp - touchState.engagedTime);
       touchState = undefined;
       drag = undefined;
-      setDragging(false);
-      if (!wasEngaged) return;
-      if (offset > 0) armClickSuppression();
-      if (event.type !== 'touchcancel' && close) closeDialog();
-      else setDragOffset(0);
+      releaseDrag(wasEngaged, offset, event.type !== 'touchcancel' && close);
     };
 
     const onClickCapture = (event: MouseEvent): void => {
@@ -605,6 +614,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
           classList={{
             'overlay-backdrop--closing': closing(),
             'overlay-backdrop--dragging': dragging(),
+            'overlay-backdrop--interacted': interacted(),
           }}
           style={
             dragging() || dragOffset() > 0
@@ -630,6 +640,7 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
             class={`overlay-dialog overlay-dialog--${presentation()} ${props.class ?? ''}`}
             classList={{
               'overlay-dialog--dragging': dragging(),
+              'overlay-dialog--interacted': interacted(),
               'overlay-dialog--closing': closing(),
             }}
             style={dragOffset() > 0 ? { '--sheet-drag': `${dragOffset()}px` } : undefined}

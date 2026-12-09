@@ -1,3 +1,4 @@
+import type { EmbeddingProfile, SearchFilters } from '@localmed/contracts';
 import type { DocumentIdentity, MedicalStore, StorageHealth } from '@localmed/storage';
 
 import type { ShelfFacts, ShelfFactsStore } from '@/composition/module-shelf-facts';
@@ -144,8 +145,79 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
   let opening: Promise<MedicalStore> | undefined;
   const pendingListings = new Map<KeptListing, Promise<unknown>>();
   let documentIds: ReadonlySet<string> | undefined;
+  let embeddingProfileIds: ReadonlySet<string> | undefined;
+  let knownSpecialties: ReadonlySet<string> | undefined;
+  let knownSpecialtiesReady = false;
   let closed = false;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const ensureDocumentIds = (): ReadonlySet<string> | undefined => {
+    if (documentIds) return documentIds;
+    const identities = kept.listings['listDocumentIdentities'];
+    if (Array.isArray(identities)) {
+      documentIds = new Set((identities as DocumentIdentity[]).map(({ id }) => id));
+      return documentIds;
+    }
+    const nav = kept.listings['listNavigationDocuments'] ?? kept.listings['listSearchDocuments'];
+    if (Array.isArray(nav)) {
+      documentIds = new Set(
+        (nav as readonly { readonly id?: string }[])
+          .map((doc) => doc?.id)
+          .filter((id): id is string => typeof id === 'string'),
+      );
+      return documentIds;
+    }
+    return undefined;
+  };
+
+  const ensureEmbeddingProfileIds = (): ReadonlySet<string> | undefined => {
+    if (embeddingProfileIds) return embeddingProfileIds;
+    const profiles = kept.listings['listEmbeddingProfiles'];
+    if (Array.isArray(profiles)) {
+      embeddingProfileIds = new Set(
+        (profiles as readonly EmbeddingProfile[])
+          .map((profile) => profile?.id)
+          .filter((id): id is string => typeof id === 'string'),
+      );
+      return embeddingProfileIds;
+    }
+    return undefined;
+  };
+
+  const ensureKnownSpecialties = (): ReadonlySet<string> | undefined => {
+    if (knownSpecialtiesReady) return knownSpecialties;
+    const docs = kept.listings['listSearchDocuments'] ?? kept.listings['listNavigationDocuments'];
+    if (!Array.isArray(docs)) return undefined;
+    knownSpecialtiesReady = true;
+    const specs = new Set<string>();
+    for (const doc of docs as readonly { readonly metadata?: Record<string, unknown> }[]) {
+      const meta = doc?.metadata;
+      if (!meta || typeof meta !== 'object') continue;
+      const single = meta['specialty'];
+      if (typeof single === 'string' && single.length > 0) specs.add(single);
+      const multi = meta['specialties'];
+      if (Array.isArray(multi)) {
+        for (const item of multi) {
+          if (typeof item === 'string' && item.length > 0) specs.add(item);
+        }
+      }
+    }
+    knownSpecialties = specs;
+    return knownSpecialties;
+  };
+
+  const canMatchSearchFilters = (filters: SearchFilters | undefined): boolean => {
+    if (!filters) return true;
+    if (filters.documentIds && filters.documentIds.length > 0) {
+      const ids = ensureDocumentIds();
+      if (ids && !filters.documentIds.some((id) => ids.has(id))) return false;
+    }
+    if (filters.specialties && filters.specialties.length > 0) {
+      const specs = ensureKnownSpecialties();
+      if (specs && !filters.specialties.some((spec) => specs.has(spec))) return false;
+    }
+    return true;
+  };
 
   const clearIdleTimer = (): void => {
     if (idleTimer !== undefined) {
@@ -293,6 +365,9 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
   const target = {} as MedicalStore;
   return new Proxy(target, {
     get(_target, property) {
+      if (property === 'isWarm') {
+        return (): boolean => !closed && opened !== undefined && !budgetEntry.evicting;
+      }
       if (typeof property !== 'string' || !options.methods.has(property)) return undefined;
       if (property === 'initialize') {
         return async (seed?: unknown): Promise<StorageHealth> => {
@@ -300,6 +375,9 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
             kept.health = undefined;
             kept.listings = {};
             documentIds = undefined;
+            embeddingProfileIds = undefined;
+            knownSpecialties = undefined;
+            knownSpecialtiesReady = false;
             return withRealStore(async (store) => {
               const health = await store.initialize(seed as never);
               kept.health = health;
@@ -383,12 +461,30 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
             property === 'getSectionsByDocument' ||
             property === 'getChunksByDocument')
         ) {
-          const identities = kept.listings['listDocumentIdentities'];
-          if (!documentIds && Array.isArray(identities)) {
-            documentIds = new Set((identities as DocumentIdentity[]).map(({ id }) => id));
+          const ids = ensureDocumentIds();
+          if (ids && !ids.has(args[0])) return property === 'getDocument' ? null : [];
+        }
+        if (
+          !closed &&
+          args[0] &&
+          typeof args[0] === 'object' &&
+          (property === 'search' ||
+            property === 'rankLexicalMatches' ||
+            property === 'searchVector' ||
+            property === 'scoreVectors')
+        ) {
+          const request = args[0] as {
+            readonly filters?: SearchFilters;
+            readonly profileId?: string;
+          };
+          if (!canMatchSearchFilters(request.filters)) return [];
+          if (
+            (property === 'searchVector' || property === 'scoreVectors') &&
+            typeof request.profileId === 'string'
+          ) {
+            const profiles = ensureEmbeddingProfileIds();
+            if (profiles && !profiles.has(request.profileId)) return [];
           }
-          if (documentIds && !documentIds.has(args[0]))
-            return property === 'getDocument' ? null : [];
         }
         return withRealStore(async (store) => {
           const method = (store as unknown as Record<string, unknown>)[property];

@@ -101,6 +101,10 @@ const ROUTE_PATTERNS: readonly { readonly pattern: RegExp; readonly label: strin
 const DOSE_UNIT_RE =
   /\d+(?:[.,]\d+)?\s*(?:мкг|мг|г|мл|ме|ед|кап(?:ел|л)|таб|капс|доз|%|мг\/кг|мкг\/кг)/u;
 
+/** Sentences forbidding or contraindicating pediatric use inside dosage/indications sections. */
+const PEDIATRIC_NEGATION_RE =
+  /(?:не\s+(?:следует|рекоменду\p{L}*|применя\p{L}*|назнача\p{L}*|использу\p{L}*|разреш\p{L}*)|противопоказ\p{L}*|запрещ\p{L}*|нельзя|безопасност\p{L}*\s+(?:и\s+эффективност\p{L}*\s+)?[^.]{0,50}не\s+(?:установлен|изучен|доказан))/u;
+
 const COHORT_LABELS: Readonly<Record<ExtractedRegimenCohort, string>> = {
   adult: 'Взрослые',
   child: 'Дети',
@@ -259,9 +263,13 @@ export function extractDrugClinicalSignals(
             /(?:дет(?!ородн)|ребен|подрост|новорожд)/u.test(lower);
 
           if (mentionsChild) {
-            if (contra) {
+            const negatedInSection = !contra && PEDIATRIC_NEGATION_RE.test(lower);
+            if (contra || negatedInSection) {
               for (const limit of amounts) {
-                if (limit.operator === 'below' && limit.upper !== null) {
+                if (
+                  (limit.operator === 'below' || limit.operator === 'range') &&
+                  limit.upper !== null
+                ) {
                   if (limit.upper >= CHILD_AGE_LIMIT_DAYS) {
                     contraAllChildren = true;
                   } else {
@@ -273,6 +281,7 @@ export function extractDrugClinicalSignals(
                 }
               }
               if (
+                contra &&
                 amounts.length === 0 &&
                 categories.some((cat) => cat.category === 'children') &&
                 !/до\s+\d+/u.test(lower)
@@ -333,8 +342,9 @@ export function extractDrugClinicalSignals(
                       : 'other',
                 text: sentence,
                 anchor: chunk.anchor,
-                level: contra ? 'contraindicated' : dosage ? 'allowed' : 'caution',
-                partial: contra && !contraAllChildren,
+                level:
+                  contra || negatedInSection ? 'contraindicated' : dosage ? 'allowed' : 'caution',
+                partial: (contra || negatedInSection) && !contraAllChildren,
               });
             }
           }

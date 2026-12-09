@@ -4,13 +4,13 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { DictationButton } from '@/components/DictationButton';
 import { appendDictatedText } from '@/components/dictation-text';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { HighlightNoteDialog } from '@/features/library/HighlightNoteDialog';
 import { highlightStatusNote } from '@/features/library/highlight-status';
 import { createDocumentHighlightStore } from '@/features/library/use-document-highlights';
 import { DOCUMENT_NOTES_EVENT, loadDocumentNote, saveDocumentNote } from '@/state/document-notes';
 import {
   removeUserHighlight,
   type UserDocumentHighlight,
-  updateUserHighlightNote,
   userHighlightColor,
 } from '@/state/user-library-highlights';
 
@@ -27,7 +27,7 @@ function previewQuote(quote: string): string {
 /**
  * Unified «Заметки и выделения» sheet for a document (Wave 2.2):
  * - document-level clinician note (autosaved locally per document);
- * - all text highlights with their attached personal notes and inline note editing;
+ * - all text highlights with their attached personal notes and dedicated note editing;
  * - edition carry-over & missing-anchor indicators preserved from R1a.
  */
 export function DocumentHighlightsSheet(props: {
@@ -44,8 +44,7 @@ export function DocumentHighlightsSheet(props: {
   const [docNoteLoaded, setDocNoteLoaded] = createSignal(false);
   const [docNoteSavedAt, setDocNoteSavedAt] = createSignal<string | null>(null);
   const [dictationError, setDictationError] = createSignal<string | null>(null);
-  const [editingHighlightId, setEditingHighlightId] = createSignal<string | null>(null);
-  const [highlightNoteDraft, setHighlightNoteDraft] = createSignal('');
+  const [editingHighlight, setEditingHighlight] = createSignal<UserDocumentHighlight | null>(null);
 
   let autosaveTimer: number | undefined;
   let docNoteTextarea: HTMLTextAreaElement | undefined;
@@ -135,7 +134,6 @@ export function DocumentHighlightsSheet(props: {
     // The heading above the not-found rows already says it.
     const statusNote = item.anchorStatus === 'missing' ? undefined : highlightStatusNote(item);
     const earlier = item.carriedFrom?.documentId;
-    const isEditing = () => editingHighlightId() === item.id;
     return (
       <li class="document-highlights__item">
         <div class="document-highlights__row">
@@ -155,7 +153,7 @@ export function DocumentHighlightsSheet(props: {
             />
             <span class="document-highlights__text">
               <span class="document-highlights__quote">{previewQuote(item.quote)}</span>
-              <Show when={item.note && !isEditing()}>
+              <Show when={item.note}>
                 {(personal) => <span class="document-highlights__personal-note">{personal()}</span>}
               </Show>
               <Show when={statusNote}>
@@ -168,14 +166,7 @@ export function DocumentHighlightsSheet(props: {
             class="document-highlights__action"
             aria-label={item.note ? 'Изменить заметку к выделению' : 'Добавить заметку к выделению'}
             title={item.note ? 'Изменить заметку' : 'Добавить заметку'}
-            onClick={() => {
-              if (isEditing()) {
-                setEditingHighlightId(null);
-              } else {
-                setHighlightNoteDraft(item.note ?? '');
-                setEditingHighlightId(item.id);
-              }
-            }}
+            onClick={() => setEditingHighlight(item)}
           >
             <AppGlyph name="note-pencil" class="document-highlights__icon" />
           </button>
@@ -203,112 +194,78 @@ export function DocumentHighlightsSheet(props: {
             <AppGlyph name="trash" class="document-highlights__icon" />
           </button>
         </div>
-        <Show when={isEditing()}>
-          <div class="document-highlights__editor">
-            <textarea
-              class="document-highlights__textarea"
-              rows={2}
-              placeholder="Комментарий к выделенному фрагменту"
-              value={highlightNoteDraft()}
-              onInput={(event) => setHighlightNoteDraft(event.currentTarget.value)}
-            />
-            <div class="document-highlights__editor-actions">
-              <DictationButton
-                compact
-                label="Надиктовать комментарий"
-                onText={(spoken) =>
-                  setHighlightNoteDraft((prev) => appendDictatedText(prev, spoken))
-                }
-                onError={setDictationError}
-              />
-              <button
-                type="button"
-                class="document-highlights__editor-btn"
-                onClick={() => setEditingHighlightId(null)}
-              >
-                Отмена
-              </button>
-              <button
-                type="button"
-                class="document-highlights__editor-btn document-highlights__editor-btn--primary"
-                onClick={() => {
-                  const text = highlightNoteDraft();
-                  setEditingHighlightId(null);
-                  void updateUserHighlightNote(item.id, text);
-                }}
-              >
-                Сохранить
-              </button>
-            </div>
-          </div>
-        </Show>
       </li>
     );
   };
 
   return (
-    <OverlayDialog open={props.open} title="Заметки и выделения" onClose={props.onClose}>
-      <div class="document-highlights">
-        <section class="document-highlights__doc-note" aria-label="Заметка по документу">
-          <div class="document-highlights__doc-note-header">
-            <h3 class="document-highlights__heading">Заметка по документу</h3>
-            <div class="document-highlights__doc-note-tools">
-              <Show when={docNoteSavedAt()}>
-                <span class="document-highlights__saved-badge">Сохранено</span>
-              </Show>
-              <DictationButton
-                disabled={!docNoteLoaded()}
-                onText={handleDictateDocNote}
-                onError={setDictationError}
-              />
+    <>
+      <OverlayDialog open={props.open} title="Заметки и выделения" onClose={props.onClose}>
+        <div class="document-highlights">
+          <section class="document-highlights__doc-note" aria-label="Заметка по документу">
+            <div class="document-highlights__doc-note-header">
+              <h3 class="document-highlights__heading">Заметка по документу</h3>
+              <div class="document-highlights__doc-note-tools">
+                <Show when={docNoteSavedAt()}>
+                  <span class="document-highlights__saved-badge">Сохранено</span>
+                </Show>
+                <DictationButton
+                  disabled={!docNoteLoaded()}
+                  onText={handleDictateDocNote}
+                  onError={setDictationError}
+                />
+              </div>
             </div>
-          </div>
-          <Show when={dictationError()}>
-            {(message) => (
-              <p class="document-highlights__dictation-error" role="alert">
-                {message()}
-              </p>
-            )}
-          </Show>
-          <textarea
-            ref={(element) => {
-              docNoteTextarea = element;
-            }}
-            class="document-highlights__textarea"
-            rows={3}
-            disabled={!docNoteLoaded()}
-            placeholder="Запишите ключевые выводы, дозировки или нюансы по этому документу"
-            value={docNote()}
-            onInput={(event) => handleDocNoteInput(event.currentTarget.value)}
-            onBlur={() => void flushDocNote(props.documentId, docNote())}
-          />
-        </section>
+            <Show when={dictationError()}>
+              {(message) => (
+                <p class="document-highlights__dictation-error" role="alert">
+                  {message()}
+                </p>
+              )}
+            </Show>
+            <textarea
+              ref={(element) => {
+                docNoteTextarea = element;
+              }}
+              class="document-highlights__textarea"
+              rows={3}
+              disabled={!docNoteLoaded()}
+              placeholder="Запишите ключевые выводы, дозировки или нюансы по этому документу"
+              value={docNote()}
+              onInput={(event) => handleDocNoteInput(event.currentTarget.value)}
+              onBlur={() => void flushDocNote(props.documentId, docNote())}
+            />
+          </section>
 
-        <Show
-          when={items().length > 0}
-          fallback={
-            <p class="document-highlights__empty">
-              <AppGlyph name="highlighter" class="document-highlights__icon" />
-              Выделите текст в документе, чтобы сохранить цитату и комментарий
-            </p>
-          }
-        >
-          <Show when={missing().length > 0}>
-            <h3 class="document-highlights__heading">Не найдено в новой редакции</h3>
-            <ul class="document-highlights__list">
-              <For each={missing()}>{row}</For>
-            </ul>
+          <Show
+            when={items().length > 0}
+            fallback={
+              <p class="document-highlights__empty">
+                <AppGlyph name="highlighter" class="document-highlights__icon" />
+                Выделите текст в документе, чтобы сохранить цитату и комментарий
+              </p>
+            }
+          >
+            <Show when={missing().length > 0}>
+              <h3 class="document-highlights__heading">Не найдено в новой редакции</h3>
+              <ul class="document-highlights__list">
+                <For each={missing()}>{row}</For>
+              </ul>
+            </Show>
+            <Show when={found().length > 0}>
+              <h3 class="document-highlights__heading">
+                {missing().length > 0 ? 'На странице' : 'Выделения'}
+              </h3>
+              <ul class="document-highlights__list">
+                <For each={found()}>{row}</For>
+              </ul>
+            </Show>
           </Show>
-          <Show when={found().length > 0}>
-            <h3 class="document-highlights__heading">
-              {missing().length > 0 ? 'На странице' : 'Выделения'}
-            </h3>
-            <ul class="document-highlights__list">
-              <For each={found()}>{row}</For>
-            </ul>
-          </Show>
-        </Show>
-      </div>
-    </OverlayDialog>
+        </div>
+      </OverlayDialog>
+      <Show when={props.open && editingHighlight()} keyed>
+        {(item) => <HighlightNoteDialog item={item} onClose={() => setEditingHighlight(null)} />}
+      </Show>
+    </>
   );
 }

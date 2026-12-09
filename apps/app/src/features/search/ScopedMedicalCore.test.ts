@@ -324,6 +324,53 @@ function coreWithDocuments(documents: readonly MedicalDocumentSummary[]) {
 }
 
 describe('ScopedMedicalCore', () => {
+  it('adds ICD leaf rubric context on both quick and complete lookup without changing the source hit', async () => {
+    const parent = {
+      ...document('mkb.t42', 'rls_mkb_reference'),
+      title: 'T42 Отравление противосудорожными средствами',
+      metadata: { mkbCode: 'T42' },
+    };
+    const leaf = {
+      ...document('mkb.t42.4', 'rls_mkb_reference'),
+      title: 'T42.4 Бензодиазепинами',
+      metadata: { mkbCode: 'T42.4' },
+    };
+    const hit = searchResult(leaf.id, leaf.title, [leaf.title]);
+    for (const quick of [true, false]) {
+      const base = coreWithDocuments([parent, leaf]);
+      const getDocumentSummary = vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          ...leaf,
+          metadata: { ...leaf.metadata, classificationParentTitle: parent.title },
+        },
+      }));
+      Object.assign(base.core, { getDocumentSummary });
+      base.search.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          ...response(),
+          matchedDocuments: [leaf],
+          groups: [searchGroup(leaf.id, [hit], leaf.title)],
+        },
+      });
+      const result = await new ScopedMedicalCore(base.core, 'all').search({
+        ...request(),
+        query: 'T42.4',
+        analysisMode: 'lookup',
+        quick,
+      });
+      expect(result.ok && result.value.groups[0]?.title).toBe('T42.4 Отравление: бензодиазепинами');
+      expect(result.ok && result.value.groups[0]?.results[0]?.title).toBe(leaf.title);
+      if (quick) {
+        expect(getDocumentSummary).toHaveBeenCalledWith(leaf.id);
+        expect(base.listDocuments).not.toHaveBeenCalled();
+      } else {
+        expect(getDocumentSummary).not.toHaveBeenCalled();
+      }
+    }
+  });
+
   it('uses compact search documents without loading the full catalog', async () => {
     const base = coreWithDocuments([]);
     const listSearchDocuments = vi.fn(async () => ({ ok: true as const, value: [] }));

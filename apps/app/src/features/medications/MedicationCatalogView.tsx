@@ -1,4 +1,4 @@
-import type { MedicalCore, MedicalDocument } from '@localmed/contracts';
+import type { CoreStatus, MedicalCore, MedicalDocument } from '@localmed/contracts';
 import {
   createDeferred,
   createEffect,
@@ -29,6 +29,7 @@ import {
 import type { SafetyIndex } from '@/features/medication-safety/safety-index';
 import { loadSafetyIndex } from '@/features/medication-safety/safety-load';
 import { type AtcSubstance, atcSubstanceFromDocument } from '@/features/medications/atc-tree';
+import { compareDoseStrengths } from '@/features/medications/dose-strength';
 import {
   displayDrugName,
   displayStrength,
@@ -37,7 +38,12 @@ import {
 } from '@/features/medications/drug-screen';
 import type { InstructionSourceClass } from '@/features/medications/instruction-source';
 import { MedicationDownloadState } from '@/features/medications/MedicationDownloadState';
-import { rankMedicationCatalogSliced } from '@/features/medications/medication-catalog-search';
+import { medicationCatalogCache } from '@/features/medications/medication-catalog-cache';
+import {
+  cachedMedicationCatalogRanking,
+  rankMedicationCatalogSliced,
+} from '@/features/medications/medication-catalog-search';
+import { medicationCatalogVersion } from '@/features/medications/medication-catalog-version';
 import { processMedicationSummariesInBatches } from '@/features/medications/medication-loading';
 import {
   consumeMedicationCatalogQuery,
@@ -72,6 +78,7 @@ import { useMfgCountries } from '@/features/medications/use-mfg-countries';
 import { pluralRu } from '@/i18n/labels';
 import { replaceRoute } from '@/state/app-back';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
+import '@/features/medications/medication-loading.css';
 
 const MedicationAtcTree = lazy(() =>
   import('@/features/medications/MedicationAtcTree').then((module) => ({
@@ -91,6 +98,7 @@ const TABLE_PAGE_SIZE = 120;
 
 interface MedicationCatalogViewProps {
   readonly core: MedicalCore;
+  readonly status?: CoreStatus;
   readonly onBack: () => void;
   /** Reconnects the core after packages are installed; falls back to the content event. */
   readonly onContentChanged?: () => Promise<void>;
@@ -183,7 +191,11 @@ function sortProducts(products: readonly MedicationProduct[]): readonly Medicati
     return (
       catalogCollator.compare(left.tradeName, right.tradeName) ||
       catalogCollator.compare(left.registrationNumber, right.registrationNumber) ||
-      catalogCollator.compare(leftForm, rightForm)
+      catalogCollator.compare(leftForm, rightForm) ||
+      compareDoseStrengths(
+        left.presentations[0]?.strength ?? null,
+        right.presentations[0]?.strength ?? null,
+      )
     );
   });
 }
@@ -337,19 +349,43 @@ async function loadProducts(
   };
 }
 
+function CatalogLoadingMark(props: {
+  readonly loading: boolean;
+  readonly small?: boolean;
+}): JSX.Element {
+  return (
+    <span
+      class="medication-loading-mark"
+      classList={{
+        'medication-loading-mark--small': props.small === true,
+        'medication-loading-mark--pending': props.loading,
+      }}
+      role="status"
+      aria-label={props.loading ? 'Загрузка каталога препаратов' : undefined}
+      aria-hidden={!props.loading}
+    />
+  );
+}
+
 export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.Element {
-  const [products, setProducts] = createSignal<readonly MedicationProduct[]>([]);
+  const version = () => medicationCatalogVersion(props.core, props.status);
+  const [snapshot, setSnapshot] = createSignal(medicationCatalogCache.peek(props.core, version()));
+  const products = createMemo(() => snapshot().products);
+  const substances = createMemo(() => snapshot().substances);
+  const loading = () => snapshot().loading;
+  const catalogComplete = () => snapshot().complete;
+  const [catalogVisible, setCatalogVisible] = createSignal(
+    isMedicationCatalogRoute(window.location.hash),
+  );
+  const catalogPending = () => catalogVisible() && !catalogComplete();
+  const error = () => snapshot().error;
   const [searchQuery, setSearchQuery] = createSignal(consumeMedicationCatalogQuery());
   const [legacyRegistration, setLegacyRegistration] = createSignal(
     legacyMedicationRegistrationFromHash(window.location.hash),
   );
-  const [substances, setSubstances] = createSignal<readonly AtcSubstance[]>([]);
   const [viewState, setViewState] = createSignal(
     medicationCatalogViewFromHash(window.location.hash),
   );
-  const [loading, setLoading] = createSignal(true);
-  const [catalogComplete, setCatalogComplete] = createSignal(false);
-  const [error, setError] = createSignal<string>();
   const [safetyIndex, setSafetyIndex] = createSignal<SafetyIndex | null>(null);
   const [pediatricFilter, setPediatricFilter] = createSignal<PediatricCatalogFilter>('all');
   const [tableLimit, setTableLimit] = createSignal(TABLE_PAGE_SIZE);
@@ -364,101 +400,72 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
       });
   });
 
-  let pending: AbortController | undefined;
-  const refresh = async (): Promise<void> => {
-    pending?.abort();
-    const request = new AbortController();
-    pending = request;
-    setLoading(true);
-    setCatalogComplete(false);
-    setError(undefined);
-    setProducts([]);
-    setSubstances([]);
-    let firstBatchSeen = false;
-    try {
-      if (props.onOpenInstalledCatalog) {
-        try {
-          await props.onOpenInstalledCatalog();
-        } catch (cause) {
-          console.warn('Unable to attach installed medication modules.', cause);
-        }
-        if (request.signal.aborted) return;
-      }
-      const complete = await loadProducts(props.core, request.signal, (next, nextSubstances) => {
-        setProducts(next);
-        setSubstances(nextSubstances);
-        if (!firstBatchSeen) {
-          firstBatchSeen = true;
-          setLoading(false);
-        }
-      });
-      if (!request.signal.aborted) {
-        setProducts(complete.products);
-        setSubstances(complete.substances);
-      }
-    } catch (cause) {
-      if (!request.signal.aborted) {
-        setError(cause instanceof Error ? cause.message : 'Не удалось открыть базу препаратов.');
-      }
-    } finally {
-      if (pending === request && !request.signal.aborted) {
-        pending = undefined;
-        setLoading(false);
-        setCatalogComplete(true);
-      }
-    }
-  };
+  let unsubscribe: (() => void) | undefined;
+  let subscribedCore: MedicalCore | undefined;
+  let mounted = true;
+  let attaching: Promise<void> | undefined;
 
-  let active = isMedicationCatalogRoute(window.location.hash);
-  let suspended:
-    | WeakRef<readonly [readonly MedicationProduct[], readonly AtcSubstance[]]>
-    | undefined;
+  const connectCatalog = async (): Promise<void> => {
+    if (!mounted || !isMedicationCatalogRoute(window.location.hash)) return;
+    if (subscribedCore === props.core) return;
+    // The first catalog visit may complete the discovery-only core attachment. A cache hit
+    // already belongs to a fully attached core and needs no async work before rendering.
+    if (
+      !attaching &&
+      medicationCatalogCache.peek(props.core, version()).loading &&
+      props.onOpenInstalledCatalog
+    ) {
+      attaching = props.onOpenInstalledCatalog().catch((cause: unknown) => {
+        console.warn('Unable to attach installed medication modules.', cause);
+      });
+    }
+    if (attaching) {
+      await attaching;
+      attaching = undefined;
+      if (!mounted || !isMedicationCatalogRoute(window.location.hash)) return;
+    }
+    const core = props.core;
+    if (subscribedCore === core) return;
+    unsubscribe?.();
+    subscribedCore = core;
+    unsubscribe = medicationCatalogCache.subscribe(
+      core,
+      (signal, publish) => loadProducts(core, signal, publish),
+      setSnapshot,
+      version(),
+    );
+  };
 
   const syncCatalogRoute = (): void => {
     const visible = isMedicationCatalogRoute(window.location.hash);
-    if (!visible) {
-      if (active) {
-        if (catalogComplete() && !error())
-          suspended = new WeakRef([products(), substances()] as const);
-        pending?.abort();
-        pending = undefined;
-        setProducts([]);
-        setSubstances([]);
-        setCatalogComplete(false);
-      }
-      active = false;
-      return;
+    const returning = visible && !catalogVisible();
+    setCatalogVisible(visible);
+    if (!visible) return;
+    if (returning && error()) {
+      medicationCatalogCache.invalidate(props.core, version());
+      subscribedCore = undefined;
     }
-    active = true;
     setLegacyRegistration(legacyMedicationRegistrationFromHash(window.location.hash));
     setViewState(medicationCatalogViewFromHash(window.location.hash));
     const requested = consumeMedicationCatalogQuery();
     if (requested) setSearchQuery(requested);
-
-    if (catalogComplete() || pending) return;
-    const kept = suspended?.deref();
-    suspended = undefined;
-    if (kept) {
-      setProducts(kept[0]);
-      setSubstances(kept[1]);
-      setLoading(false);
-      setCatalogComplete(true);
-    } else {
-      void refresh();
-    }
+    void connectCatalog();
   };
 
   const refreshIfVisible = (): void => {
-    suspended = undefined;
-    if (active) void refresh();
+    // In the app, the event follows publication of a new core. Standalone hosts without a
+    // reconnect callback may instead refresh the same core in place.
+    if (!props.onContentChanged) {
+      medicationCatalogCache.invalidate(props.core, version());
+      subscribedCore = undefined;
+    }
+    void connectCatalog();
   };
 
   createEffect(
     on(
       () => props.core,
-      () => {
-        refreshIfVisible();
-      },
+      () => void connectCatalog(),
       { defer: true },
     ),
   );
@@ -469,7 +476,8 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     window.addEventListener(CONTENT_CHANGED_EVENT, refreshIfVisible);
   });
   onCleanup(() => {
-    pending?.abort();
+    mounted = false;
+    unsubscribe?.();
     window.removeEventListener('hashchange', syncCatalogRoute);
     window.removeEventListener(CONTENT_CHANGED_EVENT, refreshIfVisible);
   });
@@ -493,11 +501,11 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     openMedicationProduct(product);
   });
 
-  const mode = (): CatalogViewMode => viewState().view;
-  const atcCode = (): string | null => {
+  const mode = createMemo<CatalogViewMode>(() => viewState().view);
+  const atcCode = createMemo<string | null>(() => {
     const state = viewState();
     return state.view === 'atc' ? state.code : null;
-  };
+  });
   const switchMode = (next: CatalogViewMode): void => {
     // Switching catalog modes replaces the entry instead of stacking history steps.
     const nextHash =
@@ -522,7 +530,9 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   const isListOrTableMode = (): boolean => mode() === 'list' || mode() === 'table';
 
   const deferredSearchQuery = createDeferred(searchQuery, { timeoutMs: 120 });
-  const [rankedProducts, setRankedProducts] = createSignal<readonly MedicationProduct[]>([]);
+  const [rankedProducts, setRankedProducts] = createSignal<readonly MedicationProduct[]>(
+    cachedMedicationCatalogRanking(products(), searchQuery()) ?? [],
+  );
   createEffect(() => {
     const query = deferredSearchQuery();
     const rows = products();
@@ -530,8 +540,9 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
       setRankedProducts([]);
       return;
     }
-    if (!query.trim()) {
-      setRankedProducts(rows);
+    const cached = cachedMedicationCatalogRanking(rows, query);
+    if (cached) {
+      setRankedProducts(cached);
       return;
     }
     const request = new AbortController();
@@ -639,6 +650,7 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
               }
             : undefined
         }
+        actions={<CatalogLoadingMark loading={catalogPending()} />}
         description="Справочник препаратов и инструкций."
         help={
           mode() === 'atc' ? (
@@ -688,7 +700,10 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
           <div class="module-collection-heading">
             <h2 class="module-collection-heading__title">Препараты</h2>
             <Show when={!needsDownload()}>
-              <CountBadge value={visibleProducts().length} />
+              <span class="medication-catalog-count">
+                <CountBadge value={visibleProducts().length} />
+                <CatalogLoadingMark loading={catalogPending()} small />
+              </span>
             </Show>
           </div>
           <Show when={needsDownload()}>

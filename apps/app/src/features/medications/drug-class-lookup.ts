@@ -33,7 +33,15 @@ export interface ClassVocabulary {
 
 /** The vocabulary of the search: the shared class words plus the names a doctor types for them. */
 export function createClassVocabulary(names: Readonly<Record<string, string>>): ClassVocabulary {
-  const { phrases } = deriveClassPhrases(names, [...CLASS_ALIASES, ...CLASS_QUERY_ALIASES]);
+  const { phrases } = deriveClassPhrases(names, [
+    ...CLASS_ALIASES,
+    ...CLASS_QUERY_ALIASES,
+    {
+      text: 'бензодиазепины',
+      codes: ['N05BA', 'N05CD', 'N03AE'],
+      basis: 'НСИ АТХ: Производные бензодиазепина',
+    },
+  ]);
   const byStems = new Map<string, ClassPhrase[]>();
   for (const phrase of phrases) {
     const key = phrase.stems.join(' ');

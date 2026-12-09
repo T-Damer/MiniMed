@@ -11,7 +11,10 @@ import {
   type KrSchemeDocumentSection,
   normalizeKrSchemeText,
   resolveKrSchemeSourceContent,
+  sortNumberedSchemeItems,
 } from '@/features/clinical/kr-scheme-resolve';
+import { BriefLinkedText } from '@/features/medications/codebook/BriefLinkedText';
+import { segmentBriefText } from '@/features/medications/codebook/brief-linked-text';
 import { afterLayersClosed } from '@/state/history-layer';
 import '@/features/clinical/kr-briefing-panel.css';
 
@@ -78,8 +81,12 @@ export function KrScheme(props: {
       seen.add(key);
       unique.push(item);
     }
-    return unique;
+    return sortNumberedSchemeItems(unique);
   });
+  const renderSchemeText = (text: string): JSX.Element => {
+    const hasBriefTerms = segmentBriefText(text).some((tok) => tok.kind === 'term');
+    return hasBriefTerms ? <BriefLinkedText text={text} /> : props.renderText(text);
+  };
   const shownItemKeys = createMemo(() => new Set(items().map(normalizeKrSchemeText)));
   const references = createMemo(() => {
     const ids = new Set(current()?.sources.map((source) => source.sectionId));
@@ -102,11 +109,13 @@ export function KrScheme(props: {
     findKrSchemeSection(props.sections, sourceTitle)?.anchor;
   const jumpToAnchor = (anchor: string): void => {
     close();
-    // Wait until OverlayDialog pops its history layer AND releases body scroll lock (which
-    // otherwise restores savedScrollY = 0 after exit animation and wipes out chrome.scrollTo).
-    afterLayersClosed(() => {
-      afterBodyScrollUnlocked(() => {
-        requestAnimationFrame(() => props.onOpenSource(anchor));
+    // Wait until OverlayDialog finishes its exit animation and releases body scroll lock FIRST,
+    // then wait for its history layer popstate to settle before scrolling to the target section.
+    afterBodyScrollUnlocked(() => {
+      afterLayersClosed(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => props.onOpenSource(anchor));
+        });
       });
     });
   };
@@ -165,7 +174,7 @@ export function KrScheme(props: {
                 fallback={
                   <ul class="kr-brief__list">
                     <For each={items()}>
-                      {(item) => <li class="kr-brief__list-item">{props.renderText(item)}</li>}
+                      {(item) => <li class="kr-brief__list-item">{renderSchemeText(item)}</li>}
                     </For>
                   </ul>
                 }
@@ -173,7 +182,7 @@ export function KrScheme(props: {
                 <KrTreatmentMap
                   briefing={props.briefing}
                   sections={props.sections}
-                  renderText={props.renderText}
+                  renderText={renderSchemeText}
                   onOpenSource={(title) => {
                     const anchor = sourceAnchor(title);
                     if (anchor) jumpToAnchor(anchor);
@@ -243,7 +252,7 @@ export function KrScheme(props: {
                           <div class="kr-scheme__source-body">
                             <For each={excerpts()}>
                               {(paragraph) => (
-                                <div class="kr-scheme__excerpt">{props.renderText(paragraph)}</div>
+                                <div class="kr-scheme__excerpt">{renderSchemeText(paragraph)}</div>
                               )}
                             </For>
                             <Show when={anchor()}>

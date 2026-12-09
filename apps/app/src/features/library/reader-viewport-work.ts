@@ -1,4 +1,5 @@
 import { onCleanup } from 'solid-js';
+import { hasActiveReaderSelection } from '@/features/library/reader-selection-range';
 
 // Keep the layout stable through the end of a fling or a jump to a heading.
 const SCROLL_QUIET_MS = 550;
@@ -18,12 +19,19 @@ export function createReaderViewportWork() {
   window.addEventListener('scroll', rememberScroll, { capture: true, passive: true });
 
   const schedule = (): void => {
-    if (nearby.size === 0 || frame !== undefined || idle !== undefined || quietTimer !== undefined)
+    if (
+      hasActiveReaderSelection() ||
+      nearby.size === 0 ||
+      frame !== undefined ||
+      idle !== undefined ||
+      quietTimer !== undefined
+    )
       return;
     frame = requestAnimationFrame(() => {
       frame = undefined;
       const run = (): void => {
         idle = undefined;
+        if (hasActiveReaderSelection()) return;
         const wait = SCROLL_QUIET_MS - (performance.now() - scrolledAt);
         if (wait > 0) {
           quietTimer = window.setTimeout(() => {
@@ -58,7 +66,9 @@ export function createReaderViewportWork() {
         )
       : undefined;
 
+  document.addEventListener('selectionchange', schedule);
   onCleanup(() => {
+    document.removeEventListener('selectionchange', schedule);
     window.removeEventListener('scroll', rememberScroll, true);
     observer?.disconnect();
     if (frame !== undefined) cancelAnimationFrame(frame);

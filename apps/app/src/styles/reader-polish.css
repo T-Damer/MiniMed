@@ -200,21 +200,20 @@
   overflow-x: auto;
 }
 
-.safe-markdown table {
+.safe-markdown__table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--safe-markdown-table-size);
 }
 
-.safe-markdown th,
-.safe-markdown td {
+.safe-markdown__table-cell {
   padding: 0.5rem 0.65rem;
   border: 1px solid var(--theme-border);
   text-align: left;
   vertical-align: top;
 }
 
-.safe-markdown th {
+.safe-markdown__table-cell--header {
   background: var(--theme-surface-muted);
   font-weight: 700;
 }
@@ -260,4 +259,12 @@
   .document-overlay-outline-backdrop {
     transition: none;
   }
+}
+
+.safe-markdown,
+.safe-markdown__table-scroll,
+.safe-markdown__table,
+.safe-markdown__table-cell {
+  -webkit-user-select: text;
+  user-select: text;
 }

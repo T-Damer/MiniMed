@@ -1743,22 +1743,240 @@ interface RawInklingRecord {
   readonly data?: Record<string, unknown>;
 }
 
-/** Recover clipped encoder output from the same edition's prepared instruction. */
-function fullInstructionIndication(rec: RawInklingRecord): string | undefined {
-  const items = rec.data?.['indications'];
+const CLIPPED_ENCODER_TAIL_RE =
+  /(?:ия|ии|ий|ые|ых|ов|ей|ам|ах|ом|ем|ое|ая|ую|ой|ть|ся|ет|ют|ат|ят|ны|на|но|не|ен|ан|ин|он|ун|ок|ек|ик|ак|ов|ев|ат|ит|от|ут|аз|оз|из|ез|ы|и|а|я|о|е|у|ю|ь|й|м|н|р|л|т|д|с|з|в|ф|г|к|х|п|б|ч|ш|щ|ж|ц)$/iu;
+
+const DANGLING_CONNECTOR_RE =
+  /(?:^|\s)(?:и|или|а|но|в|во|на|при|для|с|со|по|к|ко|о|об|от|из|у|до|за|под|над|без|не|ни|между|через|как|что|или\/и|и\/или|[а-яё])$/iu;
+
+const OBVIOUS_CLIPPED_END_RE =
+  /(?:кле|леч|тера|ингиби|заболев|спе|поче|пече|активи|нейролептик|тубероинфундибулярн|гипер|хр|пентилентетраз|достаточ|недостаточ|примене|препара|концентрац|рецепторн|чувствитель|передозиров|взаимодейст|противопоказ|одновремен|продолжитель|длитель|выражен|сердеч|желудоч|дыхатель|артериаль|вегетатив|нежелатель|побоч|беремен|лактац|вскармлива|наруш|повыш|сниж|уменьш|увелич|измен|развит|возникнов|симпто|синдро|реакц|функц|активн|секрец|метабол|вывед|элимин|абсорб|распредел|связыва|удлине|угнете|стимул|блокир|подавл|ингибир|усиле|ослабл)$/iu;
+
+const instructionTextCache = new Map<string, string | null>();
+
+function readCleanInstructionText(docId: string): string | null {
+  if (instructionTextCache.has(docId)) return instructionTextCache.get(docId) ?? null;
+  if (!/^drug\.rf\.[a-f0-9]+\.instruction$/u.test(docId)) {
+    instructionTextCache.set(docId, null);
+    return null;
+  }
+  const file = join('data/intermediate/grls-full-final', `${docId}.md`);
+  if (!existsSync(file)) {
+    instructionTextCache.set(docId, null);
+    return null;
+  }
+  const cleaned = readFileSync(file, 'utf8')
+    .replace(/<!--.*?-->/gsu, ' ')
+    .replace(/([а-яёА-ЯЁ])-\s*\n\s*([а-яёА-ЯЁ])/gu, '$1$2')
+    .replace(/([а-яёА-ЯЁ])- (?=[а-яёА-ЯЁ])/gu, '$1')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  if (instructionTextCache.size > 200) {
+    const firstKey = instructionTextCache.keys().next().value;
+    if (firstKey !== undefined) instructionTextCache.delete(firstKey);
+  }
+  instructionTextCache.set(docId, cleaned);
+  return cleaned;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+function hasUnclosedParen(text: string): boolean {
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth -= 1;
+    if (depth < 0) return true;
+  }
+  return depth !== 0;
+}
+
+/**
+ * Systematically repairs LLM-clipped codebook strings using the exact source instruction `.md`
+ * (with strict >=2-word anchors) and removes unrecoverable dangling/truncated stubs.
+ */
+function repairClippedCodebookText(raw: string, docId: string): string | null {
+  let text = raw
+    .replace(/[\u200b\ufeff]/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  if (!text) return null;
+
+  if (text.startsWith('(') && !text.includes(')')) {
+    return null;
+  }
+
+  text = text.replace(/[,;:/—–-]+\s*$/u, '').trim();
+  if (text.length < 3) return null;
+
+  const source = readCleanInstructionText(docId);
+  const unclosed = hasUnclosedParen(text);
+  const danglingConnector = DANGLING_CONNECTOR_RE.test(text);
+
+  if (source && (unclosed || danglingConnector || /[а-яё]$/iu.test(text))) {
+    const tokens = text.match(/[а-яёa-z0-9/.-]+/giu) ?? [];
+    if (tokens.length >= 2) {
+      const lastToken = tokens[tokens.length - 1] ?? '';
+      const anchorSizes = tokens.length >= 3 ? [3, 2] : [2];
+      for (const n of anchorSizes) {
+        const prefixTokens = tokens.slice(-n, -1);
+        if (prefixTokens.every((t) => t.length <= 2)) continue;
+        const patternStr = `${prefixTokens.map(escapeRegExp).join('[\\s,;:()«»"–—-]+')}[\\s,;:()«»"–—-]+(${escapeRegExp(lastToken)}[а-яёa-z-]*)`;
+        const re = new RegExp(patternStr, 'iu');
+        const match = re.exec(source);
+        if (!match) continue;
+        const matchedLast = match[1] ?? lastToken;
+        const afterIdx = match.index + match[0].length;
+        const tailInSource = source.slice(afterIdx, afterIdx + 120);
+
+        if (matchedLast.length > lastToken.length) {
+          const extraWord = matchedLast.slice(lastToken.length);
+          let completed = `${text}${extraWord}`;
+          if (hasUnclosedParen(completed)) {
+            const closeIdx = tailInSource.indexOf(')');
+            if (closeIdx >= 0 && closeIdx <= 90) {
+              completed = `${completed}${tailInSource.slice(0, closeIdx + 1)}`;
+            }
+          } else if (
+            /(?:ингибитор\p{L}*|недостаточност\p{L}*|заболеван\p{L}*|лечени\p{L}*|терапи\p{L}*|применен\p{L}*|оболочк\p{L}*)$/iu.test(
+              completed,
+            )
+          ) {
+            const phraseMatch =
+              /^(\s+[а-яёa-z0-9-]+(?:\s+[а-яёa-z0-9-]+)?(?:\s*\([^)]{2,55}\))?)/iu.exec(
+                tailInSource,
+              );
+            if (phraseMatch && /(?:CYP|QT|МАО|АПФ|АРА|НПВП|СИОЗС|\()/u.test(phraseMatch[1] ?? '')) {
+              completed = `${completed}${phraseMatch[1]}`;
+            }
+          }
+          text = completed.replace(/[,;:/—–-]+\s*$/u, '').trim();
+          break;
+        }
+        if (unclosed) {
+          const closeIdx = tailInSource.indexOf(')');
+          if (closeIdx >= 0 && closeIdx <= 90) {
+            text = `${text}${tailInSource.slice(0, closeIdx + 1)}`.trim();
+            break;
+          }
+        } else if (danglingConnector) {
+          const clauseMatch = /^(\s+[^.;!\n]{3,65}?)(?=[.;!\n]|$)/u.exec(tailInSource);
+          if (clauseMatch?.[1]) {
+            const candidate = `${text}${clauseMatch[1]}`.replace(/[,;:/—–-]+\s*$/u, '').trim();
+            if (!hasUnclosedParen(candidate) && !DANGLING_CONNECTOR_RE.test(candidate)) {
+              text = candidate;
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (hasUnclosedParen(text)) {
+    const openIdx = text.lastIndexOf('(');
+    if (openIdx >= 8) {
+      text = text
+        .slice(0, openIdx)
+        .replace(/[,;:/—–-]+\s*$/u, '')
+        .trim();
+    } else {
+      return null;
+    }
+  }
+
+  text = text.replace(/[,;:/—–-]+\s*$/u, '').trim();
+
+  if (text.length < 4) return null;
+  if (DANGLING_CONNECTOR_RE.test(text)) return null;
+  if (text.length >= 30 && OBVIOUS_CLIPPED_END_RE.test(text)) return null;
+
+  return text;
+}
+
+const SPECIFIC_RECEPTOR_ACTIONS = new Set([
+  'agonist',
+  'partial_agonist',
+  'antagonist',
+  'blocker',
+  'inverse_agonist',
+  'pam',
+  'nam',
+  'modulator',
+]);
+
+const GPCR_RECEPTOR_RE = /^R_(?:D\d|5HT|ALPHA|BETA|H\d|M\d|GABA|MU|KAPPA|DELTA|NMDA|AT1|CB\d|OP)/u;
+const DOPAMINE_AGONIST_ATC_RE = /^(?:N04BC|G02CB)/u;
+
+function canonicalStrengthKey(raw: string): { key: string; sortVal: number; display: string } {
+  const m = raw
+    .trim()
+    .toLowerCase()
+    .replace(',', '.')
+    .match(/^(\d+(?:\.\d+)?)\s*(мкг|mcg|µg|ug|мг|mg|г|g|мл|ml|ме|iu|ед|%)(.*)$/u);
+  if (!m) {
+    return {
+      key: raw.trim().toLowerCase(),
+      sortVal: Number.POSITIVE_INFINITY,
+      display: raw.trim(),
+    };
+  }
+  const val = Number(m[1]);
+  const unit = m[2] ?? '';
+  const rest = (m[3] ?? '').trim();
+  if (!rest) {
+    if (unit === 'мкг' || unit === 'mcg' || unit === 'µg' || unit === 'ug') {
+      const mg = val / 1000;
+      return {
+        key: `mass:${mg.toFixed(6)}`,
+        sortVal: mg,
+        display: val >= 1000 ? `${+(val / 1000).toFixed(3)} мг` : `${val} мкг`,
+      };
+    }
+    if (unit === 'мг' || unit === 'mg') {
+      return { key: `mass:${val.toFixed(6)}`, sortVal: val, display: `${val} мг` };
+    }
+    if (unit === 'г' || unit === 'g') {
+      const mg = val * 1000;
+      const disp = val < 1 ? `${+(val * 1000).toFixed(3)} мг` : `${val} г`;
+      return { key: `mass:${mg.toFixed(6)}`, sortVal: mg, display: disp };
+    }
+  }
+  return { key: `${val}|${unit}|${rest}`, sortVal: val, display: raw.trim() };
+}
+
+/** Recover clipped encoder output (54–60 char cuts) from the same edition's prepared instruction. */
+function fullInstructionSection(
+  rec: RawInklingRecord,
+  field: 'indications' | 'contraindications',
+  headingRe: RegExp,
+): string | undefined {
+  const items = rec.data?.[field];
   if (!Array.isArray(items)) return undefined;
   const labels = items.filter((item): item is string => typeof item === 'string');
-  if (!labels.some((label) => label.length === 60 && /[а-яё]$/iu.test(label))) return undefined;
+  const hasClipped = labels.some(
+    (label) =>
+      hasUnclosedParen(label) ||
+      DANGLING_CONNECTOR_RE.test(label) ||
+      (label.length >= 54 &&
+        label.length <= 60 &&
+        /[а-яё]$/iu.test(label) &&
+        !CLIPPED_ENCODER_TAIL_RE.test(label)),
+  );
+  if (!hasClipped) return undefined;
   if (!/^drug\.rf\.[a-f0-9]+\.instruction$/u.test(rec.doc_id)) return undefined;
-  const file = join('data/intermediate/grls-full-final', rec.doc_id + '.md');
+  const file = join('data/intermediate/grls-full-final', `${rec.doc_id}.md`);
   if (!existsSync(file)) return undefined;
   const section = readFileSync(file, 'utf8')
     .split(/^#{1,6}\s+/mu)
-    .find((block) => /^Показания(?: к применению)?\s*\n/iu.test(block));
+    .find((block) => headingRe.test(block));
   if (!section) return undefined;
   const body = section
     .slice(section.indexOf('\n'))
     .replace(/<!--.*?-->/gsu, '')
+    .replace(/([а-яёА-ЯЁ])-\s*\n\s*([а-яёА-ЯЁ])/gu, '$1$2')
     .replace(/\s+/gu, ' ')
     .replace(/([а-яё])- (?=[а-яё])/giu, '$1-')
     .trim();
@@ -1997,72 +2215,119 @@ function main(): void {
 
       // Clinical arrays
       const formInds: CodedTermRef[] = [];
-      const fullIndication = fullInstructionIndication(rec);
+      const fullIndication = fullInstructionSection(
+        rec,
+        'indications',
+        /^Показания(?: к применению)?\s*\n/iu,
+      );
       const labels = fullIndication
         ? [fullIndication]
         : Array.isArray(d['indications'])
           ? (d['indications'] as string[])
           : [];
       for (const s of labels) {
-        const ref = fullIndication ? builder.verbatimCondition(s) : builder.encodeClinicalTerm(s);
+        const cleaned = fullIndication ? s : repairClippedCodebookText(s, rec.doc_id);
+        if (!cleaned) continue;
+        const ref = fullIndication
+          ? builder.verbatimCondition(cleaned)
+          : builder.encodeClinicalTerm(cleaned);
         if (ref) {
           allIndications.push(ref);
           formInds.push(ref);
         }
       }
-      for (const s of Array.isArray(d['contraindications'])
-        ? (d['contraindications'] as string[])
-        : []) {
-        const ref = builder.encodeClinicalTerm(s);
+      const fullContra = fullInstructionSection(
+        rec,
+        'contraindications',
+        /^Противопоказания(?: к применению)?\s*\n/iu,
+      );
+      const contraLabels = fullContra
+        ? [fullContra]
+        : Array.isArray(d['contraindications'])
+          ? (d['contraindications'] as string[])
+          : [];
+      for (const s of contraLabels) {
+        const cleaned = fullContra ? s : repairClippedCodebookText(s, rec.doc_id);
+        if (!cleaned) continue;
+        const ref = fullContra
+          ? builder.verbatimCondition(cleaned)
+          : builder.encodeClinicalTerm(cleaned);
         if (ref) allContras.push(ref);
       }
       for (const s of Array.isArray(d['caution_in']) ? (d['caution_in'] as string[]) : []) {
-        const ref = builder.encodeClinicalTerm(s);
+        const cleaned = repairClippedCodebookText(s, rec.doc_id);
+        if (!cleaned) continue;
+        const ref = builder.encodeClinicalTerm(cleaned);
         if (ref) allCautions.push(ref);
       }
       for (const s of Array.isArray(d['common_adverse']) ? (d['common_adverse'] as string[]) : []) {
-        const ref = builder.encodeClinicalTerm(s);
+        const cleaned = repairClippedCodebookText(s, rec.doc_id);
+        if (!cleaned) continue;
+        const ref = builder.encodeClinicalTerm(cleaned);
         if (ref) allAdverse.push(ref);
       }
       for (const s of Array.isArray(d['red_flags']) ? (d['red_flags'] as string[]) : []) {
-        const ref = builder.encodeClinicalTerm(s);
+        const cleaned = repairClippedCodebookText(s, rec.doc_id);
+        if (!cleaned) continue;
+        const ref = builder.encodeClinicalTerm(cleaned);
         if (ref) allRedFlags.push(ref);
       }
       for (const s of Array.isArray(d['monitoring']) ? (d['monitoring'] as string[]) : []) {
-        const ref = builder.encodeMonitoring(s);
+        const cleaned = repairClippedCodebookText(s, rec.doc_id);
+        if (!cleaned) continue;
+        const ref = builder.encodeMonitoring(cleaned);
         if (ref) allMonitoring.push(ref);
       }
       for (const s of Array.isArray(d['avoid_with']) ? (d['avoid_with'] as string[]) : []) {
-        const ref = builder.encodeClinicalTerm(s);
+        const cleaned = repairClippedCodebookText(s, rec.doc_id);
+        if (!cleaned) continue;
+        const ref = builder.encodeClinicalTerm(cleaned);
         if (ref) allAvoidWith.push(ref);
       }
       for (const s of Array.isArray(d['incompat_iv']) ? (d['incompat_iv'] as string[]) : []) {
-        if (typeof s === 'string' && s.trim()) allIncompatIv.add(s.trim());
+        if (typeof s === 'string' && s.trim()) {
+          const cleaned = repairClippedCodebookText(s, rec.doc_id);
+          if (cleaned) allIncompatIv.add(cleaned);
+        }
       }
       for (const aid of builder.encodeAntidote(d['overdose_antidote'] as string | null)) {
         antidoteSet.add(aid);
       }
 
-      // Targets & Effects
+      // Targets & Effects (prefer specific agonist/antagonist over noisy 'inhibitor' across INN records)
       for (const t of Array.isArray(d['pd_targets'])
         ? (d['pd_targets'] as Record<string, unknown>[])
         : []) {
         if (typeof t?.['target'] !== 'string' || !t['target'].trim()) continue;
-        const rid = builder.encodeReceptor(
-          t['target'],
-          typeof t['zone'] === 'string' ? t['zone'] : null,
-        );
-        if (!confirmedTargetMap.has(rid)) {
+        const rawZone = typeof t['zone'] === 'string' ? t['zone'] : null;
+        const cleanedZone = rawZone
+          ? (repairClippedCodebookText(rawZone, rec.doc_id) ?? null)
+          : null;
+        const rid = builder.encodeReceptor(t['target'], cleanedZone);
+        const action = typeof t['action'] === 'string' ? t['action'].trim().toLowerCase() : 'other';
+        const existing = confirmedTargetMap.get(rid);
+        const preferNew =
+          !existing ||
+          (GPCR_RECEPTOR_RE.test(rid) &&
+            !SPECIFIC_RECEPTOR_ACTIONS.has(existing.action) &&
+            SPECIFIC_RECEPTOR_ACTIONS.has(action)) ||
+          (existing.action === 'other' && action !== 'other');
+        if (preferNew) {
           confirmedTargetMap.set(rid, {
             r: rid,
-            action: typeof t['action'] === 'string' ? t['action'] : 'other',
-            zone: typeof t['zone'] === 'string' ? t['zone'] : null,
+            action,
+            zone: cleanedZone ?? existing?.zone ?? null,
             confirmed: true,
           });
+        } else if (!existing.zone && cleanedZone) {
+          confirmedTargetMap.set(rid, { ...existing, zone: cleanedZone });
         }
       }
       for (const e of Array.isArray(d['pd_effects']) ? (d['pd_effects'] as string[]) : []) {
-        if (typeof e === 'string' && e.trim()) rawEffects.push(e);
+        if (typeof e === 'string' && e.trim()) {
+          const cleaned = repairClippedCodebookText(e, rec.doc_id);
+          if (cleaned) rawEffects.push(cleaned);
+        }
       }
 
       // PK (pick richest PK record)
@@ -2094,10 +2359,15 @@ function main(): void {
       }
 
       // Dosage Form & Regimens bucket (splitting modified salt/delivery/liposomal variants!)
+      const rawFormCandidate =
+        typeof d['dosage_form'] === 'string' && d['dosage_form'].trim()
+          ? d['dosage_form'].trim()
+          : '';
       const rawForm =
-        (typeof d['dosage_form'] === 'string' && d['dosage_form'].trim()) ||
-        rec.meta_dosage_form?.trim() ||
-        'Форма не указана';
+        (rawFormCandidate && !hasUnclosedParen(rawFormCandidate) && rawFormCandidate.length <= 72
+          ? rawFormCandidate
+          : rec.meta_dosage_form?.trim() ||
+            repairClippedCodebookText(rawFormCandidate, rec.doc_id)) || 'Форма не указана';
       let route = typeof d['route'] === 'string' && d['route'].trim() ? d['route'].trim() : 'other';
       if (rawForm === 'Форма не указана' || rawForm === 'не указана') {
         if (route === 'inhaled') route = 'other';
@@ -2237,25 +2507,46 @@ function main(): void {
     const filteredFormBuckets = hasNamedForm
       ? rawFormBuckets.filter((fb) => fb.form !== 'Форма не указана' || fb.regimens.length > 0)
       : rawFormBuckets;
-    const compiledForms: CompiledDrugForm[] = filteredFormBuckets.slice(0, 14).map((fb) => ({
-      form: fb.form,
-      route: fb.route,
-      variantTag: fb.variantTag ?? undefined,
-      descKey: classifyFormDescKey(fb.form, fb.route),
-      strengths: [...fb.strengths].slice(0, 12),
-      tradeNames: fb.tradeNames.size > 0 ? [...fb.tradeNames].slice(0, 12) : undefined,
-      food: fb.food ?? undefined,
-      rx: fb.rx ?? undefined,
-      storageMaxC: fb.storageMaxC ?? undefined,
-      shelfOpenD: fb.shelfOpenD ?? undefined,
-      missedDose: fb.missedDose ?? undefined,
-      taper: fb.taper || undefined,
-      indications: fb.indications.length > 0 ? dedupeCodedRefs(fb.indications, 8) : undefined,
-      regimens: fb.regimens,
-      ivProtocols: fb.ivProtocols.length > 0 ? fb.ivProtocols : undefined,
-      stages: fb.stages.length > 0 ? fb.stages : undefined,
-      sourceDocIds: fb.sourceDocIds.slice(0, 6),
-    }));
+    // ATC sanity for dopamine agonists (e.g. bromocriptine, cabergoline, pramipexole)
+    if (atcCodes.some((code) => DOPAMINE_AGONIST_ATC_RE.test(code))) {
+      const d2 = confirmedTargetMap.get('R_D2');
+      if (d2 && (d2.action === 'inhibitor' || d2.action === 'other')) {
+        confirmedTargetMap.set('R_D2', { ...d2, action: 'agonist' });
+      }
+    }
+
+    const compiledForms: CompiledDrugForm[] = filteredFormBuckets.slice(0, 14).map((fb) => {
+      const dedupedStrengths = new Map<string, { sortVal: number; display: string }>();
+      for (const rawStrength of fb.strengths) {
+        const parsed = canonicalStrengthKey(rawStrength);
+        if (!dedupedStrengths.has(parsed.key)) {
+          dedupedStrengths.set(parsed.key, { sortVal: parsed.sortVal, display: parsed.display });
+        }
+      }
+      const sortedStrengths = [...dedupedStrengths.values()]
+        .toSorted((a, b) => a.sortVal - b.sortVal || a.display.localeCompare(b.display, 'ru-RU'))
+        .map((item) => item.display)
+        .slice(0, 12);
+      return {
+        form: fb.form,
+        route: fb.route,
+        variantTag: fb.variantTag ?? undefined,
+        descKey: classifyFormDescKey(fb.form, fb.route),
+        strengths: sortedStrengths,
+        tradeNames: fb.tradeNames.size > 0 ? [...fb.tradeNames].slice(0, 12) : undefined,
+        food: fb.food ?? undefined,
+        rx: fb.rx ?? undefined,
+        storageMaxC: fb.storageMaxC ?? undefined,
+        shelfOpenD: fb.shelfOpenD ?? undefined,
+        missedDose: fb.missedDose ?? undefined,
+        taper: fb.taper || undefined,
+        indications: fb.indications.length > 0 ? dedupeCodedRefs(fb.indications, 8) : undefined,
+        regimens: fb.regimens,
+        ivProtocols: fb.ivProtocols.length > 0 ? fb.ivProtocols : undefined,
+        stages: fb.stages.length > 0 ? fb.stages : undefined,
+        sourceDocIds: fb.sourceDocIds.slice(0, 6),
+      };
+    });
 
     const compiledSafety: CompiledDrugSafety = {
       minAgeY: safety.minAgeY ?? undefined,

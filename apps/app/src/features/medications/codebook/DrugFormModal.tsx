@@ -4,7 +4,7 @@ import type {
   CompiledIvProtocol,
   DrugCodebookDictionary,
 } from '@localmed/contracts';
-import { createMemo, For, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
@@ -14,6 +14,7 @@ import {
   cleanAndDedupeCodebookTerms,
   formatIvProtocolLine,
   localizeRegimenIndication,
+  previewClinicalItemText,
 } from '@/features/medications/codebook/drug-unified-model';
 import { pluralRu } from '@/i18n/labels';
 import { afterLayersClosed } from '@/state/history-layer';
@@ -241,11 +242,32 @@ export function DrugFormModal(props: {
                   <For each={decodedIndications()}>
                     {(item) => {
                       const code = () => item.icd10 ?? item.icd11?.[0] ?? null;
+                      const preview = () => previewClinicalItemText(item.label);
+                      const [expanded, setExpanded] = createSignal(false);
+                      const shownLabel = () =>
+                        preview().folded && !expanded() ? preview().preview : item.label;
                       return (
                         <li class="drug-form-modal__list-item">
                           <AppGlyph name="check" class="drug-form-modal__item-icon" />
                           <div class="drug-form-modal__list-body">
-                            <span class="drug-form-modal__list-label">{item.label}</span>
+                            <Show
+                              when={preview().folded}
+                              fallback={
+                                <span class="drug-form-modal__list-label">{item.label}</span>
+                              }
+                            >
+                              <button
+                                type="button"
+                                class="drug-form-modal__list-toggle"
+                                aria-expanded={expanded()}
+                                onClick={() => setExpanded((prev) => !prev)}
+                              >
+                                <span class="drug-form-modal__list-label">{shownLabel()}</span>
+                                <span class="drug-form-modal__list-more">
+                                  {expanded() ? 'Свернуть' : 'Показать ещё'}
+                                </span>
+                              </button>
+                            </Show>
                             <Show when={code()}>
                               {(icd) => (
                                 <ConditionTermPopover

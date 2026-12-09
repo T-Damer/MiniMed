@@ -11,11 +11,11 @@ test.describe('published MiniMed prototype', () => {
     await page.goto(LIVE_URL as string, { waitUntil: 'domcontentloaded', timeout: 60_000 });
 
     const nav = page.locator('.app-bottom-nav');
-    await expect(nav.getByRole('button', { name: 'Настройки', exact: true })).toBeVisible({
+    await expect(page.getByRole('button', { name: 'Настройки', exact: true })).toBeVisible({
       timeout: 30_000,
     });
     await expect(nav.locator('.app-nav-button')).toHaveCount(4);
-    await nav.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await openSettingsPage(page, 'Внешний вид');
     const splitNavigation = page.getByRole('switch', { name: 'Отдельные вкладки разделов' });
     await splitNavigation.click();

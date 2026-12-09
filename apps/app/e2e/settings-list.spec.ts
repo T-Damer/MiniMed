@@ -14,10 +14,14 @@ const ROWS = [
 ] as const;
 
 async function openSettings(page: Page): Promise<void> {
-  await page
-    .locator('.app-bottom-nav')
-    .getByRole('button', { name: /^Настройки/u })
-    .click();
+  const settings = page.getByRole('button', { name: 'Настройки', exact: true });
+  if (!(await settings.isVisible())) {
+    await page
+      .locator('.app-bottom-nav')
+      .getByRole('button', { name: 'Поиск', exact: true })
+      .click();
+  }
+  await settings.click();
 }
 
 test.describe('settings list on a phone', () => {

@@ -437,3 +437,76 @@ export function splitEffectsByCategory(effects: readonly DrugClinicalEffectMetri
   adverse.sort((left, right) => right.level - left.level);
   return { therapeutic, adverse };
 }
+
+/** Concise 1–2 word clinical effect label rendered inside a receptor petal when toggled to effects mode. */
+export interface ShortPetalEffect {
+  readonly line1: string;
+  readonly line2: string;
+}
+
+export function shortReceptorEffectLabel(binding: DrugReceptorBinding): ShortPetalEffect {
+  const rec = binding.receptor.toLowerCase();
+  const action = binding.action.toLowerCase();
+  const eff = binding.clinicalEffect.toLowerCase();
+  const isPartial = /частичн|partial/u.test(action);
+  const isAgonist = !isPartial && /агонист|agonist|стимул|модулятор|потенц/u.test(action);
+  const isInhibitor = /ингибитор|блокатор|антагонист|обратн/u.test(action);
+
+  if (/\bh1\b/u.test(rec)) return { line1: 'Седация', line2: 'Вес ↑' };
+  if (/\bm[1-5]?\b|м-холин|мускарин/u.test(rec)) {
+    return { line1: 'Сухость', line2: 'Холин ↓' };
+  }
+  if (/α1|alpha1|альфа-?1/u.test(rec)) {
+    return { line1: 'Сниж. АД', line2: 'Ортостаз' };
+  }
+  if (/α2|alpha2|альфа-?2/u.test(rec)) {
+    return { line1: 'Норадрен.', line2: 'Настр. ↑' };
+  }
+  if (/\bd2\b|\bd2\/d3\b|\bd2l\b/u.test(rec)) {
+    if (isPartial) return { line1: 'Стабил.', line2: 'дофамина' };
+    if (isAgonist) return { line1: 'Пролактин ↓', line2: 'Дофамин ↑' };
+    return { line1: 'Антипсихоз', line2: 'ЭПС риск' };
+  }
+  if (/\bd3\b/u.test(rec)) {
+    return isPartial
+      ? { line1: 'Негат. ↓', line2: 'Когниция' }
+      : { line1: 'Антипсихоз', line2: 'Дофамин' };
+  }
+  if (/\bd1\b|\bd4\b/u.test(rec)) return { line1: 'Когниция', line2: 'Дофамин' };
+  if (/5-?ht2a/u.test(rec)) return { line1: 'Сон ↑', line2: 'ЭПС ↓' };
+  if (/5-?ht2c/u.test(rec)) return { line1: 'Аппетит ↑', line2: 'Настр. ↑' };
+  if (/5-?ht1a/u.test(rec)) return { line1: 'Тревога ↓', line2: 'Настр. ↑' };
+  if (/5-?ht3/u.test(rec)) return { line1: 'Тошнота ↓', line2: 'ЖКТ' };
+  if (/5-?ht6|5-?ht7/u.test(rec)) return { line1: 'Когниция', line2: 'Сон' };
+  if (/\bsert\b|slc6a4/u.test(rec)) return { line1: 'Антидепр.', line2: 'Серотонин' };
+  if (/\bnet\b|slc6a2/u.test(rec)) return { line1: 'Энергия ↑', line2: 'Норадрен.' };
+  if (/\bdat\b|slc6a3/u.test(rec)) return { line1: 'Бодрость', line2: 'Дофамин' };
+  if (/gaba|гамк/u.test(rec)) return { line1: 'Анксиолиз', line2: 'Седация' };
+  if (/nmda|глутам|ampa/u.test(rec)) return { line1: 'Глутамат', line2: 'Нейропр.' };
+  if (/mt1|mt2|мелатон/u.test(rec)) return { line1: 'Ритм сна', line2: 'Засыпание' };
+  if (/σ1|sigma/u.test(rec)) return { line1: 'Когниция', line2: 'Анксиолиз' };
+  if (/ca2|кальц|α2δ|a2d/u.test(rec)) return { line1: 'Боль ↓', line2: 'Тревога ↓' };
+  if (/na\+|натри/u.test(rec)) return { line1: 'Судороги ↓', line2: 'Стабил.' };
+
+  // Textual fallback derived directly from clinicalEffect (1–2 compact words)
+  if (/седац|сонлив/u.test(eff)) return { line1: 'Седация', line2: 'Сон' };
+  if (/тревог|анксиолиз/u.test(eff)) return { line1: 'Тревога ↓', line2: 'Покой' };
+  if (/депресс|настроен/u.test(eff)) return { line1: 'Антидепр.', line2: 'Настр. ↑' };
+  if (/психоз|галлюц|бред/u.test(eff))
+    return { line1: 'Антипсихоз', line2: isInhibitor ? 'Блокада' : 'Эффект' };
+  if (/вес|аппетит|метабол/u.test(eff)) return { line1: 'Вес ↑', line2: 'Аппетит' };
+  if (/давлен|ортостаз|гипотенз/u.test(eff)) return { line1: 'Сниж. АД', line2: 'Ортостаз' };
+  if (/сухост|запор|холин/u.test(eff)) return { line1: 'Сухость', line2: 'Холин ↓' };
+  if (/пролактин/u.test(eff)) return { line1: 'Пролактин', line2: isAgonist ? 'Снижение' : 'Рост' };
+  if (/эпс|паркинсон|акатиз/u.test(eff)) return { line1: 'ЭПС риск', line2: 'Моторика' };
+  if (/судорог|эпилеп/u.test(eff)) return { line1: 'Судороги ↓', line2: 'Стабил.' };
+
+  const words = binding.clinicalEffect
+    .replace(/\([^)]*\)/gu, '')
+    .trim()
+    .split(/[\s,;—–-]+/u)
+    .filter((w) => w.length >= 3);
+  const w1 = (words[0] ?? binding.receptor).slice(0, 12);
+  const w2 = (words[1] ?? '').slice(0, 12);
+  return { line1: w1, line2: w2 };
+}

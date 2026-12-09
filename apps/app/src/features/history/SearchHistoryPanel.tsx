@@ -375,7 +375,7 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
                     <ol class="search-history-panel__list">
                       <For each={entries()}>
                         {(entry) => (
-                          <li class="search-history-panel__entry">
+                          <li class="search-history-panel__entry search-history-panel__entry--depth">
                             <button
                               class="search-history-panel-replay"
                               type="button"

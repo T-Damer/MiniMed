@@ -18,16 +18,14 @@ export function UserHighlightPopup(props: {
   readonly onAskAi?: (() => void) | undefined;
   /** Optional personal note already attached to a tapped highlight (Wave 2.2). */
   readonly initialHighlightNote?: string | undefined;
-  /** Saves a personal note onto the tapped highlight. */
-  readonly onSaveNote?: ((note: string) => Promise<void>) | undefined;
+  /** Opens the dedicated editor for the tapped highlight. */
+  readonly onEditNote?: (() => void) | undefined;
   /** How the highlight got here when not by selecting it (carried over, reworded, …). */
   readonly note?: string | undefined;
   readonly onClose: () => void;
 }): JSX.Element {
   let root!: HTMLFieldSetElement;
   const [saving, setSaving] = createSignal(false);
-  const [editingNote, setEditingNote] = createSignal(false);
-  const [draftNote, setDraftNote] = createSignal(props.initialHighlightNote ?? '');
   const run = (action: () => Promise<void>): void => {
     if (saving()) return;
     setSaving(true);
@@ -57,7 +55,6 @@ export function UserHighlightPopup(props: {
         classList={{
           'user-highlight-popup--below': props.placement === 'below',
           'user-highlight-popup--dock': props.placement === 'dock',
-          'user-highlight-popup--editing': editingNote(),
         }}
         aria-label="Выделение текста"
         style={
@@ -69,11 +66,7 @@ export function UserHighlightPopup(props: {
                 top: `clamp(${props.onLookup && (props.onAdd || props.onRemove) ? '7.25rem' : '4rem'}, ${props.y}px, calc(100dvh - 0.5rem))`,
               }
         }
-        onPointerDown={(event) => {
-          const target = event.target as HTMLElement | null;
-          if (target?.closest('.user-highlight-popup__note-editor')) return;
-          event.preventDefault();
-        }}
+        onPointerDown={(event) => event.preventDefault()}
       >
         <Show when={props.onAdd}>
           {(add) => (
@@ -120,15 +113,12 @@ export function UserHighlightPopup(props: {
             </button>
           )}
         </Show>
-        <Show when={props.onSaveNote && !editingNote()}>
+        <Show when={props.onEditNote}>
           <button
             type="button"
             disabled={saving()}
             class="user-highlight-popup__action"
-            onClick={() => {
-              setDraftNote(props.initialHighlightNote ?? '');
-              setEditingNote(true);
-            }}
+            onClick={props.onEditNote}
           >
             <AppGlyph name="note-pencil" class="user-highlight-popup__icon" />
             {props.initialHighlightNote ? 'Изменить заметку' : 'Заметка'}
@@ -147,43 +137,8 @@ export function UserHighlightPopup(props: {
             </button>
           )}
         </Show>
-        <Show when={props.initialHighlightNote && !editingNote()}>
+        <Show when={props.initialHighlightNote}>
           {(savedNote) => <p class="user-highlight-popup__saved-note">{savedNote()}</p>}
-        </Show>
-        <Show when={editingNote() && props.onSaveNote}>
-          {(saveNote) => (
-            <div class="user-highlight-popup__note-editor">
-              <textarea
-                class="user-highlight-popup__textarea"
-                rows={3}
-                placeholder="Запишите комментарий к фрагменту"
-                value={draftNote()}
-                onInput={(event) => setDraftNote(event.currentTarget.value)}
-              />
-              <div class="user-highlight-popup__note-actions">
-                <button
-                  type="button"
-                  class="user-highlight-popup__action"
-                  onClick={() => setEditingNote(false)}
-                >
-                  Отмена
-                </button>
-                <button
-                  type="button"
-                  disabled={saving()}
-                  class="user-highlight-popup__action user-highlight-popup__action--save"
-                  onClick={() =>
-                    run(async () => {
-                      await saveNote()(draftNote());
-                      setEditingNote(false);
-                    })
-                  }
-                >
-                  Сохранить
-                </button>
-              </div>
-            </div>
-          )}
         </Show>
         <Show when={props.note}>
           {(note) => <p class="user-highlight-popup__note">{note()}</p>}

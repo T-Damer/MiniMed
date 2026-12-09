@@ -4,7 +4,6 @@
  * a name, and nothing renders. The components in `DrugScreen*.tsx` only draw this model.
  */
 import type { MedicalDocument, MedicalDocumentSummary, MedicalSection } from '@localmed/contracts';
-
 import {
   type AtcConsensus,
   type AtcLevel,
@@ -13,6 +12,11 @@ import {
   normalizeAtcCode,
   parseAtcConsensus,
 } from '@/features/medications/atc-code';
+import {
+  compareDoseStrengths,
+  normalizeDoseUnitKey,
+  uniqueDoseStrengths,
+} from '@/features/medications/dose-strength';
 import {
   instructionIndexFromDocuments,
   instructionSourceClassIndex,
@@ -112,7 +116,7 @@ export function readableStrength(strength: string): string {
  * on the substance card, instead of the registry's package list.
  */
 export function substanceForms(products: readonly MedicationProduct[]): readonly string[] {
-  const forms = new Map<string, { label: string; strengths: Map<string, string> }>();
+  const forms = new Map<string, { label: string; strengths: string[] }>();
   for (const product of products) {
     for (const presentation of product.presentations) {
       const raw = presentation.dosageForm.trim().replace(/\s+/gu, ' ');
@@ -120,32 +124,19 @@ export function substanceForms(products: readonly MedicationProduct[]): readonly
       const key = drugNameKey(raw);
       const form = forms.get(key) ?? {
         label: sentenceCase(raw.toLocaleLowerCase('ru-RU')),
-        strengths: new Map<string, string>(),
+        strengths: [],
       };
       const strength =
         presentation.strength && !isUnstatedValue(presentation.strength)
           ? readableStrength(presentation.strength)
           : '';
-      if (strength) form.strengths.set(strengthKey(presentation.strength), strength);
+      if (strength) form.strengths.push(strength);
       forms.set(key, form);
     }
   }
-  const amount = (text: string): number => Number.parseFloat(text.replace(',', '.')) || 0;
   return [...forms.values()].map(({ label, strengths }) =>
-    [
-      label,
-      [...strengths.values()].toSorted((left, right) => amount(left) - amount(right)).join(', '),
-    ]
-      .filter(Boolean)
-      .join(' '),
+    [label, uniqueDoseStrengths(strengths).join(', ')].filter(Boolean).join(' '),
   );
-}
-
-/** «100.0мг» and «100 мг» are one strength: the registry prints the same dose in several ways. */
-function strengthKey(strength: string | null): string {
-  return drugNameKey(displayStrength(strength ?? ''))
-    .replace(/(\d)\s+(?=\p{L})/gu, '$1')
-    .replace(/,/gu, '.');
 }
 
 /** The presentations of a product, one per form and strength however the registry wrote them. */
@@ -153,12 +144,14 @@ export function uniquePresentations(
   presentations: MedicationProduct['presentations'],
 ): MedicationProduct['presentations'] {
   const seen = new Set<string>();
-  return presentations.filter((presentation) => {
-    const key = `${drugNameKey(presentation.dosageForm)}\u001f${strengthKey(presentation.strength)}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return presentations
+    .toSorted((left, right) => compareDoseStrengths(left.strength, right.strength))
+    .filter((presentation) => {
+      const key = `${drugNameKey(presentation.dosageForm)}\u001f${normalizeDoseUnitKey(presentation.strength)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 }
 
 const LONG_FORM_LENGTH = 70;
@@ -538,7 +531,7 @@ function sameStrength(left: MedicationProduct, right: MedicationProduct): boolea
   return (
     !!leftStrength &&
     !!rightStrength &&
-    drugNameKey(displayStrength(leftStrength)) === drugNameKey(displayStrength(rightStrength))
+    normalizeDoseUnitKey(leftStrength) === normalizeDoseUnitKey(rightStrength)
   );
 }
 
@@ -579,9 +572,9 @@ export function drugRelatedProducts(
     const ordered = group.products.toSorted(
       (left, right) =>
         left.registrationNumber.localeCompare(right.registrationNumber, 'ru') ||
-        drugNameKey(left.presentations[0]?.strength ?? '').localeCompare(
-          drugNameKey(right.presentations[0]?.strength ?? ''),
-          'ru',
+        compareDoseStrengths(
+          left.presentations[0]?.strength ?? null,
+          right.presentations[0]?.strength ?? null,
         ),
     );
     const product =

@@ -134,8 +134,8 @@ export function drugsOfClass(
 /**
  * SRCH1 (owner decision 2026-10-14): a query that names a drug class as a whole — SRCH2: or as a
  * word inside a longer query that names no drug — returns the class first (the card the response's \`drugClass\` describes), then the drugs of the class as result
- * groups, then the usual documents. Null when the query names no class or no drug of it is
- * available.
+ * groups, then the usual documents. Null when the query names no class or an active filter
+ * excludes all of its drugs.
  */
 export async function drugClassSearch(input: {
   readonly query: string;
@@ -147,9 +147,7 @@ export async function drugClassSearch(input: {
   if (!input.directory.classOf) return null;
   const match = await input.directory.classOf(input.query);
   if (!match || match.groups.length === 0) return null;
-  // A typed code that is also an МКБ-10 card («J05», «M05»): the card stays first and the code keeps
-  // its drug list (`withAtcGroups`); the class card would put a drug group above the diagnosis.
-  if (match.code !== undefined && input.index.exactIcdCardIds(input.query).length > 0) return null;
+
   const inPhrase = (match.rest?.length ?? 0) > 0;
   if (inPhrase && restNamesDrug(match.rest ?? [], await input.directory.entries())) return null;
   // Only drugs the corpus holds (a card, or the pointer to its module) count and are listed.
@@ -163,7 +161,7 @@ export async function drugClassSearch(input: {
     return documentId !== undefined;
   });
   const { drugs, counts } = drugsOfClass(match, held);
-  if (drugs.length === 0) return null;
+  if (drugs.length === 0 && allowed?.length) return null;
   const available = drugs.flatMap((drug) => {
     const documentId = documentIds.get(drug.entry.id);
     return documentId === undefined ? [] : [{ documentId, ...drug }];
@@ -176,7 +174,7 @@ export async function drugClassSearch(input: {
       registryCode: drug.registryCode,
     }));
   const groups = await atcResultGroups(found, input.readResults);
-  if (groups.length === 0) return null;
+
   return {
     drugClass: {
       label: match.label,
@@ -202,8 +200,13 @@ export function withDrugClassGroups(input: {
   const { response, found, index } = input;
   if (!found) return response;
   // The class's drugs do not use up the caller's limit: the documents behind them still count.
+  const exactIcd = new Set(index.exactIcdCardIds(response.analysis.originalQuery));
   const merged = collapseGroupsByTargetDocument(
-    [...found.groups, ...response.groups],
+    [
+      ...response.groups.filter((group) => exactIcd.has(group.documentId)),
+      ...found.groups,
+      ...response.groups,
+    ],
     index.byId,
   ).slice(0, input.limit + found.groups.length);
   return { ...response, groups: merged, drugClass: found.drugClass };

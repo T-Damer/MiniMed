@@ -65,7 +65,7 @@ test.describe('Wave 2 UX personalization and hub consolidation', () => {
 
     // 4. Switching profile to «Кардиология» via Settings updates Home Hub and opens
     //    the Calculators modal with Cardiology ranked first.
-    await page.locator('.app-bottom-nav').getByRole('button', { name: 'Настройки' }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
     await page.getByText('Врач и организация').click();
     const settingsPicker = page.getByTestId('settings-specialty-picker');
     await expect(settingsPicker).toBeVisible();

@@ -26,6 +26,7 @@ import {
   peekContentModuleRuntime,
 } from '@/features/modules/module-runtime-service';
 import { readInstalledDataVersion } from '@/state/search-data-version';
+import { nextMacrotask } from '@/state/yield-task';
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' ? value.trim() || null : null;
@@ -85,6 +86,9 @@ interface InstalledSubstanceRead {
 }
 
 const READER_CACHE = 'minimed-last-installed-instruction-v1';
+let lastCachedMemory:
+  | { readonly id: string; readonly dataVersion: string; readonly value: InstalledSubstanceRead }
+  | undefined;
 
 function cacheAddress(): string {
   return new URL('/__minimed/last-installed-instruction', window.location.origin).href;
@@ -94,6 +98,9 @@ async function readCachedInstruction(
   id: string,
   dataVersion: string,
 ): Promise<InstalledSubstanceRead | undefined> {
+  if (lastCachedMemory?.id === id && lastCachedMemory.dataVersion === dataVersion) {
+    return lastCachedMemory.value;
+  }
   if (typeof caches === 'undefined' || !dataVersion.startsWith('core:')) return undefined;
   const response = await (await caches.open(READER_CACHE)).match(cacheAddress());
   if (!response) return undefined;
@@ -101,6 +108,8 @@ async function readCachedInstruction(
   const saved = (await response.json()) as
     | (Partial<InstalledSubstanceRead> & { dataVersion?: unknown })
     | null;
+  // Yield after parsing the large cached JSON payload so UI updates do not stack into one LoAF.
+  await nextMacrotask(undefined);
   if (saved?.dataVersion !== dataVersion) return undefined;
   const { source, instruction } = saved;
   const document = instruction?.document;
@@ -127,13 +136,20 @@ async function readCachedInstruction(
     return undefined;
   }
   performance.mark('minimed:reader:instruction-cache');
-  return { source, instruction: { product, document }, fromDisk: true };
+  const cached: InstalledSubstanceRead = {
+    source,
+    instruction: { product, document },
+    fromDisk: true,
+  };
+  lastCachedMemory = { id, dataVersion, value: cached };
+  return cached;
 }
 
 async function saveCachedInstruction(
   result: InstalledSubstanceRead,
   dataVersion: string,
 ): Promise<void> {
+  lastCachedMemory = { id: result.source.id, dataVersion, value: result };
   if (typeof caches === 'undefined' || !dataVersion.startsWith('core:')) return;
   const { source, instruction } = result;
   // Keep a single public instruction and just enough substance metadata for its first paint.

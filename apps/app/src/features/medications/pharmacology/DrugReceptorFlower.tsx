@@ -17,6 +17,7 @@ import {
   type ReceptorFamily,
   receptorFamilyOf,
   receptorPetalScale,
+  shortReceptorEffectLabel,
 } from '@/features/medications/pharmacology/drug-pharmacology-schema';
 import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor-encyclopedia';
 
@@ -42,6 +43,8 @@ interface FlowerRay {
   readonly id: string;
   readonly label: string;
   readonly subLabel: string;
+  readonly effectLabel: string;
+  readonly effectSub: string;
   readonly family: ReceptorFamily | 'kinetics' | 'bbb' | 'dose';
   readonly scale: number;
   readonly angleDeg: number;
@@ -58,25 +61,32 @@ function shortHalfLifeLabel(halfLife: string): string {
 }
 
 function buildFlowerRays(profile: DrugPharmacologyProfile): readonly FlowerRay[] {
-  const items: Omit<FlowerRay, 'angleDeg'>[] = profile.receptors.map((binding, index) => ({
-    id: `rec-${index}`,
-    label: binding.receptor.split(' ')[0] ?? binding.receptor,
-    subLabel: binding.kiNm
-      ? binding.kiNm.replace(/\s*\([^)]*\)/gu, '').trim()
-      : AFFINITY_TIER_LABELS[binding.affinity],
-    family: receptorFamilyOf(binding.receptor),
-    scale: receptorPetalScale(binding),
-    binding,
-    detailTitle: binding.receptor,
-    detailAction: `${binding.action}${binding.kiNm ? ` · Ki ${binding.kiNm}` : ''}`,
-    detailBody: binding.clinicalEffect,
-    detailPathway: binding.pathway,
-  }));
+  const items: Omit<FlowerRay, 'angleDeg'>[] = profile.receptors.map((binding, index) => {
+    const shortEff = shortReceptorEffectLabel(binding);
+    return {
+      id: `rec-${index}`,
+      label: binding.receptor.split(' ')[0] ?? binding.receptor,
+      subLabel: binding.kiNm
+        ? binding.kiNm.replace(/\s*\([^)]*\)/gu, '').trim()
+        : AFFINITY_TIER_LABELS[binding.affinity],
+      effectLabel: shortEff.line1,
+      effectSub: shortEff.line2,
+      family: receptorFamilyOf(binding.receptor),
+      scale: receptorPetalScale(binding),
+      binding,
+      detailTitle: binding.receptor,
+      detailAction: `${binding.action}${binding.kiNm ? ` · Ki ${binding.kiNm}` : ''}`,
+      detailBody: binding.clinicalEffect,
+      detailPathway: binding.pathway,
+    };
+  });
 
   items.push({
     id: 'pk-halflife',
     label: 't½',
     subLabel: shortHalfLifeLabel(profile.pk.halfLife),
+    effectLabel: 'Выведение',
+    effectSub: shortHalfLifeLabel(profile.pk.halfLife),
     family: 'kinetics',
     scale: 0.74,
     detailTitle: 'Период полувыведения (t½)',
@@ -104,6 +114,8 @@ function buildFlowerRays(profile: DrugPharmacologyProfile): readonly FlowerRay[]
       id: 'pk-bbb',
       label: 'ГЭБ',
       subLabel: BBB_SHORT_LABELS[bbb.level],
+      effectLabel: 'Вход в ЦНС',
+      effectSub: BBB_SHORT_LABELS[bbb.level],
       family: 'bbb',
       scale: bbbScale,
       detailTitle: 'Проникновение через ГЭБ',
@@ -117,6 +129,9 @@ function buildFlowerRays(profile: DrugPharmacologyProfile): readonly FlowerRay[]
       id: 'pk-dose',
       label: 'Доза',
       subLabel: profile.pk.typicalDose.split('(')[0]?.trim().slice(0, 14) ?? profile.pk.typicalDose,
+      effectLabel: 'Сут. доза',
+      effectSub:
+        profile.pk.typicalDose.split('(')[0]?.trim().slice(0, 12) ?? profile.pk.typicalDose,
       family: 'dose',
       scale: 0.72,
       detailTitle: 'Типичный диапазон доз',
@@ -230,10 +245,13 @@ export function DrugReceptorFlower(props: {
                     r={isSelected() ? 4.5 : 3}
                   />
                   <text class="drug-flower__petal-label" x={lx} y={ly - 5} text-anchor="middle">
-                    {ray.label}
+                    {hubSelected() ? ray.effectLabel : ray.label}
                   </text>
                   <text class="drug-flower__petal-sub" x={lx} y={ly + 11} text-anchor="middle">
-                    {ray.subLabel.length > 14 ? `${ray.subLabel.slice(0, 13)}…` : ray.subLabel}
+                    {(() => {
+                      const sub = hubSelected() ? ray.effectSub : ray.subLabel;
+                      return sub.length > 14 ? `${sub.slice(0, 13)}…` : sub;
+                    })()}
                   </text>
                 </g>
               );

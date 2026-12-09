@@ -12,6 +12,8 @@ export interface ReaderDictionaryRequest {
   readonly text: string;
   /** The document being read, when it is one of the library's: its own terms answer first. */
   readonly documentId?: string;
+  /** Adjacent word/phrase around an adjective selection so meaning can be resolved in context. */
+  readonly contextPhrase?: string;
 }
 
 const [request, setRequest] = createSignal<ReaderDictionaryRequest>();
@@ -19,13 +21,17 @@ let nextId = 0;
 
 export const readerDictionaryRequest = request;
 
-export function openReaderDictionary(text: string): void {
+export function openReaderDictionary(
+  text: string,
+  options?: { readonly contextPhrase?: string | undefined },
+): void {
   nextId += 1;
   const route = parseDocumentReadRoute(window.location.hash);
   setRequest({
     id: nextId,
     text,
     ...(route?.kind === 'official' ? { documentId: route.documentId } : {}),
+    ...(options?.contextPhrase ? { contextPhrase: options.contextPhrase } : {}),
   });
 }
 

@@ -227,6 +227,15 @@
   margin-left: auto;
 }
 
+.search-mode-settings {
+  margin-left: 0;
+}
+
+.search-mode-settings__icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
 .search-mode-tools {
   position: sticky;
   z-index: var(--z-search-tools);

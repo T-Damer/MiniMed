@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  COMPACT_ROOT_VIEWS,
   compactRootView,
   countPublishedCatalogModules,
   filesTabHash,
+  floatingWindowView,
   herbalBookOrigin,
+  mainBottomNavItems,
+  mainBottomNavView,
   ROOT_VIEWS,
   rootViewRestoresRoute,
   viewFromLocation,
@@ -127,5 +131,25 @@ describe('filesTabHash', () => {
     expect(filesTabHash('#/modules/documents/user?folder=books')).toBe(
       '#/modules/documents/user?folder=books',
     );
+  });
+});
+
+describe('main BottomNav', () => {
+  it('replaces Settings with the windows action in both layouts without changing root routes', () => {
+    for (const items of [ROOT_VIEWS, COMPACT_ROOT_VIEWS]) {
+      expect(mainBottomNavItems(items).map((item) => item.id)).toEqual(
+        items.map((item) => (item.id === 'settings' ? 'windows' : item.id)),
+      );
+      expect(items.at(-1)?.id).toBe('settings');
+    }
+  });
+
+  it('highlights windows when reading and restores the originating tab afterward', () => {
+    for (const view of ['search', 'modules', 'notes'] as const) {
+      expect(mainBottomNavView(view, true)).toBe('windows');
+      expect(mainBottomNavView(view, false)).toBe(view);
+      expect(floatingWindowView(view, true)).toBe('modules');
+      expect(floatingWindowView(view, false)).toBe(view);
+    }
   });
 });

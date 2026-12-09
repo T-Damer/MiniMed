@@ -178,7 +178,8 @@ test('a missing core waits for the user (no automatic download) while files and 
   await page.screenshot({ path: testInfo.outputPath('core-setup.png') });
   await navigation.getByRole('button', { name: 'Мои файлы', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Ваши документы' })).toBeVisible();
-  await navigation.getByRole('button', { name: 'Настройки', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Поиск', exact: true }).click();
+  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
   await navigation.getByRole('button', { name: 'Поиск', exact: true }).click();
   await expect(

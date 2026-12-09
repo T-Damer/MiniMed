@@ -41,6 +41,7 @@ function compareText(left: string, right: string): number {
 const DEFAULT_RRF_K = 60;
 const VALIDATION_READ_BATCH = 16;
 const LEXICAL_BATCH_PACKS = 16;
+const LEXICAL_LARGE_BATCH_PACKS = 4;
 const LEXICAL_BATCH_BYTES = 64 * 1024 * 1024;
 
 export interface MedicalStoreMount {
@@ -459,18 +460,36 @@ export class MultiMedicalStore implements MedicalStore {
       }
       mounts = mounts.filter((mount) => idsByMount.has(mount));
     }
+    // Scan already-warm stores first so they answer before LRU eviction can displace them.
+    if (mounts.length > 1) {
+      const warm: InternalMount[] = [];
+      const cold: InternalMount[] = [];
+      for (const mount of mounts) {
+        if (mount.store.isWarm?.()) warm.push(mount);
+        else cold.push(mount);
+      }
+      if (warm.length > 0 && cold.length > 0) mounts = [...warm, ...cold];
+    }
     const fuse = new Map<string, { mount: InternalMount; match: LexicalMatch; hit?: LexicalHit }>();
-    // Keep simultaneous replies small. A large pack searches its own SQLite index by page.
+    // Keep simultaneous replies small while allowing up to 4 large OPFS packs in parallel so
+    // multi-core phones do not serialize 30+ large drug packs one by one.
     for (let start = 0; start < mounts.length; ) {
       const batch: InternalMount[] = [];
       let bytes = 0;
+      let hasLarge = false;
       while (start < mounts.length && batch.length < LEXICAL_BATCH_PACKS) {
         const mount = mounts[start];
         if (!mount) break;
         const size = this.mountedSizes.get(mount) ?? LEXICAL_BATCH_BYTES;
-        if (batch.length && bytes + size > LEXICAL_BATCH_BYTES) break;
+        const isLarge = size >= LEXICAL_BATCH_BYTES;
+        if (batch.length > 0 && (hasLarge || isLarge)) {
+          if (batch.length >= LEXICAL_LARGE_BATCH_PACKS) break;
+        } else if (batch.length > 0 && bytes + size > LEXICAL_BATCH_BYTES) {
+          break;
+        }
         batch.push(mount);
         bytes += size;
+        if (isLarge) hasLarge = true;
         start += 1;
       }
       const ranked = await Promise.all(

@@ -6,6 +6,7 @@ import {
   matchingCatalogTools,
   matchingCatalogToolsSliced,
   queryAsksForTool,
+  SETTINGS_SEARCH_RESULT,
   searchCatalogSections,
   searchCatalogSectionsSliced,
   searchCatalogTools,
@@ -370,5 +371,35 @@ describe('«МКБ-11» section', () => {
     const sections = searchCatalogSections([icd11Card], []);
     expect(sections.find((section) => section.id === 'icd11')?.count).toBe(1);
     expect(sections.find((section) => section.id === 'conditions')?.count).toBe(0);
+  });
+});
+
+describe('Settings as an app section', () => {
+  it('finds the Settings route by its name and aliases in both matching paths', async () => {
+    const tools = searchCatalogTools();
+    const controller = new AbortController();
+    for (const query of ['Настройки', 'настройки', 'параметры', 'обновления', 'загрузки', 'тема']) {
+      const matches = matchingCatalogTools(tools, 'all', undefined, query);
+      expect(matches[0]).toEqual(SETTINGS_SEARCH_RESULT);
+      expect(matches[0]?.href).toBe('#/settings');
+      expect(toolsFollowResults(query, matches)).toBe(false);
+      expect(
+        await matchingCatalogToolsSliced(tools, 'all', undefined, query, controller.signal),
+      ).toEqual(matches);
+    }
+  });
+
+  it('does not add Settings to clinical inventories or filtered catalogs', () => {
+    const tools = searchCatalogTools();
+    expect(tools.some((entry) => entry.id === SETTINGS_SEARCH_RESULT.id)).toBe(false);
+    for (const [scope, query] of [
+      ['all', ''],
+      ['calculators', 'настройки'],
+      ['assessments', 'тема'],
+    ] as const) {
+      expect(matchingCatalogTools(tools, scope, undefined, query)).not.toContain(
+        SETTINGS_SEARCH_RESULT,
+      );
+    }
   });
 });

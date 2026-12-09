@@ -157,12 +157,6 @@
   cursor: pointer;
 }
 
-.document-highlights__editor {
-  display: grid;
-  gap: 0.45rem;
-  padding: 0 0.65rem 0.65rem;
-}
-
 .document-highlights__editor-actions {
   display: flex;
   justify-content: flex-end;
@@ -212,5 +206,92 @@
   .document-highlights__editor-btn--primary:hover {
     color: var(--theme-accent-contrast);
     background: var(--theme-accent);
+  }
+}
+
+.highlight-note {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.highlight-note__quote {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0;
+  padding: 1rem 1rem 1rem 1.25rem;
+  border-inline-start: 3px solid var(--highlight-color);
+  border-radius: var(--theme-radius-control);
+  background: color-mix(in srgb, var(--highlight-color) 12%, var(--theme-surface));
+  color: var(--theme-text);
+}
+
+.highlight-note__watermark {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: -1.25rem;
+  inset-inline-start: 0.3rem;
+  color: var(--highlight-color);
+  opacity: 0.25;
+  font: 9rem / 1 var(--font-serif);
+  pointer-events: none;
+  user-select: none;
+}
+
+.highlight-note__fragment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.highlight-note__tools,
+.highlight-note__colors {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.highlight-note__tools {
+  justify-content: space-between;
+}
+
+.highlight-note__color {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.highlight-note__color--selected {
+  border-color: var(--theme-text);
+}
+
+.highlight-note__swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--highlight-color);
+}
+
+.highlight-note__delete {
+  color: var(--theme-danger);
+}
+
+.highlight-note__textarea {
+  min-height: 8rem;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+@media (hover: hover) {
+  .highlight-note__color:hover {
+    background: var(--theme-accent-soft);
   }
 }

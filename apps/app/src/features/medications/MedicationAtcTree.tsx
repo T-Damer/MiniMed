@@ -14,6 +14,7 @@ import {
 import { loadAtcNames } from '@/features/medications/atc-names';
 import {
   type AtcSubstance,
+  type AtcTree,
   type AtcTreeEntry,
   type AtcTreeNode,
   atcGroupModuleId,
@@ -28,6 +29,23 @@ import { openDocumentOverlay } from '@/state/document-navigation';
 
 import '@/features/medications/medication-atc-tree.css';
 import { visitRoute } from '@/state/app-back';
+
+let resolvedNames: Readonly<Record<string, string>> = {};
+const cachedTrees = new WeakMap<
+  readonly AtcSubstance[],
+  { names: Readonly<Record<string, string>>; tree: AtcTree }
+>();
+
+function catalogTree(
+  substances: readonly AtcSubstance[],
+  names: Readonly<Record<string, string>>,
+): AtcTree {
+  const cached = cachedTrees.get(substances);
+  if (cached?.names === names) return cached.tree;
+  const tree = buildAtcTree(substances, names);
+  cachedTrees.set(substances, { names, tree });
+  return tree;
+}
 
 function goTo(code: string | null): void {
   visitRoute(medicationAtcHash(code));
@@ -74,18 +92,21 @@ export function MedicationAtcTree(props: {
   readonly code: string | null;
   readonly onContentChanged: () => Promise<void>;
 }): JSX.Element {
-  const [names, setNames] = createSignal<Readonly<Record<string, string>>>({});
+  const [names, setNames] = createSignal<Readonly<Record<string, string>>>(resolvedNames);
   const download = useDrugDownload(props.onContentChanged);
   onMount(() => {
     loadAtcNames()
-      .then((catalog) => setNames(catalog.names))
+      .then((catalog) => {
+        resolvedNames = catalog.names;
+        setNames(resolvedNames);
+      })
       .catch((cause: unknown) => {
         // Without the dictionary the 14 taxonomy headings still name level 1.
         console.warn('Названия АТХ не загрузились.', cause);
       });
   });
 
-  const tree = createMemo(() => buildAtcTree(props.substances, names()));
+  const tree = createMemo(() => catalogTree(props.substances, names()));
   const groups = createMemo(() => atcLevelOneGroups(names()));
   const node = () => (props.code ? tree().nodes.get(props.code) : undefined);
 

@@ -1,7 +1,24 @@
-import type { CoreIdentityHit, MedicalCore, SearchResultGroup } from '@localmed/contracts';
+import type {
+  CompiledDrugRecord,
+  CoreIdentityHit,
+  LocalMedError,
+  MedicalCore,
+  Result,
+  SearchResponse,
+  SearchResultGroup,
+} from '@localmed/contracts';
+import { err, localMedError } from '@localmed/contracts';
 import { createEffect, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import {
+  loadDrugCodebook,
+  normalizeLookupKey,
+} from '@/features/medications/codebook/drug-codebook-load';
+import {
+  type LocalGlossaryEntry,
+  lookupLocalGlossary,
+} from '@/features/reader-dictionary/clinical-abbreviations';
 import {
   type DocumentTerm,
   findDocumentTerm,
@@ -15,14 +32,36 @@ import {
 import {
   resolveSelectionTerm,
   type SelectionLookup,
+  selectionLookupQueries,
 } from '@/features/reader-dictionary/selection-term';
 import { CoreIdentityMatches } from '@/features/search/CoreIdentityMatches';
 import { selectDefinitionPreview } from '@/features/search/definition-preview';
-import { openDocumentOverlay } from '@/state/document-navigation';
+import { openDocumentInArchive, openDocumentOverlay } from '@/state/document-navigation';
 import { requestSearchEverywhere } from '@/state/search-history';
 import '@/features/reader-dictionary/reader-dictionary.css';
 
 const RESULTS_SHOWN = 5;
+/** Hard cap per dictionary core search so a cold/busy store never leaves the dictionary spinning forever. */
+const DICTIONARY_SEARCH_TIMEOUT_MS = 6_000;
+
+function searchWithTimeout(
+  run: () => Promise<Result<SearchResponse, LocalMedError>>,
+  timeoutMs = DICTIONARY_SEARCH_TIMEOUT_MS,
+): Promise<Result<SearchResponse, LocalMedError>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    run().finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
+    }),
+    new Promise<Result<SearchResponse, LocalMedError>>((resolve) => {
+      timer = setTimeout(
+        () =>
+          resolve(err(localMedError('DATABASE_UNAVAILABLE', 'Превышено время ожидания поиска.'))),
+        timeoutMs,
+      );
+    }),
+  ]);
+}
 
 type LookupState =
   | { readonly kind: 'loading' }
@@ -69,6 +108,8 @@ export function ReaderDictionarySheet(props: {
   const [origin, setOrigin] = createSignal<readonly string[]>([]);
   // What the document being read says about the selection itself; shown above everything else.
   const [ownTerm, setOwnTerm] = createSignal<DocumentTerm>();
+  const [glossaryEntry, setGlossaryEntry] = createSignal<LocalGlossaryEntry>();
+  const [matchedDrug, setMatchedDrug] = createSignal<CompiledDrugRecord>();
   const [originError, setOriginError] = createSignal(false);
   let generation = 0;
 
@@ -83,6 +124,23 @@ export function ReaderDictionarySheet(props: {
         setOrigin([]);
         setOriginError(false);
         setOwnTerm(undefined);
+        const lookupCandidates = selectionLookupQueries(request.text);
+        setGlossaryEntry(lookupLocalGlossary([request.text, ...lookupCandidates]));
+        setMatchedDrug(undefined);
+        void loadDrugCodebook()
+          .then((loaded) => {
+            if (token !== generation || !loaded) return;
+            for (const cand of [request.text, ...lookupCandidates]) {
+              const key = normalizeLookupKey(cand);
+              const found =
+                loaded.byInn.get(key) ?? loaded.byTradeName.get(key) ?? loaded.bySlug.get(key);
+              if (found) {
+                setMatchedDrug(found);
+                return;
+              }
+            }
+          })
+          .catch(() => undefined);
         if (!core) {
           setState({ kind: 'error', message: 'Поиск ещё не готов.' });
           return;
@@ -92,15 +150,21 @@ export function ReaderDictionarySheet(props: {
             if (token === generation) setOwnTerm(findDocumentTerm(terms, request.text));
           });
         }
-        void resolveSelectionTerm(request.text, (query) =>
-          core.search({
-            query,
-            mode: 'lexical',
-            analysisMode: 'lookup',
-            filters: {},
-            limit: 8,
-            includeSuggestions: false,
-          }),
+        void resolveSelectionTerm(
+          request.text,
+          (query) =>
+            searchWithTimeout(() =>
+              core.search({
+                query,
+                mode: 'lexical',
+                analysisMode: 'lookup',
+                filters: {},
+                limit: 8,
+                includeSuggestions: false,
+                quick: true,
+              }),
+            ),
+          { contextPhrase: request.contextPhrase },
         ).then(
           async (lookup) => {
             if (token !== generation) return;
@@ -141,7 +205,20 @@ export function ReaderDictionarySheet(props: {
   };
   const openGroup = (group: SearchResultGroup): void => {
     closeReaderDictionary();
-    openDocumentOverlay(group.documentId, firstAnchor(group), { preferSummary: true });
+    // Never force `preferSummary: true` on medication documents so full substance/drug cards open directly.
+    const isDrugDoc =
+      group.documentId.startsWith('esklp.mnn.') ||
+      group.documentId.startsWith('drug.') ||
+      group.documentId.startsWith('med.');
+    if (isDrugDoc) {
+      openDocumentInArchive(group.documentId, firstAnchor(group));
+    } else {
+      openDocumentOverlay(group.documentId, firstAnchor(group), { preferSummary: true });
+    }
+  };
+  const openMatchedDrug = (drug: CompiledDrugRecord): void => {
+    closeReaderDictionary();
+    openDocumentInArchive(`esklp.mnn.${drug.slug}`, null);
   };
 
   return (
@@ -162,6 +239,45 @@ export function ReaderDictionarySheet(props: {
               <p class="reader-dictionary__own-text">
                 <span class="reader-dictionary__own-term">{term().term}</span> — {term().meaning}
               </p>
+            </section>
+          )}
+        </Show>
+        <Show when={glossaryEntry()}>
+          {(entry) => (
+            <section
+              class="reader-dictionary__own"
+              aria-label="Термин и сокращение"
+              data-testid="reader-dictionary-glossary"
+            >
+              <h3 class="reader-dictionary__own-title">Значение</h3>
+              <p class="reader-dictionary__own-text">
+                <span class="reader-dictionary__own-term">{entry().term}</span> —{' '}
+                {entry().expansion}
+              </p>
+              <Show when={entry().detail}>
+                {(detail) => <p class="reader-dictionary__note">{detail()}</p>}
+              </Show>
+            </section>
+          )}
+        </Show>
+        <Show when={matchedDrug()}>
+          {(drug) => (
+            <section
+              class="reader-dictionary__own"
+              aria-label="Препарат"
+              data-testid="reader-dictionary-drug"
+            >
+              <h3 class="reader-dictionary__own-title">Препарат</h3>
+              <button
+                type="button"
+                class="reader-dictionary__result"
+                onClick={() => openMatchedDrug(drug())}
+              >
+                <span class="reader-dictionary__result-title">{drug().inn}</span>
+                <Show when={drug().atc.length > 0}>
+                  <span class="reader-dictionary__result-meta">{drug().atc.join(', ')}</span>
+                </Show>
+              </button>
             </section>
           )}
         </Show>
@@ -206,7 +322,9 @@ export function ReaderDictionarySheet(props: {
                 when={lookup().identities.length > 0 && props.core}
                 fallback={
                   <ResultsList
-                    groups={lookup().groups}
+                    groups={
+                      lookup().groups.length > 0 ? lookup().groups : (lookup().mentionGroups ?? [])
+                    }
                     text={lookup().text}
                     onOpen={openGroup}
                     onSearchAll={searchAll}
@@ -242,6 +360,50 @@ export function ReaderDictionarySheet(props: {
                     <SearchAllButton text={lookup().text} onSearchAll={searchAll} />
                   </>
                 )}
+              </Show>
+              <Show when={(lookup().wordBreakdowns?.length ?? 0) > 0}>
+                <section
+                  class="reader-dictionary__breakdown"
+                  aria-label="Значения отдельных слов"
+                  data-testid="reader-dictionary-breakdown"
+                >
+                  <h3 class="reader-dictionary__own-title">По словам</h3>
+                  <For each={lookup().wordBreakdowns ?? []}>
+                    {(part) => (
+                      <div class="reader-dictionary__breakdown-item">
+                        <strong class="reader-dictionary__own-term">{part.word}</strong>
+                        <Show
+                          when={part.identities.length > 0 && props.core}
+                          fallback={
+                            <Show when={part.groups[0]}>
+                              {(first) => (
+                                <button
+                                  type="button"
+                                  class="reader-dictionary__result"
+                                  onClick={() => openGroup(first())}
+                                >
+                                  <span class="reader-dictionary__result-title">
+                                    {first().title}
+                                  </span>
+                                </button>
+                              )}
+                            </Show>
+                          }
+                        >
+                          {(core) => (
+                            <CoreIdentityMatches
+                              hits={part.identities.slice(0, 1) as readonly CoreIdentityHit[]}
+                              query={part.matched}
+                              groups={part.groups}
+                              core={core() as MedicalCore}
+                              onContentChanged={props.onContentChanged}
+                            />
+                          )}
+                        </Show>
+                      </div>
+                    )}
+                  </For>
+                </section>
               </Show>
             </>
           )}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  cachedMedicationCatalogRanking,
   medicationCatalogMatchScore,
   rankMedicationCatalog,
   rankMedicationCatalogSliced,
@@ -53,6 +54,17 @@ describe('rankMedicationCatalog', () => {
     ]);
     request.abort();
     expect(await rankMedicationCatalogSliced(products, 'Парацетамол', request.signal)).toEqual([]);
+  });
+
+  it('reuses completed rankings only for the same catalog snapshot and query', async () => {
+    const products = [product('Парацетамол', 'парацетамол')];
+    const query = 'Парацетамол';
+    const signal = new AbortController().signal;
+    const ranked = await rankMedicationCatalogSliced(products, query, signal);
+    expect(cachedMedicationCatalogRanking(products, query)).toBe(ranked);
+    expect(await rankMedicationCatalogSliced(products, query, signal)).toBe(ranked);
+    expect(cachedMedicationCatalogRanking([...products], query)).toBeUndefined();
+    expect(cachedMedicationCatalogRanking(products, 'Ибупрофен')).toBeUndefined();
   });
 
   it('keeps the original order when the query is empty', () => {

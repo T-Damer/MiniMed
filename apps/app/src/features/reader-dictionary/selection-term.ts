@@ -24,7 +24,43 @@ export const MAX_SELECTION_CHARACTERS = 80;
 export const MAX_LOOKUP_QUERIES = 8;
 const MIN_SELECTION_LETTERS = 2;
 const MIN_STEM_LENGTH = 3;
-const FORMS_PER_WORD = 5;
+const FORMS_PER_WORD = 6;
+
+const RUSSIAN_ADJECTIVE_END_RE =
+  /(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ых|их|ым|им|ого|его|ому|ему|ыми|ими|ую|юю)$/u;
+
+/** True when a single Cyrillic word has a Russian adjective inflection ending. */
+export function looksLikeRussianAdjective(word: string): boolean {
+  const folded = foldWord(word);
+  return /^[а-я]{5,}$/u.test(folded) && RUSSIAN_ADJECTIVE_END_RE.test(folded);
+}
+
+/**
+ * Generates common Russian unstressed-vowel spelling repairs (e.g. «рицепрокный» → «реципрокный»)
+ * when a word is misspelled with `е↔и` or `о↔а` substitutions.
+ */
+export function vowelTypoVariants(word: string): readonly string[] {
+  const folded = foldWord(word);
+  if (!/^[а-я]{6,}$/u.test(folded)) return [];
+  const variants: string[] = [];
+  // Common swap: риц↔рец, рец↔риц, диц↔дец, пре↔при, при↔пре, симп↔семп, бромк↔бромок
+  const pairs: readonly (readonly [RegExp, string])[] = [
+    [/^рице/u, 'реци'],
+    [/^рици/u, 'реци'],
+    [/^реце/u, 'реци'],
+    [/^при(?=[а-я]{4,})/u, 'пре'],
+    [/^пре(?=[а-я]{4,})/u, 'при'],
+    [/бромкр/u, 'бромокр'],
+    [/зулпент/u, 'зуклопент'],
+  ];
+  for (const [pattern, replacement] of pairs) {
+    if (pattern.test(folded)) {
+      const candidate = folded.replace(pattern, replacement);
+      if (candidate !== folded && !variants.includes(candidate)) variants.push(candidate);
+    }
+  }
+  return variants;
+}
 
 const EDGE_PUNCTUATION =
   /^[\s"'«»“”„‘’()[\]{}<>.,;:!?…–—\-/\\|*•·]+|[\s"'«»“”„‘’()[\]{}<>.,;:!?…–—\-/\\|*•·]+$/gu;
@@ -162,7 +198,12 @@ export function selectionLookupQueries(raw: string): readonly string[] {
   const words = text.split(' ');
   const queries: string[] = [text];
   if (words.length === 1) {
-    queries.push(...nominativeForms(text));
+    const norms = nominativeForms(text);
+    queries.push(...norms);
+    for (const v of vowelTypoVariants(text)) queries.push(v);
+    for (const n of norms.slice(0, 2)) {
+      for (const v of vowelTypoVariants(n)) queries.push(v);
+    }
     return unique(queries).slice(0, MAX_LOOKUP_QUERIES);
   }
   const whole = phraseForms(words);
@@ -182,6 +223,13 @@ export function selectionLookupQueries(raw: string): readonly string[] {
 
 export type SelectionSearch = (query: string) => Promise<Result<SearchResponse, LocalMedError>>;
 
+export interface SelectionWordBreakdown {
+  readonly word: string;
+  readonly matched: string;
+  readonly identities: readonly CoreIdentityHit[];
+  readonly groups: readonly SearchResultGroup[];
+}
+
 export interface SelectionLookup {
   /** The cleaned selection. */
   readonly text: string;
@@ -190,8 +238,14 @@ export interface SelectionLookup {
   readonly identities: readonly CoreIdentityHit[];
   /** Documents found for the selection as typed (or the first query that found any). */
   readonly groups: readonly SearchResultGroup[];
+  /** Corpus documents mentioning the term when no exact title match exists. */
+  readonly mentionGroups?: readonly SearchResultGroup[];
   /** Set when the core corrected a misspelt word of the query that produced `groups`. */
   readonly correction?: QueryCorrection;
+  /** Optional contextual phrase (e.g. adjective + adjacent noun) when resolved in context. */
+  readonly contextPhrase?: string;
+  /** Individual word definitions when a multi-word phrase was selected. */
+  readonly wordBreakdowns?: readonly SelectionWordBreakdown[];
 }
 
 /** An entry of an installed or known dictionary that has text of its own (not a bare name). */
@@ -233,15 +287,30 @@ export function titleNamesWords(title: string, selection: string): boolean {
 export async function resolveSelectionTerm(
   raw: string,
   search: SelectionSearch,
+  options?: { readonly contextPhrase?: string | undefined },
 ): Promise<SelectionLookup | undefined> {
   const text = cleanSelection(raw);
   if (!text) return undefined;
+  const contextClean = options?.contextPhrase ? cleanSelection(options.contextPhrase) : undefined;
+  const useContext = Boolean(
+    contextClean &&
+      contextClean.toLocaleLowerCase('ru-RU') !== text.toLocaleLowerCase('ru-RU') &&
+      text.split(' ').length === 1 &&
+      looksLikeRussianAdjective(text),
+  );
+  const queries = unique([
+    ...(useContext && contextClean
+      ? [contextClean, ...selectionLookupQueries(contextClean).slice(0, 2)]
+      : []),
+    ...selectionLookupQueries(text),
+  ]).slice(0, MAX_LOOKUP_QUERIES);
+
   let named: SelectionLookup | undefined;
   let fallback: SearchResponse | undefined;
   let fallbackQuery = text;
   let lastError: LocalMedError | undefined;
   let answered = false;
-  for (const query of selectionLookupQueries(text)) {
+  for (const query of queries) {
     const result = await search(query);
     if (!result.ok) {
       lastError = result.error;
@@ -256,8 +325,16 @@ export async function resolveSelectionTerm(
         identities,
         groups: result.value.groups,
         ...(result.value.queryCorrection ? { correction: result.value.queryCorrection } : {}),
+        ...(useContext &&
+        contextClean &&
+        query.toLocaleLowerCase('ru-RU') === contextClean.toLocaleLowerCase('ru-RU')
+          ? { contextPhrase: contextClean }
+          : {}),
       };
-      if (hasDefinition(identities)) return found;
+      if (hasDefinition(identities)) {
+        named = found;
+        break;
+      }
       named ??= found;
       continue;
     }
@@ -266,11 +343,39 @@ export async function resolveSelectionTerm(
       fallbackQuery = query;
     }
   }
-  if (named) return named;
+
+  // For multi-word phrases (2–4 meaningful words), resolve individual constituent words separately
+  // so the user can inspect each word's meaning even when the full phrase is composite.
+  const words = text.split(' ').filter((w) => w.length >= MIN_STEM_LENGTH + 1);
+  const wordBreakdowns: SelectionWordBreakdown[] = [];
+  if (words.length >= 2 && words.length <= 4) {
+    for (const word of words) {
+      const singleQueries = selectionLookupQueries(word).slice(0, 2);
+      for (const q of singleQueries) {
+        const res = await search(q);
+        if (!res.ok) continue;
+        const hits = res.value.identities ?? [];
+        const groups = res.value.groups.slice(0, 3);
+        if (hits.length > 0 || groups.length > 0) {
+          wordBreakdowns.push({
+            word,
+            matched: q,
+            identities: hits,
+            groups,
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  if (named) {
+    return wordBreakdowns.length > 0 ? { ...named, wordBreakdowns } : named;
+  }
   if (!answered && lastError) throw new Error(lastError.message);
   // The words the documents must carry in their titles: the selection, or what the core corrected it to.
   const titleWords = fallback?.queryCorrection ? fallback.queryCorrection.correctedQuery : text;
-  const names = [titleWords];
+  const names = [titleWords, ...selectionLookupQueries(text).slice(1, 3)];
   for (const match of fallback?.diagnostics.aliasMatches ?? []) {
     const [alias, canonical] = match.split(' → ');
     if (canonical && alias?.toLowerCase() === text.toLowerCase()) names.push(canonical);
@@ -278,11 +383,18 @@ export async function resolveSelectionTerm(
   const groups = (fallback?.groups ?? []).filter((group) =>
     names.some((name) => titleNamesWords(group.title, name)),
   );
+  const mentionGroups =
+    groups.length === 0 && (fallback?.groups.length ?? 0) > 0
+      ? (fallback?.groups ?? []).slice(0, 5)
+      : undefined;
   return {
     text,
     matched: fallbackQuery === text || groups.length === 0 ? text : fallbackQuery,
     identities: [],
     groups,
+    ...(mentionGroups ? { mentionGroups } : {}),
     ...(fallback?.queryCorrection ? { correction: fallback.queryCorrection } : {}),
+    ...(useContext && contextClean ? { contextPhrase: contextClean } : {}),
+    ...(wordBreakdowns.length > 0 ? { wordBreakdowns } : {}),
   };
 }

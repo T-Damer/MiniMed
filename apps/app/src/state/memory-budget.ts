@@ -174,11 +174,21 @@ export function memoryPolicyForTier(tier: MemoryTier, env: MemoryEnvironment = {
         eagerWarmModules: false,
       };
     case 'standard': {
-      const highRamDesktop =
-        !env.isMobileLike &&
-        (env.deviceMemoryGb === undefined ||
-          !Number.isFinite(env.deviceMemoryGb) ||
-          env.deviceMemoryGb >= 6);
+      const deviceGb =
+        env.deviceMemoryGb !== undefined && Number.isFinite(env.deviceMemoryGb)
+          ? env.deviceMemoryGb
+          : undefined;
+      const highRamDesktop = !env.isMobileLike && (deviceGb === undefined || deviceGb >= 6);
+      const maxOpenDeferredStores =
+        deviceGb !== undefined && deviceGb >= 8
+          ? 8
+          : deviceGb !== undefined && deviceGb >= 6
+            ? 6
+            : highRamDesktop
+              ? 8
+              : 4;
+      const deferredIdleCloseMs =
+        maxOpenDeferredStores >= 8 ? 90_000 : maxOpenDeferredStores >= 6 ? 60_000 : 45_000;
       return {
         tier: 'standard',
         totalBudgetBytes: 512 * MIB,
@@ -186,8 +196,8 @@ export function memoryPolicyForTier(tier: MemoryTier, env: MemoryEnvironment = {
         shelfCacheBudgetKiB: 96 * KIB,
         shelfCacheMinKiB: 128,
         shelfHibernateAfterMs: 60_000,
-        maxOpenDeferredStores: 4,
-        deferredIdleCloseMs: 45_000,
+        maxOpenDeferredStores,
+        deferredIdleCloseMs,
         eagerWarmModules: highRamDesktop,
       };
     }

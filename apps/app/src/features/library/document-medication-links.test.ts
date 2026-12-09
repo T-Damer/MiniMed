@@ -804,3 +804,38 @@ describe('cells of a table held cell by cell', () => {
     ]);
   });
 });
+
+it('keeps a flattened full-page extraction block as prose rather than a scan table', () => {
+  const text = 'Текст инструкции без разделителей столбцов. '.repeat(16).trim();
+  expect(parseDocumentText(text, [{ kind: 'table_candidate', bbox: [85, 56, 555, 718] }])).toEqual([
+    { kind: 'paragraph', text },
+  ]);
+});
+
+it('retains empty scan-table cells and GFM line breaks inside cells', () => {
+  expect(parseDocumentText('A |  | C', [{ kind: 'table_candidate' }])[0]).toMatchObject({
+    kind: 'cell',
+    cells: ['A', '', 'C'],
+  });
+  const table = parseDocumentText('| A | B |\n| --- | --- |\n| One<br>Two | |')[0];
+  expect(table).toMatchObject({
+    kind: 'table',
+    table: {
+      rows: [
+        { cells: [{ text: 'A' }, { text: 'B' }] },
+        { cells: [{ text: 'One\nTwo' }, { text: '' }] },
+      ],
+    },
+  });
+});
+
+it('links ambiguous acronym aliases only in uppercase', () => {
+  const matcher = createDocumentLinkMatcher([
+    { phrase: 'ваш', documentId: 'vas', kind: 'document' },
+  ]);
+  expect(matcher.segment('Ваш врач')).toEqual([{ kind: 'text', value: 'Ваш врач' }]);
+  expect(matcher.segment('шкала ВАШ')).toMatchObject([
+    { kind: 'text', value: 'шкала ' },
+    { kind: 'link', value: 'ВАШ' },
+  ]);
+});

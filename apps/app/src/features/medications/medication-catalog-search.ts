@@ -7,6 +7,7 @@ import {
   tokenizeNormalizedSurfaceText,
 } from '@localmed/search-lexical';
 
+import { compareDoseStrengths } from '@/features/medications/dose-strength';
 import type { MedicationProduct } from '@/features/medications/medication-record';
 
 export function medicationSearchText(product: MedicationProduct): string {
@@ -185,7 +186,11 @@ function* medicationCatalogRanking(
     .sort(
       (left, right) =>
         right.score - left.score ||
-        nameCollator.compare(left.product.tradeName, right.product.tradeName),
+        nameCollator.compare(left.product.tradeName, right.product.tradeName) ||
+        compareDoseStrengths(
+          left.product.presentations[0]?.strength ?? null,
+          right.product.presentations[0]?.strength ?? null,
+        ),
     )
     .map((entry) => entry.product);
 }
@@ -200,12 +205,30 @@ export function rankMedicationCatalog(
   return step.value;
 }
 
+// Keep one completed search for each live immutable catalog revision. Reopening a product
+// preserves the current ranked view without rebuilding the entire catalog or reranking it.
+const lastRanking = new WeakMap<
+  readonly MedicationProduct[],
+  { query: string; matches: readonly MedicationProduct[] }
+>();
+
+export function cachedMedicationCatalogRanking(
+  products: readonly MedicationProduct[],
+  query: string,
+): readonly MedicationProduct[] | undefined {
+  if (!query.trim()) return products;
+  const cached = lastRanking.get(products);
+  return cached?.query === query ? cached.matches : undefined;
+}
+
 export async function rankMedicationCatalogSliced(
   products: readonly MedicationProduct[],
   query: string,
   signal: AbortSignal,
 ): Promise<readonly MedicationProduct[]> {
   if (signal.aborted) return [];
+  const cached = cachedMedicationCatalogRanking(products, query);
+  if (cached) return cached;
   const ranking = medicationCatalogRanking(products, query);
   const slice = createTimeSlicer();
   let step = ranking.next();
@@ -215,5 +238,6 @@ export async function rankMedicationCatalogSliced(
     if (signal.aborted) return [];
     step = ranking.next();
   }
+  lastRanking.set(products, { query, matches: step.value });
   return step.value;
 }

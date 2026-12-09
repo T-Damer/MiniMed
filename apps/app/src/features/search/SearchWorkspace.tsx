@@ -15,6 +15,7 @@ import type {
   SearchResultGroup,
   SearchSuggestion,
 } from '@localmed/contracts';
+import { exactMedicationPrimary, sharesMedicationSubstance } from '@localmed/core';
 import { classifyMedicalQueryIntent } from '@localmed/search-lexical';
 import {
   batch,
@@ -63,7 +64,6 @@ import { InteractionSuggestionCard } from '@/features/drug-interactions/Interact
 import { parseInteractionQuery } from '@/features/drug-interactions/interaction-query';
 import { isIcd11DocumentId } from '@/features/icd11/icd11-document';
 import { DocumentLibrary } from '@/features/library/DocumentLibrary';
-import { displayDocumentTitle } from '@/features/library/document-display';
 import {
   createDocumentLinkMatcher,
   type DocumentLinkMatcher,
@@ -108,9 +108,12 @@ import {
   splitResultSections,
 } from '@/features/search/condition-clusters';
 import { DrugClassCard } from '@/features/search/DrugClassCard';
+import { DrugClassSafetyCard } from '@/features/search/DrugClassSafetyCard';
 import { DrugSituationCard } from '@/features/search/DrugSituationCard';
 import { readDiscoveryClinicalTitles } from '@/features/search/discovery-clinical-titles';
+import { parseDrugClassSafetyQuery } from '@/features/search/drug-class-safety-query';
 import { parseDrugSituationQuery } from '@/features/search/drug-situation-query';
+import { icdParentCode, searchTitleForDocument } from '@/features/search/icd-result-title';
 import {
   extractKrAspectBrief,
   type KrAspectBriefSnippet,
@@ -821,16 +824,45 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       ? target
       : id;
   };
+  const primaryMedication = createMemo(() => {
+    const documents = contextDocumentsById();
+    const matched = new Map(
+      response()?.matchedDocuments?.map((document) => [document.id, document]),
+    );
+    const first = firstTitles();
+    const words = searchableQuery(query());
+    const candidates = [
+      ...(response()?.groups.flatMap((group) => {
+        const document = documents.get(group.documentId) ?? matched.get(group.documentId);
+        return document ? [document] : [];
+      }) ?? []),
+      ...(first?.query === words &&
+      first.scope === props.scope &&
+      first.specialty === props.specialty
+        ? first.documents
+        : []),
+    ];
+    return exactMedicationPrimary(words, candidates);
+  });
   const retainedTitles = createMemo(() => {
     const first = firstTitles();
-    return first?.query === titleQuery() &&
+    const retained =
+      first?.query === titleQuery() &&
       first.query === searchableQuery(query()) &&
       first.scope === props.scope &&
       first.specialty === props.specialty
-      ? Array.from(
-          new Map(first.documents.map((doc) => [resultIdentity(doc.id, doc), doc])).values(),
-        )
-      : [];
+        ? Array.from(
+            new Map(first.documents.map((doc) => [resultIdentity(doc.id, doc), doc])).values(),
+          )
+        : [];
+    const primary = primaryMedication();
+    if (!primary) return retained;
+    const summary =
+      contextDocumentsById().get(primary.id) ?? retained.find((doc) => doc.id === primary.id);
+    const others = retained.filter(
+      (document) => document.id !== primary.id && !sharesMedicationSubstance(document, primary),
+    );
+    return summary ? [summary, ...others] : others;
   });
   createEffect(() => {
     if (retainedTitles().length > 0) return;
@@ -894,9 +926,21 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     inferredQueryProfiles().length > 0 ? inferredQueryProfiles() : specialtyProfiles(),
   );
   const visibleGroups = createMemo(() => {
-    const rawGroups = response()?.groups ?? [];
-    const module = editions();
     const documents = contextDocumentsById();
+    const matched = new Map(
+      response()?.matchedDocuments?.map((document) => [document.id, document]),
+    );
+    const primary = primaryMedication();
+    const rawGroups = (response()?.groups ?? []).filter((group) => {
+      const document = documents.get(group.documentId) ?? matched.get(group.documentId);
+      return (
+        !primary ||
+        group.documentId === primary.id ||
+        !document ||
+        !sharesMedicationSubstance(document, primary)
+      );
+    });
+    const module = editions();
     const deduped = !module
       ? rawGroups
       : module.withoutOlderEditions(rawGroups, (group) => {
@@ -1074,7 +1118,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const found = () => titleResults().get(resultIdentity(document.id, document));
     const group = (): SearchResultGroup => ({
       documentId: document.id,
-      title: displayDocumentTitle(document),
+      title: icdParentCode(document)
+        ? (found()?.title ?? searchTitleForDocument(document))
+        : searchTitleForDocument(document),
       documentKind: searchResultDocumentKind(document),
       documentType: searchResultDocumentType(document),
       ...(document.metadata?.['contentMode'] === 'module-pointer'
@@ -1270,14 +1316,17 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     if (searchableQuery(shown.analysis.originalQuery) !== words) return [];
     const documents = contextDocuments();
     if (documents.length === 0) return [];
+    const primary = primaryMedication();
     return titleMatchesBeyondResults(
-      titleHits().slice(0, TITLE_MATCH_LIMIT),
-      displayDocumentTitle,
+      titleHits()
+        .filter((document) => !primary || !sharesMedicationSubstance(document, primary))
+        .slice(0, TITLE_MATCH_LIMIT),
+      searchTitleForDocument,
       [
         ...shown.groups,
         ...retainedTitles().map((document) => ({
           documentId: document.id,
-          title: displayDocumentTitle(document),
+          title: searchTitleForDocument(document),
         })),
       ],
     );
@@ -1316,7 +1365,18 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   const visibleIdentities = createMemo(() =>
     (response()?.identities ?? []).filter((hit) => {
       const target = hit.target;
+      const primary = primaryMedication();
+      if (
+        primary &&
+        target.type === 'definition' &&
+        hit.name.toLocaleLowerCase('ru').trim() ===
+          searchableQuery(query()).toLocaleLowerCase('ru').trim()
+      )
+        return false;
       if (target.type !== 'document') return true;
+      const targetDocument = contextDocumentsById().get(target.documentId);
+      if (primary && targetDocument && sharesMedicationSubstance(targetDocument, primary))
+        return false;
       if (
         retainedTitles().some(
           (doc) =>
@@ -3083,6 +3143,14 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             <Show
               when={(() => {
                 if (props.scope === 'personal') return undefined;
+                return parseDrugClassSafetyQuery(query()) ?? undefined;
+              })()}
+            >
+              {(safetyQuery) => <DrugClassSafetyCard query={safetyQuery()} />}
+            </Show>
+            <Show
+              when={(() => {
+                if (props.scope === 'personal') return undefined;
                 const matchedQuery = drugSituationQuery();
                 const loadedIndex = doseIndex();
                 return matchedQuery && loadedIndex
@@ -3098,6 +3166,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                 />
               )}
             </Show>
+            <Show when={props.scope !== 'personal'}>{drugClassCard()}</Show>
             <Show when={retainedTitles().length > 0}>
               <div class="search-results-slot__titles" data-testid="search-instant-titles">
                 <ListGroup class="search-results-section">
@@ -3187,7 +3256,6 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                   </Show>
 
                   <Show when={props.scope !== 'personal'}>
-                    <Show when={!identitiesLate()}>{drugClassCard()}</Show>
                     <Show when={!identitiesLate()}>{identityCard()}</Show>
                     <div class="results-list">
                       <Show
@@ -3217,7 +3285,6 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                             </Show>
                             <Show when={identitiesLate()}>
                               {rewriteNote()}
-                              {drugClassCard()}
                               {identityCard()}
                             </Show>
                             <Show when={resultSections().added.length > 0}>
