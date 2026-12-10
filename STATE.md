@@ -190,7 +190,7 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
-- 2026-12-10 · 0.6.173: signed Android prerelease published from `89811cf56`, versionCode 189, `android-latest` updated and SHA-256 verified; check, typecheck, test and Android build passed. Physical installation pending: ADB sees no connected device.
+- 2026-12-10 · 0.6.173: signed Android prerelease published from `89811cf56`, versionCode 189, `android-latest` updated and SHA-256 verified; check, typecheck, test and Android build passed. Installed over 0.6.172 on Xiaomi 14 via ADB; verified versionName 0.6.173 and versionCode 189.
 
 - 2026-12-10 · Post-0.6.172 follow-up: BottomNav swaps multitasking for active «Настройки» on Settings and hides it when «Вкладки документов» is off; Search Home Settings moved inside «?» popover; added onboarding notification permission step with platform instructions; clicking inline КР search briefs opens `<KrScheme>` directly on the matching stage + stabilized reader anchor jump with `jumpReaderTo`; fixed Medications catalog empty-cache / reconnect loop when packages are already installed; added «Карточки препаратов» to Home «Все инструменты» modal and search.
 
