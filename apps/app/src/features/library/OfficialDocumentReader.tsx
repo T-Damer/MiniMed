@@ -266,8 +266,8 @@ interface OfficialDocumentReaderProps {
    * A tap on its name opens that trade name's own card.
    */
   readonly substanceInstructionProduct?: MedicationProduct;
-  /** The substance card is still looking up the instruction it will read. */
-  readonly substanceInstructionPending?: boolean;
+  /** The source body is still being resolved; any early summary or brief is not the final text. */
+  readonly sourceDocumentPending?: boolean;
   /** The substance card (ЕСКЛП) the trade name belongs to; `document` is the instruction while it is open. */
   readonly medicationSource?: MedicalDocument;
   /** Trade name opened from search («Торендо») to highlight on the canonical INN card («Рисперидон»). */
@@ -915,7 +915,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   const sectionsPending = createMemo(
     () => mountedSectionCount() > 0 && mountedSectionCount() < orderedSections().length,
   );
-  const sourceTextPending = () => Boolean(props.substanceInstructionPending) || fullTextPending();
+  const sourceTextPending = () => Boolean(props.sourceDocumentPending) || fullTextPending();
   const textPending = () => sectionsPending() || sourceTextPending();
   // Text is the foreground task. Expensive per-chunk links and graphics can follow once the
   // source is mounted; let the person read rather than compete for the same idle callbacks.
@@ -1877,28 +1877,34 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
       }
       bodyPrefix={
         <Show when={props.document && !props.openError && (textPending() || !graphicsReady())}>
-          <progress
-            class="document-page__loading-progress"
-            aria-label={
-              textPending()
-                ? 'Загрузка текста документа'
-                : 'Подготовка таблиц, ссылок и иллюстраций'
-            }
-            value={
-              sourceTextPending()
-                ? undefined
-                : mountedSectionCount() +
+          <Show
+            when={sourceTextPending()}
+            fallback={
+              <progress
+                class="document-page__loading-progress"
+                aria-label={
+                  textPending()
+                    ? 'Загрузка текста документа'
+                    : 'Подготовка таблиц, ссылок и иллюстраций'
+                }
+                value={
+                  mountedSectionCount() +
                   (graphicsReady() ? 3 : linksReady() ? 2 : tablesReady() ? 1 : 0)
+                }
+                max={orderedSections().length + 3}
+              />
             }
-            max={orderedSections().length + 3}
-          />
+          >
+            <progress
+              class="document-page__loading-progress"
+              aria-label="Загрузка текста документа"
+            />
+          </Show>
         </Show>
       }
       showLayout={Boolean(props.document) && !props.openError}
       outlineEnabled={
-        !props.document ||
-        Boolean(props.substanceInstructionPending) ||
-        orderedSections().length > 1
+        !props.document || Boolean(props.sourceDocumentPending) || orderedSections().length > 1
       }
       pages={pageModel}
       loadingBody={
@@ -1928,9 +1934,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
       }
       outlineNav={
         <Show
-          when={
-            props.document && !(props.substanceInstructionPending && orderedSections().length === 0)
-          }
+          when={props.document && !(props.sourceDocumentPending && orderedSections().length === 0)}
           fallback={
             <Show when={!props.openError && !props.modulePointer}>
               <PageSkeletonOutline />
@@ -2822,7 +2826,11 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                 <Show when={textPending()}>
                   <SkeletonLines
                     class="document-overlay-paper__pending"
-                    label="Загружаем остальные разделы"
+                    label={
+                      sourceTextPending()
+                        ? 'Загружаем текст документа'
+                        : 'Загружаем остальные разделы'
+                    }
                     lines={3}
                   />
                 </Show>

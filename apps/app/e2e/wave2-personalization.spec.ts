@@ -150,3 +150,31 @@ test.describe('Wave 2 UX personalization and hub consolidation', () => {
     expect(navCenterDelta).toBeLessThanOrEqual(1.5);
   });
 });
+
+test('home medication sheet opens table and study cards directly, and names the skin tool consistently', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountBuiltApp(page, {
+    skipLargeCompanionPacks: true,
+    localStorage: {
+      'minimed.app-preferences.v1': JSON.stringify({ experimentalModulesEnabled: true }),
+    },
+  });
+  await waitForSearchReady(page);
+  const medications = page.getByTestId('home-hub-medications');
+  await expect(medications.getByTitle('7 инструментов')).toHaveText('7');
+  for (const [item, label] of [
+    ['table', 'Таблица'],
+    ['flashcards', 'Карточки'],
+  ] as const) {
+    await medications.click();
+    await page.getByTestId(`home-hub-sheet-item-${item}`).click();
+    await expect(page).toHaveURL(new RegExp(`/medications/${item}$`));
+    await expect(page.getByRole('radio', { name: label, exact: true })).toBeChecked();
+    await page.getByRole('button', { name: 'Назад', exact: true }).click();
+    await expect(medications).toBeVisible();
+  }
+  await page.getByTestId('home-hub-analog').click();
+  await expect(page.getByTestId('home-hub-sheet-item-skin-photo')).toContainText('Кожа по фото');
+});

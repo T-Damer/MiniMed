@@ -11,6 +11,15 @@ This file records what exists now, its trust boundaries and the ordered next wor
 append dated measurements to `docs/state/` or `docs/research/`, and link them from here. The target
 architecture and acceptance gates live in [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md).
 
+**Unreleased — medication shortcuts and pending reader body (2026-12-10).** The home
+«Препараты» sheet opens «Таблица» and study «Карточки» directly; the photo tool is named
+«Кожа по фото» consistently. The medication catalog uses a persistent thin top progress line
+instead of a header action, with the count spinner retained. A reader showing an early registry
+card or brief tracks pending source lookup and trade-name instruction reads, keeps the visible
+card, and shows top progress and trailing skeleton until source text arrives; the instruction
+lookup precedes supplemental material. Indeterminate progress omits the HTML value attribute
+(instead of assigning an invalid `undefined` DOM value). No change to source claims or corpus formats.
+
 **0.6.174 — spelling correction parity (2026-12-10).** Accepted corrections run a complete
 lookup of the corrected words, including ATC classes, drug-name ranking, identity deduplication and
 title matches. A provisional corrected name pass never controls the final result set or ordering;

@@ -350,15 +350,11 @@ async function loadProducts(
   };
 }
 
-function CatalogLoadingMark(props: {
-  readonly loading: boolean;
-  readonly small?: boolean;
-}): JSX.Element {
+function CatalogLoadingMark(props: { readonly loading: boolean }): JSX.Element {
   return (
     <span
       class="medication-loading-mark"
       classList={{
-        'medication-loading-mark--small': props.small === true,
         'medication-loading-mark--pending': props.loading,
       }}
       role="status"
@@ -670,7 +666,6 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
               }
             : undefined
         }
-        actions={<CatalogLoadingMark loading={catalogPending()} />}
         description="Справочник препаратов и инструкций."
         help={
           mode() === 'atc' ? (
@@ -682,6 +677,12 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
         }
         helpTitle="Группы АТХ"
       />
+      <Show when={catalogPending()}>
+        <progress
+          class="medication-page__loading-progress"
+          aria-label="Загрузка каталога препаратов"
+        />
+      </Show>
       <div class="medication-view-switch">
         <SegmentedControl<CatalogViewMode>
           label="Вид каталога препаратов"
@@ -722,7 +723,7 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
             <Show when={!needsDownload()}>
               <span class="medication-catalog-count">
                 <CountBadge value={visibleProducts().length} />
-                <CatalogLoadingMark loading={catalogPending()} small />
+                <CatalogLoadingMark loading={catalogPending()} />
               </span>
             </Show>
           </div>

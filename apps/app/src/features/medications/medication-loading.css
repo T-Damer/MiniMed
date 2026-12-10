@@ -1,17 +1,24 @@
 .medication-loading-mark {
   display: inline-block;
   flex: 0 0 auto;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
-  border: 2px solid transparent;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border: 1.5px solid transparent;
   border-radius: 50%;
   visibility: hidden;
 }
 
-.medication-loading-mark--small {
-  inline-size: 0.75rem;
-  block-size: 0.75rem;
-  border-width: 1.5px;
+/* Keep loading visible through scrolling and view switches, without occupying a header action. */
+.medication-page__loading-progress {
+  position: fixed;
+  z-index: var(--z-scroll-top);
+  inset-block-start: var(--safe-top, 0px);
+  inset-inline: 0;
+  width: 100%;
+  height: 0.1875rem;
+  border: 0;
+  accent-color: var(--theme-accent);
+  pointer-events: none;
 }
 
 .medication-loading-mark--pending {

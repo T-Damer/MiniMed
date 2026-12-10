@@ -9,7 +9,11 @@ import { calculatorSectionPath } from '@/features/calculators/calculator-routing
 import { UNIT_CONVERSION_SCHEMA } from '@/features/calculators/unit-conversion-schema';
 import { DRUG_COMPARISON_TOOL } from '@/features/drug-comparison/drug-comparison-tool';
 import { DRUG_INTERACTION_TOOL } from '@/features/drug-interactions/drug-interaction-tool';
-import { MEDICATION_ATC_HASH } from '@/features/medications/medication-routing';
+import {
+  MEDICATION_ATC_HASH,
+  MEDICATION_FLASHCARDS_HASH,
+  MEDICATION_TABLE_HASH,
+} from '@/features/medications/medication-routing';
 import {
   diariesPath,
   notesFormsPath,
@@ -193,6 +197,21 @@ export function buildHomeHubGroupSheet(
             run: () => options.onSelectSection('medications'),
           },
           {
+            id: 'table',
+            icon: 'text-columns',
+            title: 'Таблица',
+            description: 'Список препаратов в компактной таблице',
+            href: MEDICATION_TABLE_HASH,
+          },
+          {
+            id: 'flashcards',
+            toolId: APP_TOOL_IDS.medicationFlashcards,
+            icon: 'brain',
+            title: 'Карточки',
+            description: 'Карточки для повторения и заучивания',
+            href: MEDICATION_FLASHCARDS_HASH,
+          },
+          {
             id: 'prescription',
             toolId: PRESCRIPTION_TOOL.id,
             icon: 'prescription',
@@ -253,7 +272,7 @@ export function buildHomeHubGroupSheet(
                   id: 'skin-photo',
                   toolId: SKIN_PHOTO_TOOL.id,
                   icon: 'camera' as const,
-                  title: 'Анализ по фото',
+                  title: SKIN_PHOTO_TOOL.title,
                   description: 'Оценка снимков кожи на устройстве',
                   href: SKIN_PHOTO_TOOL.href,
                 },
@@ -350,7 +369,7 @@ export function SearchHomeHub(props: {
   const analogCount = () => (experimentalModulesEnabled() ? 3 : 2);
   const analogDesc = () =>
     experimentalModulesEnabled()
-      ? 'Диктофон приёма · ЭКГ по фото · Анализ по фото'
+      ? 'Диктофон приёма · ЭКГ по фото · Кожа по фото'
       : 'Диктофон приёма · ЭКГ по фото';
 
   const renderCard = (cardId: HomeHubCardId): JSX.Element => {
@@ -472,9 +491,9 @@ export function SearchHomeHub(props: {
               </span>
             </span>
             <span class="search-home-hub__title">Препараты</span>
-            <HubCount count={5} forms={['инструмент', 'инструмента', 'инструментов']} />
+            <HubCount count={7} forms={['инструмент', 'инструмента', 'инструментов']} />
             <span class="search-home-hub__desc">
-              Поиск · Дозы и рецепт · Сравнение · Совместимость · АТХ
+              Поиск · Таблица · Карточки · Рецепт · Сравнение · Совместимость · АТХ
             </span>
           </button>
         );

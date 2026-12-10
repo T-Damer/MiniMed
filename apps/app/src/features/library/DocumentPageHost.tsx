@@ -371,6 +371,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     return shown ? clinicalEditionNotice(shown.id) : null;
   };
   let loadingDocumentId: string | null = null;
+  const [sourceLookupPending, setSourceLookupPending] = createSignal(false);
   let loadedOfficialRequestId: string | null = null;
   /**
    * A target already read during an install or a pointer handoff: the route that opens it
@@ -623,6 +624,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     setInstructionDocument(undefined);
     if (substanceInstruction()?.product.mnnDocumentId !== documentId) {
       substanceInstructionGeneration += 1;
+      setSubstanceInstructionPending(false);
       setSubstanceInstruction(undefined);
     }
 
@@ -647,6 +649,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       ? displayDocumentTitle(handedOver.document)
       : earlyDocumentTitle(documentId);
     batch(() => {
+      setSourceLookupPending(true);
       setOpenError(null);
       setModulePointer(null);
       setModulePointerInstallError(null);
@@ -682,6 +685,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
 
     if (!core) {
       loadingDocumentId = null;
+      setSourceLookupPending(false);
       setOpenError('Локальный поиск ещё не готов.');
       return;
     }
@@ -1317,28 +1321,13 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       }
       showText(result.value);
       loadedOfficialRequestId = documentId;
-      if (result.value.metadata['contentMode'] === 'esklp-mnn') {
+      if (isEsklpSubstanceDocument(result.value)) {
         if (globalThis.document.visibilityState === 'visible') {
           await new Promise<void>((resolve) => {
             requestAnimationFrame(() => window.setTimeout(resolve, 0));
           });
           if (!current()) return;
         }
-        const nextClinicalLinks = selectedMedicationProduct?.mnnDocumentId
-          ? parseClinicalMedicationLinks(listed, selectedMedicationProduct.mnnDocumentId)
-          : [];
-        const supplements = await loadTradeNameSupplements(
-          core,
-          listed,
-          result.value.id,
-          selectedMedicationProduct?.tradeName,
-          selectedMedicationProduct,
-        );
-        if (!current()) return;
-        batch(() => {
-          setClinicalMedicationLinks(nextClinicalLinks);
-          setSupplementalPanels(supplements);
-        });
         if (!selectedMedicationProduct) {
           await loadSubstanceInstruction(core, result.value, listed);
           if (!current()) return;
@@ -1360,6 +1349,23 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
             rememberMedicationProduct(result.value.id, resolved);
           }
         }
+        const nextClinicalLinks = selectedMedicationProduct?.mnnDocumentId
+          ? parseClinicalMedicationLinks(listed, selectedMedicationProduct.mnnDocumentId)
+          : [];
+        const supplements = await loadTradeNameSupplements(
+          core,
+          listed,
+          result.value.id,
+          selectedMedicationProduct?.tradeName,
+          selectedMedicationProduct,
+        );
+        if (!current()) return;
+        batch(() => {
+          setClinicalMedicationLinks(nextClinicalLinks);
+          setSupplementalPanels(supplements);
+        });
+      } else {
+        setSourceLookupPending(false);
       }
       let currentTrail = trail();
       if (currentTrail) {
@@ -1380,6 +1386,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       if (current()) {
         if (document() || modulePointer()) setOpenError(null);
         loadingDocumentId = null;
+        setSourceLookupPending(false);
       }
     }
   };
@@ -1722,6 +1729,16 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     const shown = shownDocument();
     return shown ? tidyScannedDocument(shown) : undefined;
   });
+  // An early registry/summary may already have briefs but not the source body. Include the
+  // original lookup and the trade-name instruction request, not just the final substance read.
+  const readerSourcePending = (): boolean =>
+    (showsInstruction() && !instructionDocument()) ||
+    (!medicationProduct() && substanceInstructionPending() && !substanceInstruction()) ||
+    (sourceLookupPending() &&
+      !shownSubstanceInstruction() &&
+      !instructionDocument() &&
+      !modulePointerInstallError() &&
+      (!modulePointer() || modulePointer()?.state === 'installed'));
   const readerPendingTitle = (): string | undefined =>
     showsInstruction() && !instructionDocument() ? 'Открываем инструкцию' : pendingTitle();
 
@@ -2045,6 +2062,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
       officialLoadGeneration += 1;
       requestedIdentityKey = '';
       loadingDocumentId = null;
+      setSourceLookupPending(false);
       loadedOfficialRequestId = null;
       setDocument(undefined);
       setSupplementalPanels([]);
@@ -2068,6 +2086,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
     }
     officialLoadGeneration += 1;
     loadingDocumentId = null;
+    setSourceLookupPending(false);
     requestedIdentityKey = '';
     setDocument(undefined);
     setSupplementalPanels([]);
@@ -2235,9 +2254,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
                 instructionOfferError={instructionOfferError()}
                 onInstallInstructionModule={() => void installInstructionModule()}
                 supplementalPanels={showsInstructionBody() ? [] : supplementalPanels()}
-                substanceInstructionPending={
-                  !medicationProduct() && substanceInstructionPending() && !substanceInstruction()
-                }
+                sourceDocumentPending={readerSourcePending()}
                 {...(shownSubstanceInstruction()
                   ? {
                       substanceInstructionProduct: (

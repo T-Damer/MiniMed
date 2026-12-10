@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
+  installMedicationGroup,
   installMedicationModule,
   routeInstructionModule,
   routeMedicationModule,
@@ -103,4 +104,92 @@ test('a product without its own text shows another registration’s text with a 
     timeout: 60_000,
   });
   await expect(page.locator('.document-instruction-fallback')).toHaveCount(0);
+});
+
+// While an installed leaflet is still being read, the already-rendered card must not look complete.
+test('a trade-name reader indicates the pending instruction even with an early drug card', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await routeMedicationModule(page);
+  await routeInstructionModule(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      message: unknown,
+      options?: StructuredSerializeOptions | Transferable[],
+    ) {
+      type Call = { method?: string; args?: readonly unknown[] };
+      const request = message as Call & { calls?: readonly Call[] };
+      const calls = request.calls ?? [request];
+      const root = document.documentElement.dataset;
+      const delayCatalog =
+        root.delayCatalog === 'true' &&
+        calls.some(
+          (call) => call.method === 'getDocument' && call.args?.[1] === 'medication-catalog',
+        );
+      const delayInstruction =
+        root.delayInstruction === 'true' &&
+        calls.some(
+          (call) =>
+            (call.method === 'getDocument' || call.method === 'getSectionsByDocument') &&
+            typeof call.args?.[0] === 'string' &&
+            /^drug\.(rf|eaeu)\./.test(call.args[0]),
+        );
+      if (delayCatalog || delayInstruction) {
+        if (delayCatalog) root.catalogRequested = 'true';
+        if (delayInstruction) root.instructionRequested = 'true';
+        const event = delayCatalog ? 'resume-test-catalog' : 'resume-test-instruction';
+        document.addEventListener(event, () => Reflect.apply(post, this, [message, options]), {
+          once: true,
+        });
+        return;
+      }
+      Reflect.apply(post, this, [message, options]);
+    };
+  });
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  await installMedicationGroup(
+    page,
+    'core.catalog.pointer.medication.esklp.mnn.албендазол-062d3e89c1c0b8dd',
+    'esklp.mnn.албендазол',
+  );
+  await page.evaluate(() => {
+    document.documentElement.dataset.delayCatalog = 'true';
+  });
+  await page.goto(`${E2E_ASSET_ORIGIN}/#/modules/documents/medications`);
+  await expect(page.locator('html')).toHaveAttribute('data-catalog-requested', 'true');
+  await expect(
+    page.getByRole('progressbar', { name: 'Загрузка каталога препаратов' }),
+  ).toBeInViewport();
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.delayCatalog;
+    document.dispatchEvent(new Event('resume-test-catalog'));
+  });
+  await page.getByRole('searchbox', { name: 'Поиск по препаратам' }).fill('Вермокс');
+  await page.evaluate(() => {
+    document.documentElement.dataset.delayInstruction = 'true';
+  });
+  await page
+    .locator('.medication-product-card')
+    .filter({ hasText: 'Вермокс' })
+    .first()
+    .click({ timeout: 60_000 });
+  await expect(page.locator('.drug-header__title')).toBeVisible();
+  const instructionTab = page.getByRole('radio', { name: 'Инструкция' });
+  if (!(await instructionTab.isChecked())) await instructionTab.check({ force: true });
+  await expect(page.locator('html')).toHaveAttribute('data-instruction-requested', 'true');
+  const sourceProgress = page.getByRole('progressbar', { name: 'Загрузка текста документа' });
+  await expect(sourceProgress).toBeInViewport({ timeout: 2_000 });
+  await expect(sourceProgress).not.toHaveAttribute('value', /.+/);
+  await expect(page.locator('.document-overlay-paper__pending')).toBeAttached();
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.delayInstruction;
+    document.dispatchEvent(new Event('resume-test-instruction'));
+  });
+  await expect(page.locator('.document-overlay-section__paragraph').first()).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.locator('.document-overlay-paper__pending')).toHaveCount(0);
 });
