@@ -53,6 +53,19 @@ describe('a later answer is added under the results on screen', () => {
     expect(appendRefinedResponse(shown, different).response).toBe(different);
   });
 
+  it('uses the full corrected rank and cards rather than preserving provisional trade names', () => {
+    const queryCorrection = { correctedQuery: 'рисперидон', corrections: [] };
+    const refined = response(['inn', 'trade'], { queryCorrection });
+    for (const shown of [
+      response(['trade'], { partial: true, queryCorrection }),
+      response(['trade'], { partial: true }),
+    ]) {
+      const merged = appendRefinedResponse(shown, refined);
+      expect(merged.response).toBe(refined);
+      expect(merged.appended.size).toBe(0);
+    }
+  });
+
   it('takes the later answer whole when nothing was shown', () => {
     const refined = response(['a', 'b']);
     const { response: merged, appended } = appendRefinedResponse(response([]), refined);

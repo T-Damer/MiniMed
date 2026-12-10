@@ -232,6 +232,26 @@ describe('a trade name typed whole (item 1)', () => {
   });
 });
 
+describe('corrected drug lookups', () => {
+  it.each([
+    ['аспирн', 'аспирин'],
+    ['макролды', 'макролиды'],
+    ['азитромецин', 'азитромицин'],
+    ['амоксицилин', 'амоксициллин'],
+  ])('returns the same named and related documents for %s as for %s', async (typo, correct) => {
+    const core = createCore();
+    const direct = await lookup(correct, { core });
+    const corrected = await lookup(typo, { core });
+    expect(corrected.queryCorrection?.correctedQuery).toBe(correct);
+    expect(corrected.analysis.originalQuery).toBe(typo);
+    expect(corrected.drugClass).toEqual(direct.drugClass);
+    expect(titles(corrected)).toEqual(titles(direct));
+    expect(corrected.groups.map((group) => group.documentId)).toEqual(
+      direct.groups.map((group) => group.documentId),
+    );
+  });
+});
+
 describe('a drug class named whole (item 12)', () => {
   it('returns the class, then its drugs commoner first, then the usual documents', async () => {
     const response = await lookup('макролиды');

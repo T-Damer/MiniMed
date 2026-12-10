@@ -461,7 +461,14 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   // The words of the search now shown: documents whose titles carry them and that the results do
   // not list follow the results (SRCHDRUG1; until 2026-11-13 they were a «По названию» strip above
   // the results that, for a drug, repeated its first results).
-  const [titleQuery, setTitleQuery] = createSignal('');
+  const [typedTitleQuery, setTitleQuery] = createSignal('');
+  const correctedWordsFor = (typed: string): string => {
+    const shown = response();
+    return shown?.analysis.originalQuery === typed
+      ? (shown.queryCorrection?.correctedQuery ?? typed)
+      : typed;
+  };
+  const titleQuery = createMemo(() => correctedWordsFor(typedTitleQuery()));
   // Reuse the page's catalog once it is loaded. Without one, title indexing is deliberately
   // deferred until after the first answer: opening every module must not delay boot or a search.
   createEffect(() => {
@@ -697,6 +704,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   );
   const searchableQuery = (value: string): string =>
     parseCalculatorToolMention(value, installedCalculatorDefinitions()).query;
+  const presentationQuery = createMemo(() => correctedWordsFor(searchableQuery(query())));
   const aspectQuery = createMemo(() => parseClinicalAspectQuery(searchableQuery(query())));
   const explicitCalculator = createMemo(() => {
     const mentioned = installedCalculatorDefinitions().find(
@@ -836,7 +844,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       response()?.matchedDocuments?.map((document) => [document.id, document]),
     );
     const first = firstTitles();
-    const words = searchableQuery(query());
+    const words = presentationQuery();
     const candidates = [
       ...(response()?.groups.flatMap((group) => {
         const document = documents.get(group.documentId) ?? matched.get(group.documentId);
@@ -854,7 +862,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const first = firstTitles();
     const retained =
       first?.query === titleQuery() &&
-      first.query === searchableQuery(query()) &&
+      first.query === presentationQuery() &&
       first.scope === props.scope &&
       first.specialty === props.specialty
         ? Array.from(
@@ -874,7 +882,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     if (retainedTitles().length > 0) return;
     const documents = instantTitles();
     const words = titleQuery();
-    if (documents.length && words === searchableQuery(query())) {
+    if (documents.length && words === presentationQuery()) {
       const substance = documents.find(
         (doc) => doc.id === `esklp.mnn.${words.toLocaleLowerCase('ru')}`,
       );
@@ -886,7 +894,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const first = firstTitles();
     if (
       first &&
-      (first.query !== searchableQuery(query()) ||
+      (first.query !== presentationQuery() ||
         first.scope !== props.scope ||
         first.specialty !== props.specialty)
     ) {
@@ -917,9 +925,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         );
       });
   });
-  const activeQueryTopic = createMemo(
-    () => aspectQuery()?.expandedTopic ?? searchableQuery(query()),
-  );
+  const activeQueryTopic = createMemo(() => aspectQuery()?.expandedTopic ?? presentationQuery());
   const inferredQueryProfiles = createMemo(() => {
     if (props.scope === 'personal' || props.specialty) return [] as readonly string[];
     return inferSpecialtyProfilesFromResults(
@@ -1047,7 +1053,9 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       const initial = clusters.filter((cluster) => !added.has(cluster.lead.documentId));
       const late = clusters.filter((cluster) => added.has(cluster.lead.documentId));
       const shown = response();
-      const words = searchableQuery(shown?.analysis.originalQuery ?? '');
+      const words =
+        shown?.queryCorrection?.correctedQuery ??
+        searchableQuery(shown?.analysis.originalQuery ?? '');
       if (
         !words ||
         (shown?.drugClass && !identitiesLate()) ||
@@ -1070,7 +1078,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       {(referenceCore) => (
         <CoreIdentityMatches
           hits={visibleIdentities()}
-          query={searchableQuery(query())}
+          query={presentationQuery()}
           groups={visibleGroups()}
           core={referenceCore()}
           onContentChanged={
@@ -1340,7 +1348,8 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const words = titleQuery();
     if (!shown || loading() || !words || props.catalogOnly) return [];
     if (props.scope === 'diagnosis' || props.scope === 'personal') return [];
-    if (searchableQuery(shown.analysis.originalQuery) !== words) return [];
+    if (shown.analysis.originalQuery !== searchableQuery(query()) || words !== presentationQuery())
+      return [];
     const documents = contextDocuments();
     if (documents.length === 0) return [];
     const primary = primaryMedication();
@@ -1397,7 +1406,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         primary &&
         target.type === 'definition' &&
         hit.name.toLocaleLowerCase('ru').trim() ===
-          searchableQuery(query()).toLocaleLowerCase('ru').trim()
+          presentationQuery().toLocaleLowerCase('ru').trim()
       )
         return false;
       if (target.type !== 'document') return true;
@@ -2029,6 +2038,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         void readDiscoveryClinicalTitles(queryForCore, isCurrent)
           .then((documents) => {
             if (isCurrent() && documents.length > 0 && retainedTitles().length === 0) {
+              if (presentationQuery() !== trimmed) return;
               setFirstTitles({ query: trimmed, scope, specialty, documents });
               rememberEarlySearch(documents.length);
             }
@@ -2064,7 +2074,10 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       const showEarly = (value: SearchResponse): void => {
         if (quickShown || refreshOfShown || value.groups.length === 0) return;
         const aligned = alignAspectResponse(value, aspect);
-        const ordered = orderQuickAnswer({ ...aligned, partial: true }, trimmed);
+        const ordered = orderQuickAnswer(
+          { ...aligned, partial: true },
+          aligned.queryCorrection?.correctedQuery ?? trimmed,
+        );
         quickShown = ordered;
         batch(() => {
           setIdentitiesLate(false);
@@ -2231,14 +2244,21 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         setPendingResponse(finalResponse);
       } else if (quickShown && response() === quickShown) {
         const quickTopTier = quickShown.groups[0]
-          ? titleRelevanceTier(quickShown.groups[0].title, queryForCore)
+          ? titleRelevanceTier(
+              quickShown.groups[0].title,
+              quickShown.queryCorrection?.correctedQuery ?? queryForCore,
+            )
           : 0;
         const finalTopTier = finalResponse.groups[0]
-          ? titleRelevanceTier(finalResponse.groups[0].title, queryForCore)
+          ? titleRelevanceTier(
+              finalResponse.groups[0].title,
+              finalResponse.queryCorrection?.correctedQuery ?? queryForCore,
+            )
           : 0;
         const shouldReplaceWithBetterLead =
           finalResponse.groups.length > 0 &&
-          (finalTopTier > quickTopTier ||
+          (Boolean(quickShown.queryCorrection || finalResponse.queryCorrection) ||
+            finalTopTier > quickTopTier ||
             (Boolean(aspect) &&
               finalResponse.groups[0]?.documentId !== quickShown.groups[0]?.documentId &&
               finalTopTier >= 2));
@@ -2282,8 +2302,10 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         (trimmed.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) > 1 &&
         !finalResponse.groups.some(
           (group) =>
-            titleNamesWords(group.title, trimmed) ||
-            (aspect ? titleNamesWords(group.title, aspect.expandedTopic) : false),
+            titleNamesWords(
+              group.title,
+              finalResponse.queryCorrection?.correctedQuery ?? trimmed,
+            ) || (aspect ? titleNamesWords(group.title, aspect.expandedTopic) : false),
         )
       ) {
         setSearchProgressText(

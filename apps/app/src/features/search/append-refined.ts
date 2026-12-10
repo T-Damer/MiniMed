@@ -6,7 +6,8 @@ import { titleNamesWords } from '@/features/reader-dictionary/selection-term';
  * A later, fuller answer to the search on screen (the full search after a quick first answer, the
  * search by meaning after the text one) never reshuffles what the reader is looking at (owner
  * 2026-11-16): the groups shown keep their place and their content, and the groups only the later
- * answer found are added under them, in the later answer's order.
+ * answer found are added under them, in the later answer's order. Spelling correction is the
+ * exception: a provisional name guess must not override the complete corrected lookup.
  */
 export interface AppendedResponse {
   readonly response: SearchResponse;
@@ -21,18 +22,14 @@ export function appendRefinedResponse(
 ): AppendedResponse {
   // Nothing was on screen: the later answer is simply the answer.
   if (shown.groups.length === 0) return { response: refined, appended: new Set() };
-  // A provisional spelling answer is not authoritative. Keep only confirmed documents,
-  // and discard it entirely if the full search chose a different interpretation.
-  const corrected = shown.partial && shown.queryCorrection;
-  if (corrected && corrected.correctedQuery !== refined.queryCorrection?.correctedQuery) {
+  // Once spelling is corrected, the unrestricted full lookup owns both membership and rank.
+  // A restricted early name hit must not pin a trade name over the corrected query's INN.
+  if (shown.partial && (shown.queryCorrection || refined.queryCorrection)) {
     return { response: refined, appended: new Set() };
   }
   const identity = (group: SearchResponse['groups'][number]) =>
     group.targetDocumentId ?? group.documentId;
-  const confirmed = new Set(refined.groups.map(identity));
-  const retained = corrected
-    ? shown.groups.filter((group) => confirmed.has(identity(group)))
-    : shown.groups;
+  const retained = shown.groups;
   const present = new Set(retained.map(identity));
   const added = refined.groups.filter((group) => !present.has(identity(group)));
   return {

@@ -11,6 +11,12 @@ This file records what exists now, its trust boundaries and the ordered next wor
 append dated measurements to `docs/state/` or `docs/research/`, and link them from here. The target
 architecture and acceptance gates live in [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md).
 
+**Unreleased — spelling correction parity (2026-12-10).** Accepted corrections run a complete
+lookup of the corrected words, including ATC classes, drug-name ranking, identity deduplication and
+title matches. A provisional corrected name pass never controls the final result set or ordering;
+the typed query remains the input, history and cache identity. Regression fixture: «макролды»
+previously returned one reference instead of the four documents for «макролиды».
+
 The dock keeps its centre when floating controls appear. Download progress uses the same passive mark on Settings and on its Downloads row. The catalog prepares the selected section first, and a search waiting for installed packs resumes on the replacement core. Discovery and full search share target document identities when merging results.
 
 Specialty rows combine the selection checkbox with the clinical icon. Removal is a single floating action for selected installed sections, with confirmation; batch removal preserves drug packages needed by unselected installed sections. The shared scroll-to-top control stays at the bottom right above the navigation in app routes, readers and the patient diary.

@@ -22,7 +22,12 @@ test('a misspelt first letter is corrected in the search box', async ({ page }) 
   ).toBeVisible();
 
   // A tap on the plain text reaches the field and hides the correction for editing.
-  await input.click({ position: { x: 4, y: 4 } });
+  const plainText = await correction
+    .locator('.search-correction__piece[aria-hidden]')
+    .boundingBox();
+  expect(plainText).not.toBeNull();
+  if (!plainText) throw new Error('Unchanged correction text is not visible');
+  await page.mouse.click(plainText.x + plainText.width / 2, plainText.y + plainText.height / 2);
   await expect(correction).toHaveCount(0);
   await expect(input).toHaveValue('оменция');
 
@@ -74,4 +79,31 @@ test('two misspellings find risperidone without a misleading down arrow for one 
       )
       .toBeLessThanOrEqual(2);
   }
+});
+
+// A corrected class must run the complete catalogue lookup, not just the quick name pass.
+test('spelling correction preserves the drug class and its result documents', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+  await waitForSearchEditable(page);
+  const input = page.getByTestId('search-input');
+  const card = page.getByTestId('drug-class-card');
+  const drugIds = () =>
+    page
+      .getByTestId('search-result')
+      .filter({ has: page.getByTestId('atc-match') })
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-document-id')).sort());
+  await input.fill('макролиды');
+  await page.getByTestId('search-submit').click();
+  await expect(card).toContainText('Макролиды', { timeout: 60_000 });
+  await expect(page.getByTestId('atc-match').first()).toBeVisible();
+  const expected = await drugIds();
+  expect(expected.length).toBeGreaterThan(1);
+  await input.fill('макролды');
+  await page.getByTestId('search-submit').click();
+  await expect(page.getByTestId('search-correction')).toBeVisible({ timeout: 60_000 });
+  await expect(card).toContainText('Макролиды', { timeout: 60_000 });
+  await expect.poll(drugIds, { timeout: 60_000 }).toEqual(expected);
+  await expect(input).toHaveValue('макролды');
 });

@@ -1008,14 +1008,15 @@ export class ScopedMedicalCore implements MedicalCore {
       resultDocuments,
       this.scope,
     );
-    const requestedAudience = inferRequestedAudience(request.query);
+    const effectiveQuery = scopedResponse.queryCorrection?.correctedQuery ?? request.query;
+    const requestedAudience = inferRequestedAudience(effectiveQuery);
     const audienceRanked = rankSearchGroupsByAudience(
       scopedResponse.groups,
       resultDocuments,
       requestedAudience,
       // Narrative cases and hybrid results keep the plain audience order; a lexical lookup names its subject.
       request.analysisMode === 'lookup' && scopedResponse.modeUsed === 'lexical'
-        ? request.query
+        ? effectiveQuery
         : undefined,
     );
     const summaries = new Map(resultDocuments.map((document) => [document.id, document]));
@@ -1023,11 +1024,11 @@ export class ScopedMedicalCore implements MedicalCore {
       this.scope === 'diagnosis'
         ? rankDiagnosisGroups(audienceRanked)
         : requestedAudience
-          ? preferClinicalRecommendationForCaseQueries(audienceRanked, request.query)
+          ? preferClinicalRecommendationForCaseQueries(audienceRanked, effectiveQuery)
           : audienceRanked;
     const strictIdentityRanked = preserveStrictIdentities(
       ranked,
-      request.query,
+      effectiveQuery,
       summaries,
       this.scope,
     );

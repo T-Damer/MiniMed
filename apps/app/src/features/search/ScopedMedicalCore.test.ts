@@ -1076,6 +1076,43 @@ describe('ScopedMedicalCore', () => {
     expect(result.ok && result.value.groups.map((group) => group.documentId)).toEqual([named.id]);
   });
 
+  it('ranks the exact INN above trade-name aliases for both direct and corrected lookups', async () => {
+    const inn = { ...document('inn', 'official_registry_summary'), title: 'Рисперидон' };
+    const trade = {
+      ...document('trade', 'official_registry_summary'),
+      title: 'Рисполепт',
+      metadata: { navigationAliases: ['рисперидон'] },
+    };
+    const base = coreWithDocuments([inn, trade]);
+    const scoped = new ScopedMedicalCore(base.core, 'medications');
+    for (const query of ['рисперидон', 'рисперидн']) {
+      const value = response();
+      base.search.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          ...value,
+          analysis: { ...value.analysis, originalQuery: query },
+          ...(query === 'рисперидн'
+            ? {
+                queryCorrection: {
+                  correctedQuery: 'рисперидон',
+                  corrections: [{ original: query, corrected: 'рисперидон', score: 0.9 }],
+                },
+              }
+            : {}),
+          groups: [trade, inn].map((doc) =>
+            searchGroup(doc.id, [searchResult(doc.id, 'Рисперидон.')], doc.title),
+          ),
+        },
+      });
+      const result = await scoped.search(queryRequest(query));
+      expect(result.ok && result.value.groups.map((group) => group.documentId)).toEqual([
+        inn.id,
+        trade.id,
+      ]);
+    }
+  });
+
   it('keeps a medication named in an intent-free lookup query in free search', async () => {
     const named = pointerDocument('metformin-pointer', 'medication', 'medication');
     const mentioned = document('insulin-registry', 'official_registry_summary');

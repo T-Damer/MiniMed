@@ -108,7 +108,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-10 | search-parity | Confirmed spelling correction must return the same results as direct lookup | `packages/core/src/create-medical-core.ts`, `packages/core/tests/srch1.test.ts`, search presentation and regression tests, current-state docs |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -190,6 +189,8 @@ Native requests are closed by the 2026-10-01 freeze.
 | 2026-10-15 | NOTE2 → VIS2 | typed text lost on reload in your paths: (1) `FormFillPage` and `prescription-controller` autosave after 700 ms but flush only on unmount, so a reload or hidden tab inside the debounce loses the last edits - add `onCleanup(registerNoteEditorFlush(() => void flushDraft()))` (`features/notes/note-editor-flush.ts`, fires on pagehide/beforeunload/freeze/hidden) or switch to `createDebouncedSaver` (`state/debounced-saver.ts`); a sealed write-ahead copy needs a blob variant of `state/draft-write-ahead.ts` `recover` (ask me); (2) the assessment result note («Сохранить в карточку пациента», `AssessmentResultPage`) keeps typed text only in memory. Details: `docs/CURRENT_STATE.md` «Typed text is never lost, part 2» | open |
 
 ## Recently done
+
+- 2026-12-10 · Spelling lookup parity: accepted corrections reuse full lookup and all catalogue enrichment, corrected-query ranking and deduplication; provisional answers no longer pin a trade name or discard class members. Core/Scoped regressions (INN, trade alias, ATC), Chromium direct vs corrected drug-class flow, correction editing, typecheck and build passed; not released.
 
 - 2026-12-10 · 0.6.173: signed Android prerelease published from `89811cf56`, versionCode 189, `android-latest` updated and SHA-256 verified; check, typecheck, test and Android build passed. Installed over 0.6.172 on Xiaomi 14 via ADB; verified versionName 0.6.173 and versionCode 189.
 

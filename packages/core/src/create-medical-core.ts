@@ -2367,7 +2367,16 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         request.query,
         await spellingVocabulary(index),
       );
-      return ok(spelled ? { ...primary, queryCorrection: spelled } : primary);
+      if (!spelled) return ok(primary);
+      const corrected = await runSearch({ ...request, query: spelled.correctedQuery });
+      if (!corrected.ok || !responseNamesQuery(corrected.value, spelled.correctedQuery, index)) {
+        return ok(primary);
+      }
+      return ok({
+        ...corrected.value,
+        elapsedMs: primary.elapsedMs + corrected.value.elapsedMs,
+        queryCorrection: spelled,
+      });
     }
     for (const candidate of nameVariantCandidates(request.query, index)) {
       const alternative = await runSearch({ ...request, query: candidate.query });
@@ -2714,29 +2723,37 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         return runQuickSearch(parsed.data);
       }
       const searched = await searchWithFallbacks(parsed.data);
-      if (
-        !searched.ok ||
-        !options.drugCodes ||
-        parsed.data.analysisMode !== 'lookup' ||
-        !queryDocumentIndex
-      )
-        return searched;
+      if (!searched.ok) return searched;
+      const correction = searched.value.queryCorrection;
+      // An accepted spelling correction is a lookup of the corrected words, including all
+      // catalogue enrichment. Keep the typed query only for display, history and cache identity.
+      const effectiveRequest = correction
+        ? { ...parsed.data, query: correction.correctedQuery }
+        : parsed.data;
+      const response = correction
+        ? {
+            ...searched.value,
+            analysis: { ...searched.value.analysis, originalQuery: parsed.data.query },
+          }
+        : searched.value;
+      if (!options.drugCodes || parsed.data.analysisMode !== 'lookup' || !queryDocumentIndex)
+        return ok(response);
       const withDrugs = await withAtcDrugs(
-        parsed.data,
-        searched.value,
+        effectiveRequest,
+        response,
         options.drugCodes,
         queryDocumentIndex,
       );
       if (!withDrugs.ok) return withDrugs;
       const withClass = await withDrugClass(
-        parsed.data,
+        effectiveRequest,
         withDrugs.value,
         options.drugCodes,
         queryDocumentIndex,
       );
       if (!withClass.ok) return withClass;
       return withHomeopathyDemoted(
-        parsed.data,
+        effectiveRequest,
         withClass.value,
         options.drugCodes,
         queryDocumentIndex,
