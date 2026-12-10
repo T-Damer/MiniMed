@@ -78,6 +78,7 @@ import { useMfgCountries } from '@/features/medications/use-mfg-countries';
 import { pluralRu } from '@/i18n/labels';
 import { replaceRoute } from '@/state/app-back';
 import { CONTENT_CHANGED_EVENT } from '@/state/content-events';
+import { coreIsBaseOnly, coreServesInstalledSet } from '@/state/search-data-version';
 import '@/features/medications/medication-loading.css';
 
 const MedicationAtcTree = lazy(() =>
@@ -370,10 +371,11 @@ function CatalogLoadingMark(props: {
 export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.Element {
   const version = () => medicationCatalogVersion(props.core, props.status);
   const [snapshot, setSnapshot] = createSignal(medicationCatalogCache.peek(props.core, version()));
+  const [attachingInstalled, setAttachingInstalled] = createSignal(false);
   const products = createMemo(() => snapshot().products);
   const substances = createMemo(() => snapshot().substances);
-  const loading = () => snapshot().loading;
-  const catalogComplete = () => snapshot().complete;
+  const loading = () => attachingInstalled() || snapshot().loading;
+  const catalogComplete = () => !attachingInstalled() && snapshot().complete;
   const [catalogVisible, setCatalogVisible] = createSignal(
     isMedicationCatalogRoute(window.location.hash),
   );
@@ -407,14 +409,16 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
 
   const connectCatalog = async (): Promise<void> => {
     if (!mounted || !isMedicationCatalogRoute(window.location.hash)) return;
-    if (subscribedCore === props.core) return;
-    // The first catalog visit may complete the discovery-only core attachment. A cache hit
-    // already belongs to a fully attached core and needs no async work before rendering.
-    if (
-      !attaching &&
-      medicationCatalogCache.peek(props.core, version()).loading &&
-      props.onOpenInstalledCatalog
-    ) {
+    const peeked = medicationCatalogCache.peek(props.core, version());
+    const needsAttach =
+      Boolean(props.onOpenInstalledCatalog) &&
+      (coreIsBaseOnly() ||
+        !coreServesInstalledSet() ||
+        peeked.loading ||
+        (peeked.products.length === 0 && peeked.substances.length === 0));
+    if (subscribedCore === props.core && !needsAttach) return;
+    if (!attaching && needsAttach && props.onOpenInstalledCatalog) {
+      setAttachingInstalled(true);
       attaching = props.onOpenInstalledCatalog().catch((cause: unknown) => {
         console.warn('Unable to attach installed medication modules.', cause);
       });
@@ -422,6 +426,9 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     if (attaching) {
       await attaching;
       attaching = undefined;
+      // Allow Solid to flush reactive `props.core` updates published by `onOpenInstalledCatalog`.
+      await Promise.resolve();
+      setAttachingInstalled(false);
       if (!mounted || !isMedicationCatalogRoute(window.location.hash)) return;
     }
     const core = props.core;
@@ -441,7 +448,13 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     const returning = visible && !catalogVisible();
     setCatalogVisible(visible);
     if (!visible) return;
-    if (returning && error()) {
+    if (
+      returning &&
+      (error() ||
+        (snapshot().complete &&
+          snapshot().products.length === 0 &&
+          snapshot().substances.length === 0))
+    ) {
       medicationCatalogCache.invalidate(props.core, version());
       subscribedCore = undefined;
     }
@@ -453,12 +466,8 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   };
 
   const refreshIfVisible = (): void => {
-    // In the app, the event follows publication of a new core. Standalone hosts without a
-    // reconnect callback may instead refresh the same core in place.
-    if (!props.onContentChanged) {
-      medicationCatalogCache.invalidate(props.core, version());
-      subscribedCore = undefined;
-    }
+    medicationCatalogCache.invalidate(props.core, version());
+    subscribedCore = undefined;
     void connectCatalog();
   };
 
@@ -576,8 +585,19 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   const needsDownload = () =>
     catalogComplete() && !loading() && !error() && products().length === 0 && !legacyRegistration();
   const notifyContentChanged = async (): Promise<void> => {
-    if (props.onContentChanged) await props.onContentChanged();
-    else window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
+    medicationCatalogCache.invalidate(props.core, version());
+    subscribedCore = undefined;
+    if (props.onContentChanged) {
+      setAttachingInstalled(true);
+      try {
+        await props.onContentChanged();
+      } finally {
+        setAttachingInstalled(false);
+      }
+      void connectCatalog();
+    } else {
+      window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
+    }
   };
 
   const openProduct = (product: MedicationProduct): void => {

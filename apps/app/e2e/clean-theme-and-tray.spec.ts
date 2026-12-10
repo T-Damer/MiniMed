@@ -19,9 +19,13 @@ test.describe('Apple Clean theme and redesigned multitasking / floating-window d
     });
     await waitForSearchReady(page);
 
-    // 1. Open Settings -> Внешний вид and switch Стиль интерфейса to «Чистый (Apple)».
-    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
-    await page.getByText('Внешний вид').click();
+    // 1. Open Settings via «?» -> Настройки -> Внешний вид and switch Стиль интерфейса to «Чистый (Apple)».
+    await page.getByRole('button', { name: 'Справка', exact: true }).click();
+    await page.getByRole('button', { name: /Настройки/u }).click();
+    await expect(
+      page.locator('.app-bottom-nav').getByRole('button', { name: 'Настройки' }),
+    ).toHaveAttribute('aria-current', 'page');
+    await page.getByRole('link', { name: /^Внешний вид/u }).click();
     const styleControl = page.getByTestId('settings-theme-style');
     await expect(styleControl).toBeVisible();
     await styleControl.getByText('Чистый (Apple)').click();
@@ -63,8 +67,9 @@ test.describe('Apple Clean theme and redesigned multitasking / floating-window d
 
     // 3. Switch to Dark mode in Clean theme and verify OLED dark Home.
     await page.locator('.app-bottom-nav').getByRole('button', { name: 'Поиск' }).click();
-    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
-    await page.getByText('Внешний вид').click();
+    await page.getByRole('button', { name: 'Справка', exact: true }).click();
+    await page.getByRole('button', { name: /Настройки/u }).click();
+    await page.getByRole('link', { name: /^Внешний вид/u }).click();
     await page.getByText('Тёмная', { exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme-style', 'clean');

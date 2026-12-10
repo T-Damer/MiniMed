@@ -227,6 +227,10 @@ export function App(): JSX.Element {
     });
   const [shellReady, setShellReady] = createSignal(document.readyState === 'complete');
   const [splitNavigation, setSplitNavigation] = createSignal(getSplitNavigation());
+  const [floatingWindowsEnabled, setFloatingWindowsEnabled] = createSignal(
+    getFloatingWindowsEnabled(),
+  );
+  const [clinicalTabsEnabled, setClinicalTabsEnabled] = createSignal(getClinicalTabsEnabled());
   const [currentHash, setCurrentHash] = createSignal(window.location.hash);
   let lastPersonalHash = USER_LIBRARY_CATALOG_HASH;
   const expandedNavigation = () => splitNavigation() && Boolean(session.ready());
@@ -242,10 +246,17 @@ export function App(): JSX.Element {
         ? navigation.view()
         : compactRootView(navigation.view(), currentHash(), herbalOrigin());
   const navItems = createMemo(() =>
-    activeProfile() ? rootNavItems() : mainBottomNavItems(rootNavItems()),
+    activeProfile()
+      ? rootNavItems()
+      : mainBottomNavItems(rootNavItems(), {
+          view: navView(),
+          showWindows: clinicalTabsEnabled(),
+        }),
   );
   const dockView = () =>
-    activeProfile() ? navView() : mainBottomNavView(navView(), navigation.documentReadActive());
+    activeProfile()
+      ? navView()
+      : mainBottomNavView(navView(), navigation.documentReadActive(), clinicalTabsEnabled());
   const swipeItems = createMemo(() =>
     activeProfile() ? rootNavItems() : rootNavItems().filter((item) => item.id !== 'settings'),
   );
@@ -413,10 +424,6 @@ export function App(): JSX.Element {
     onCleanup(() => window.removeEventListener('hashchange', refresh));
   });
   const floatingWindows = createFloatingWindows();
-  const [floatingWindowsEnabled, setFloatingWindowsEnabled] = createSignal(
-    getFloatingWindowsEnabled(),
-  );
-  const [clinicalTabsEnabled, setClinicalTabsEnabled] = createSignal(getClinicalTabsEnabled());
   onMount(() => {
     // Local diagnostic marks: shell interactivity and searchable content are independent gates.
     let navigationFrame: number | undefined;
@@ -910,7 +917,19 @@ export function App(): JSX.Element {
             }}
             class="app-bottom-dock"
           >
-            <AppBottomTray recorderEnabled={() => !activeProfile()}>
+            <AppBottomTray
+              recorderEnabled={() => !activeProfile()}
+              showFloatingWindowToggle={() =>
+                Boolean(session.ready()) &&
+                !activeProfile() &&
+                floatingWindowsEnabled() &&
+                !clinicalTabsEnabled() &&
+                navigation.view() !== 'settings' &&
+                !floatingWindows.fullscreenWindowId()
+              }
+              floatingWindowActive={() => Boolean(currentFloatingWindow())}
+              onToggleFloatingWindow={toggleFloatingWindow}
+            >
               <AppBottomNav
                 class="app-bottom-dock__nav"
                 view={dockView}

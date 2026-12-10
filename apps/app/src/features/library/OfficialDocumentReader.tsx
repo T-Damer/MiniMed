@@ -1447,22 +1447,29 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     // The route mounts before its asynchronous document arrives. Scroll after the target renders,
     // once per document/anchor; later section batches must not reset the reader's position.
     const resolvedAnchor = resolveInitialAnchor(orderedSections(), anchor);
-    const frame = requestAnimationFrame(() => {
-      const target = resolvedAnchor ? globalThis.document.getElementById(resolvedAnchor) : null;
-      if (resolvedAnchor && !target) return;
-      if (target) {
-        target.scrollIntoView({ behavior: 'instant', block: 'start' });
-        // The page below the anchor may not have mounted yet: the scroll then stops at the page
-        // end with the anchor still below the fold. Try again as the next sections mount.
-        if (target.getBoundingClientRect().top >= window.innerHeight) return;
-      } else {
-        // A document opened without a place starts at its top, whatever the page before it was
-        // scrolled to (the page scrolls, not the paper).
-        window.scrollTo({ top: 0, behavior: 'instant' });
-        globalThis.document
-          .querySelector<HTMLElement>('.document-overlay-paper')
-          ?.scrollTo({ top: 0, behavior: 'instant' });
+    if (resolvedAnchor) {
+      const target = globalThis.document.getElementById(resolvedAnchor);
+      if (!target) return;
+      initialScrollKey = key;
+      const startOnInput = (): void => startTrackingPosition();
+      for (const name of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) {
+        window.addEventListener(name, startOnInput, { once: true, passive: true, capture: true });
       }
+      cancelRestoreJump?.();
+      // Keep the anchor aligned even if async briefing panels or earlier sections settle above it.
+      cancelRestoreJump = jumpReaderTo(() => globalThis.document.getElementById(resolvedAnchor), {
+        align: 'start',
+        onSettled: startTrackingPosition,
+      });
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      // A document opened without a place starts at its top, whatever the page before it was
+      // scrolled to (the page scrolls, not the paper).
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      globalThis.document
+        .querySelector<HTMLElement>('.document-overlay-paper')
+        ?.scrollTo({ top: 0, behavior: 'instant' });
       initialScrollKey = key;
       startTrackingPosition();
     });

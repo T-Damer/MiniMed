@@ -47,12 +47,26 @@ const WINDOWS_ITEM: BottomNavItem = {
   icon: 'browsers',
 };
 
-export function mainBottomNavItems(items: readonly RootViewItem[]): readonly BottomNavItem[] {
+export function mainBottomNavItems(
+  items: readonly RootViewItem[],
+  options?: {
+    readonly view?: RootView;
+    readonly showWindows?: boolean;
+  },
+): readonly BottomNavItem[] {
+  if (options?.view === 'settings') return items;
+  const showWindows = options?.showWindows ?? true;
+  if (!showWindows) return items.filter((item) => item.id !== 'settings');
   return items.map((item) => (item.id === 'settings' ? WINDOWS_ITEM : item));
 }
 
-export function mainBottomNavView(view: RootView, reading: boolean): BottomNavView {
-  return reading ? 'windows' : view;
+export function mainBottomNavView(
+  view: RootView,
+  reading: boolean,
+  hasWindowsItem = true,
+): BottomNavView {
+  if (view === 'settings') return 'settings';
+  return reading && hasWindowsItem ? 'windows' : view;
 }
 
 /** Readers keep their origin tab, but their actual route belongs to the knowledge base. */

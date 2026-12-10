@@ -142,6 +142,18 @@ export const SETTINGS_SEARCH_RESULT: SearchCatalogResult = {
   ageScope: anyAgeScope('Функция приложения не зависит от возраста пациента.'),
 };
 
+export const FLASHCARDS_SEARCH_RESULT: SearchCatalogResult = {
+  id: 'minimed.app.medication-flashcards',
+  scope: 'app',
+  icon: 'brain',
+  title: 'Карточки препаратов',
+  description: 'Повторение и заучивание препаратов',
+  aliases: ['карточки', 'заучивание', 'обучение', 'тренажер', 'флешкарты'],
+  group: '',
+  href: '#/modules/documents/medications/flashcards',
+  ageScope: anyAgeScope('Функция приложения не зависит от возраста пациента.'),
+};
+
 export function searchCatalogTools(): readonly SearchCatalogTool[] {
   return [
     ...getAssessmentCatalog().map(
@@ -333,6 +345,8 @@ function* matchingCatalogToolSteps(
   const searching = scope === 'all' && query.trim() !== '';
   if (searching && !group && toolNamesQuery(SETTINGS_SEARCH_RESULT, query))
     yield SETTINGS_SEARCH_RESULT;
+  if (searching && !group && toolNamesQuery(FLASHCARDS_SEARCH_RESULT, query))
+    yield FLASHCARDS_SEARCH_RESULT;
   const custom = [
     ...(scope === 'assessments' || searching ? [CUSTOM_QUESTIONNAIRE] : []),
     ...(scope === 'calculators' || searching ? [CUSTOM_CALCULATOR] : []),

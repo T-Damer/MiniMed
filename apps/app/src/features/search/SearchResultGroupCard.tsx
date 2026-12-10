@@ -35,6 +35,7 @@ export function SearchResultGroupCard(props: {
   readonly qualifier?: string | undefined;
   readonly source?: string | undefined;
   readonly onOpenDocument: (documentId: string, anchor?: string | null) => void;
+  readonly onOpenKrBrief?: (documentId: string, brief: KrAspectBriefSnippet) => void;
   readonly sources?: readonly ResultSource[] | undefined;
   readonly krBrief?: KrAspectBriefSnippet | undefined;
   readonly inText?: boolean | undefined;
@@ -50,9 +51,13 @@ export function SearchResultGroupCard(props: {
   const best = createMemo(() => orderResultsForDisplay(props.group.results)[0]);
   const open = (): void => {
     const anchor =
-      props.group.documentKind === 'medication' || props.group.contentKind === 'pointer'
+      props.group.documentKind === 'medication'
         ? null
-        : (best()?.anchor ?? null);
+        : props.krBrief
+          ? props.krBrief.sectionAnchor
+          : props.group.contentKind === 'pointer'
+            ? null
+            : (best()?.anchor ?? null);
     props.onOpenDocument(props.group.documentId, anchor);
   };
   const sources = (): JSX.Element => (
@@ -85,7 +90,11 @@ export function SearchResultGroupCard(props: {
           <button
             type="button"
             class="result-group__brief-open"
-            onClick={() => props.onOpenDocument(props.group.documentId, brief().sectionAnchor)}
+            onClick={() =>
+              props.onOpenKrBrief
+                ? props.onOpenKrBrief(props.group.documentId, brief())
+                : props.onOpenDocument(props.group.documentId, brief().sectionAnchor)
+            }
           >
             <span class="result-group__brief-head">
               <span class="result-group__brief-tag">

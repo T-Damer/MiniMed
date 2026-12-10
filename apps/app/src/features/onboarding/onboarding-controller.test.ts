@@ -91,8 +91,8 @@ describe('onboarding controller', () => {
 });
 
 describe('onboarding steps', () => {
-  it('counts the intro as the first of eight steps', () => {
-    expect(ONBOARDING_TOTAL).toBe(8);
+  it('counts the intro as the first of nine steps', () => {
+    expect(ONBOARDING_TOTAL).toBe(9);
   });
 
   it('has unique ids, a title and text for every step', () => {

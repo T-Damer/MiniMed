@@ -1,4 +1,4 @@
-import { type JSX, Show } from 'solid-js';
+import { createEffect, createSignal, type JSX, Show } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
@@ -15,44 +15,88 @@ const KNOWLEDGE_BASE_HASH = '#/modules/documents';
 
 /**
  * Shown instead of the empty list while no medication package is installed: the core holds only
- * pointers, so the catalog stays empty until the packages are downloaded.
+ * pointers, so the catalog stays empty until the packages are downloaded. If packages are already
+ * installed locally, reconnects the core instead of telling the user they are missing.
  */
 export function MedicationDownloadState(props: {
   readonly onContentChanged: () => Promise<void>;
 }): JSX.Element {
   const { state, failed, problem, active, start } = useDrugDownload(props.onContentChanged);
-  const label = () =>
-    medicationDownloadLabel({
+  const [reconnecting, setReconnecting] = createSignal(false);
+  let autoReconnectAttempted = false;
+
+  const hasInstalledMedications = (): boolean => {
+    const current = state();
+    return Boolean(current && (current.plan.complete || current.installedIds.size > 0));
+  };
+
+  const reconnectInstalled = async (): Promise<void> => {
+    if (reconnecting()) return;
+    setReconnecting(true);
+    try {
+      await props.onContentChanged();
+    } catch (cause) {
+      console.warn('Unable to reconnect installed medication packages.', cause);
+    } finally {
+      setReconnecting(false);
+    }
+  };
+
+  createEffect(() => {
+    if (autoReconnectAttempted || active() || !hasInstalledMedications()) return;
+    autoReconnectAttempted = true;
+    void reconnectInstalled();
+  });
+
+  const label = () => {
+    if (hasInstalledMedications()) {
+      return reconnecting() ? 'Подключаем препараты…' : 'Подключить скачанные препараты';
+    }
+    return medicationDownloadLabel({
       state: state(),
       failed: failed(),
       problem: problem(),
       active: active(),
     });
+  };
+
+  const disabled = () =>
+    hasInstalledMedications()
+      ? reconnecting()
+      : medicationDownloadDisabled({ state: state(), active: active() });
 
   return (
     <section class="medication-download paper-card" aria-labelledby="medication-download-title">
       <AppGlyph name="pill" class="medication-download__icon" />
       <h3 class="medication-download__title" id="medication-download-title">
-        Справочника препаратов пока нет на устройстве
+        {hasInstalledMedications()
+          ? reconnecting()
+            ? 'Подключаем скачанные препараты…'
+            : 'Пакеты препаратов уже на устройстве'
+          : 'Справочника препаратов пока нет на устройстве'}
       </h3>
-      <p class="medication-download__text">{MEDICATION_DOWNLOAD_EXPLANATION}</p>
+      <p class="medication-download__text">
+        {hasInstalledMedications()
+          ? 'Локальные пакеты препаратов скачаны, но ещё не подключены к каталогу.'
+          : MEDICATION_DOWNLOAD_EXPLANATION}
+      </p>
       <div class="medication-download__actions">
         <Button
           class="medication-download__action"
           variant="primary"
-          disabled={medicationDownloadDisabled({ state: state(), active: active() })}
+          disabled={disabled()}
           icon={
             <Show
-              when={active()}
-              fallback={<AppGlyph name={state()?.plan.complete ? 'check' : 'download'} />}
+              when={active() || reconnecting()}
+              fallback={<AppGlyph name={hasInstalledMedications() ? 'refresh' : 'download'} />}
             >
               <DownloadProgressMark
                 state="running"
-                progress={state()?.progress.byteProgress ?? null}
+                progress={reconnecting() ? null : (state()?.progress.byteProgress ?? null)}
               />
             </Show>
           }
-          onClick={() => void start()}
+          onClick={() => void (hasInstalledMedications() ? reconnectInstalled() : start())}
         >
           {label()}
         </Button>
@@ -71,7 +115,11 @@ export function MedicationDownloadState(props: {
           Загрузка идёт в фоне: список появится сам, когда пакеты подключатся.
         </p>
       </Show>
-      <Show when={!failed() && !active() && medicationDownloadIsLarge(state())}>
+      <Show
+        when={
+          !hasInstalledMedications() && !failed() && !active() && medicationDownloadIsLarge(state())
+        }
+      >
         <p class="medication-download__hint">Файл большой — лучше по Wi‑Fi.</p>
       </Show>
     </section>

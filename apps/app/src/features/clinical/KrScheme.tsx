@@ -24,6 +24,10 @@ export function KrScheme(props: {
   renderText: (text: string) => JSX.Element;
   openReference: (name: string, id?: string | null) => void;
   onOpenSource: (anchor: string) => void;
+  /** Optional stage to focus when opening from a search result (defaults to `treatment`). */
+  initialStage?: string;
+  /** Optional callback to open the full КР document when launched outside the reader. */
+  onOpenFullDocument?: () => void;
   /** Controlled modal state when opened from the briefing icon-button row. */
   open?: boolean;
   onClose?: () => void;
@@ -60,12 +64,10 @@ export function KrScheme(props: {
   });
   createEffect(() => {
     if (!isOpen()) return;
-    setIndex(
-      Math.max(
-        0,
-        stages().findIndex((stage) => stage.id === 'treatment'),
-      ),
-    );
+    const preferred = props.initialStage ?? 'treatment';
+    const preferredIdx = stages().findIndex((stage) => stage.id === preferred);
+    const fallbackIdx = stages().findIndex((stage) => stage.id === 'treatment');
+    setIndex(Math.max(0, preferredIdx >= 0 ? preferredIdx : fallbackIdx));
   });
   const current = () => stages()[index()];
   const items = createMemo(() => {
@@ -105,8 +107,13 @@ export function KrScheme(props: {
         text.includes(' ' + normalizeKrSchemeText(link.canonical) + ' '),
     );
   });
-  const sourceAnchor = (sourceTitle: string) =>
-    findKrSchemeSection(props.sections, sourceTitle)?.anchor;
+  const sourceAnchor = (sourceTitle: string) => {
+    const matched = findKrSchemeSection(props.sections, sourceTitle)?.anchor;
+    if (matched) return matched;
+    return props.sections.length === 0 && sourceTitle.trim().length > 0
+      ? `kr-section:${sourceTitle.trim()}`
+      : undefined;
+  };
   const jumpToAnchor = (anchor: string): void => {
     close();
     // Wait until OverlayDialog finishes its exit animation and releases body scroll lock FIRST,
@@ -208,7 +215,7 @@ export function KrScheme(props: {
                   );
                   const [expanded, setExpanded] = createSignal(resolved().defaultExpanded);
                   const excerpts = () => resolved().excerpts;
-                  const anchor = () => resolved().anchor;
+                  const anchor = () => resolved().anchor ?? sourceAnchor(source.sourceTitle);
                   return (
                     <Show
                       when={excerpts().length > 0}
@@ -271,6 +278,24 @@ export function KrScheme(props: {
                   );
                 }}
               </For>
+              <Show when={props.onOpenFullDocument}>
+                {(openDoc) => (
+                  <div class="kr-scheme__source-action">
+                    <Button
+                      onClick={() => {
+                        close();
+                        afterBodyScrollUnlocked(() => {
+                          afterLayersClosed(() => {
+                            openDoc()();
+                          });
+                        });
+                      }}
+                    >
+                      Открыть полную рекомендацию
+                    </Button>
+                  </div>
+                )}
+              </Show>
             </section>
           )}
         </Show>

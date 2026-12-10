@@ -70,6 +70,7 @@ export const APP_TOOL_IDS = {
   calculators: 'minimed.app.calculators',
   reference: 'minimed.app.reference',
   atcTree: 'minimed.app.atc-tree',
+  medicationFlashcards: 'minimed.app.medication-flashcards',
   /** Not listed in «Все инструменты» groups; resolvable when starred from Home Hub modals or older versions. */
   patients: 'minimed.app.patients',
   diaries: 'minimed.app.diaries',

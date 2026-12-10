@@ -7,7 +7,11 @@
 export type OnboardingView = 'search' | 'files';
 
 /** Extra content a step brings into its card. */
-export type OnboardingExtra = 'sections-download' | 'speech-download' | 'mri-viewer';
+export type OnboardingExtra =
+  | 'sections-download'
+  | 'notifications-permission'
+  | 'speech-download'
+  | 'mri-viewer';
 
 export interface OnboardingStep {
   readonly id: string;
@@ -40,7 +44,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     title: 'Поиск',
     paragraphs: [
       'Это главный экран — поиск. Здесь можно найти любую информацию по медицине, но только ту, что скачана на устройство.',
-      'Нижняя панель переключает разделы: поиск, файлы, лента новостей и настройки.',
+      'Нижняя панель переключает поиск, файлы и ленту новостей, а «?» сверху открывает справку и настройки.',
     ],
     view: 'search',
     targets: ['nav'],
@@ -104,6 +108,16 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     ],
     view: 'search',
     targets: ['ecg-entry', 'quick-tools'],
+  },
+  {
+    id: 'notifications',
+    title: 'Уведомления',
+    paragraphs: [
+      'Уведомления нужны для напоминаний по пациентам, статуса записи беседы и завершения загрузки баз.',
+    ],
+    view: 'search',
+    targets: [],
+    extra: 'notifications-permission',
   },
   {
     id: 'voice',

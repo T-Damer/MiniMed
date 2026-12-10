@@ -21,6 +21,9 @@ export { bottomTraySlots };
 
 export function AppBottomTray(props: {
   readonly recorderEnabled: Accessor<boolean>;
+  readonly showFloatingWindowToggle?: Accessor<boolean>;
+  readonly floatingWindowActive?: Accessor<boolean>;
+  readonly onToggleFloatingWindow?: () => void;
   readonly children: JSX.Element;
 }): JSX.Element {
   const [slotCount, setSlotCount] = createSignal(0);
@@ -46,8 +49,12 @@ export function AppBottomTray(props: {
     props.recorderEnabled() && Boolean(conversationSession.recorder());
   const recordingPaused = (): boolean => conversationSession.paused();
   const recordingTime = (): string => formatRecordingDuration(conversationSession.elapsedMs());
+  const showFloatingToggle = (): boolean => Boolean(props.showFloatingWindowToggle?.());
+  const floatingActive = (): boolean => Boolean(props.floatingWindowActive?.());
 
-  const hasLeftWing = createMemo(() => recordingActive() || slotCount() > 0);
+  const hasLeftWing = createMemo(
+    () => showFloatingToggle() || recordingActive() || slotCount() > 0,
+  );
   return (
     <>
       <div
@@ -58,6 +65,26 @@ export function AppBottomTray(props: {
         aria-hidden={!hasLeftWing()}
         data-testid="app-bottom-wing-left"
       >
+        <Show when={showFloatingToggle()}>
+          <button
+            type="button"
+            class="app-bottom-tray__btn app-bottom-tray__btn--icon"
+            classList={{ 'app-bottom-tray__btn--active': floatingActive() }}
+            data-testid="tray-floating-window-button"
+            aria-label={
+              floatingActive()
+                ? 'Вернуть страницу в обычный режим'
+                : 'Открыть страницу в маленьком окне'
+            }
+            title={floatingActive() ? 'Вернуть в обычный режим' : 'Маленькое окно'}
+            onClick={() => props.onToggleFloatingWindow?.()}
+          >
+            <AppGlyph
+              name={floatingActive() ? 'browsers' : 'frame-corners'}
+              class="app-bottom-tray__icon"
+            />
+          </button>
+        </Show>
         <Show when={recordingActive()}>
           <button
             type="button"

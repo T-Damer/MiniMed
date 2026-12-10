@@ -15,15 +15,20 @@ async function pageBackground(page: Page): Promise<string> {
   return page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
 }
 
-async function openAppearance(page: Page): Promise<void> {
-  const settings = page.getByRole('button', { name: 'Настройки', exact: true });
-  if (!(await settings.isVisible())) {
+async function openSettings(page: Page): Promise<void> {
+  const help = page.getByRole('button', { name: 'Справка', exact: true });
+  if (!(await help.isVisible())) {
     await page
       .locator('.app-bottom-nav')
       .getByRole('button', { name: 'Поиск', exact: true })
       .click();
   }
-  await settings.click();
+  await help.click();
+  await page.getByRole('button', { name: /Настройки/u }).click();
+}
+
+async function openAppearance(page: Page): Promise<void> {
+  await openSettings(page);
   await openSettingsPage(page, 'Внешний вид');
 }
 
@@ -62,7 +67,7 @@ test.describe('theme switch', () => {
 
   test('the settings list names the chosen theme', async ({ page }) => {
     await mountBuiltApp(page, { localStorage: { 'minimed.theme.v1': 'dark' } });
-    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await openSettings(page);
     await expect(page.getByTestId('settings-status-appearance')).toHaveText('Тёмная');
   });
 

@@ -635,7 +635,7 @@ function createAppSession() {
     if (reconnecting && servesBaseOnly && baseAttachmentVersion === readInstalledDataVersion()) {
       return reconnecting;
     }
-    if (!reconnecting && ready() && !servesBaseOnly && coreServesInstalledSet())
+    if (!contentChanged && !reconnecting && ready() && !servesBaseOnly && coreServesInstalledSet())
       return Promise.resolve();
     reconnectRequested = true;
     contentChangedWhileConnecting ||= contentChanged;
@@ -646,7 +646,8 @@ function createAppSession() {
         reconnectRequested = false;
         const changed = contentChangedWhileConnecting;
         contentChangedWhileConnecting = false;
-        if (servesBaseOnly || !coreServesInstalledSet()) await reconnectInstalledModules(changed);
+        if (changed || servesBaseOnly || !coreServesInstalledSet())
+          await reconnectInstalledModules(changed);
       }
     })().finally(() => {
       reconnecting = undefined;
@@ -656,7 +657,9 @@ function createAppSession() {
   };
   const connectInstalledModules = (): Promise<void> => requestInstalledModules(true);
   const ensureInstalledModules = (): Promise<void> =>
-    servesBaseOnly ? requestInstalledModules(false) : Promise.resolve();
+    servesBaseOnly || !coreServesInstalledSet()
+      ? requestInstalledModules(false)
+      : Promise.resolve();
 
   const refreshDueReminders = (): void => {
     setDueReminderCount(dueReminderNotes(loadPatientNotes()).length);

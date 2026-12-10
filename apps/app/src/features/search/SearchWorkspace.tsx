@@ -59,6 +59,12 @@ import { getCalculatorSchema } from '@/features/calculators/calculator-schema-ca
 import type { AvailableCalculatorDefinition } from '@/features/calculators/calculator-types';
 import { loadKrBriefing, peekKrBriefing } from '@/features/clinical/kr-briefings-load';
 import { ComparisonSuggestionCard } from '@/features/drug-comparison/ComparisonSuggestionCard';
+import { BriefLinkedText } from '@/features/medications/codebook/BriefLinkedText';
+
+const LazyKrScheme = lazy(() =>
+  import('@/features/clinical/KrScheme').then((mod) => ({ default: mod.KrScheme })),
+);
+
 import { parseComparisonQuery } from '@/features/drug-comparison/comparison-query';
 import { InteractionSuggestionCard } from '@/features/drug-interactions/InteractionSuggestionCard';
 import { parseInteractionQuery } from '@/features/drug-interactions/interaction-query';
@@ -1266,6 +1272,26 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     return briefing ? (extractKrAspectBrief(briefing, aspect.aspect) ?? undefined) : undefined;
   };
 
+  const [activeKrScheme, setActiveKrScheme] = createSignal<{
+    readonly documentId: string;
+    readonly briefing: CompiledKrBriefing;
+    readonly stage: string;
+    readonly sectionAnchor: string;
+  } | null>(null);
+  const openKrBriefScheme = (documentId: string, brief: KrAspectBriefSnippet): void => {
+    const briefing = krBriefings().get(brief.officialId) ?? peekKrBriefing(brief.officialId);
+    if (!briefing) {
+      openDocumentInArchive(documentId, brief.sectionAnchor);
+      return;
+    }
+    setActiveKrScheme({
+      documentId,
+      briefing,
+      stage: brief.stage,
+      sectionAnchor: brief.sectionAnchor,
+    });
+  };
+
   const clusterCard = (cluster: ResultCluster, inText = false): JSX.Element => (
     <SearchResultGroupCard
       group={cluster.lead}
@@ -1281,6 +1307,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         inText ? resultQualifier(contextDocumentsById().get(cluster.lead.documentId)) : undefined
       }
       onOpenDocument={openDocumentInArchive}
+      onOpenKrBrief={openKrBriefScheme}
       sources={sourcesOf(cluster)}
       krBrief={inText ? undefined : krBriefForGroup(cluster.lead)}
       inText={inText}
@@ -3483,6 +3510,35 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             </Show>
           </aside>
         </Portal>
+      </Show>
+      <Show when={activeKrScheme()}>
+        {(scheme) => (
+          <Suspense>
+            <LazyKrScheme
+              open={true}
+              briefing={scheme().briefing}
+              sections={[]}
+              initialStage={scheme().stage}
+              renderText={(text) => <BriefLinkedText text={text} />}
+              openReference={(name, id) => {
+                setActiveKrScheme(null);
+                if (id) openDocumentInArchive(id);
+                else searchReference(name);
+              }}
+              onOpenSource={(anchor) => {
+                const docId = scheme().documentId;
+                setActiveKrScheme(null);
+                openDocumentInArchive(docId, anchor);
+              }}
+              onOpenFullDocument={() => {
+                const { documentId, sectionAnchor } = scheme();
+                setActiveKrScheme(null);
+                openDocumentInArchive(documentId, sectionAnchor);
+              }}
+              onClose={() => setActiveKrScheme(null)}
+            />
+          </Suspense>
+        )}
       </Show>
     </section>
   );

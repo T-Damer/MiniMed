@@ -40,13 +40,23 @@ export class MedicationCatalogCache {
 
   peek(core: MedicalCore, version: string | MedicalCore = core): MedicationCatalogSnapshot {
     const entry = this.entry;
-    return entry && (entry.core === core || (entry.version === version && entry.snapshot.complete))
+    if (!entry) return EMPTY;
+    const populated = entry.snapshot.products.length > 0 || entry.snapshot.substances.length > 0;
+    return entry.core === core ||
+      (entry.version === version && entry.snapshot.complete && populated)
       ? entry.snapshot
       : EMPTY;
   }
 
   invalidate(core: MedicalCore, version: string | MedicalCore = core): void {
-    if (!this.entry || (this.entry.core !== core && this.entry.version !== version)) return;
+    if (!this.entry) return;
+    if (
+      this.entry.core !== core &&
+      this.entry.version !== version &&
+      (this.entry.snapshot.products.length > 0 || this.entry.snapshot.substances.length > 0)
+    ) {
+      return;
+    }
     this.entry.controller.abort();
     this.entry = undefined;
   }
@@ -58,10 +68,14 @@ export class MedicationCatalogCache {
     version: string | MedicalCore = core,
   ): () => void {
     let entry = this.entry;
+    const entryPopulated =
+      entry !== undefined &&
+      (entry.snapshot.products.length > 0 || entry.snapshot.substances.length > 0);
     if (
       !entry ||
       entry.snapshot.error ||
-      (entry.core !== core && !(entry.version === version && entry.snapshot.complete))
+      (entry.core !== core &&
+        !(entry.version === version && entry.snapshot.complete && entryPopulated))
     ) {
       entry?.controller.abort();
       entry = {

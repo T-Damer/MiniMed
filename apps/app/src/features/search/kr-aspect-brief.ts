@@ -7,6 +7,10 @@ export interface KrAspectBriefSnippet {
   readonly heading: string;
   /** Short section name, e.g. «Лечение». */
   readonly aspectShortLabel: string;
+  /** Official КР identifier for opening the matching briefing scheme directly. */
+  readonly officialId: string;
+  /** Scheme stage identifier (`treatment`, `diagnostics`, `classification`, `etiology`, `rehabilitation`). */
+  readonly stage: string;
   /** Official section title from the КР scheme, e.g. «3. Лечение». */
   readonly sectionTitle: string;
   /** Deep-link anchor handled by `OfficialDocumentReader` (`kr-section:<sourceTitle>`). */
@@ -138,6 +142,8 @@ export function extractKrAspectBrief(
     return {
       heading: `${baseTitle} · ${aspectShortLabel}`,
       aspectShortLabel,
+      officialId: briefing.officialId,
+      stage: 'treatment',
       sectionTitle,
       sectionAnchor: `kr-section:${sectionTitle}`,
       points,
@@ -157,6 +163,8 @@ export function extractKrAspectBrief(
     return {
       heading: `${baseTitle} · Симптомы`,
       aspectShortLabel: 'Симптомы',
+      officialId: briefing.officialId,
+      stage: 'diagnostics',
       sectionTitle,
       sectionAnchor: `kr-section:${sectionTitle}`,
       points,
@@ -172,6 +180,8 @@ export function extractKrAspectBrief(
     return {
       heading: `${baseTitle} · Диагностика`,
       aspectShortLabel: 'Диагностика',
+      officialId: briefing.officialId,
+      stage: 'diagnostics',
       sectionTitle,
       sectionAnchor: `kr-section:${sectionTitle}`,
       points,
@@ -187,6 +197,8 @@ export function extractKrAspectBrief(
     return {
       heading: `${baseTitle} · Классификация`,
       aspectShortLabel: 'Классификация',
+      officialId: briefing.officialId,
+      stage: 'classification',
       sectionTitle,
       sectionAnchor: `kr-section:${sectionTitle}`,
       points,
@@ -207,6 +219,8 @@ export function extractKrAspectBrief(
     return {
       heading: `${baseTitle} · Патогенез`,
       aspectShortLabel: 'Патогенез',
+      officialId: briefing.officialId,
+      stage: 'etiology',
       sectionTitle,
       sectionAnchor: `kr-section:${sectionTitle}`,
       points,
@@ -222,6 +236,8 @@ export function extractKrAspectBrief(
     return {
       heading: `${baseTitle} · Профилактика`,
       aspectShortLabel: 'Профилактика',
+      officialId: briefing.officialId,
+      stage: 'rehabilitation',
       sectionTitle,
       sectionAnchor: `kr-section:${sectionTitle}`,
       points,

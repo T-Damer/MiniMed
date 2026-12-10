@@ -43,7 +43,10 @@ import { importAndOpenImagingFiles } from '@/features/library/imaging-entry';
 import { KnowledgeGraph } from '@/features/library/KnowledgeGraph';
 import { selectGraphNeighborhood } from '@/features/library/knowledge-graph-model';
 import { USER_LIBRARY_CATALOG_HASH } from '@/features/library/user-library-routing';
-import { MEDICATION_ATC_HASH } from '@/features/medications/medication-routing';
+import {
+  MEDICATION_ATC_HASH,
+  MEDICATION_FLASHCARDS_HASH,
+} from '@/features/medications/medication-routing';
 import { medicationDocumentGroups } from '@/features/medications/medicationGroups';
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
 import { SECTION_DOCUMENT_COUNTS } from '@/features/modules/module-catalog-shell';
@@ -704,6 +707,15 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       href: MEDICATION_ATC_HASH,
     },
     {
+      id: APP_TOOL_IDS.medicationFlashcards,
+      title: 'Карточки препаратов',
+      kindLabel: 'Карточки для повторения и заучивания',
+      icon: 'brain',
+      ageScope: APP_FEATURE_AGE_SCOPE,
+      group: 'reference',
+      href: MEDICATION_FLASHCARDS_HASH,
+    },
+    {
       id: DRUG_COMPARISON_TOOL.id,
       title: DRUG_COMPARISON_TOOL.title,
       kindLabel: DRUG_COMPARISON_TOOL.kindLabel,
@@ -935,8 +947,17 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   });
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [tourOpen, setTourOpen] = createSignal(false);
-  /** The «?» panel, first part: where to learn the app and the search. */
-  const helpActions: readonly HelpPanelAction[] = [
+  /** The «?» panel, first part: settings and where to learn the app and the search. */
+  const helpActions = (): readonly HelpPanelAction[] => [
+    {
+      id: 'settings',
+      label: 'Настройки',
+      description: props.appUpdateReady
+        ? 'Доступно обновление приложения'
+        : 'Загрузки, внешний вид и уведомления',
+      icon: 'system',
+      onSelect: props.onOpenSettings,
+    },
     {
       id: 'feature-tour',
       label: 'Что умеет MiniMed',
@@ -1496,14 +1517,26 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           onOpenChange={setHelpMenuOpen}
           title="Справка"
           placement="bottom-end"
-          triggerClass="ui-button ui-button--icon search-mode-help"
+          triggerClass="ui-button ui-button--icon search-mode-help search-mode-settings"
           triggerLabel="Справка"
-          triggerTitle="Справка"
-          trigger="?"
+          triggerTitle={
+            props.appUpdateReady
+              ? 'Справка и настройки · Доступно обновление'
+              : 'Справка и настройки'
+          }
+          trigger={
+            <>
+              ?
+              <QueueProgressBadge dock />
+              <Show when={props.appUpdateReady}>
+                <span class="app-nav-badge app-nav-badge--app-update" aria-hidden="true" />
+              </Show>
+            </>
+          }
           contentClass="search-help-sheet"
         >
           <div class="search-help-sheet__list">
-            <For each={helpActions}>{(action) => renderHelpAction(action)}</For>
+            <For each={helpActions()}>{(action) => renderHelpAction(action)}</For>
           </div>
           <div class="search-help-sheet__list search-help-sheet__list--page">
             <For each={pageActions}>{(action) => renderHelpAction(action)}</For>
@@ -1513,19 +1546,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
             <span class="search-help-sheet__version">v{RELEASE_VERSION}</span>
           </nav>
         </SheetPopover>
-        <button
-          type="button"
-          class="ui-button ui-button--icon search-mode-help search-mode-settings"
-          aria-label="Настройки"
-          title={props.appUpdateReady ? 'Настройки · Доступно обновление' : 'Настройки'}
-          onClick={props.onOpenSettings}
-        >
-          <AppGlyph name="system" class="search-mode-settings__icon" />
-          <QueueProgressBadge dock />
-          <Show when={props.appUpdateReady}>
-            <span class="app-nav-badge app-nav-badge--app-update" aria-hidden="true" />
-          </Show>
-        </button>
       </div>
 
       <div class="search-workspace-main">
