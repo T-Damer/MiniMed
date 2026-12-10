@@ -109,6 +109,7 @@ WebView: `apps/app/**` boot, motion and reader work â€” claude-coordinator (W1â€
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
 | 2026-12-10 | reader-loading | Keep pending reader text visible and prioritize bounded slice rendering | `apps/app/src/features/library/OfficialDocumentReader.tsx`, reader viewport scheduling, reader styles and regression tests, current-state docs |
+| 2026-12-10 | viewport-zoom | Disable browser pinch-to-zoom in the web app, patient PWA and landing page without affecting custom image/document zoom | entry HTML, root gesture styles, search history touch action, mobile regression tests |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
