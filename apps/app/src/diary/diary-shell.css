@@ -16,6 +16,7 @@
 
 /* Safe-area tokens of the main shell (mobile-shell.css), which the diary does not load whole. */
 :root {
+  touch-action: pan-x pan-y;
   --safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
   --safe-right: max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px));
   --safe-left: max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px));

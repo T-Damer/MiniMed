@@ -17,6 +17,23 @@ title matches. A provisional corrected name pass never controls the final result
 the typed query remains the input, history and cache identity. Regression fixture: «макролды»
 previously returned one reference instead of the four documents for «макролиды».
 
+**Unreleased — reader text availability (2026-12-10).** The first text slice remains immediately
+readable; a fixed top progress line and trailing skeleton indicate pending source text or unmounted
+sections. Each remaining slice has a 100 ms scheduling deadline rather than requiring unlimited
+idle time. Mounting still pauses during scrolling, text selection and when the tab is hidden;
+nearby link/graphic enrichment waits until text mounting completes. The Chromium mobile-width
+regression artificially starves idle callbacks on an installed long recommendation: before the
+fix the remaining sections were still pending after 15 s with no visible text progress; after the
+fix the progress stays visible and every section mounts. Physical WebView timing is unmeasured.
+
+**Unreleased — web viewport gestures (2026-12-10).** The main application, patient diary PWA and
+landing page keep the viewport at its initial scale during a two-finger pinch. Native Safari
+gesture events are cancelled as a fallback; one-finger scrolling and the dedicated document and
+image zoom surfaces keep their own gesture handlers. A mobile Chromium pinch on the web app
+previously changed the viewport scale from 1 to 2; app, diary and landing now stay at 1. A real
+mobile Chromium two-finger pinch and double tap still zoom the fullscreen image preview.
+Physical iOS Safari and installed standalone PWA verification remain outstanding.
+
 The dock keeps its centre when floating controls appear. Download progress uses the same passive mark on Settings and on its Downloads row. The catalog prepares the selected section first, and a search waiting for installed packs resumes on the replacement core. Discovery and full search share target document identities when merging results.
 
 Specialty rows combine the selection checkbox with the clinical icon. Removal is a single floating action for selected installed sections, with confirmation; batch removal preserves drug packages needed by unselected installed sections. The shared scroll-to-top control stays at the bottom right above the navigation in app routes, readers and the patient diary.

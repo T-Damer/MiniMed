@@ -36,7 +36,7 @@ async function openImageLightbox(page: Page): Promise<{ surface: Locator; image:
   await card.first().waitFor();
   await card.first().click();
   await page.locator('.user-document-reader__image-open').click();
-  const surface = page.locator('.user-doc-image-lightbox .pinch-zoom-surface--image');
+  const surface = page.locator('.media-viewer__pinch--image');
   const image = surface.locator('img');
   await expect(image).toBeVisible();
   // The dialog scales in; measure the picture only once it stopped moving.
@@ -74,6 +74,7 @@ test('the wheel zooms the image preview around the cursor, not its centre', asyn
   test.setTimeout(120_000);
   const { surface, image } = await openImageLightbox(page);
   const before = await box(image);
+  const frameBefore = await box(surface);
   // A point in the upper-right part of the picture, far from its centre.
   const cursor = { x: before.x + before.width * 0.8, y: before.y + before.height * 0.25 };
   const start = pictureFraction(before, cursor.x, cursor.y);
@@ -91,12 +92,14 @@ test('the wheel zooms the image preview around the cursor, not its centre', asyn
   expect(now.fy).toBeCloseTo(start.fy, 1);
   // The preview's own box did not move or grow: the picture is clipped inside it.
   const frame = await box(surface);
-  expect(frame.width).toBeCloseTo(before.width, 0);
-  // Zoomed content always covers the surface (no empty margin to pan into).
-  expect(zoomed.x).toBeLessThanOrEqual(frame.x + 0.5);
-  expect(zoomed.y).toBeLessThanOrEqual(frame.y + 0.5);
-  expect(zoomed.x + zoomed.width).toBeGreaterThanOrEqual(frame.x + frame.width - 0.5);
-  expect(zoomed.y + zoomed.height).toBeGreaterThanOrEqual(frame.y + frame.height - 0.5);
+  expect(frame).toEqual(frameBefore);
+  // The fullscreen viewer fits the image inside its content, which may be letterboxed.
+  // The scaled content, rather than the fitted image, covers the surface.
+  const content = await box(surface.locator('.media-viewer__pinch-content--image'));
+  expect(content.x).toBeLessThanOrEqual(frame.x + 0.5);
+  expect(content.y).toBeLessThanOrEqual(frame.y + 0.5);
+  expect(content.x + content.width).toBeGreaterThanOrEqual(frame.x + frame.width - 0.5);
+  expect(content.y + content.height).toBeGreaterThanOrEqual(frame.y + frame.height - 0.5);
 });
 
 test('a double click zooms to the clicked point and a second one zooms back out', async ({
@@ -119,7 +122,7 @@ test('a double click zooms to the clicked point and a second one zooms back out'
   await expect.poll(async () => (await box(image)).width).toBeCloseTo(before.width, 0);
 });
 
-test('dragging pans a zoomed preview but never past the picture edge', async ({ page }) => {
+test('dragging pans a zoomed preview but never past the content edge', async ({ page }) => {
   test.setTimeout(120_000);
   const { surface, image } = await openImageLightbox(page);
   const before = await box(image);
@@ -136,19 +139,19 @@ test('dragging pans a zoomed preview but never past the picture edge', async ({ 
   expect(panned.x).toBeGreaterThan(zoomed.x + 20);
   expect(panned.y).toBeGreaterThan(zoomed.y + 10);
 
-  // A huge drag stops at the edge: the picture still covers the whole surface.
+  // A huge drag stops at the edge of the fullscreen viewer content.
   await page.mouse.move(centre.x, centre.y);
   await page.mouse.down();
   await page.mouse.move(centre.x + 2000, centre.y + 2000, { steps: 6 });
   await page.mouse.up();
   const frame = await box(surface);
-  const edge = await box(image);
+  const edge = await box(surface.locator('.media-viewer__pinch-content--image'));
   expect(edge.x).toBeCloseTo(frame.x, 0);
   expect(edge.y).toBeCloseTo(frame.y, 0);
 });
 
 test.describe('touch screen', () => {
-  test.use({ hasTouch: true });
+  test.use({ hasTouch: true, isMobile: true });
 
   test('a two-finger pinch zooms around the fingers, and a double tap zooms to the tap', async ({
     page,
@@ -188,4 +191,40 @@ test.describe('touch screen', () => {
     await page.touchscreen.tap(tap.x, tap.y);
     await expect.poll(async () => (await box(image)).width).toBeCloseTo(before.width, 0);
   });
+});
+
+// Viewport gestures and explicit media zoom are separate contracts.
+test.describe('mobile browser viewport', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  for (const diary of [false, true]) {
+    test(`browser pinch does not scale the ${diary ? 'patient diary' : 'web app'} viewport`, async ({
+      page,
+    }) => {
+      await mountBuiltApp(page, { skipLargeCompanionPacks: true });
+      if (diary) {
+        await page.goto(`${E2E_ASSET_ORIGIN}/diary/`);
+        await expect(page.locator('#diary-root > *').first()).toBeVisible();
+      }
+      const cdp = await page.context().newCDPSession(page);
+      // A real touchscreen pinch, outside a document or image's custom zoom surface.
+      await cdp.send('Input.synthesizePinchGesture', {
+        x: 195,
+        y: 120,
+        scaleFactor: 2,
+        gestureSourceType: 'touch',
+      });
+      expect(await page.evaluate(() => window.visualViewport?.scale)).toBeCloseTo(1, 2);
+      // Safari can disregard the viewport meta tag. Its native gesture must be cancelled too.
+      expect(
+        await page.evaluate(() => {
+          return ['gesturestart', 'gesturechange'].every((type) => {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            document.dispatchEvent(event);
+            return event.defaultPrevented;
+          });
+        }),
+      ).toBe(true);
+    });
+  }
 });

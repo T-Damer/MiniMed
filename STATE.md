@@ -108,8 +108,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-10 | reader-loading | Keep pending reader text visible and prioritize bounded slice rendering | `apps/app/src/features/library/OfficialDocumentReader.tsx`, reader viewport scheduling, reader styles and regression tests, current-state docs |
-| 2026-12-10 | viewport-zoom | Disable browser pinch-to-zoom in the web app, patient PWA and landing page without affecting custom image/document zoom | entry HTML, root gesture styles, search history touch action, mobile regression tests |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -191,6 +189,10 @@ Native requests are closed by the 2026-10-01 freeze.
 | 2026-10-15 | NOTE2 → VIS2 | typed text lost on reload in your paths: (1) `FormFillPage` and `prescription-controller` autosave after 700 ms but flush only on unmount, so a reload or hidden tab inside the debounce loses the last edits - add `onCleanup(registerNoteEditorFlush(() => void flushDraft()))` (`features/notes/note-editor-flush.ts`, fires on pagehide/beforeunload/freeze/hidden) or switch to `createDebouncedSaver` (`state/debounced-saver.ts`); a sealed write-ahead copy needs a blob variant of `state/draft-write-ahead.ts` `recover` (ask me); (2) the assessment result note («Сохранить в карточку пациента», `AssessmentResultPage`) keeps typed text only in memory. Details: `docs/CURRENT_STATE.md` «Typed text is never lost, part 2» | open |
 
 ## Recently done
+
+- 2026-12-10 · Reader: persistent progress line and tail skeleton while text arrives, bounded slice scheduling even when idle callbacks have no budget, and text before nearby link/graphic enrichment. Installed long recommendation regression (previously stalled beyond 15 s), reader layout/chrome, heading navigation and term lookup passed in Chromium; physical device performance unmeasured.
+
+- 2026-12-10 · Disabled browser viewport pinch zoom in the main web app, diary PWA and landing; mobile Chromium pinch stays at scale 1, custom image pinch and double tap remain working. Safari device test outstanding. Not released.
 
 - 2026-12-10 · Spelling lookup parity: accepted corrections reuse full lookup and all catalogue enrichment, corrected-query ranking and deduplication; provisional answers no longer pin a trade name or discard class members. Core/Scoped regressions (INN, trade alias, ATC), Chromium direct vs corrected drug-class flow, correction editing, typecheck and build passed; not released.
 

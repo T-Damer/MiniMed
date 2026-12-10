@@ -792,7 +792,6 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   const [renderStage, setRenderStage] = createSignal<'text' | 'tables' | 'links' | 'graphics'>(
     'text',
   );
-  const observeViewportWork = createReaderViewportWork();
   const tablesReady = () => renderStage() !== 'text';
   const linksReady = () => renderStage() === 'links' || renderStage() === 'graphics';
   const graphicsReady = () => renderStage() === 'graphics';
@@ -916,6 +915,11 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   const sectionsPending = createMemo(
     () => mountedSectionCount() > 0 && mountedSectionCount() < orderedSections().length,
   );
+  const sourceTextPending = () => Boolean(props.substanceInstructionPending) || fullTextPending();
+  const textPending = () => sectionsPending() || sourceTextPending();
+  // Text is the foreground task. Expensive per-chunk links and graphics can follow once the
+  // source is mounted; let the person read rather than compete for the same idle callbacks.
+  const observeViewportWork = createReaderViewportWork(sectionsPending);
 
   createEffect(() => {
     const sections = orderedSections();
@@ -935,13 +939,17 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     let idleHandle: number | undefined;
     let deferTimer: number | undefined;
     let scrollQuietUntil = 0;
+    let sliceDueAt: number | undefined;
+    // Idle callbacks alone can starve forever on a busy WebView. Bound the wait for one slice,
+    // not a whole document, and retain the deadline across callbacks that offer too little time.
+    const maxSliceWaitMs = 100;
 
     // Never force-mount extra sections while the user is actively scrolling: forcing idle batches
     // every 100 ms mid-scroll caused 150–300 ms frames and 46% dropped refreshes at 120 Hz.
     const onActiveScroll = (): void => {
       scrollQuietUntil = performance.now() + 200;
     };
-    window.addEventListener('scroll', onActiveScroll, { passive: true });
+    window.addEventListener('scroll', onActiveScroll, { capture: true, passive: true });
 
     const scheduleNext = (): void => {
       if (
@@ -949,6 +957,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         count >= sections.length ||
         idleHandle !== undefined ||
         deferTimer !== undefined ||
+        window.document.hidden ||
         hasActiveReaderSelection()
       )
         return;
@@ -960,20 +969,30 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         }, Math.ceil(waitMs));
         return;
       }
-      idleHandle = scheduleIdleWork(appendBatch, null);
+      sliceDueAt ??= performance.now() + maxSliceWaitMs;
+      idleHandle = scheduleIdleWork(
+        appendBatch,
+        Math.max(1, Math.ceil(sliceDueAt - performance.now())),
+      );
     };
 
     const appendBatch = (deadline?: IdleWorkDeadline): void => {
       idleHandle = undefined;
-      if (cancelled || hasActiveReaderSelection()) return;
+      if (cancelled || window.document.hidden || hasActiveReaderSelection()) return;
       if (performance.now() < scrollQuietUntil) {
         scheduleNext();
         return;
       }
-      if (deadline && !deadline.didTimeout && deadline.timeRemaining() < 6) {
+      if (
+        deadline &&
+        !deadline.didTimeout &&
+        deadline.timeRemaining() < 6 &&
+        performance.now() < (sliceDueAt ?? 0)
+      ) {
         scheduleNext();
         return;
       }
+      sliceDueAt = undefined;
       count = nextSliceCount(weights, Math.max(count, mountedSectionCount()));
       setMountedSectionCount(count);
       if (count < sections.length) {
@@ -982,11 +1001,13 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     };
 
     window.document.addEventListener('selectionchange', scheduleNext);
+    window.document.addEventListener('visibilitychange', scheduleNext);
     scheduleNext();
     onCleanup(() => {
       window.document.removeEventListener('selectionchange', scheduleNext);
+      window.document.removeEventListener('visibilitychange', scheduleNext);
       cancelled = true;
-      window.removeEventListener('scroll', onActiveScroll);
+      window.removeEventListener('scroll', onActiveScroll, true);
       if (deferTimer !== undefined) window.clearTimeout(deferTimer);
       if (idleHandle !== undefined) cancelIdleWork(idleHandle);
     });
@@ -1855,12 +1876,21 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         </Show>
       }
       bodyPrefix={
-        <Show when={props.document && !props.openError && !graphicsReady()}>
+        <Show when={props.document && !props.openError && (textPending() || !graphicsReady())}>
           <progress
-            class="document-page__enhancements-progress"
-            aria-label="Подготовка таблиц, ссылок и иллюстраций"
-            value={linksReady() ? 3 : tablesReady() ? 2 : 1}
-            max={4}
+            class="document-page__loading-progress"
+            aria-label={
+              textPending()
+                ? 'Загрузка текста документа'
+                : 'Подготовка таблиц, ссылок и иллюстраций'
+            }
+            value={
+              sourceTextPending()
+                ? undefined
+                : mountedSectionCount() +
+                  (graphicsReady() ? 3 : linksReady() ? 2 : tablesReady() ? 1 : 0)
+            }
+            max={orderedSections().length + 3}
           />
         </Show>
       }
@@ -2789,7 +2819,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                     />
                   </Suspense>
                 </Show>
-                <Show when={sectionsPending()}>
+                <Show when={textPending()}>
                   <SkeletonLines
                     class="document-overlay-paper__pending"
                     label="Загружаем остальные разделы"

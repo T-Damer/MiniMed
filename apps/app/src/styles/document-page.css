@@ -350,13 +350,15 @@
   flex-direction: column;
 }
 
-.document-page__enhancements-progress {
-  position: absolute;
-  z-index: var(--z-raised);
-  inset-block-start: 0;
+/* A pending text slice can be well below the viewport. This overlay stays visible even when
+   the reader's direction-sensitive toolbar is hidden; it never changes the paper layout. */
+.document-page__loading-progress {
+  position: fixed;
+  z-index: var(--z-scroll-top);
+  inset-block-start: var(--safe-top, 0px);
   inset-inline: 0;
   width: 100%;
-  height: 2px;
+  height: 0.1875rem;
   border: 0;
   accent-color: var(--theme-accent);
   pointer-events: none;

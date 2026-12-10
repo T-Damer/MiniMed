@@ -27,7 +27,13 @@ const ogImageUrl = new URL(
   <head>
     <meta charset="utf-8" />
     <script is:inline>document.documentElement.classList.toggle('landing--dark', window.matchMedia('(prefers-color-scheme: dark)').matches);</script>
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <script is:inline>
+      // Safari may ignore the viewport zoom limit.
+      for (const type of ['gesturestart', 'gesturechange']) {
+        document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+      }
+    </script>
     <meta
       name="description"
       content="MiniMed — локальный медицинский поиск по клиническим рекомендациям, инструкциям и нормативным документам."

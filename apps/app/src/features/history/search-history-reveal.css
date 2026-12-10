@@ -258,7 +258,7 @@
 .search-history-drawer-backdrop--reveal,
 .search-history-panel--reveal,
 .search-history-panel-body {
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
 }
 
 .search-history-reveal-surface .app-shell,

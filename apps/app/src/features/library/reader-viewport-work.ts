@@ -1,11 +1,11 @@
-import { onCleanup } from 'solid-js';
+import { createEffect, onCleanup } from 'solid-js';
 import { hasActiveReaderSelection } from '@/features/library/reader-selection-range';
 
 // Keep the layout stable through the end of a fling or a jump to a heading.
 const SCROLL_QUIET_MS = 550;
 
 /** Enrich only nearby chunks, one per idle frame. Scrolling past a chunk cancels queued work. */
-export function createReaderViewportWork() {
+export function createReaderViewportWork(paused: () => boolean) {
   const tasks = new Map<Element, () => void>();
   const nearby = new Set<Element>();
   let frame: number | undefined;
@@ -20,6 +20,7 @@ export function createReaderViewportWork() {
 
   const schedule = (): void => {
     if (
+      paused() ||
       hasActiveReaderSelection() ||
       nearby.size === 0 ||
       frame !== undefined ||
@@ -31,7 +32,7 @@ export function createReaderViewportWork() {
       frame = undefined;
       const run = (): void => {
         idle = undefined;
-        if (hasActiveReaderSelection()) return;
+        if (paused() || hasActiveReaderSelection()) return;
         const wait = SCROLL_QUIET_MS - (performance.now() - scrolledAt);
         if (wait > 0) {
           quietTimer = window.setTimeout(() => {
@@ -66,6 +67,9 @@ export function createReaderViewportWork() {
         )
       : undefined;
 
+  createEffect(() => {
+    if (!paused()) schedule();
+  });
   document.addEventListener('selectionchange', schedule);
   onCleanup(() => {
     document.removeEventListener('selectionchange', schedule);

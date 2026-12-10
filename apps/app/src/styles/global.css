@@ -53,6 +53,7 @@ html {
   min-height: 100%;
   background: var(--desk);
   scroll-behavior: smooth;
+  touch-action: pan-x pan-y;
 }
 
 /* Wide windows reserve the page scrollbar's width on every route: Search scrolls and Files, Feed

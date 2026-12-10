@@ -2,7 +2,13 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <script>
+      // Safari may ignore the viewport zoom limit. Leave custom touch/pointer gestures intact.
+      for (const type of ['gesturestart', 'gesturechange']) {
+        document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+      }
+    </script>
     <meta name="color-scheme" content="light dark" />
     <!-- Its own dark theme: extensions like Dark Reader must not invert it either. -->
     <meta name="darkreader-lock" />
