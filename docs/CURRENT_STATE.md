@@ -1,7 +1,7 @@
 # Current state
 
 > Updated: 10 December 2026
-> Release version: `0.6.173` (public prerelease toward `1.0`)
+> Release version: `0.6.174` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -11,13 +11,13 @@ This file records what exists now, its trust boundaries and the ordered next wor
 append dated measurements to `docs/state/` or `docs/research/`, and link them from here. The target
 architecture and acceptance gates live in [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md).
 
-**Unreleased — spelling correction parity (2026-12-10).** Accepted corrections run a complete
+**0.6.174 — spelling correction parity (2026-12-10).** Accepted corrections run a complete
 lookup of the corrected words, including ATC classes, drug-name ranking, identity deduplication and
 title matches. A provisional corrected name pass never controls the final result set or ordering;
 the typed query remains the input, history and cache identity. Regression fixture: «макролды»
 previously returned one reference instead of the four documents for «макролиды».
 
-**Unreleased — reader text availability (2026-12-10).** The first text slice remains immediately
+**0.6.174 — reader text availability (2026-12-10).** The first text slice remains immediately
 readable; a fixed top progress line and trailing skeleton indicate pending source text or unmounted
 sections. Each remaining slice has a 100 ms scheduling deadline rather than requiring unlimited
 idle time. Mounting still pauses during scrolling, text selection and when the tab is hidden;
@@ -26,7 +26,7 @@ regression artificially starves idle callbacks on an installed long recommendati
 fix the remaining sections were still pending after 15 s with no visible text progress; after the
 fix the progress stays visible and every section mounts. Physical WebView timing is unmeasured.
 
-**Unreleased — web viewport gestures (2026-12-10).** The main application, patient diary PWA and
+**0.6.174 — web viewport gestures (2026-12-10).** The main application, patient diary PWA and
 landing page keep the viewport at its initial scale during a two-finger pinch. Native Safari
 gesture events are cancelled as a fallback; one-finger scrolling and the dedicated document and
 image zoom surfaces keep their own gesture handlers. A mobile Chromium pinch on the web app
