@@ -5,6 +5,7 @@ import { toast } from 'solid-sonner';
 import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppContextMenu, type AppContextMenuAction } from '@/components/AppContextMenu';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import { AudioPlayer } from '@/components/AudioPlayer';
 import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { createDebouncedValue } from '@/components/debounced-value';
@@ -2423,9 +2424,11 @@ export function UserLibraryPage(props: {
               <Show
                 when={mediaKind() === 'video'}
                 fallback={
-                  <audio controls class="user-library-media-player" src={url()}>
-                    <track kind="captions" label="Без субтитров" />
-                  </audio>
+                  <AudioPlayer
+                    src={url()}
+                    label={mediaDocument()?.title ?? ''}
+                    sourceByteLength={mediaDocument()?.byteLength ?? 0}
+                  />
                 }
               >
                 <video controls class="user-library-media-player" src={url()}>

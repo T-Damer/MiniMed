@@ -11,6 +11,7 @@ import {
 } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
+import { canDecodeAudioWaveform, decodeAudioWaveform } from '@/components/audio-waveform-peaks';
 import { formatRecordingDuration } from '@/features/asr/visit-recording';
 import { resolveRecordedDuration } from '@/features/conversations/recorded-duration';
 import { peakHeight, resamplePeaks } from '@/features/conversations/recording-audio';
@@ -45,6 +46,8 @@ export function AudioPlayer(props: {
   /** The recording's length when known (a MediaRecorder file does not say it in its header). */
   readonly durationMs?: number;
   readonly peaks?: readonly number[];
+  /** Imported audio may have no saved peaks; opt in to a bounded, one-shot decode. */
+  readonly sourceByteLength?: number;
   readonly segments?: readonly AudioPlayerSegment[];
   readonly class?: string;
 }): JSX.Element {
@@ -56,7 +59,27 @@ export function AudioPlayer(props: {
   const [mediaMs, setMediaMs] = createSignal(0);
   const [speed, setSpeed] = createSignal<number>(1);
   const [scrubMs, setScrubMs] = createSignal<number | null>(null);
+  const [decodedPeaks, setDecodedPeaks] = createSignal<readonly number[]>([]);
   const durationMs = (): number => props.durationMs || mediaMs();
+  const peaks = (): readonly number[] => props.peaks ?? decodedPeaks();
+  const shouldDecode = createMemo(
+    () => !props.peaks && canDecodeAudioWaveform(props.sourceByteLength, durationMs()),
+  );
+  createEffect(
+    on([() => props.src, shouldDecode], ([src, enabled]) => {
+      setDecodedPeaks([]);
+      if (!enabled) return;
+      const controller = new AbortController();
+      void decodeAudioWaveform(src, controller.signal)
+        .then((values) => {
+          if (!controller.signal.aborted) setDecodedPeaks(values);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) console.warn('Audio waveform unavailable');
+        });
+      onCleanup(() => controller.abort());
+    }),
+  );
   const shownMs = (): number => scrubMs() ?? currentMs();
   const fraction = (): number => (durationMs() > 0 ? Math.min(1, shownMs() / durationMs()) : 0);
 
@@ -112,11 +135,11 @@ export function AudioPlayer(props: {
     height = Math.max(1, Math.round(box.height));
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
-    bars = resamplePeaks(props.peaks ?? [], Math.max(1, Math.floor((width + GAP) / (BAR + GAP))));
+    bars = resamplePeaks(peaks(), Math.max(1, Math.floor((width + GAP) / (BAR + GAP))));
     readColors();
     draw();
   };
-  createEffect(on(() => props.peaks, resize, { defer: true }));
+  createEffect(on(peaks, resize, { defer: true }));
   createEffect(on(fraction, draw));
 
   // While playing, the position is followed per frame (only then: a paused player draws nothing).

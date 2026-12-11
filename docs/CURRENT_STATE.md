@@ -30,7 +30,12 @@ warmed on mobile/non-drug readers. Search progress occupies its own row without 
 controls. These are targeted mitigations; a same-device extended replay is needed before
 claiming memory or latency improvement. Audio-only WebM/MP4 attachments are grouped by
 MIME type rather than the container extension; existing library entries with audio MIME
-need no migration, and audio no longer triggers video thumbnail extraction.
+need no migration, and audio no longer triggers video thumbnail extraction. The library
+uses the existing canvas waveform player, with a one-shot low-rate decode for clips up to
+180 seconds and 8 MiB; larger or unsupported audio still plays and seeks without a full
+PCM allocation. Fast Justify is a typography candidate, not a retrieval optimization:
+compare visible-paragraph-only layout on Russian text, inline clinical links, text selection
+and anchors before adopting it. Native text layout remains the fallback.
 
 **0.6.175 — medication shortcuts and pending reader body (2026-12-10).** The home
 «Препараты» sheet opens «Таблица» and study «Карточки» directly; the photo tool is named

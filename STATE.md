@@ -190,7 +190,7 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
-- 2026-12-11 · 0.6.175: specialty medication decks (42 psychiatry, 20 neurology, 24 cardiology), six source-linked clinical tools, source-qualified drug effects, smaller mobile memory caches, stable search controls, and WebM audio classification. Full verification and real corpus benchmark passed; browser study-deck and real WebM audio/video flows passed. Extended Xiaomi memory replay remains outstanding.
+- 2026-12-11 · 0.6.175: specialty medication decks (42 psychiatry, 20 neurology, 24 cardiology), six source-linked clinical tools, source-qualified drug effects, smaller mobile memory caches, stable search controls, WebM audio classification and waveform player. Full verification and real corpus benchmark passed; browser study-deck, stable search width and real WebM audio/video flows passed, including waveform amplitude, playback, seek and speed. Extended Xiaomi memory replay remains outstanding.
 
 - 2026-12-10 · Home medication sheet adds «Таблица» and «Карточки»; photo title «Кожа по фото»; persistent catalog progress and reader source-loading progress/skeleton, instruction first, indeterminate progress DOM fix. Three mobile Chromium flows, 42 focused unit tests, typecheck and app build passed; not released.
 
