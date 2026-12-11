@@ -223,6 +223,8 @@ export class AttachmentThumbnails {
       lowerName.endsWith('.heif');
     if (isHeic) return (await rasterImageThumbnail(file)) ?? (await embeddedImageThumbnail(file));
     if (mimeType.startsWith('image/')) return await rasterImageThumbnail(file);
+    // Do not attempt to decode a video frame from an audio-only WebM or MP4 recording.
+    if (mimeType.startsWith('audio/')) return await embeddedImageThumbnail(file);
     if (mimeType.startsWith('video/') || /\.(?:avi|mkv|mov|mp4|webm)$/u.test(lowerName)) {
       return await videoThumbnail(file);
     }
@@ -230,7 +232,7 @@ export class AttachmentThumbnails {
     if (mimeType === 'application/epub+zip' || lowerName.endsWith('.epub')) {
       return await epubThumbnail(file);
     }
-    if (mimeType.startsWith('audio/') || /\.(?:flac|m4a|mp3|ogg|wav)$/u.test(lowerName)) {
+    if (/\.(?:flac|m4a|mp3|ogg|wav)$/u.test(lowerName)) {
       return await embeddedImageThumbnail(file);
     }
     return undefined;

@@ -51,7 +51,7 @@ afterEach(() => {
 
 describe('core tool discovery', () => {
   it('indexes every authored tool and its exact download pack without executable definitions', () => {
-    expect(TOOL_CATALOG).toHaveLength(263);
+    expect(TOOL_CATALOG).toHaveLength(269);
     for (const source of modules) {
       const catalog = MODULE_CATALOG.modules.find((entry) => entry.id === source.id);
       expect(catalog?.tools).toEqual(
@@ -81,8 +81,8 @@ describe('core tool discovery', () => {
   it('shows and searches all tools on a fresh offline installation without marking them ready', async () => {
     clearDownloadedCalculators();
     clearDownloadedAssessments();
-    expect(getCalculatorRegistry()).toHaveLength(229);
-    expect(getAssessmentCatalog()).toHaveLength(36);
+    expect(getCalculatorRegistry()).toHaveLength(233);
+    expect(getAssessmentCatalog()).toHaveLength(38);
     expect(searchCalculators('Шварца')).not.toHaveLength(0);
     expect(searchAssessments('FLACC')).not.toHaveLength(0);
     const calculatorState = loadCalculatorInstallationState(getCalculatorRegistry());
@@ -137,7 +137,7 @@ describe('core tool discovery', () => {
     }
     clearDownloadedCalculators();
     clearDownloadedAssessments();
-    expect(getCalculatorRegistry()).toHaveLength(229);
-    expect(getAssessmentCatalog()).toHaveLength(36);
+    expect(getCalculatorRegistry()).toHaveLength(233);
+    expect(getAssessmentCatalog()).toHaveLength(38);
   });
 });

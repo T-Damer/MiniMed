@@ -190,6 +190,8 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
+- 2026-12-11 · 0.6.175: specialty medication decks (42 psychiatry, 20 neurology, 24 cardiology), six source-linked clinical tools, source-qualified drug effects, smaller mobile memory caches, stable search controls, and WebM audio classification. Full verification and real corpus benchmark passed; browser study-deck and real WebM audio/video flows passed. Extended Xiaomi memory replay remains outstanding.
+
 - 2026-12-10 · Home medication sheet adds «Таблица» and «Карточки»; photo title «Кожа по фото»; persistent catalog progress and reader source-loading progress/skeleton, instruction first, indeterminate progress DOM fix. Three mobile Chromium flows, 42 focused unit tests, typecheck and app build passed; not released.
 
 - 2026-12-10 · 0.6.174: signed Android prerelease published from `3156f7cdb`, versionCode 190; all 8 released assets and `android-latest` APK SHA-256 verified. Full release checks passed (20,371 TS and 2,038 Python tests; 4 skipped), Android assembly and signature checks passed. Installed over 0.6.173 via ADB on Xiaomi 14; verified versionName 0.6.174 and versionCode 190. Device-specific reader performance still unmeasured.

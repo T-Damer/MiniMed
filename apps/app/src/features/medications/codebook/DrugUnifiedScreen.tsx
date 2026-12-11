@@ -2887,11 +2887,13 @@ export function DrugUnifiedScreen(props: {
                 </section>
               </Show>
 
-              <Show when={!psychProfile() && cbEffects().length > 0}>
+              <Show
+                when={!psychProfile() && cbEffects().some((effect) => effect.receptors.length > 0)}
+              >
                 <section class="drug-uni-modal__section">
                   <h3 class="drug-uni-modal__heading">Связанные эффекты и рецепторы</h3>
                   <ul class="drug-uni-cb-effects">
-                    <For each={cbEffects()}>
+                    <For each={cbEffects().filter((effect) => effect.receptors.length > 0)}>
                       {(eff) => (
                         <li class="drug-uni-cb-effects__item">
                           <div class="drug-uni-cb-effects__head">

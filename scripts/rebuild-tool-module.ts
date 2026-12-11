@@ -70,7 +70,11 @@ for (const group of groups) {
   const sourcePath = join(sourceDirectory, `${group}.json`);
   if (!existsSync(sourcePath)) throw new Error(`No tool module source: ${sourcePath}`);
   const bytes = readFileSync(sourcePath);
-  const source = JSON.parse(bytes.toString('utf8')) as { id: string; version: string };
+  const source = JSON.parse(bytes.toString('utf8')) as {
+    id: string;
+    version: string;
+    tools: Array<{ kind: string }>;
+  };
   const digest = sha256(bytes);
   const file = `minimed-tools-${group}-${source.version}.db`;
   const output = join(modulesDirectory, file);
@@ -102,6 +106,8 @@ for (const group of groups) {
   if (!entry || !index) throw new Error(`No catalog entry with an index artifact for ${source.id}`);
   const size = statSync(output).size;
   entry.version = source.version;
+  entry.toolCount = source.tools.length;
+  entry.toolKinds = [...new Set(source.tools.map((tool) => tool.kind))].sort();
   entry.sourceSetDigest = digest;
   entry.sizes = { ...entry.sizes, downloadBytes: size, installedBytes: size };
   index['id'] = `${source.id}-index-${source.version}`;

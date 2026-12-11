@@ -53,14 +53,16 @@ jobs:
           version="$(bun -p "require('./release.json').version")"
           mkdir -p apps/app/public/content
           gh release download clinical-briefings-2026.12.05-r2 --repo "$GITHUB_REPOSITORY" \
-            --pattern drug-codebook.json.gz --pattern kr-algorithms.zip --dir apps/app/public/content
+            --pattern kr-algorithms.zip --dir apps/app/public/content
+          gh release download drug-codebook-2026.12.11 --repo "$GITHUB_REPOSITORY" \
+            --pattern drug-codebook.json.gz --dir apps/app/public/content
           gh release download clinical-briefings-2026.12.05-r3 --repo "$GITHUB_REPOSITORY" \
             --pattern kr-briefings.json.gz --dir apps/app/public/content
           (
             cd apps/app/public/content
             sha256sum -c <<'SUMS'
           f50c31a2380d9b3428f90bc70223a021037c25cb30c95f378b2b97d2c6085334  kr-briefings.json.gz
-          f0326addd2eb35ed06c162da6e5588e1c45c8b92c2cf393a56d610e5c6f2067a  drug-codebook.json.gz
+          3264d777a864632e0a97c9395c397204751274a3b3955102dc7adedc559e2350  drug-codebook.json.gz
           5703d4d91bd62bad4b55ecf4b4b9cdc9df0f84ebe393fac28279b8ed18c82676  kr-algorithms.zip
           SUMS
             unzip -q kr-algorithms.zip

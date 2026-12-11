@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 10 December 2026
-> Release version: `0.6.174` (public prerelease toward `1.0`)
+> Updated: 11 December 2026
+> Release version: `0.6.175` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -11,7 +11,28 @@ This file records what exists now, its trust boundaries and the ordered next wor
 append dated measurements to `docs/state/` or `docs/research/`, and link them from here. The target
 architecture and acceptance gates live in [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md).
 
-**Unreleased — medication shortcuts and pending reader body (2026-12-10).** The home
+**0.6.175 — study decks, assessments, source fidelity and memory (2026-12-11).**
+Ready-made medication study decks: psychiatry (42), neurology (20), cardiology (24) and
+existing intensive care (12). Reference jumps use exact INN or catalog search. Six new
+clinical instruments (PANSS, CDSS, Simpson–Angus, HAM-A, CGI-S and CGI-I) use source-linked
+schemas and the existing reader tool-link engine; PANSS and CDSS use externally scored items,
+not reproduced copyrighted interview forms. The local inventory scanned 763 recommendation
+versions, 551 with appendix G headings; 848 distinct candidate headings include duplicate
+instrument names, classifications, forms and other non-assessments. This is an initial
+coverage increment, not a claim that every questionnaire is implemented.
+The compiled drug reference preserves source effect phrases and no longer infers causal
+receptor–effect associations from unrelated parts of instructions. Hopantenic acid retains
+the combined moderate sedative and mild stimulating effect stated in its instruction.
+Xiaomi 14 / 0.6.174: two Android LOW_MEMORY exits, WebView PSS up to 1.5 GB, maximum
+reader.load 43.84 s in the exported trace. The mobile deferred-module and idle-cache limits
+are reduced; section trees use weak document keys and the full drug codebook is no longer
+warmed on mobile/non-drug readers. Search progress occupies its own row without shrinking
+controls. These are targeted mitigations; a same-device extended replay is needed before
+claiming memory or latency improvement. Audio-only WebM/MP4 attachments are grouped by
+MIME type rather than the container extension; existing library entries with audio MIME
+need no migration, and audio no longer triggers video thumbnail extraction.
+
+**0.6.175 — medication shortcuts and pending reader body (2026-12-10).** The home
 «Препараты» sheet opens «Таблица» and study «Карточки» directly; the photo tool is named
 «Кожа по фото» consistently. The medication catalog uses a persistent thin top progress line
 instead of a header action, with the count spinner retained. A reader showing an early registry

@@ -1,3 +1,7 @@
+import {
+  ADDITIONAL_NEUROLOGY_CARDS,
+  CARDIOLOGY_CARDS,
+} from '@/features/medications/flashcards/specialty-flashcards';
 import type { MedicationProduct } from '@/features/medications/medication-record';
 import {
   CLINICAL_EFFECT_LEVEL_TEXT,
@@ -187,7 +191,7 @@ const NEUROLOGY_CARDS: readonly MedicationFlashcard[] = [
       {
         label: 'Показания',
         value:
-          'Фокальные/генерализованные приступы (вкл. беременность), профилактика депрессии при БАР',
+          'Фокальные и некоторые генерализованные приступы; профилактика депрессивных эпизодов при БАР',
       },
       {
         label: 'Доза (взр.)',
@@ -703,7 +707,7 @@ export const READY_FLASHCARD_DECKS: readonly MedicationFlashcardDeck[] = [
     subtitle:
       'Антипсихотики, антидепрессанты, нормотимики, анксиолитики (рецепторы, эффекты, дозы)',
     origin: 'preset',
-    cards: PSYCHOTROPIC_PHARMACOLOGY_PROFILES.slice(0, 24).map(cardFromPharmacologyProfile),
+    cards: PSYCHOTROPIC_PHARMACOLOGY_PROFILES.map(cardFromPharmacologyProfile),
   },
   {
     id: 'preset:neurology',
@@ -711,7 +715,15 @@ export const READY_FLASHCARD_DECKS: readonly MedicationFlashcardDeck[] = [
     subtitle:
       'Противоэпилептические, болезнь Паркинсона, мигрень, нейропатическая боль, спастичность',
     origin: 'preset',
-    cards: NEUROLOGY_CARDS,
+    cards: [...NEUROLOGY_CARDS, ...ADDITIONAL_NEUROLOGY_CARDS],
+  },
+  {
+    id: 'preset:cardiology',
+    title: 'Кардиология',
+    subtitle:
+      'Гипертензия, сердечная недостаточность, аритмии, липиды и антитромботическая терапия',
+    origin: 'preset',
+    cards: CARDIOLOGY_CARDS,
   },
   {
     id: 'preset:icu',

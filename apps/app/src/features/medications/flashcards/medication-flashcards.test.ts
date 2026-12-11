@@ -9,11 +9,17 @@ import {
 import type { ItemCollectionsState } from '@/state/item-collections';
 
 describe('medication flashcards', () => {
-  it('ships ready-made clinical decks for psychiatry, neurology, and ICU', () => {
+  it('ships ready-made clinical decks for psychiatry, neurology, cardiology, and ICU', () => {
     const ids = READY_FLASHCARD_DECKS.map((deck) => deck.id);
-    expect(ids).toEqual(['preset:psychiatry', 'preset:neurology', 'preset:icu']);
+    expect(ids).toEqual([
+      'preset:psychiatry',
+      'preset:neurology',
+      'preset:cardiology',
+      'preset:icu',
+    ]);
     for (const deck of READY_FLASHCARD_DECKS) {
       expect(deck.cards.length).toBeGreaterThanOrEqual(12);
+      expect(new Set(deck.cards.map((card) => card.id)).size).toBe(deck.cards.length);
       for (const card of deck.cards) {
         expect(card.title.length).toBeGreaterThan(0);
         expect(card.facts.length).toBeGreaterThanOrEqual(3);

@@ -313,12 +313,15 @@ const FILE_KIND_BY_EXTENSION: Readonly<Record<string, UserLibraryFileKind>> = {
 };
 
 export function userLibraryFileKind(mime: string, fileName: string): UserLibraryFileKind {
+  // WebM and MP4 containers can carry audio without video. Use their declared media type
+  // before the filename fallback, including for recordings already stored in the library.
+  const mediaType = mime.toLowerCase();
+  if (mediaType.startsWith('audio/')) return 'audio';
+  if (mediaType.startsWith('video/')) return 'video';
   const capability = userLibraryFileCapability(mime, fileName);
   if (capability.kind !== 'binary') return capability.kind;
   const byExtension = FILE_KIND_BY_EXTENSION[userLibraryFileExtension(fileName)];
   if (byExtension) return byExtension;
-  if (mime.startsWith('video/')) return 'video';
-  if (mime.startsWith('audio/')) return 'audio';
   if (mime.startsWith('text/')) return 'text';
   return 'binary';
 }

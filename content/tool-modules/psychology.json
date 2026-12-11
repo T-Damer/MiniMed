@@ -1,9 +1,9 @@
 {
   "id": "minimed.tools.psychology.ru",
-  "version": "0.1.0-preview.11",
+  "version": "0.1.0-preview.12",
   "title": "Инструменты психологии и психиатрии",
   "schemaVersion": 2,
-  "builtAt": "2026-11-16T00:00:00Z",
+  "builtAt": "2026-12-11T00:00:00Z",
   "tools": [
     {
       "id": "minimed.assessment.braverman-behavioral",
@@ -3451,9 +3451,10 @@
         "HAM-D",
         "HDRS",
         "Hamilton Depression Rating Scale",
-        "шкала Гамильтона",
         "шкала депрессии Гамильтона",
-        "HDRS-17"
+        "HDRS-17",
+        "Шкала Гамильтона для оценки депрессии",
+        "Шкала М. Гамильтона для оценки депрессии"
       ],
       "bankId": "psychiatry",
       "bankLabel": "Психиатрия",
@@ -3470,9 +3471,10 @@
           "HAM-D",
           "HDRS",
           "Hamilton Depression Rating Scale",
-          "шкала Гамильтона",
           "шкала депрессии Гамильтона",
-          "HDRS-17"
+          "HDRS-17",
+          "Шкала Гамильтона для оценки депрессии",
+          "Шкала М. Гамильтона для оценки депрессии"
         ],
         "bankId": "psychiatry",
         "bankLabel": "Психиатрия",
@@ -7790,6 +7792,1310 @@
           "documentId": null,
           "url": "https://cpd-program.ru/methods/sff.htm",
           "reviewedAt": "2026-11-16"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.panss-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "panss-score",
+      "title": "PANSS — сумма баллов",
+      "shortTitle": "PANSS",
+      "aliases": [
+        "Шкала оценки позитивных и негативных симптомов",
+        "Шкала позитивных и негативных симптомов",
+        "Positive and Negative Syndrome Scale",
+        "PANSS"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Сумма трёх уже оценённых подшкал: позитивной, негативной и общей психопатологии.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые; заполняет специалист",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.panss-score",
+        "slug": "panss-score",
+        "title": "PANSS — сумма баллов",
+        "shortTitle": "PANSS",
+        "aliases": [
+          "Шкала оценки позитивных и негативных симптомов",
+          "Шкала позитивных и негативных симптомов",
+          "Positive and Negative Syndrome Scale",
+          "PANSS"
+        ],
+        "summary": "Сумма трёх уже оценённых подшкал: позитивной, негативной и общей психопатологии.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Клиническая оценка взрослых пациентов."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "positive + negative + general",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Диапазон суммы 30–210. Пункты и критерии оценивания — в оригинальной шкале, приложение Г1 КР; вводятся готовые баллы подшкал."
+        ],
+        "inputs": [
+          {
+            "id": "positive",
+            "label": "Позитивная подшкала (7 пунктов)",
+            "kind": "number",
+            "required": true,
+            "minimum": 7,
+            "maximum": 49,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "negative",
+            "label": "Негативная подшкала (7 пунктов)",
+            "kind": "number",
+            "required": true,
+            "minimum": 7,
+            "maximum": 49,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "general",
+            "label": "Общая психопатология (16 пунктов)",
+            "kind": "number",
+            "required": true,
+            "minimum": 16,
+            "maximum": 112,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "PANSS",
+            "unit": "баллов",
+            "expression": "positive + negative + general",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Kay SR, Fiszbein A, Opler LA. The Positive and Negative Syndrome Scale (PANSS) for schizophrenia. 1987",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://doi.org/10.1093/schbul/13.2.261",
+            "reviewedAt": "2026-12-11"
+          },
+          {
+            "title": "Клинические рекомендации «Шизофрения», приложение Г",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://cr.minzdrav.gov.ru/view-cr/451_3",
+            "reviewedAt": "2026-12-11"
+          },
+          {
+            "title": "Клинические рекомендации «Шизофрения» (дети), приложение Г1",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://cr.minzdrav.gov.ru/view-cr/674_3",
+            "reviewedAt": "2026-12-11"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Расчёт итогового балла по уже проведённой оценке; универсальные пороги не задаются.",
+          "sourceIds": [
+            "panss-score-panss-kay-1987",
+            "panss-score-kr-schizophrenia-451-3",
+            "panss-score-kr-schizophrenia-674-3"
+          ]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.panss-score.score",
+            "label": "PANSS",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.panss-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "panss-score-panss-kay-1987",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "Kay SR, Fiszbein A, Opler LA. The Positive and Negative Syndrome Scale (PANSS) for schizophrenia. 1987",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://doi.org/10.1093/schbul/13.2.261",
+          "reviewedAt": "2026-12-11"
+        },
+        {
+          "id": "panss-score-kr-schizophrenia-451-3",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации «Шизофрения», приложение Г",
+          "moduleId": "minimed.clinical.recommendation.451_3",
+          "documentId": "kr.rf.451_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/451_3",
+          "reviewedAt": "2026-12-11"
+        },
+        {
+          "id": "panss-score-kr-schizophrenia-674-3",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации «Шизофрения» (дети), приложение Г1",
+          "moduleId": "minimed.clinical.recommendation.674_3",
+          "documentId": "kr.rf.674_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/674_3",
+          "reviewedAt": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.cdss-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "cdss-score",
+      "title": "Шкала депрессии Калгари (CDSS) — подсчёт",
+      "shortTitle": "CDSS",
+      "aliases": [
+        "Шкала депрессии Калгари у пациентов шизофрении",
+        "Шкала депрессии Калгари",
+        "CDSS",
+        "Calgary Depression Scale for Schizophrenia"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Подсчёт суммы девяти уже оценённых пунктов CDSS.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые; заполняет специалист",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.cdss-score",
+        "slug": "cdss-score",
+        "title": "Шкала депрессии Калгари (CDSS) — подсчёт",
+        "shortTitle": "CDSS",
+        "aliases": [
+          "Шкала депрессии Калгари у пациентов шизофрении",
+          "Шкала депрессии Калгари",
+          "CDSS",
+          "Calgary Depression Scale for Schizophrenia"
+        ],
+        "summary": "Подсчёт суммы девяти уже оценённых пунктов CDSS.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Клиническая оценка взрослых пациентов."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Диапазон 0–27. Оценивание по оригинальному бланку CDSS (приложение Г3 КР); текст лицензируемой шкалы здесь не воспроизводится."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "CDSS",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "University of Calgary. Calgary Depression Scale for Schizophrenia — about the scale",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://cumming.ucalgary.ca/research/calgary-depression-scale-schizophrenia/about-scale",
+            "reviewedAt": "2026-12-11"
+          },
+          {
+            "title": "Клинические рекомендации «Шизофрения», приложение Г",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://cr.minzdrav.gov.ru/view-cr/451_3",
+            "reviewedAt": "2026-12-11"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Расчёт итогового балла по уже проведённой оценке; универсальные пороги не задаются.",
+          "sourceIds": ["cdss-score-cdss-method", "cdss-score-kr-schizophrenia-451-3"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.cdss-score.score",
+            "label": "CDSS",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.cdss-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "cdss-score-cdss-method",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "University of Calgary. Calgary Depression Scale for Schizophrenia — about the scale",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://cumming.ucalgary.ca/research/calgary-depression-scale-schizophrenia/about-scale",
+          "reviewedAt": "2026-12-11"
+        },
+        {
+          "id": "cdss-score-kr-schizophrenia-451-3",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации «Шизофрения», приложение Г",
+          "moduleId": "minimed.clinical.recommendation.451_3",
+          "documentId": "kr.rf.451_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/451_3",
+          "reviewedAt": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.simpson-angus-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "simpson-angus-score",
+      "title": "Шкала Симпсона–Ангуса (SAS) — подсчёт",
+      "shortTitle": "SAS",
+      "aliases": [
+        "Шкала Симпсона-Ангуса",
+        "Шкала Симпсона–Ангуса",
+        "Simpson-Angus Scale",
+        "Simpson Angus Scale"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Средний балл десяти уже оценённых пунктов шкалы экстрапирамидных побочных эффектов.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые; заполняет специалист",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.simpson-angus-score",
+        "slug": "simpson-angus-score",
+        "title": "Шкала Симпсона–Ангуса (SAS) — подсчёт",
+        "shortTitle": "SAS",
+        "aliases": [
+          "Шкала Симпсона-Ангуса",
+          "Шкала Симпсона–Ангуса",
+          "Simpson-Angus Scale",
+          "Simpson Angus Scale"
+        ],
+        "summary": "Средний балл десяти уже оценённых пунктов шкалы экстрапирамидных побочных эффектов.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Клиническая оценка взрослых пациентов."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "(item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10) / 10",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Среднее 0–4; сумма 0–40. Пункты и критерии оценивания — в приложении Г7 КР. При сравнении результатов учитывайте, использована сумма или среднее."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Пункт 10 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "SAS",
+            "unit": "баллов",
+            "expression": "(item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10) / 10",
+            "displayPrecision": 1,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Simpson GM, Angus JWS. A rating scale for extrapyramidal side effects. 1970",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://doi.org/10.1111/j.1600-0447.1970.tb02066.x",
+            "reviewedAt": "2026-12-11"
+          },
+          {
+            "title": "Клинические рекомендации «Шизофрения», приложение Г",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://cr.minzdrav.gov.ru/view-cr/451_3",
+            "reviewedAt": "2026-12-11"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Расчёт итогового балла по уже проведённой оценке; универсальные пороги не задаются.",
+          "sourceIds": [
+            "simpson-angus-score-sas-simpson-angus",
+            "simpson-angus-score-kr-schizophrenia-451-3"
+          ]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.simpson-angus-score.score",
+            "label": "SAS",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.simpson-angus-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "simpson-angus-score-sas-simpson-angus",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "Simpson GM, Angus JWS. A rating scale for extrapyramidal side effects. 1970",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://doi.org/10.1111/j.1600-0447.1970.tb02066.x",
+          "reviewedAt": "2026-12-11"
+        },
+        {
+          "id": "simpson-angus-score-kr-schizophrenia-451-3",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации «Шизофрения», приложение Г",
+          "moduleId": "minimed.clinical.recommendation.451_3",
+          "documentId": "kr.rf.451_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/451_3",
+          "reviewedAt": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "id": "minimed.assessment.cgi-s",
+      "kind": "assessment",
+      "version": "1.0.0",
+      "slug": "cgi-s",
+      "title": "CGI-S — тяжесть заболевания",
+      "shortTitle": "CGI-S",
+      "aliases": [
+        "CGI-S",
+        "CGI",
+        "Шкала общего клинического впечатления",
+        "Clinical Global Impression Scale",
+        "Clinical Global Impression Severity"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "clinical-severity",
+      "description": "Глобальная клиническая оценка тяжести текущего состояния с учётом опыта специалиста.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые; заполняет специалист",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.assessment.cgi-s",
+        "slug": "cgi-s",
+        "title": "CGI-S — тяжесть заболевания",
+        "shortTitle": "CGI-S",
+        "aliases": [
+          "CGI-S",
+          "CGI",
+          "Шкала общего клинического впечатления",
+          "Clinical Global Impression Scale",
+          "Clinical Global Impression Severity"
+        ],
+        "bankId": "psychiatry",
+        "bankLabel": "Психиатрия",
+        "category": "clinical-severity",
+        "description": "Глобальная клиническая оценка тяжести текущего состояния с учётом опыта специалиста.",
+        "estimatedMinutes": 1,
+        "audience": "Взрослые; заполняет специалист",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Клиническая оценка взрослых пациентов."
+        },
+        "responseOptions": [
+          {
+            "value": 1,
+            "label": "Здоров, симптомов заболевания нет"
+          },
+          {
+            "value": 2,
+            "label": "Пограничное состояние"
+          },
+          {
+            "value": 3,
+            "label": "Лёгкая степень"
+          },
+          {
+            "value": 4,
+            "label": "Умеренная степень"
+          },
+          {
+            "value": 5,
+            "label": "Выраженная степень"
+          },
+          {
+            "value": 6,
+            "label": "Тяжёлая степень"
+          },
+          {
+            "value": 7,
+            "label": "Крайне тяжёлая степень"
+          }
+        ],
+        "scales": [
+          {
+            "id": "cgi-s-score",
+            "label": "CGI-S — тяжесть заболевания",
+            "shortLabel": "CGI-S",
+            "description": "Глобальная клиническая оценка тяжести текущего состояния с учётом опыта специалиста."
+          }
+        ],
+        "questions": [
+          {
+            "id": "cgi-s-01",
+            "prompt": "Какова тяжесть текущего состояния?",
+            "scaleId": "cgi-s-score"
+          }
+        ],
+        "interpretations": [
+          {
+            "minScore": 1,
+            "maxScore": 1,
+            "scaleId": "cgi-s-score",
+            "headline": "Здоров, симптомов заболевания нет",
+            "message": "1 — здоров, симптомов заболевания нет."
+          },
+          {
+            "minScore": 2,
+            "maxScore": 2,
+            "scaleId": "cgi-s-score",
+            "headline": "Пограничное состояние",
+            "message": "2 — пограничное состояние."
+          },
+          {
+            "minScore": 3,
+            "maxScore": 3,
+            "scaleId": "cgi-s-score",
+            "headline": "Лёгкая степень",
+            "message": "3 — лёгкая степень."
+          },
+          {
+            "minScore": 4,
+            "maxScore": 4,
+            "scaleId": "cgi-s-score",
+            "headline": "Умеренная степень",
+            "message": "4 — умеренная степень."
+          },
+          {
+            "minScore": 5,
+            "maxScore": 5,
+            "scaleId": "cgi-s-score",
+            "headline": "Выраженная степень",
+            "message": "5 — выраженная степень."
+          },
+          {
+            "minScore": 6,
+            "maxScore": 6,
+            "scaleId": "cgi-s-score",
+            "headline": "Тяжёлая степень",
+            "message": "6 — тяжёлая степень."
+          },
+          {
+            "minScore": 7,
+            "maxScore": 7,
+            "scaleId": "cgi-s-score",
+            "headline": "Крайне тяжёлая степень",
+            "message": "7 — крайне тяжёлая степень."
+          }
+        ],
+        "disclaimer": "Отметка 0 («не оценено») не является баллом; если оценка невозможна, оставьте поле незаполненным.",
+        "evidenceNote": "Guy W. ECDEU Assessment Manual for Psychopharmacology, 1976. CGI-S и CGI-I оцениваются раздельно и не суммируются.",
+        "license": {
+          "kind": "public-domain-derived",
+          "notice": "Краткие русские формулировки по оригиналу NIMH, 1976; оценочные категории 1–7 сохранены.",
+          "sourceUrl": "https://datashare.nida.nih.gov/instrument/clinical-global-impression-scales"
+        },
+        "scoreScales": [
+          {
+            "id": "scale_s",
+            "valueId": "cgi-s-score",
+            "label": "CGI-S — тяжесть заболевания",
+            "minimum": 1,
+            "maximum": 7,
+            "step": 1,
+            "layout": "equal",
+            "bands": [
+              {
+                "from": 1,
+                "label": "Здоров, симптомов заболевания нет",
+                "attentionLevel": "none",
+                "interpretation": 0
+              },
+              {
+                "from": 2,
+                "label": "Пограничное состояние",
+                "attentionLevel": "none",
+                "interpretation": 1
+              },
+              {
+                "from": 3,
+                "label": "Лёгкая степень",
+                "attentionLevel": "none",
+                "interpretation": 2
+              },
+              {
+                "from": 4,
+                "label": "Умеренная степень",
+                "attentionLevel": "none",
+                "interpretation": 3
+              },
+              {
+                "from": 5,
+                "label": "Выраженная степень",
+                "attentionLevel": "none",
+                "interpretation": 4
+              },
+              {
+                "from": 6,
+                "label": "Тяжёлая степень",
+                "attentionLevel": "none",
+                "interpretation": 5
+              },
+              {
+                "from": 7,
+                "label": "Крайне тяжёлая степень",
+                "attentionLevel": "none",
+                "interpretation": 6
+              }
+            ]
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Каждый балл соответствует выбранной клинической категории; отдельный норматив не рассчитывается.",
+          "sourceIds": ["cgi-s-cgi-guy-1976"]
+        },
+        "observationMappings": []
+      },
+      "sources": [
+        {
+          "id": "cgi-s-cgi-guy-1976",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "NIDA. Clinical Global Impression Scales (Guy, ECDEU Assessment Manual for Psychopharmacology, 1976)",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://datashare.nida.nih.gov/instrument/clinical-global-impression-scales",
+          "reviewedAt": "2026-12-11"
+        },
+        {
+          "id": "cgi-s-kr-anxiety-455-3",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации, приложение Г19: CGI",
+          "moduleId": "minimed.clinical.recommendation.455_3",
+          "documentId": "kr.rf.455_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/455_3",
+          "reviewedAt": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "id": "minimed.assessment.cgi-i",
+      "kind": "assessment",
+      "version": "1.0.0",
+      "slug": "cgi-i",
+      "title": "CGI-I — изменение состояния",
+      "shortTitle": "CGI-I",
+      "aliases": [
+        "CGI-I",
+        "Clinical Global Impression Improvement",
+        "Шкала общего клинического впечатления — улучшение"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "clinical-severity",
+      "description": "Глобальная оценка изменения относительно исходного состояния.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые; заполняет специалист",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.assessment.cgi-i",
+        "slug": "cgi-i",
+        "title": "CGI-I — изменение состояния",
+        "shortTitle": "CGI-I",
+        "aliases": [
+          "CGI-I",
+          "Clinical Global Impression Improvement",
+          "Шкала общего клинического впечатления — улучшение"
+        ],
+        "bankId": "psychiatry",
+        "bankLabel": "Психиатрия",
+        "category": "clinical-severity",
+        "description": "Глобальная оценка изменения относительно исходного состояния.",
+        "estimatedMinutes": 1,
+        "audience": "Взрослые; заполняет специалист",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Клиническая оценка взрослых пациентов."
+        },
+        "responseOptions": [
+          {
+            "value": 1,
+            "label": "Очень значительное улучшение"
+          },
+          {
+            "value": 2,
+            "label": "Значительное улучшение"
+          },
+          {
+            "value": 3,
+            "label": "Небольшое улучшение"
+          },
+          {
+            "value": 4,
+            "label": "Без изменений"
+          },
+          {
+            "value": 5,
+            "label": "Небольшое ухудшение"
+          },
+          {
+            "value": 6,
+            "label": "Значительное ухудшение"
+          },
+          {
+            "value": 7,
+            "label": "Очень значительное ухудшение"
+          }
+        ],
+        "scales": [
+          {
+            "id": "cgi-i-score",
+            "label": "CGI-I — изменение состояния",
+            "shortLabel": "CGI-I",
+            "description": "Глобальная оценка изменения относительно исходного состояния."
+          }
+        ],
+        "questions": [
+          {
+            "id": "cgi-i-01",
+            "prompt": "Как изменилось состояние относительно исходной оценки?",
+            "scaleId": "cgi-i-score"
+          }
+        ],
+        "interpretations": [
+          {
+            "minScore": 1,
+            "maxScore": 1,
+            "scaleId": "cgi-i-score",
+            "headline": "Очень значительное улучшение",
+            "message": "1 — очень значительное улучшение."
+          },
+          {
+            "minScore": 2,
+            "maxScore": 2,
+            "scaleId": "cgi-i-score",
+            "headline": "Значительное улучшение",
+            "message": "2 — значительное улучшение."
+          },
+          {
+            "minScore": 3,
+            "maxScore": 3,
+            "scaleId": "cgi-i-score",
+            "headline": "Небольшое улучшение",
+            "message": "3 — небольшое улучшение."
+          },
+          {
+            "minScore": 4,
+            "maxScore": 4,
+            "scaleId": "cgi-i-score",
+            "headline": "Без изменений",
+            "message": "4 — без изменений."
+          },
+          {
+            "minScore": 5,
+            "maxScore": 5,
+            "scaleId": "cgi-i-score",
+            "headline": "Небольшое ухудшение",
+            "message": "5 — небольшое ухудшение."
+          },
+          {
+            "minScore": 6,
+            "maxScore": 6,
+            "scaleId": "cgi-i-score",
+            "headline": "Значительное ухудшение",
+            "message": "6 — значительное ухудшение."
+          },
+          {
+            "minScore": 7,
+            "maxScore": 7,
+            "scaleId": "cgi-i-score",
+            "headline": "Очень значительное ухудшение",
+            "message": "7 — очень значительное ухудшение."
+          }
+        ],
+        "disclaimer": "Отметка 0 («не оценено») не является баллом; если оценка невозможна, оставьте поле незаполненным.",
+        "evidenceNote": "Guy W. ECDEU Assessment Manual for Psychopharmacology, 1976. CGI-S и CGI-I оцениваются раздельно и не суммируются.",
+        "license": {
+          "kind": "public-domain-derived",
+          "notice": "Краткие русские формулировки по оригиналу NIMH, 1976; оценочные категории 1–7 сохранены.",
+          "sourceUrl": "https://datashare.nida.nih.gov/instrument/clinical-global-impression-scales"
+        },
+        "scoreScales": [
+          {
+            "id": "scale_i",
+            "valueId": "cgi-i-score",
+            "label": "CGI-I — изменение состояния",
+            "minimum": 1,
+            "maximum": 7,
+            "step": 1,
+            "layout": "equal",
+            "bands": [
+              {
+                "from": 1,
+                "label": "Очень значительное улучшение",
+                "attentionLevel": "none",
+                "interpretation": 0
+              },
+              {
+                "from": 2,
+                "label": "Значительное улучшение",
+                "attentionLevel": "none",
+                "interpretation": 1
+              },
+              {
+                "from": 3,
+                "label": "Небольшое улучшение",
+                "attentionLevel": "none",
+                "interpretation": 2
+              },
+              {
+                "from": 4,
+                "label": "Без изменений",
+                "attentionLevel": "none",
+                "interpretation": 3
+              },
+              {
+                "from": 5,
+                "label": "Небольшое ухудшение",
+                "attentionLevel": "none",
+                "interpretation": 4
+              },
+              {
+                "from": 6,
+                "label": "Значительное ухудшение",
+                "attentionLevel": "none",
+                "interpretation": 5
+              },
+              {
+                "from": 7,
+                "label": "Очень значительное ухудшение",
+                "attentionLevel": "none",
+                "interpretation": 6
+              }
+            ]
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Каждый балл соответствует выбранной клинической категории; отдельный норматив не рассчитывается.",
+          "sourceIds": ["cgi-i-cgi-guy-1976"]
+        },
+        "observationMappings": []
+      },
+      "sources": [
+        {
+          "id": "cgi-i-cgi-guy-1976",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "NIDA. Clinical Global Impression Scales (Guy, ECDEU Assessment Manual for Psychopharmacology, 1976)",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://datashare.nida.nih.gov/instrument/clinical-global-impression-scales",
+          "reviewedAt": "2026-12-11"
+        },
+        {
+          "id": "cgi-i-kr-anxiety-455-3",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации, приложение Г19: CGI",
+          "moduleId": "minimed.clinical.recommendation.455_3",
+          "documentId": "kr.rf.455_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/455_3",
+          "reviewedAt": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.hama-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "hama-score",
+      "title": "Шкала тревоги Гамильтона (HAM-A) — подсчёт",
+      "shortTitle": "HAM-A",
+      "aliases": [
+        "HAM-A",
+        "HARS",
+        "Hamilton Anxiety Rating Scale",
+        "Шкала тревоги Гамильтона",
+        "Шкала Гамильтона для оценки тревоги",
+        "Шкала М. Гамильтона для оценки тревоги"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Подсчёт суммы четырнадцати уже оценённых пунктов HAM-A.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые; заполняет специалист",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.hama-score",
+        "slug": "hama-score",
+        "title": "Шкала тревоги Гамильтона (HAM-A) — подсчёт",
+        "shortTitle": "HAM-A",
+        "aliases": [
+          "HAM-A",
+          "HARS",
+          "Hamilton Anxiety Rating Scale",
+          "Шкала тревоги Гамильтона",
+          "Шкала Гамильтона для оценки тревоги",
+          "Шкала М. Гамильтона для оценки тревоги"
+        ],
+        "summary": "Подсчёт суммы четырнадцати уже оценённых пунктов HAM-A.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Клиническая оценка взрослых пациентов."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": ["14 пунктов по 0–4 балла; итог 0–56. Введите баллы по исходному бланку."],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Пункт 10 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item11",
+            "label": "Пункт 11 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item12",
+            "label": "Пункт 12 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item13",
+            "label": "Пункт 13 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item14",
+            "label": "Пункт 14 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "HAM-A",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "NINDS: Hamilton Anxiety Rating Scale (HAM-A)",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://cde-fe.ninds.nih.gov/ninds/noc-report/F0806/Hamilton%20Anxiety%20Rating%20Scale%20%28HAM-A%29",
+            "reviewedAt": "2026-12-11"
+          },
+          {
+            "title": "Клинические рекомендации, приложение Г: шкала тревоги Гамильтона",
+            "publisher": "Оригинальная методика / клинические рекомендации",
+            "version": "Источник",
+            "url": "https://cr.minzdrav.gov.ru/view-cr/455_3",
+            "reviewedAt": "2026-12-11"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Расчёт итогового балла по уже проведённой оценке; универсальные пороги не задаются.",
+          "sourceIds": ["hama-method", "hama-kr-455-3"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.hama-score.score",
+            "label": "HAM-A",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.hama-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "hama-method",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "NINDS: Hamilton Anxiety Rating Scale (HAM-A)",
+          "url": "https://cde-fe.ninds.nih.gov/ninds/noc-report/F0806/Hamilton%20Anxiety%20Rating%20Scale%20%28HAM-A%29",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-11"
+        },
+        {
+          "id": "hama-kr-455-3",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации, приложение Г: шкала тревоги Гамильтона",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/455_3",
+          "moduleId": "minimed.clinical.recommendation.455_3",
+          "documentId": "kr.rf.455_3",
+          "reviewedAt": "2026-12-11"
         }
       ]
     }

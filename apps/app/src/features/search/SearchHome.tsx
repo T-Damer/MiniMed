@@ -1563,7 +1563,6 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
             props.coreStatus.kind !== 'waiting'
           }
           active={props.active}
-          hideSubmit={scope() !== 'personal' && pendingSearchStatus() !== undefined}
           navigationDocuments={navigationDocumentsForCore()}
           controlsReplacement={
             coreNeedsDownload() ? (
@@ -1590,6 +1589,33 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           }
           fieldStatus={
             <>
+              <Show when={scope() !== 'personal' && pendingSearchStatus()}>
+                <div class="search-home-status search-home-status--pending" role="status">
+                  <Show
+                    when={pendingSearchProgress()}
+                    fallback={
+                      <progress
+                        class="search-home-status__progress"
+                        aria-label="Подготовка поиска"
+                        max={1}
+                      />
+                    }
+                  >
+                    {(ratio) => (
+                      <progress
+                        class="search-home-status__progress"
+                        aria-label="Подготовка поиска"
+                        max={1}
+                        value={Number.isFinite(ratio()) ? ratio() : 0}
+                      />
+                    )}
+                  </Show>
+                  <span class="search-home-status__label">{pendingSearchStatus()?.label}</span>
+                  <Show when={pendingSearchStatus()?.counter}>
+                    {(counter) => <span class="search-home-status__counter">{counter()}</span>}
+                  </Show>
+                </div>
+              </Show>
               <Show
                 when={props.coreStatus?.kind === 'error' || props.coreStatus?.kind === 'other-tab'}
               >
@@ -1660,15 +1686,8 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                   : 'Болезнь, код МКБ, препарат, фраза'
           }
           modePicker={
-            <div
-              class="search-source-controls"
-              classList={{
-                'search-source-controls--pending':
-                  scope() !== 'personal' && pendingSearchStatus() !== undefined,
-              }}
-            >
+            <div class="search-source-controls">
               <SearchSectionPicker
-                compact={scope() !== 'personal' && pendingSearchStatus() !== undefined}
                 onOpen={() => setCatalogRequested(true)}
                 loading={catalogLoading() && !showSectionsOverview()}
                 documents={documents()}
@@ -1687,56 +1706,25 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                   openSection(next, group);
                 }}
               />
-              <Show
-                when={scope() !== 'personal' && pendingSearchStatus() !== undefined}
-                fallback={
-                  <button
-                    type="button"
-                    class="search-clinical-toggle search-clinical-toggle--home"
-                    classList={{ 'search-clinical-toggle--on': clinicalAnalysis() }}
-                    aria-pressed={clinicalAnalysis()}
-                    aria-label="Клинический разбор"
-                    title={
-                      clinicalAnalysis()
-                        ? 'Клинический разбор включён: вопросы уточняют случай'
-                        : 'Клинический разбор выключен'
-                    }
-                    onClick={() => setClinicalAnalysis(!clinicalAnalysis())}
-                  >
-                    <AppGlyph
-                      name={clinicalAnalysis() ? 'brain-fill' : 'brain'}
-                      class="search-clinical-toggle__icon"
-                    />
-                    <span class="search-clinical-toggle__label">Разбор</span>
-                  </button>
+              <button
+                type="button"
+                class="search-clinical-toggle search-clinical-toggle--home"
+                classList={{ 'search-clinical-toggle--on': clinicalAnalysis() }}
+                aria-pressed={clinicalAnalysis()}
+                aria-label="Клинический разбор"
+                title={
+                  clinicalAnalysis()
+                    ? 'Клинический разбор включён: вопросы уточняют случай'
+                    : 'Клинический разбор выключен'
                 }
+                onClick={() => setClinicalAnalysis(!clinicalAnalysis())}
               >
-                <div class="search-home-status search-home-status--pending" role="status">
-                  <Show
-                    when={pendingSearchProgress()}
-                    fallback={
-                      <progress
-                        class="search-home-status__progress"
-                        aria-label="Подготовка поиска"
-                        max={1}
-                      />
-                    }
-                  >
-                    {(ratio) => (
-                      <progress
-                        class="search-home-status__progress"
-                        aria-label="Подготовка поиска"
-                        max={1}
-                        value={Number.isFinite(ratio()) ? ratio() : 0}
-                      />
-                    )}
-                  </Show>
-                  <span class="search-home-status__label">{pendingSearchStatus()?.label}</span>
-                  <Show when={pendingSearchStatus()?.counter}>
-                    {(counter) => <span class="search-home-status__counter">{counter()}</span>}
-                  </Show>
-                </div>
-              </Show>
+                <AppGlyph
+                  name={clinicalAnalysis() ? 'brain-fill' : 'brain'}
+                  class="search-clinical-toggle__icon"
+                />
+                <span class="search-clinical-toggle__label">Разбор</span>
+              </button>
             </div>
           }
         />

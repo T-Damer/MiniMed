@@ -34,11 +34,11 @@ afterEach(() => {
 
 describe('assessment catalog', () => {
   it('keeps all core catalog entries visible before and after downloading a module', () => {
-    expect(ASSESSMENT_CATALOG).toHaveLength(36);
+    expect(ASSESSMENT_CATALOG).toHaveLength(38);
     registerPsychologyAssessments();
     const catalog = getAssessmentCatalog();
-    expect(catalog).toHaveLength(36);
-    expect(new Set(catalog.map((item) => item.id)).size).toBe(36);
+    expect(catalog).toHaveLength(38);
+    expect(new Set(catalog.map((item) => item.id)).size).toBe(38);
     expect(catalog.every((item) => item.aliases.length > 0)).toBe(true);
   });
 
@@ -55,6 +55,8 @@ describe('assessment catalog', () => {
       const scaleIds = new Set(assessment.scales.map((scale) => scale.id));
       if (LIKERT_BATTERY_SLUGS.has(assessment.slug)) {
         expect(assessment.questions.length).toBeGreaterThanOrEqual(20);
+      } else if (assessment.slug === 'cgi-s' || assessment.slug === 'cgi-i') {
+        expect(assessment.questions.length).toBe(1);
       } else {
         expect(assessment.questions.length).toBeGreaterThanOrEqual(2);
       }

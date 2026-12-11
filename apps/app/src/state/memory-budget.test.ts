@@ -45,8 +45,9 @@ describe('memory-budget', () => {
       deviceMemoryGb: 8,
       isMobileLike: true,
     });
-    expect(mobileHighRam.maxOpenDeferredStores).toBe(8);
-    expect(mobileHighRam.deferredIdleCloseMs).toBe(90_000);
+    expect(mobileHighRam.maxOpenDeferredStores).toBe(3);
+    expect(mobileHighRam.deferredIdleCloseMs).toBe(20_000);
+    expect(mobileHighRam.shelfCacheBudgetKiB).toBe(48 * 1024);
 
     const mobileStandard = memoryPolicyForTier('standard', {
       deviceMemoryGb: 4,
@@ -54,7 +55,7 @@ describe('memory-budget', () => {
     });
     expect(mobileStandard.totalBudgetBytes).toBe(512 * 1024 * 1024);
     expect(mobileStandard.eagerWarmModules).toBe(false);
-    expect(mobileStandard.maxOpenDeferredStores).toBe(4);
+    expect(mobileStandard.maxOpenDeferredStores).toBe(3);
 
     const iosPwa = memoryPolicyForTier('constrained', { constrainedIosStandalone: true });
     expect(iosPwa.totalBudgetBytes).toBe(288 * 1024 * 1024);

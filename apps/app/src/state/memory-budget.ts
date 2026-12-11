@@ -179,23 +179,31 @@ export function memoryPolicyForTier(tier: MemoryTier, env: MemoryEnvironment = {
           ? env.deviceMemoryGb
           : undefined;
       const highRamDesktop = !env.isMobileLike && (deviceGb === undefined || deviceGb >= 6);
-      const maxOpenDeferredStores =
-        deviceGb !== undefined && deviceGb >= 8
+      // Mobile WebView memory limits are much smaller than installed physical RAM.
+      // Keep the reader's decompression/DOM headroom even on an 8+ GiB phone.
+      const maxOpenDeferredStores = env.isMobileLike
+        ? 3
+        : deviceGb !== undefined && deviceGb >= 8
           ? 8
           : deviceGb !== undefined && deviceGb >= 6
             ? 6
             : highRamDesktop
               ? 8
               : 4;
-      const deferredIdleCloseMs =
-        maxOpenDeferredStores >= 8 ? 90_000 : maxOpenDeferredStores >= 6 ? 60_000 : 45_000;
+      const deferredIdleCloseMs = env.isMobileLike
+        ? 20_000
+        : maxOpenDeferredStores >= 8
+          ? 90_000
+          : maxOpenDeferredStores >= 6
+            ? 60_000
+            : 45_000;
       return {
         tier: 'standard',
         totalBudgetBytes: 512 * MIB,
         softBudgetBytes: Math.round(512 * MIB * SOFT_WATERMARK_RATIO),
-        shelfCacheBudgetKiB: 96 * KIB,
+        shelfCacheBudgetKiB: (env.isMobileLike ? 48 : 96) * KIB,
         shelfCacheMinKiB: 128,
-        shelfHibernateAfterMs: 60_000,
+        shelfHibernateAfterMs: env.isMobileLike ? 20_000 : 60_000,
         maxOpenDeferredStores,
         deferredIdleCloseMs,
         eagerWarmModules: highRamDesktop,

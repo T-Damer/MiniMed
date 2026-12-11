@@ -22,3 +22,19 @@ it('requires uppercase for ambiguous short acronyms', () => {
     expect(isReaderLinkCaseAllowed(acronym.toLowerCase())).toBe(false);
   }
 });
+
+it.each([
+  ['Шкала оценки позитивных и негативных симптомов (PANSS)', 'minimed.calculator.panss-score'],
+  ['Шкала депрессии Калгари (CDSS)', 'minimed.calculator.cdss-score'],
+  ['Шкала М. Гамильтона для оценки тревоги', 'minimed.calculator.hama-score'],
+  ['Шкала общего клинического впечатления (CGI)', 'minimed.assessment.cgi-s'],
+  ['CGI-I', 'minimed.assessment.cgi-i'],
+  [
+    'Шкала индивидуальной оценки риска развития венозных тромбоэмболических осложнений по Каприни',
+    'minimed.calculator.caprini-vte-2005',
+  ],
+])('links the clinical recommendation heading %s', (text, id) => {
+  expect(segmentReaderToolLinks(text).some((part) => part.kind !== 'text' && part.id === id)).toBe(
+    true,
+  );
+});

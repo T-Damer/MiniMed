@@ -554,6 +554,7 @@ const CANONICAL_RECEPTORS: Readonly<Record<string, CodedReceptorDictEntry>> = {
   R_H1: { name: 'H1-гистаминовые рецепторы', zone: 'ЦНС / тучные клетки / сосуды' },
   R_H2: { name: 'H2-гистаминовые рецепторы', zone: 'Париетальные клетки желудка' },
   R_GABA_A: { name: 'ГАМК-А рецепторы', zone: 'ЦНС (тормозные синапсы)' },
+  R_GABA_B: { name: 'ГАМК-Б рецепторы', zone: 'ЦНС' },
   R_M_CHOL: { name: 'М-холинорецепторы', zone: 'ЦНС / гладкая мускулатура / железы' },
   R_ALPHA1: { name: 'α1-адренорецепторы', zone: 'Сосуды / предстательная железа' },
   R_ALPHA2: { name: 'α2-адренорецепторы', zone: 'ЦНС / пресинаптические окончания' },
@@ -579,128 +580,6 @@ const CANONICAL_RECEPTORS: Readonly<Record<string, CodedReceptorDictEntry>> = {
   R_NMDA: { name: 'NMDA-глутаматные рецепторы', zone: 'ЦНС' },
   R_ACHE: { name: 'Ацетилхолинэстераза', zone: 'Синапсы ЦНС / нервно-мышечное соединение' },
 };
-
-const CANONICAL_EFFECTS: readonly (readonly [
-  id: string,
-  pattern: RegExp,
-  entry: CodedEffectDictEntry,
-])[] = [
-  [
-    'E_ANTIHTN',
-    /гипотензивн|антигипертензивн|снижа\w*\s+ад/u,
-    { ru: 'Гипотензивный', rec: ['R_ACE', 'R_AT1', 'R_L_CA', 'R_BETA1'] },
-  ],
-  ['E_SEDATIVE', /седативн|успокоительн/u, { ru: 'Седативный', rec: ['R_H1', 'R_GABA_A'] }],
-  ['E_HYPNOTIC', /снотворн/u, { ru: 'Снотворный', rec: ['R_GABA_A'] }],
-  [
-    'E_ANXIOLYTIC',
-    /анксиолитическ|противотревожн|транквилизирующ/u,
-    { ru: 'Анксиолитический', rec: ['R_GABA_A', 'R_5HT1A'] },
-  ],
-  [
-    'E_ANTIPSYCH',
-    /антипсихотическ|нейролептическ/u,
-    { ru: 'Антипсихотический', rec: ['R_D2', 'R_5HT2A'] },
-  ],
-  [
-    'E_ANTIDEPR',
-    /антидепрессивн|антидепрессант|тимолептическ/u,
-    { ru: 'Антидепрессивный', rec: ['R_SERT', 'R_NET'] },
-  ],
-  [
-    'E_ANTIINFLAM',
-    /противовоспалительн/u,
-    { ru: 'Противовоспалительный', rec: ['R_COX2', 'R_GR'] },
-  ],
-  [
-    'E_ANALGESIC',
-    /анальгетическ|анальгезирующ|анальгетик|обезболивающ/u,
-    { ru: 'Анальгетический', rec: ['R_COX2', 'R_MU_OP'] },
-  ],
-  ['E_ANTIPYRETIC', /жаропонижающ|антипиретическ/u, { ru: 'Жаропонижающий', rec: ['R_COX2'] }],
-  [
-    'E_ANTIHIST',
-    /антигистаминн|противоаллергическ/u,
-    { ru: 'Противоаллергический (антигистаминный)', rec: ['R_H1'] },
-  ],
-  [
-    'E_BRONCHODIL',
-    /бронхолитическ|бронходилатирующ/u,
-    { ru: 'Бронхолитический', rec: ['R_BETA2', 'R_M_CHOL'] },
-  ],
-  [
-    'E_DIURETIC',
-    /диуретическ|мочегонн|натрийуретическ/u,
-    { ru: 'Диуретический', rec: ['R_NKCC2', 'R_NCC'] },
-  ],
-  [
-    'E_ANTICONV',
-    /противосудорожн|антиконвульсивн|противоэпилептическ/u,
-    { ru: 'Противосудорожный', rec: ['R_NA_CH', 'R_GABA_A'] },
-  ],
-  ['E_ANTIEMETIC', /противорвотн/u, { ru: 'Противорвотный', rec: ['R_5HT3', 'R_D2'] }],
-  [
-    'E_ANTISECRETORY',
-    /антисекреторн|противоязвенн|снижа\w*\s+секрец\w*\s+солян/u,
-    { ru: 'Антисекреторный (ЖКТ)', rec: ['R_PPI', 'R_H2'] },
-  ],
-  ['E_SPASMOLYTIC', /спазмолитическ/u, { ru: 'Спазмолитический', rec: ['R_M_CHOL'] }],
-  [
-    'E_ANTIPLATELET',
-    /антиагрегантн|антитромбоцитарн/u,
-    { ru: 'Антиагрегантный', rec: ['R_COX1', 'R_P2Y12'] },
-  ],
-  [
-    'E_ANTICOAG',
-    /антикоагулянтн|антитромботическ/u,
-    { ru: 'Антикоагулянтный', rec: ['R_FXA', 'R_FIIA'] },
-  ],
-  [
-    'E_HYPOLIPID',
-    /гиполипидемическ|гипохолестеринемическ/u,
-    { ru: 'Гиполипидемический', rec: ['R_HMGCR'] },
-  ],
-  [
-    'E_HYPOGLYC',
-    /гипогликемическ|сахароснижающ/u,
-    { ru: 'Гипогликемический', rec: ['R_SGLT2', 'R_GLP1'] },
-  ],
-  ['E_ANTIARRHYTH', /антиаритмическ/u, { ru: 'Антиаритмический', rec: ['R_BETA1', 'R_NA_CH'] }],
-  [
-    'E_VASODIL',
-    /вазодилатирующ|сосудорасширяющ|антиангинальн/u,
-    { ru: 'Вазодилатирующий / антиангинальный', rec: ['R_L_CA'] },
-  ],
-  [
-    'E_VASOCONSTR',
-    /сосудосуживающ|вазоконстрикторн/u,
-    { ru: 'Сосудосуживающий', rec: ['R_ALPHA1'] },
-  ],
-  ['E_MYORELAX', /миорелаксирующ/u, { ru: 'Миорелаксирующий', rec: ['R_GABA_A'] }],
-  ['E_LOCAL_ANESTH', /местноанестезирующ/u, { ru: 'Местноанестезирующий', rec: ['R_NA_CH'] }],
-  [
-    'E_ANTIBACT',
-    /антибактериальн|бактерицидн|бактериостатическ|противомикробн/u,
-    { ru: 'Антибактериальный' },
-  ],
-  ['E_ANTIVIRAL', /противовирусн/u, { ru: 'Противовирусный' }],
-  ['E_ANTIFUNGAL', /противогрибков|фунгицидн|фунгистатическ/u, { ru: 'Противогрибковый' }],
-  [
-    'E_IMMUNOSUPP',
-    /иммунодепрессивн|иммуносупрессивн/u,
-    { ru: 'Иммуносупрессивный', rec: ['R_GR'] },
-  ],
-  ['E_MUCOLYTIC', /муколитическ|отхаркивающ/u, { ru: 'Муколитический / отхаркивающий' }],
-  [
-    'E_ANTIPARK',
-    /противопаркинсоническ/u,
-    { ru: 'Противопаркинсонический', rec: ['R_D2', 'R_M_CHOL'] },
-  ],
-  ['E_NOOTROP', /ноотропн|нейропротекторн/u, { ru: 'Ноотропный / нейропротекторный' }],
-  ['E_STIMULANT', /активирующ|психостимулирующ|тонизирующ/u, { ru: 'Активирующий' }],
-  ['E_LAXATIVE', /слабительн/u, { ru: 'Слабительный' }],
-  ['E_ANTISEPTIC', /антисептическ|дезинфицирующ/u, { ru: 'Антисептический' }],
-];
 
 // ATC prefix -> inferred receptors when instruction did not state pd_targets (marked confirmed: false!)
 const ATC_INFERRED_RECEPTORS: readonly (readonly [prefix: string, receptors: readonly string[]])[] =
@@ -1432,7 +1311,10 @@ function matchReceptorId(targetName: string): string | null {
   if (/\bnet\b|захват\w*\s+норадреналин/u.test(t)) return 'R_NET';
   if (/h1|н1|гистамин\w*\s*1/u.test(t)) return 'R_H1';
   if (/h2|н2|гистамин\w*\s*2/u.test(t)) return 'R_H2';
-  if (/гамк|gaba/u.test(t)) return 'R_GABA_A';
+  // Subtype is not implied by the transmitter name. Russian instructions use
+  // А/A for A and Б/В/B for B (including subscript OCR variants).
+  if (/(?:гамк|gaba)[\s_-]*[аa](?![а-яa-z])/u.test(t)) return 'R_GABA_A';
+  if (/(?:гамк|gaba)[\s_-]*[бвbβ](?![а-яa-z])/u.test(t)) return 'R_GABA_B';
   if (/м-?холин|мускарин/u.test(t)) return 'R_M_CHOL';
   if (/альфа-?1|α1|a1-?адрен/u.test(t)) return 'R_ALPHA1';
   if (/альфа-?2|α2|a2-?адрен/u.test(t)) return 'R_ALPHA2';
@@ -1588,53 +1470,21 @@ class CodebookBuilder {
     return id;
   }
 
-  encodeEffect(
-    rawEffect: string,
-    confirmedTargetIds: readonly string[],
-    atcCodes: readonly string[],
-  ): CodedEffectEntry | null {
+  encodeEffect(rawEffect: string): CodedEffectEntry | null {
     const trimmed = rawEffect.trim().replace(/\s+/gu, ' ');
-    if (!trimmed || trimmed.length < 3) return null;
+    if (trimmed.length < 3) return null;
+    // The extraction has independent effect and drug-target lists. Neither a
+    // co-occurring target nor ATC membership proves a causal effect–target link.
+    // Preserve qualifiers and multi-effect wording instead of collapsing text
+    // into an unqualified, sometimes contradictory, canonical label.
     const norm = normalizeText(trimmed);
-
-    for (const [id, pattern, entry] of CANONICAL_EFFECTS) {
-      if (pattern.test(norm)) {
-        this.effDict[id] = entry;
-        if (confirmedTargetIds.length > 0) {
-          // Prefer overlap between confirmed targets and effect's candidate receptors, or confirmed targets
-          const overlap = (entry.rec ?? []).filter((r) => confirmedTargetIds.includes(r));
-          return {
-            e: id,
-            r: overlap.length > 0 ? overlap : confirmedTargetIds.slice(0, 2),
-            confirmed: true,
-          };
-        }
-        // Instruction did NOT substantiate the receptor: infer candidate receptor(s) and mark confirmed: false!
-        const atcInferred = inferReceptorsFromAtc(atcCodes);
-        const candidates = atcInferred.length > 0 ? atcInferred : (entry.rec ?? []);
-        return {
-          e: id,
-          r: candidates.length > 0 ? candidates.slice(0, 2) : undefined,
-          confirmed: false,
-        };
-      }
-    }
-
     const existing = this.effNormToId.get(norm);
     const id = existing ?? `E${this.nextEffId++}`;
     if (!existing) {
       this.effNormToId.set(norm, id);
       this.effDict[id] = { ru: trimmed.charAt(0).toUpperCase() + trimmed.slice(1) };
     }
-    if (confirmedTargetIds.length > 0) {
-      return { e: id, r: confirmedTargetIds.slice(0, 2), confirmed: true };
-    }
-    const atcInferred = inferReceptorsFromAtc(atcCodes);
-    return {
-      e: id,
-      r: atcInferred.length > 0 ? atcInferred.slice(0, 2) : undefined,
-      confirmed: false,
-    };
+    return { e: id, confirmed: true };
   }
 
   encodeAntidote(raw: string | null | undefined): string[] {
@@ -1896,20 +1746,6 @@ function repairClippedCodebookText(raw: string, docId: string): string | null {
   return text;
 }
 
-const SPECIFIC_RECEPTOR_ACTIONS = new Set([
-  'agonist',
-  'partial_agonist',
-  'antagonist',
-  'blocker',
-  'inverse_agonist',
-  'pam',
-  'nam',
-  'modulator',
-]);
-
-const GPCR_RECEPTOR_RE = /^R_(?:D\d|5HT|ALPHA|BETA|H\d|M\d|GABA|MU|KAPPA|DELTA|NMDA|AT1|CB\d|OP)/u;
-const DOPAMINE_AGONIST_ATC_RE = /^(?:N04BC|G02CB)/u;
-
 function canonicalStrengthKey(raw: string): { key: string; sortVal: number; display: string } {
   const m = raw
     .trim()
@@ -2126,6 +1962,7 @@ function main(): void {
     const antidoteSet = new Set<string>();
     const childRegimens: CompiledDrugRegimen[] = [];
     const confirmedTargetMap = new Map<string, CodedTargetEntry>();
+    const conflictingTargets = new Set<string>();
     const rawEffects: string[] = [];
     let bestPk: CompiledDrugPk | null = null;
     let anyVerified = false;
@@ -2294,11 +2131,12 @@ function main(): void {
         antidoteSet.add(aid);
       }
 
-      // Targets & Effects (prefer specific agonist/antagonist over noisy 'inhibitor' across INN records)
+      // Targets & Effects (preserve source action disagreements instead of guessing)
       for (const t of Array.isArray(d['pd_targets'])
         ? (d['pd_targets'] as Record<string, unknown>[])
         : []) {
         if (typeof t?.['target'] !== 'string' || !t['target'].trim()) continue;
+        if (/эффект(?:ы|ов)?\s*$/iu.test(t['target'])) continue;
         const rawZone = typeof t['zone'] === 'string' ? t['zone'] : null;
         const cleanedZone = rawZone
           ? (repairClippedCodebookText(rawZone, rec.doc_id) ?? null)
@@ -2306,21 +2144,23 @@ function main(): void {
         const rid = builder.encodeReceptor(t['target'], cleanedZone);
         const action = typeof t['action'] === 'string' ? t['action'].trim().toLowerCase() : 'other';
         const existing = confirmedTargetMap.get(rid);
-        const preferNew =
-          !existing ||
-          (GPCR_RECEPTOR_RE.test(rid) &&
-            !SPECIFIC_RECEPTOR_ACTIONS.has(existing.action) &&
-            SPECIFIC_RECEPTOR_ACTIONS.has(action)) ||
-          (existing.action === 'other' && action !== 'other');
-        if (preferNew) {
+        if (!existing) {
+          confirmedTargetMap.set(rid, { r: rid, action, zone: cleanedZone, confirmed: true });
+        } else {
+          // Differences between extracted instructions are not evidence for one preferred action.
+          if (action !== 'other' && existing.action !== 'other' && existing.action !== action) {
+            conflictingTargets.add(rid);
+          }
+          const resolvedAction = conflictingTargets.has(rid)
+            ? 'other'
+            : existing.action === 'other'
+              ? action
+              : existing.action;
           confirmedTargetMap.set(rid, {
-            r: rid,
-            action,
-            zone: cleanedZone ?? existing?.zone ?? null,
-            confirmed: true,
+            ...existing,
+            action: resolvedAction,
+            zone: existing.zone ?? cleanedZone,
           });
-        } else if (!existing.zone && cleanedZone) {
-          confirmedTargetMap.set(rid, { ...existing, zone: cleanedZone });
         }
       }
       for (const e of Array.isArray(d['pd_effects']) ? (d['pd_effects'] as string[]) : []) {
@@ -2474,12 +2314,11 @@ function main(): void {
       }
     }
 
-    // Encode effects + infer unconfirmed receptors if none confirmed in instruction
-    const confirmedTargetIds = [...confirmedTargetMap.keys()];
+    // Preserve extracted effects; drug-level receptor targets are a separate list.
     const effectsSeen = new Set<string>();
     const encodedEffects: CodedEffectEntry[] = [];
     for (const rawEff of rawEffects) {
-      const entry = builder.encodeEffect(rawEff, confirmedTargetIds, atcCodes);
+      const entry = builder.encodeEffect(rawEff);
       if (!entry || effectsSeen.has(entry.e)) continue;
       effectsSeen.add(entry.e);
       encodedEffects.push(entry);
@@ -2507,14 +2346,6 @@ function main(): void {
     const filteredFormBuckets = hasNamedForm
       ? rawFormBuckets.filter((fb) => fb.form !== 'Форма не указана' || fb.regimens.length > 0)
       : rawFormBuckets;
-    // ATC sanity for dopamine agonists (e.g. bromocriptine, cabergoline, pramipexole)
-    if (atcCodes.some((code) => DOPAMINE_AGONIST_ATC_RE.test(code))) {
-      const d2 = confirmedTargetMap.get('R_D2');
-      if (d2 && (d2.action === 'inhibitor' || d2.action === 'other')) {
-        confirmedTargetMap.set('R_D2', { ...d2, action: 'agonist' });
-      }
-    }
-
     const compiledForms: CompiledDrugForm[] = filteredFormBuckets.slice(0, 14).map((fb) => {
       const dedupedStrengths = new Map<string, { sortVal: number; display: string }>();
       for (const rawStrength of fb.strengths) {

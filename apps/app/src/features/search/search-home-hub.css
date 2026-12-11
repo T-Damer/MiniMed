@@ -364,30 +364,14 @@
 }
 
 .search-home-status--pending {
+  position: relative;
   animation: search-status-fade var(--motion-base) var(--motion-ease-out) both;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-  flex: 1 1 auto;
   min-height: 2rem;
   min-width: 0;
-  width: auto;
-  gap: 0.08rem;
-  text-align: end;
+  gap: 0.4rem;
+  padding: 0.35rem 0.4rem 0;
   font-size: 0.78rem;
   line-height: 1.15;
-}
-
-.search-source-picker--pending {
-  max-width: 55%;
-  flex: 0 1 auto;
-}
-
-.search-source-controls.search-source-controls--pending {
-  flex-wrap: nowrap;
-  justify-content: space-between;
-  gap: 0.5rem;
 }
 
 .search-home-status__label {

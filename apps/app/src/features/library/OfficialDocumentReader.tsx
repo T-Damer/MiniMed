@@ -903,7 +903,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   const visibleSections = createMemo(() => orderedSections().slice(0, mountedSectionCount()));
   // Stable node identities keep Solid's <For> from remounting already-rendered
   // sections on every idle batch append.
-  const sectionTreeCache = new Map<MedicalSection, MutableDocumentSectionTree>();
+  const sectionTreeCache = new WeakMap<MedicalSection, MutableDocumentSectionTree>();
   const visibleSectionTree = createMemo(() =>
     nestDocumentSections(visibleSections(), sectionTreeCache),
   );
@@ -1090,9 +1090,19 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   );
   // Non-suspending async hydration: reading `drugCodebook()` must never suspend the host's
   // `<Suspense fallback={<PageSkeleton variant="reader" />}>` and blink the already-rendered reader.
-  const [drugCodebook, setDrugCodebook] = createSignal(peekDrugCodebook());
+  const [drugCodebook, setDrugCodebook] =
+    createSignal<Awaited<ReturnType<typeof loadDrugCodebook>>>(null);
   createEffect(() => {
-    if (!isMedicationDocument() || drugCodebook()) return;
+    if (!isMedicationDocument()) {
+      setDrugCodebook(null);
+      return;
+    }
+    if (drugCodebook()) return;
+    const cached = peekDrugCodebook();
+    if (cached) {
+      setDrugCodebook(cached);
+      return;
+    }
     let cancelled = false;
     onCleanup(() => {
       cancelled = true;

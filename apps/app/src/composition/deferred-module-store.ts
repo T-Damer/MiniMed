@@ -279,7 +279,8 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
     while (!closed && !opened && !activeBudgetedEntries.has(budgetEntry)) {
       if (activeBudgetedEntries.size < maxOpenStores) {
         activeBudgetedEntries.add(budgetEntry);
-        void enforceMemoryBudget(ESTIMATED_DEFERRED_WORKER_BYTES);
+        // The newly reserved worker is already included in estimatedDeferredModuleMemoryBytes.
+        void enforceMemoryBudget();
         return;
       }
       const victim = findIdleBudgetVictim(budgetEntry);

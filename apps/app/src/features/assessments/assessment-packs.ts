@@ -83,6 +83,11 @@ export const ASSESSMENT_SECTIONS: readonly AssessmentSectionDefinition[] = [
     description: 'Шкалы самооценки и оценки специалистом выраженности депрессии и тревоги.',
   },
   {
+    id: 'clinical-severity',
+    title: 'Клиническая тяжесть и динамика',
+    description: 'Глобальная оценка тяжести состояния и изменений специалистом.',
+  },
+  {
     id: 'work-style',
     title: 'Стиль работы и управления',
     description: 'Инструменты для разбора рабочего поведения, управления и принятия решений.',
@@ -178,6 +183,7 @@ const SECTION_IDS = new Set(ASSESSMENT_SECTIONS.map((section) => section.id));
 /** Maps assessment sections to downloadable tool-module catalog ids. */
 export const ASSESSMENT_SECTION_MODULE_IDS: Readonly<Partial<Record<AssessmentSectionId, string>>> =
   {
+    'clinical-severity': 'minimed.tools.psychology.ru',
     'self-reflection': 'minimed.tools.psychology.ru',
     'depression-anxiety': 'minimed.tools.psychology.ru',
     'work-style': 'minimed.tools.psychology.ru',

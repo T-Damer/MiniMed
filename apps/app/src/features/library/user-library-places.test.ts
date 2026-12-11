@@ -7,6 +7,7 @@ import {
   userLibraryKindGroup,
   userLibraryPlaceHash,
 } from '@/features/library/user-library-places';
+import { userLibraryFileKind } from '@/state/user-library';
 import type { UserLibraryFileKind } from '@/state/user-library-capabilities';
 
 const ALL_KINDS: readonly UserLibraryFileKind[] = [
@@ -48,6 +49,20 @@ describe('«Файлы» by kind', () => {
       ['audio', 1],
     ]);
     expect(userLibraryKindCounts([])).toEqual([]);
+  });
+
+  it('groups audio-only WebM and MP4 recordings by their MIME type, not the container extension', () => {
+    const kinds = [
+      userLibraryFileKind('audio/webm', 'voice.webm'),
+      userLibraryFileKind('audio/webm;codecs=opus', 'voice.webm'),
+      userLibraryFileKind('audio/mp4', 'voice.mp4'),
+      userLibraryFileKind('video/webm', 'clip.webm'),
+      userLibraryFileKind('application/octet-stream', 'clip.webm'),
+    ];
+    expect(userLibraryKindCounts(kinds).map(({ group, count }) => [group.id, count])).toEqual([
+      ['video', 2],
+      ['audio', 3],
+    ]);
   });
 
   it('counts a section of another store from its own count, after «Аудио» (REC1)', () => {

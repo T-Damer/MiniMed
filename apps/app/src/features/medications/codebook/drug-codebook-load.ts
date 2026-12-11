@@ -10,6 +10,11 @@ import {
   type CodebookWorkerResponse,
   fetchDrugCodebookPack,
 } from '@/features/medications/codebook/drug-codebook.worker';
+import {
+  detectMemoryEnvironment,
+  enforceMemoryBudget,
+  registerMemoryConsumer,
+} from '@/state/memory-budget';
 import { scheduleMacrotask } from '@/state/yield-task';
 
 export interface DecodedTerm {
@@ -113,6 +118,20 @@ async function indexPack(pack: CompiledDrugCodebookPack): Promise<LoadedDrugCode
 
 let cachedPromise: Promise<LoadedDrugCodebook | null> | null = null;
 let cachedValue: LoadedDrugCodebook | null = null;
+// The expanded JSON is ~34 MiB before V8 objects and indexes. Account for
+// the in-memory representation instead of treating the compressed file size
+// as the cost. Active readers may retain their value until they close.
+const CODEBOOK_MEMORY_BYTES = 100 * 1024 * 1024;
+registerMemoryConsumer({
+  id: 'drug-codebook',
+  priority: 'cache',
+  estimatedBytes: () => (cachedValue ? CODEBOOK_MEMORY_BYTES : 0),
+  evict: () => {
+    if (!cachedValue) return;
+    cachedValue = null;
+    cachedPromise = null;
+  },
+});
 
 /** Synchronous peek of the already-loaded Drug Codebook so re-opening the reader renders on frame 0 without flicker. */
 export function peekDrugCodebook(): LoadedDrugCodebook | null {
@@ -203,8 +222,11 @@ async function loadPack(urls: readonly string[]): Promise<LoadedDrugCodebook | n
   if (typeof Worker !== 'undefined') {
     try {
       return await loadPackInWorker(urls);
-    } catch {
-      // A failed or partially transferred pack must be discarded before the local fallback.
+    } catch (cause: unknown) {
+      // Do not immediately repeat a large decode on the main thread of a
+      // mobile WebView after its worker has failed.
+      if (detectMemoryEnvironment().isMobileLike) throw cause;
+      console.warn('Drug codebook worker failed; retrying on the main thread.', cause);
     }
   }
   const pack = await fetchDrugCodebookPack(urls);
@@ -225,6 +247,7 @@ export function loadDrugCodebook(): Promise<LoadedDrugCodebook | null> {
   if (cachedPromise) return cachedPromise;
   cachedPromise = (async () => {
     try {
+      await enforceMemoryBudget(CODEBOOK_MEMORY_BYTES);
       cachedValue = await loadPack([
         resolveContentUrl('drug-codebook.json.gz'),
         resolveContentUrl('drug-codebook.json'),

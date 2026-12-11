@@ -74,7 +74,6 @@ export function SpecialtyProfileBadges(props: {
 export function SearchSectionPicker(props: {
   readonly loading: boolean;
   readonly onOpen?: () => void;
-  readonly compact?: boolean;
   readonly documents: readonly MedicalDocumentSummary[];
   readonly tools: readonly SearchCatalogTool[];
   readonly downloads: SearchSectionDownloads;
@@ -165,11 +164,7 @@ export function SearchSectionPicker(props: {
           }
         }}
         title="Разделы поиска"
-        triggerClass={
-          props.compact
-            ? 'search-source-picker search-source-picker--pending'
-            : 'search-source-picker'
-        }
+        triggerClass="search-source-picker"
         triggerLabel="Раздел поиска"
         triggerRef={(element) => {
           trigger = element;

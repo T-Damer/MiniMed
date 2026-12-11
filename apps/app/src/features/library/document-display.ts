@@ -147,7 +147,7 @@ export function documentSectionHeadingTag(
 
 export function nestDocumentSections(
   sections: readonly MedicalSection[],
-  nodeCache?: Map<MedicalSection, MutableDocumentSectionTree>,
+  nodeCache?: WeakMap<MedicalSection, MutableDocumentSectionTree>,
 ): readonly DocumentSectionTree[] {
   const roots: DocumentSectionTree[] = [];
   const stack: Array<{ depth: number; node: MutableDocumentSectionTree }> = [];

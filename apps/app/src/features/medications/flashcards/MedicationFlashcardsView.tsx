@@ -17,6 +17,7 @@ import {
 } from '@/features/medications/flashcards/medication-flashcards';
 import { openMedicationCatalogSearch } from '@/features/medications/medication-navigation';
 import type { MedicationProduct } from '@/features/medications/medication-record';
+import { normalizeInnLookupKey } from '@/features/medications/pharmacology/drug-pharmacology-schema';
 import { pluralRu } from '@/i18n/labels';
 import { openDocumentOverlay } from '@/state/document-navigation';
 import { itemCollections } from '@/state/item-collections';
@@ -94,11 +95,11 @@ export function MedicationFlashcardsView(props: {
       openDocumentOverlay(card.documentId);
       return;
     }
-    const needle = card.lookupQuery.toLocaleLowerCase('ru-RU');
+    const needle = normalizeInnLookupKey(card.lookupQuery);
     const match = props.products.find(
       (item) =>
-        item.inn.toLocaleLowerCase('ru-RU').includes(needle) ||
-        item.tradeName.toLocaleLowerCase('ru-RU').includes(needle),
+        normalizeInnLookupKey(item.inn) === needle ||
+        normalizeInnLookupKey(item.tradeName) === needle,
     );
     if (match && props.onOpenProduct) {
       props.onOpenProduct(match);
@@ -119,8 +120,8 @@ export function MedicationFlashcardsView(props: {
         when={activeDeck() && session()}
         fallback={
           <>
-            <section class="med-flashcards__section" aria-label="Готовые пачки препаратов">
-              <h2 class="med-flashcards__heading">Готовые пачки по специальностям</h2>
+            <section class="med-flashcards__section" aria-label="Готовые наборы препаратов">
+              <h2 class="med-flashcards__heading">Наборы по специальностям</h2>
               <div class="med-flashcards__decks">
                 <For each={READY_FLASHCARD_DECKS}>
                   {(deck) => (

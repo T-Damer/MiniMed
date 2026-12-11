@@ -81,7 +81,8 @@ export interface CodedEffectEntry {
   /** Receptor IDs (`R*`) linked to this effect. */
   readonly r?: readonly string[] | undefined;
   /**
-   * `true` when substantiated by the instruction / curated receptor profile;
+   * `true` for an instruction-derived effect; if `r` is present the link must also
+   * be substantiated by the instruction / curated receptor profile;
    * `false` when inferred from pharmacological class / effect (must render with an explicit
    * «предположительно / не подтверждено инструкцией» marker).
    */

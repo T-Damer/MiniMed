@@ -79,6 +79,7 @@ import {
 } from '@/state/floating-windows';
 import { showIosInstallHint } from '@/state/ios-install-hint';
 import { restoreLastPage, trackLastPage } from '@/state/last-page';
+import { getMemoryPolicy } from '@/state/memory-budget';
 import { installExternalLinkInterceptor } from '@/state/native-system-ui';
 import {
   ROUTE_WINDOW_REQUEST_EVENT,
@@ -378,7 +379,7 @@ export function App(): JSX.Element {
       // an iOS Home-Screen PWA (`navigator.standalone`), where WebApp Jetsam limits are tighter.
       const isIosStandalone =
         (navigator as Navigator & { readonly standalone?: boolean }).standalone === true;
-      if (isIosStandalone) return;
+      if (isIosStandalone || !getMemoryPolicy().eagerWarmModules) return;
       const warm = (): void => {
         void import('@/features/medications/codebook/drug-codebook-load').then((m) =>
           m.loadDrugCodebook(),
