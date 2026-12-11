@@ -157,6 +157,8 @@ export interface DoctorTotalsRow {
 export interface DiaryStore {
   setting(key: string): Promise<string | undefined>;
   setSetting(key: string, value: string): Promise<void>;
+  putPlan(lookup: string, sealed: string, expiresAt: string): Promise<void>;
+  takePlan(lookup: string, now: string): Promise<string | undefined>;
   /**
    * Records one attempt under `key`; false (and nothing recorded) when `limit` were made within
    * `windowMs`. `record: false` only checks (sign-in failures are counted after the check).

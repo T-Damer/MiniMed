@@ -516,3 +516,33 @@
     opacity: 0.8;
   }
 }
+
+.signum-shortcut__link,
+.signum-shortcut__paste {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel, 0.7rem);
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+}
+.signum-shortcut__link--primary {
+  background: var(--theme-accent);
+  color: var(--theme-accent-contrast, white);
+}
+.signum-shortcut__example {
+  padding: 0.65rem 0;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .signum-shortcut__link:hover,
+  .signum-shortcut__example:hover {
+    text-decoration: underline;
+  }
+}

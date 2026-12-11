@@ -549,7 +549,19 @@ export function CompanionChat(props: {
           const text = row
             ? `${section.title}: ${[row.title, row.detail].filter(Boolean).join(' · ')}`
             : 'Указания врача можно открыть прямо здесь.';
-          intro.push({ ...speak(text, 'welcome', at), planKey });
+          const instructions =
+            !props.invitation.consent &&
+            [
+              props.invitation.note,
+              ...planSections(props.invitation)
+                .filter((s) => s.id === 'medicines')
+                .flatMap((s) =>
+                  s.rows.map((r) => [r.title, r.detail, r.instruction].filter(Boolean).join(' · ')),
+                ),
+            ]
+              .filter(Boolean)
+              .join('\n\n');
+          intro.push({ ...speak(instructions || text, 'welcome', at), planKey });
         } else if (nightHours()) {
           intro.push(nightMessage(at));
         }

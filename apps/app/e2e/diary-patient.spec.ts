@@ -534,3 +534,40 @@ test.describe('patient diary: the home and its three actions', () => {
     await expect(page.locator('.diary-saved')).toContainText('Жалобы сейчас: колики');
   });
 });
+
+test.describe('Signum Health on iPhone', () => {
+  test.use({ userAgent: IPHONE_SAFARI, viewport: { width: 390, height: 844 } });
+  test('previews the Apple shortcut workflow without changing consent', async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    await page.goto(await testInvitationLink(testInvitation()));
+    await openSettings(page);
+    await page.getByRole('button', { name: /Браслет и шагомер/u }).click();
+    const section = page.getByRole('region', { name: 'Здоровье Apple' });
+    await expect(section).toBeVisible({ timeout: 6000 });
+    await section.getByText('Пример сводки').click();
+    await expect(section).toContainText('6 834');
+    await expect(section.getByRole('link', { name: 'Собрать данные' })).toHaveAttribute(
+      'href',
+      'shortcuts://run-shortcut?name=Signum%20Health',
+    );
+    const download = page.waitForEvent('download', { timeout: 5000 });
+    await section.getByText('Установить команду').click();
+    expect((await download).suggestedFilename()).toBe('Signum Health.shortcut');
+    if (browserName !== 'chromium') return;
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate(async () => {
+      const stamp = new Date().toISOString().replace(/\.\d+Z$/u, 'Z');
+      await navigator.clipboard.writeText(
+        ['SIGNUM_HEALTH_V1', stamp, ['rest', stamp, stamp, '63'].join('|')].join('\n'),
+      );
+    });
+    await section.getByRole('button', { name: 'Вставить', exact: true }).click();
+    await expect(section).toContainText('63 уд/мин', { timeout: 4000 });
+    await expect(section).toContainText('Передача врачу выключена');
+    await section.getByText('Сохранить в дневник').click();
+    await expect(section).toContainText('Сводка сохранена', { timeout: 4000 });
+  });
+});

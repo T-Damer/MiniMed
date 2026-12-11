@@ -86,12 +86,12 @@ jobs:
           gh release download "v$version" --repo "$GITHUB_REPOSITORY" \
             --pattern ambulatory.db --dir apps/app/public/content --clobber \
             || echo "ambulatory.db not on v$version; Pages ships without it"
-          gh release download "v$version" --repo "$GITHUB_REPOSITORY" \
-            --pattern "MiniMed-$version-core.db" --dir apps/app/public/content --clobber \
-            || echo "MiniMed-$version-core.db not on v$version; Pages keeps the tracked core pack"
-          if [ -f "apps/app/public/content/MiniMed-$version-core.db" ]; then
-            mv "apps/app/public/content/MiniMed-$version-core.db" apps/app/public/content/core.db
-          fi
+          # Web-only 0.6.176 uses the same offline core as the latest Android release.
+          core_version="$version"
+          if [ "$version" = "0.6.176" ]; then core_version=0.6.175; fi
+          gh release download "v$core_version" --repo "$GITHUB_REPOSITORY" \
+            --pattern "MiniMed-$core_version-core.db" --dir apps/app/public/content --clobber
+          mv "apps/app/public/content/MiniMed-$core_version-core.db" apps/app/public/content/core.db
           mkdir -p apps/app/public/content/releases/models-preview-1
           gh release download models-preview-1 --repo "$GITHUB_REPOSITORY" \
             --pattern minimed-ecg-open-digitizer-2026.1-q8.zip \

@@ -35,6 +35,8 @@ import {
   DiaryRegisterRequestSchema,
   DiaryRemindersSchema,
   type DiaryRole,
+  PlanDepositSchema,
+  PlanLookupSchema,
 } from '@localmed/contracts';
 import {
   accessCodeEmail,
@@ -509,7 +511,24 @@ export function createApp(
     routes.push({ method, pattern, regex, keys, handler });
   };
 
-  // `live` tells clients whether to open the stream or to poll (ADR-0027).
+  const planDigest = (lookup: string) =>
+    createHmac('sha256', config.secret)
+      .update('plan-v1:' + lookup)
+      .digest('hex');
+  route('POST', '/api/plans/deposit', async (request) => {
+    await limit('plan-write:' + clientAddress(request), 30);
+    const { lookup, sealed } = await body(request, PlanDepositSchema);
+    const expiresAt = new Date(Date.now() + 900000).toISOString();
+    await store.putPlan(planDigest(lookup), sealed, expiresAt);
+    return json({ expiresAt });
+  });
+  route('POST', '/api/plans/take', async (request) => {
+    await limit('plan-read:' + clientAddress(request), 60);
+    const { lookup } = await body(request, PlanLookupSchema);
+    const sealed = await store.takePlan(planDigest(lookup), now());
+    if (!sealed) throw new HttpError(404, 'Код неверный, уже использован или истёк.');
+    return json({ sealed });
+  });
   route('GET', '/api/health', async () => json({ ok: true, live: live ? 'sse' : 'poll' }));
 
   route('GET', '/api/push/key', async () => json({ publicKey: config.vapid.publicKey }));

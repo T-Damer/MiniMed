@@ -1,0 +1,58 @@
+.quick-plan,
+.quick-plan__form,
+.quick-plan__drug {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.quick-plan__drug {
+  padding: 0.8rem;
+  border-radius: var(--theme-radius-panel);
+  background: var(--theme-surface-muted);
+}
+.quick-plan__templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.quick-plan__pair,
+.quick-plan__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.6rem;
+}
+.quick-plan__row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.quick-plan__hint {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--theme-text-muted);
+}
+.quick-plan__qr {
+  display: block;
+  width: min(100%, 22rem);
+  margin: auto;
+}
+.quick-plan__link {
+  padding: 0.65rem;
+  text-align: center;
+  color: var(--theme-text);
+}
+@media (hover: hover) {
+  .quick-plan__link:hover {
+    color: var(--theme-accent);
+  }
+}
+.quick-plan__code {
+  font-size: 1.4rem;
+  letter-spacing: 0.075em;
+  font-family: monospace;
+  text-align: center;
+}

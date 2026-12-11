@@ -170,6 +170,11 @@ export function DiaryApp(): JSX.Element {
     const ticket = ++latestOpen;
     try {
       store = createDiaryStore(openStorage());
+      if (window.location.hash === '#code') {
+        clearAddress();
+        setState({ kind: 'list', store });
+        return;
+      }
       if (window.location.hash === DEMO_HASH) {
         const kept = window.localStorage.getItem(DEMO_DIARY_KEY);
         if (kept && store.read(kept)) {

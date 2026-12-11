@@ -1,9 +1,9 @@
 import type { PassiveDailySummary, PassiveIntradayDay } from '@localmed/contracts';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { Switch } from '@/components/Switch';
+import { AppleHealthShortcut } from '@/diary/AppleHealthShortcut';
 import {
   buildDoctorTelemetryPreview,
   formatShortPassiveDate,
@@ -88,7 +88,7 @@ function platformNote(status: PassiveTelemetryPlatformStatus): string {
     case 'permission_required':
       return 'Разрешите доступ к данным сна, шагов и пульса в настройках здоровья на этом устройстве.';
     case 'pwa_fallback':
-      return 'Signum PWA работает без браслета и шагомера. Автоматическая синхронизация с часами доступна в приложении Signum для Android и iOS.';
+      return 'Можно импортировать файл с данными браслета или шагомера.';
     case 'unsupported':
       return 'На этом устройстве датчики здоровья недоступны — дневник самочувствия и приёма лекарств работает в обычном режиме.';
   }
@@ -163,6 +163,19 @@ export function PassiveTelemetrySheet(props: PassiveTelemetrySheetProps): JSX.El
 
   return (
     <div class="passive-telemetry">
+      <Show
+        when={
+          resolvedPlatformStatus() === 'pwa_fallback' &&
+          typeof navigator !== 'undefined' &&
+          (/iPhone|iPad|iPod/iu.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
+          props.onImportFile
+        }
+      >
+        {(save) => (
+          <AppleHealthShortcut save={save()} enabled={props.enabled} summaries={props.summaries} />
+        )}
+      </Show>
       <p class="passive-telemetry__summary">{PASSIVE_TELEMETRY_CONSENT.summary}</p>
 
       <div class="passive-telemetry__consent-card">

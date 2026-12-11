@@ -693,3 +693,13 @@ export const DiaryServerInfoSchema = z.object({ signup: z.enum(['open', 'invite'
 export const DiaryPushKeySchema = z.object({ publicKey: base64Url.nullable() });
 
 export const DiaryErrorSchema = z.object({ error: z.string() });
+
+// Standalone plan handoff. Neither the human code nor the invitation reaches this service.
+export const PlanLookupSchema = z
+  .object({ lookup: z.string().regex(/^[A-Za-z0-9_-]{43}$/u) })
+  .strict();
+export const PlanEnvelopeSchema = z
+  .object({ sealed: z.string().regex(/^[A-Za-z0-9_-]{40,12000}$/u) })
+  .strict();
+export const PlanDepositSchema = PlanLookupSchema.extend(PlanEnvelopeSchema.shape);
+export const PlanReceiptSchema = z.object({ expiresAt: z.string().datetime() });

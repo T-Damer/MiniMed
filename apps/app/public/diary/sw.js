@@ -1,5 +1,5 @@
 // Diary page cache: keeps the page usable offline after the first visit. Scope: diary/ only.
-const CACHE_NAME = 'minimed-diary-v7';
+const CACHE_NAME = 'minimed-diary-v8';
 const STATIC_DESTINATIONS = new Set([
   'document',
   'script',
@@ -48,7 +48,10 @@ async function precache() {
   if (!page.ok) throw new Error('Diary page is not available.');
   const html = await page.clone().text();
   await cache.put(BASE, page);
-  const urls = new Set([new URL('manifest.webmanifest', BASE).href]);
+  const urls = new Set([
+    new URL('manifest.webmanifest', BASE).href,
+    new URL('Signum%20Health.shortcut', BASE).href,
+  ]);
   for (const match of html.matchAll(/(?:src|href)="([^"#]+\.(?:js|css|png|ico|webmanifest))"/gu)) {
     urls.add(new URL(match[1], BASE).href);
   }
@@ -122,7 +125,8 @@ self.addEventListener('fetch', (event) => {
   if (
     request.method !== 'GET' ||
     new URL(request.url).origin !== self.location.origin ||
-    !STATIC_DESTINATIONS.has(request.destination)
+    (!STATIC_DESTINATIONS.has(request.destination) &&
+      request.url !== new URL('Signum%20Health.shortcut', BASE).href)
   ) {
     return;
   }

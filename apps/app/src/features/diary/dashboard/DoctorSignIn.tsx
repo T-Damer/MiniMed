@@ -1,10 +1,10 @@
-import { createResource, createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
-
+import { createResource, createSignal, For, type JSX, lazy, Match, Show, Switch } from 'solid-js';
 import { claimFullScreen } from '@/app/full-screen-routes';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { Checkbox } from '@/components/Checkbox';
 import { NavBack } from '@/components/NavBack';
+import { OverlayDialog } from '@/components/OverlayDialog';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { TextField } from '@/components/TextField';
 import {
@@ -20,6 +20,8 @@ import {
 import { ServicePrivacyLink } from '@/features/diary/consent/ServicePrivacyLink';
 import { SERVICE_PRIVACY_VERSION } from '@/features/diary/consent/service-privacy';
 import { SignInGarden } from '@/features/diary/dashboard/SignInGarden';
+import { SpecialtyProfilePicker } from '@/features/onboarding/SpecialtyProfilePicker';
+import { getSpecialtyProfiles, setSpecialtyProfiles } from '@/state/app-preferences';
 import { getClinicianProfile, setClinicianProfile } from '@/state/clinician-profile';
 
 type Mode = 'login' | 'register' | 'recover';
@@ -86,6 +88,7 @@ function Pulse(): JSX.Element {
  * «Мой компьютер» keeps the unlocked keys here (IndexedDB, non-extractable key). The first field
  * also takes an access code: typed in full, the password folds away and the code alone signs in.
  */
+const QuickPlan = lazy(() => import('@/features/diary/QuickPlan'));
 export function DoctorSignIn(props: {
   /** May wait for the app to load (the diaries copy): the busy button holds until it is done. */
   readonly onSignedIn: (session: DoctorSession) => void | Promise<void>;
@@ -94,6 +97,8 @@ export function DoctorSignIn(props: {
 }): JSX.Element {
   claimFullScreen();
   const [mode, setMode] = createSignal<Mode>(demoRequested() ? 'register' : 'login');
+  const [quick, setQuick] = createSignal(false);
+  const [profiles, setProfiles] = createSignal(getSpecialtyProfiles());
   const [email, setEmail] = createSignal('');
   const [name, setName] = createSignal('');
   const [password, setPassword] = createSignal('');
@@ -184,6 +189,7 @@ export function DoctorSignIn(props: {
           privacyVersion: SERVICE_PRIVACY_VERSION,
           rememberDevice: remember(),
         });
+        setSpecialtyProfiles(profiles());
         setRecovery({ code: result.recoveryCode, session: result.session });
         // The name the doctor just typed also signs their forms, unless one is already set.
         if (!getClinicianProfile().clinicianFullName?.trim()) {
@@ -240,6 +246,17 @@ export function DoctorSignIn(props: {
           height="56"
         />
         <Pulse />
+        <Show when={quick()}>
+          <OverlayDialog open title="Назначить" onClose={() => setQuick(false)}>
+            <QuickPlan
+              core={undefined}
+              pediatric={profiles().includes('minimed.clinical.pediatrics-general.ru')}
+            />
+          </OverlayDialog>
+        </Show>
+        <Show when={!recovery()}>
+          <Button onClick={() => setQuick(true)}>Назначить без наблюдения</Button>
+        </Show>
         <Show
           when={recovery()}
           fallback={
@@ -294,6 +311,12 @@ export function DoctorSignIn(props: {
                   onInput={(event) => setName(event.currentTarget.value)}
                 />
               </Reveal>
+              <Show when={mode() === 'register'}>
+                <details class="diary-signin__specialty">
+                  <summary>Специальности · {profiles().length}</summary>
+                  <SpecialtyProfilePicker compact selected={profiles()} onChange={setProfiles} />
+                </details>
+              </Show>
               <Reveal open={mode() === 'register' && signup.latest !== 'open'}>
                 <TextField
                   label="Код приглашения"

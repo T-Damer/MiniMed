@@ -2421,3 +2421,8 @@
   font-weight: 500;
   color: var(--theme-text);
 }
+
+.diary-signin__specialty {
+  padding-block: 0.6rem;
+  cursor: pointer;
+}

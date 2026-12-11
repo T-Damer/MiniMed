@@ -92,6 +92,9 @@ const MIGRATIONS: readonly string[][] = [
     'ALTER TABLE doctors ADD COLUMN privacy_version Utf8',
     'ALTER TABLE doctors ADD COLUMN privacy_at Utf8',
   ],
+  [
+    'CREATE TABLE plan_handoffs (digest Utf8 NOT NULL, sealed Utf8 NOT NULL, expires_at Utf8 NOT NULL, created Timestamp NOT NULL, PRIMARY KEY (digest)) WITH (TTL = Interval("PT15M") ON created)',
+  ],
 ];
 
 type Sql = ReturnType<typeof query>;
@@ -169,6 +172,19 @@ export class YdbStore implements DiaryStore {
     await this.sql`UPSERT INTO settings (key, value) VALUES (${key}, ${value})`;
   }
 
+  async putPlan(lookup: string, sealed: string, expiresAt: string) {
+    await this
+      .sql`INSERT INTO plan_handoffs (digest,sealed,expires_at,created) VALUES (${lookup},${sealed},${expiresAt},CurrentUtcTimestamp())`;
+  }
+  async takePlan(lookup: string, now: string) {
+    return this.sql.begin(async (tx) => {
+      const row = await first<{ sealed: string }>(
+        tx`SELECT sealed FROM plan_handoffs WHERE digest=${lookup} AND expires_at>${now}`,
+      );
+      if (row) await tx`DELETE FROM plan_handoffs WHERE digest=${lookup}`;
+      return row?.sealed;
+    });
+  }
   async attempt(key: string, windowMs: number, limit: number, record = true): Promise<boolean> {
     const since = new Date(Date.now() - windowMs);
     return this.sql.begin(async (tx) => {

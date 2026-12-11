@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import jsQR from 'jsqr';
 import { E2E_ASSET_ORIGIN, mountBuiltApp, waitForSearchReady } from './mount-built-app';
 
 const ORIGIN = process.env.MINIMED_LIVE_URL ?? E2E_ASSET_ORIGIN;
@@ -33,7 +34,7 @@ test.describe('Wave 2 UX personalization and hub consolidation', () => {
     // 2. Home merges «Пациенты и формы», drops hub chips, removes duplicate recorder,
     //    ranks «Опросники» first, and shows no orphaned specialty badge over the download prompt.
     await expect(page.getByTestId('section-picker-profile-badges')).toHaveCount(0);
-    await expect(page.getByTestId('home-hub-patients')).toContainText('Пациенты и формы');
+    await expect(page.getByTestId('home-hub-patients')).toContainText('Signum');
     await expect(page.getByTestId('home-hub-forms')).toHaveCount(0);
     await expect(page.getByTestId('quick-note-dictate')).toHaveCount(0);
     await expect(page.locator('.search-home-hub__chip')).toHaveCount(0);
@@ -177,4 +178,97 @@ test('home medication sheet opens table and study cards directly, and names the 
   }
   await page.getByTestId('home-hub-analog').click();
   await expect(page.getByTestId('home-hub-sheet-item-skin-photo')).toContainText('Кожа по фото');
+});
+
+test.describe('Signum standalone plan', () => {
+  test.use({
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
+    viewport: { width: 390, height: 844 },
+  });
+  test('creates a family QR without a doctor account', async ({ page }) => {
+    page.setDefaultTimeout(5000);
+    await page.goto(`${ORIGIN}/#/search`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Пропустить обучение' }).click({ timeout: 12000 });
+    await page.getByTestId('onboarding-skip-profile-confirm').click();
+    await page.getByRole('button', { name: 'Установите как приложение' }).click({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+    await page.getByRole('button', { name: 'Скрыть подсказку об установке' }).click();
+    await page.getByRole('button', { name: 'Справка', exact: true }).click();
+    await page.getByText('Настройки', { exact: true }).first().click();
+    await page.getByRole('button', { name: 'Установите как приложение' }).click({ timeout: 6000 });
+    await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+    await page.locator('.app-bottom-nav').getByRole('button', { name: 'Поиск' }).click();
+    await expect(page.getByTestId('ios-pwa-install-banner')).toBeHidden();
+    await page.getByTestId('home-hub-patients').click();
+    await page.getByText('Назначить без наблюдения').click({ timeout: 6000 });
+    await page.getByRole('button', { name: 'Самочувствие ребёнка' }).click({ timeout: 7000 });
+    await page.getByRole('button', { name: 'Добавить препарат' }).click();
+    const field = (name: string) => page.getByLabel(name, { exact: true });
+    await field('Возраст, мес.').fill('18');
+    await field('Вес, кг').fill('10');
+    await field('Препарат').fill('Учебный препарат');
+    const dose = field('Разовая доза и способ применения');
+    await dose.fill('Прежняя доза');
+    await field('Вес, кг').fill('11');
+    await expect(dose).toHaveValue('');
+    await dose.fill('Тестовая доза');
+    await field('Время приёмов').fill('08:00, 20:00');
+    await field('Курс, дней').fill('2');
+    await field('Название плана').fill('Пробный план');
+    await page.getByRole('button', { name: 'Сохранить шаблон без доз' }).click();
+    await expect(page.getByText(/Шаблон сохранён без/)).toBeVisible();
+    await page.getByRole('button', { name: 'Получить QR и ссылку' }).click();
+    await expect(page.getByAltText('QR-код плана для семьи')).toBeVisible({ timeout: 5000 });
+    const qr = await page
+      .getByAltText('QR-код плана для семьи')
+      .evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas missing');
+        ctx.drawImage(img, 0, 0);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let bytes = '';
+        for (let i = 0; i < pixels.length; i += 8192)
+          bytes += String.fromCharCode(...pixels.subarray(i, i + 8192));
+        return { bytes: btoa(bytes), width: canvas.width, height: canvas.height };
+      });
+    const decoded = jsQR(
+      new Uint8ClampedArray(Buffer.from(qr.bytes, 'base64')),
+      qr.width,
+      qr.height,
+    );
+    expect(
+      decoded?.data ===
+        (await page.getByRole('link', { name: 'Открыть план семьи' }).getAttribute('href')),
+    ).toBe(true);
+    const popup = page.waitForEvent('popup');
+    await page.getByRole('link', { name: 'Открыть план семьи' }).click();
+    const family = await popup;
+    await expect(family.getByText(/Запишите изменения и вопросы/u).first()).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(family.getByText(/Учебный препарат.*Тестовая доза/u).first()).toBeVisible();
+    await family
+      .getByRole('button', { name: /Самочувствие Пора заполнить/ })
+      .first()
+      .click({ timeout: 3000 });
+    const form = family.getByRole('dialog', { name: 'Самочувствие' });
+    await form.getByRole('button', { name: '8', exact: true }).click();
+    await form.getByRole('button', { name: 'Сохранить' }).click();
+    await expect(form).toBeHidden();
+    await expect(family.getByRole('button', { name: /Самочувствие Пора заполнить/ })).toHaveCount(
+      0,
+    );
+    await family.close();
+    await page.getByRole('button', { name: 'Изменить план' }).click();
+    await page.getByRole('button', { name: 'Пробный план', exact: true }).click();
+    await expect(dose).toHaveValue('');
+    await expect(field('Препарат')).toHaveValue('Учебный препарат');
+    await expect(field('Вес, кг')).toHaveValue('');
+    await expect(field('Курс, дней')).toHaveValue('2');
+  });
 });

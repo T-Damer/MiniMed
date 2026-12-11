@@ -77,6 +77,20 @@ export async function runStoreContract(
 
   const health = await expectStatus(200, call('GET', '/api/health'), 'health');
   check(health['live'] === (mode === 'server' ? 'sse' : 'poll'), 'health tells the live mode');
+  const lookup = randomId(43),
+    sealed = randomId(96);
+  await expectStatus(
+    400,
+    call('POST', '/api/plans/deposit', { lookup, sealed: 'bad' }),
+    'invalid envelope',
+  );
+  await expectStatus(200, call('POST', '/api/plans/deposit', { lookup, sealed }), 'deposit');
+  const handoff = await expectStatus(200, call('POST', '/api/plans/take', { lookup }), 'take');
+  check(handoff['sealed'] === sealed, 'opaque ciphertext');
+  await expectStatus(404, call('POST', '/api/plans/take', { lookup }), 'spent');
+  const expired = randomId(43);
+  await store.putPlan(expired, sealed, new Date(0).toISOString());
+  check((await store.takePlan(expired, new Date().toISOString())) === undefined, 'expired');
   step('health');
 
   const registration = async (email: string, name: string) => {

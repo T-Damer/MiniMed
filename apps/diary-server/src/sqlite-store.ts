@@ -159,6 +159,8 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE doctors ADD COLUMN privacy_version TEXT;
   ALTER TABLE doctors ADD COLUMN privacy_at TEXT;
   `,
+  // 6: encrypted, one-time standalone plans.
+  'CREATE TABLE plan_handoffs (lookup TEXT PRIMARY KEY, sealed TEXT NOT NULL, expires_at TEXT NOT NULL); CREATE INDEX plan_expiry ON plan_handoffs(expires_at);',
 ];
 
 export function openDatabase(path: string): Database {
@@ -200,6 +202,17 @@ export class SqliteStore implements DiaryStore {
       .run(key, value);
   }
 
+  async putPlan(lookup: string, sealed: string, expiresAt: string) {
+    this.db.run('DELETE FROM plan_handoffs WHERE expires_at <= ?', [new Date().toISOString()]);
+    this.db.run('INSERT INTO plan_handoffs VALUES (?,?,?)', [lookup, sealed, expiresAt]);
+  }
+  async takePlan(lookup: string, now: string) {
+    return this.db
+      .query<{ sealed: string }, [string, string]>(
+        'DELETE FROM plan_handoffs WHERE lookup=? AND expires_at>? RETURNING sealed',
+      )
+      .get(lookup, now)?.sealed;
+  }
   async attempt(key: string, windowMs: number, limit: number, record = true): Promise<boolean> {
     const time = Date.now();
     const recent = (this.attempts.get(key) ?? []).filter((at) => time - at < windowMs);

@@ -1,5 +1,4 @@
 import { createSignal, For, type JSX, Show } from 'solid-js';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import type { DiaryScreen } from '@/diary/DiaryView';
@@ -8,6 +7,7 @@ import { sendSummary } from '@/diary/diary-home';
 import { InstallWarning } from '@/diary/InstallWarning';
 import { isStandaloneApp } from '@/diary/install-state';
 import { PasteLinkCard } from '@/diary/PasteLinkCard';
+import { PlanCodeEntry } from '@/diary/PlanCodeEntry';
 import { RestoreCard } from '@/diary/RestoreCard';
 import { isConnectedDiary } from '@/features/diary/connected/patient-connection';
 import type { DiaryOpenResult, DiaryStore, DiarySummary } from '@/features/diary/diary-storage';
@@ -73,6 +73,7 @@ export function DiaryList(props: {
   return (
     <main class="diary-page diary-page--list">
       <h1 class="diary-header__title">Мои дневники</h1>
+      <PlanCodeEntry store={props.store} onOpened={props.onOpened} />
       <InstallWarning
         store={props.store}
         entries={diaries().reduce((sum, d) => sum + d.entries, 0)}

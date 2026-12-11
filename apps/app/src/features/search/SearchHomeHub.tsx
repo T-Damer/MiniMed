@@ -1,6 +1,7 @@
-import { batch, createMemo, createSignal, For, type JSX, Show } from 'solid-js';
-
+import type { MedicalCore } from '@localmed/contracts';
+import { batch, createMemo, createSignal, For, type JSX, lazy, Show } from 'solid-js';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import { Button } from '@/components/Button';
 import type { ListTileTone } from '@/components/ListRow';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { CALCULATOR_SECTIONS } from '@/features/calculators/calculator-packs';
@@ -44,6 +45,7 @@ import {
 import { USER_LIBRARY_EXAMPLE_SLOTS } from '@/state/user-library';
 import '@/features/search/search-home-hub.css';
 
+const QuickPlan = lazy(() => import('@/features/diary/QuickPlan'));
 export type HomeHubGroupId = 'patients' | 'calculators' | 'medications' | 'analog' | 'calendars';
 
 type HomeHubTileTone = ListTileTone | 'red';
@@ -79,6 +81,14 @@ export interface HomeHubGroupSheet {
 
 const PATIENT_HUB_ACTIONS: readonly HomeHubSheetItem[] = [
   {
+    id: 'diaries',
+    toolId: APP_TOOL_IDS.diaries,
+    icon: 'heartbeat',
+    title: 'Наблюдение и чат',
+    description: 'Приём лекарств, анкеты, самочувствие и данные с часов',
+    href: diariesPath(),
+  },
+  {
     id: 'patients',
     toolId: APP_TOOL_IDS.patients,
     icon: 'users',
@@ -93,14 +103,6 @@ const PATIENT_HUB_ACTIONS: readonly HomeHubSheetItem[] = [
     title: 'Официальные формы и бланки',
     description: 'Бланки Минздрава с автоподстановкой данных пациента',
     href: notesFormsPath(),
-  },
-  {
-    id: 'diaries',
-    toolId: APP_TOOL_IDS.diaries,
-    icon: 'heartbeat',
-    title: 'Дневники пациентов',
-    description: 'Самочувствие и приём терапии между визитами',
-    href: diariesPath(),
   },
   {
     id: 'templates',
@@ -148,7 +150,7 @@ export function buildHomeHubGroupSheet(
     case 'patients':
       return {
         id: 'patients',
-        title: 'Пациенты и формы',
+        title: 'Signum',
         items: PATIENT_HUB_ACTIONS,
       };
     case 'calculators': {
@@ -316,6 +318,7 @@ export function buildHomeHubGroupSheet(
 
 /** Directory of sections and tools on the idle search screen, ranked by specialty profile. */
 export function SearchHomeHub(props: {
+  readonly core?: MedicalCore | undefined;
   readonly tools: readonly SearchCatalogTool[];
   readonly totalDocuments: number;
   readonly sectionRows: readonly SectionOverviewRow[];
@@ -327,6 +330,7 @@ export function SearchHomeHub(props: {
   readonly onOpenImaging: () => void;
   readonly onStartConversation: () => void;
 }): JSX.Element {
+  const [quick, setQuick] = createSignal(false);
   const [knowledgeOpen, setKnowledgeOpen] = createSignal(false);
   const [activeGroup, setActiveGroup] = createSignal<HomeHubGroupId | null>(null);
   // Keeps the dialog title and items stable while OverlayDialog plays its exit animation.
@@ -416,15 +420,13 @@ export function SearchHomeHub(props: {
                 <AppGlyph name="users" class="search-home-hub__icon" />
               </span>
             </span>
-            <span class="search-home-hub__title">Пациенты и формы</span>
+            <span class="search-home-hub__title">Signum</span>
             <HubCount
               count={PATIENT_HUB_ACTIONS.length}
               forms={['раздел', 'раздела', 'разделов']}
               showUnit
             />
-            <span class="search-home-hub__desc">
-              Карточки · Официальные формы · Дневники · Шаблоны · Анкеты
-            </span>
+            <span class="search-home-hub__desc">Назначить · Наблюдение · Пациенты и формы</span>
           </button>
         );
       case 'calculators':
@@ -599,6 +601,21 @@ export function SearchHomeHub(props: {
         class="search-home-hub-dialog"
         onClose={() => setActiveGroup(null)}
       >
+        <Show when={displayedGroup() === 'patients'}>
+          <Button variant="primary" onClick={() => setQuick(true)}>
+            Назначить без наблюдения
+          </Button>
+          <OverlayDialog open={quick()} title="Назначить" onClose={() => setQuick(false)}>
+            <Show when={quick()}>
+              <QuickPlan
+                core={props.core}
+                pediatric={props.specialtyProfiles.includes(
+                  'minimed.clinical.pediatrics-general.ru',
+                )}
+              />
+            </Show>
+          </OverlayDialog>
+        </Show>
         <p class="search-home-hub-sheet__hint">
           Отметьте звёздочкой, чтобы закрепить в быстрой строке на главной.
         </p>

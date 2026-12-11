@@ -378,3 +378,28 @@
   font-size: 0.8125rem;
   line-height: 1.45;
 }
+
+.settings-install-banner__action {
+  flex: 1;
+  display: flex;
+  gap: 0.75rem;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.settings-install-banner__steps {
+  display: grid;
+  gap: 0.85rem;
+  padding-inline-start: 1.4rem;
+  line-height: 1.45;
+}
+@media (hover: hover) {
+  .settings-install-banner__action:hover {
+    text-decoration: underline;
+    color: var(--theme-text);
+  }
+}

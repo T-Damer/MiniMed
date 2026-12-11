@@ -435,7 +435,7 @@ export function DiaryView(props: {
       scheduleSync();
     }
     const count = imported.summaries.length;
-    return `Загружено ${count} ${pluralize(count, 'день', 'дня', 'дней')} (локально, без облака).`;
+    return `Загружено ${count} ${pluralize(count, 'день', 'дня', 'дней')}.`;
   };
   createEffect(() => {
     if (carer()) return;

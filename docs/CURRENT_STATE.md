@@ -1,7 +1,7 @@
 # Current state
 
-> Updated: 11 December 2026
-> Release version: `0.6.175` (public prerelease toward `1.0`)
+> Updated: 12 December 2026
+> Release version: `0.6.176` (public prerelease toward `1.0`)
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the
@@ -10,6 +10,27 @@
 This file records what exists now, its trust boundaries and the ordered next work. Keep it short:
 append dated measurements to `docs/state/` or `docs/research/`, and link them from here. The target
 architecture and acceptance gates live in [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md).
+
+**Signum pilot (2026-12-12, web 0.6.176).** Search home → Signum keeps the patient tools and
+connected care alongside «Назначить без наблюдения». Each issue creates a standalone diary.
+Anyone with the link can read the plan in its URL fragment. Courses start on the issue date.
+Age and weight feed the existing instruction lookup. The clinician enters the final dose.
+Personal templates retain names, schedules and free text locally, excluding structured doses
+and patient measurements. Registration saves specialties on this device. Messaging requires
+connected care. There is no shared editable template service.
+
+A reusable NFC tag holds only https://med.1damer.com/diary/#code. The page opens the diary list
+even with a single existing diary. On request, the doctor browser derives separate lookup and
+AES-GCM keys from 12 random base32 characters via PBKDF2. Only the lookup and encrypted fragment
+leave the device. The server stores a keyed digest, ciphertext and expiry. A successful fetch
+consumes the envelope atomically, even if the response is lost. Retrieval expires in 15 minutes.
+QR and link remain independent. Standalone Signum uses manual doses without the MiniMed core.
+
+On iOS the home and settings offers open installation instructions. The diary offers a signed
+Signum Health workflow (rebuild on macOS with `scripts/build_signum_shortcut.py`). The user
+runs it and pastes the last day's samples for a local preview. Only the daily summary enters
+the existing import and consent flow. Overlapping step intervals are skipped. Verify action
+parameters, localized Health values and clipboard handoff on physical iOS before rollout.
 
 **0.6.175 — study decks, assessments, source fidelity and memory (2026-12-11).**
 Ready-made medication study decks: psychiatry (42), neurology (20), cardiology (24) and

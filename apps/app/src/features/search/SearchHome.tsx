@@ -124,6 +124,7 @@ import { useSearchSectionDownloads } from '@/features/search/useSearchSectionDow
 import { isE5ModelInstalled } from '@/features/semantic/e5-model-source';
 import { subscribeE5Model } from '@/features/semantic/e5-model-store';
 import { SemanticModelOffer } from '@/features/semantic/SemanticModelOffer';
+import { IosInstallOffer } from '@/features/settings/IosInstallOffer';
 import { FeatureTour } from '@/features/setup/FeatureTour';
 import { SKIN_PHOTO_TOOL } from '@/features/skin/skin-tool';
 import { VACCINATION_TOOL } from '@/features/vaccination/vaccination-tool';
@@ -592,6 +593,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
         </a>
       </fieldset>
       <SearchHomeHub
+        core={props.baseCore}
         totalDocuments={totalKnowledgeDocuments()}
         tools={toolRows()}
         sectionRows={sectionsOverviewRows(sourceSections())}
@@ -1628,6 +1630,9 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                     />
                   )}
                 </Show>
+              </Show>
+              <Show when={!catalogQuery()}>
+                <IosInstallOffer />
               </Show>
               <Show when={clinicalAnalysis() && e5Installed() === false && !coreNeedsDownload()}>
                 <SemanticModelOffer onInstalled={() => setE5Installed(true)} />

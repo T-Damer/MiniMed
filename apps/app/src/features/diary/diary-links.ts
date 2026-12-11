@@ -6,6 +6,7 @@ import { Capacitor } from '@capacitor/core';
  * opens reliably in Russia; the `#…` fragment survives the redirect), so a link outlives a move.
  */
 const PUBLIC_DIARY_PAGE = 'https://med.1damer.com/diary/';
+export const PATIENT_CODE_URL = `${PUBLIC_DIARY_PAGE}#code`;
 
 /** Static hosts the app is published on, which have no diary service of their own. */
 const PUBLISHED_HOSTS = ['.github.io', '.gitverse.site'];

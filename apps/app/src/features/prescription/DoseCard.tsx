@@ -137,6 +137,7 @@ function DoseCardBody(props: {
  * both places. It changes no ranking and never answers «можно»: with no fitting sentence it says so.
  */
 export function DoseCard(props: {
+  readonly fallback?: ((loading: boolean) => JSX.Element) | undefined;
   readonly core: MedicalCore | undefined;
   readonly query: DoseQuery;
   readonly onContentChanged?: (() => Promise<void>) | undefined;
@@ -162,7 +163,11 @@ export function DoseCard(props: {
     },
   );
   return (
-    <Show when={candidate.value()} keyed>
+    <Show
+      when={candidate.value()}
+      fallback={props.fallback?.(index.loading() || candidate.loading())}
+      keyed
+    >
       {(found) => (
         <DoseCardBody
           core={props.core}

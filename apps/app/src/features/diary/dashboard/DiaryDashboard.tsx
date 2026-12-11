@@ -4,6 +4,7 @@ import {
   createSignal,
   For,
   type JSX,
+  lazy,
   Match,
   on,
   onCleanup,
@@ -101,6 +102,7 @@ import { SignInGarden } from '@/features/diary/dashboard/SignInGarden';
 import { StudyExportDialog } from '@/features/diary/dashboard/StudyExportDialog';
 import { type DiarySub, diariesPath } from '@/features/notes/notes-routing';
 import { navigateBack } from '@/state/app-back';
+import { getSpecialtyProfiles } from '@/state/app-preferences';
 import { FEEDBACK_MOMENTS, playFeedback } from '@/state/ui-feedback';
 import '@/features/diary/dashboard/diary-dashboard.css';
 import '@/features/diary/dashboard/diary-list.css';
@@ -216,6 +218,7 @@ function PatientRow(props: {
  * «Дневники пациентов»: the doctor's connected diaries. Sign-in, the list with urgent marks on
  * top, and one patient's page. Everything is decrypted on this device (ADR-0026).
  */
+const QuickPlan = lazy(() => import('@/features/diary/QuickPlan'));
 export function DiaryDashboard(props: {
   readonly patientId: string | undefined;
   /** The patient view to edit, one day as the patient saw it, or the patient's charts. */
@@ -258,6 +261,7 @@ export function DiaryDashboard(props: {
   const [order, setOrder] = createSignal<PatientOrder>(readOrder());
   const [showArchive, setShowArchive] = createSignal(false);
   const [leaving, setLeaving] = createSignal(false);
+  const [quick, setQuick] = createSignal(false);
   const [studyExport, setStudyExport] = createSignal(false);
   /** Archived patients waiting for «Удалить» to be confirmed. */
   const [deleting, setDeleting] = createSignal<readonly DoctorPatient[]>([]);
@@ -345,6 +349,13 @@ export function DiaryDashboard(props: {
     if (!current || !diaries) return undefined;
     const push = pushState();
     return [
+      {
+        id: 'quick-plan',
+        label: 'Назначить без наблюдения',
+        icon: 'pill',
+        priority: 1,
+        onSelect: () => setQuick(true),
+      },
       {
         id: 'new',
         label: 'Новый пациент',
@@ -734,6 +745,14 @@ export function DiaryDashboard(props: {
           onAccept={acceptPolicy}
           onLeave={leaveDoctor}
         />
+      </Show>
+      <Show when={quick()}>
+        <OverlayDialog open title="Назначить" onClose={() => setQuick(false)}>
+          <QuickPlan
+            core={undefined}
+            pediatric={getSpecialtyProfiles().includes('minimed.clinical.pediatrics-general.ru')}
+          />
+        </OverlayDialog>
       </Show>
       <Show when={policyOpen()}>
         <ServicePrivacyDialog onClose={() => setPolicyOpen(false)} />
