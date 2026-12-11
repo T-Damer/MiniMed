@@ -49,6 +49,7 @@ const GRLS_DIRECTORY = join(DATA_ROOT, 'data/raw/official-grls-registry');
 const OUTPUT = join(ROOT, 'apps/app/src/features/drug-comparison/data/comparison-index.json');
 const REPORT = join(DATA_ROOT, 'data/build/drug-comparison/report.json');
 const MODULE_DIRECTORIES = [
+  'output/module-zstd-grls-refresh-2026-12-11/grls-instructions-2026.12.11-4a325b73b609-kd1',
   'output/module-zstd-grls-fb2-2026-11-06/grls-instructions-2026.11.06-9a01334d2a42-kd1',
   'output/module-zstd-manufacturer-h2-2026-10-20/manufacturer-instructions-2026.10.20-cb9d2ece8ef5',
 ].map((directory) => join(DATA_ROOT, directory));

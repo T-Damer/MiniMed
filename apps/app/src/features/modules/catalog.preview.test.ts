@@ -140,13 +140,15 @@ describe('catalog.preview.json', () => {
         compatibility: { minAppVersion: '0.6.48', schemaVersion: 2 },
       });
       expect(module.previewDocumentCount).toBeGreaterThan(0);
+      const edition = module.version.replace(/^grls-([0-9.]+)\.kd1$/u, '$1');
+      const mirrorDate = edition.replaceAll('.', '\\.');
       expect(module.artifacts).toHaveLength(1);
       expect(module.artifacts[0]).toMatchObject({
         kind: 'index',
         compression: 'zstd',
         url: expect.stringMatching(
           new RegExp(
-            `^https://github.com/T-Damer/MiniMed/releases/download/grls-instructions-2026\\.11\\.06-[0-9a-f]{12}-kd1/${module.id.replaceAll('.', '\\.')}\\.db\\.zst$`,
+            `^https://github.com/T-Damer/MiniMed/releases/download/grls-instructions-${mirrorDate}-[0-9a-f]{12}-kd1/${module.id.replaceAll('.', '\\.')}\\.db\\.zst$`,
             'u',
           ),
         ),
@@ -154,10 +156,9 @@ describe('catalog.preview.json', () => {
       expect(module.sizes.downloadBytes).toBe(module.artifacts[0]?.sizeBytes);
       expect(module.sizes.installedBytes).toBe(module.artifacts[0]?.decodedSizeBytes);
     }
-    // 8 946 prepared documents of 8 947 (one OCR-noise heading fails lint; docs/CURRENT_STATE.md «OCR1»);
-    // 730 of them are sheets of amendments, labelled as such.
+    // December 11 added 262 documents to the 8,946 already in the catalog.
     expect(instructionModules.reduce((sum, module) => sum + module.previewDocumentCount, 0)).toBe(
-      8946,
+      9208,
     );
   });
 

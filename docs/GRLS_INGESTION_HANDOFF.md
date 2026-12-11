@@ -99,6 +99,28 @@ stops as soon as the site starts blocking.
   Vision confidence when known, `unknownWordRatio` against a lexicon from native-text instructions, `textSha256`)
   and `grls-instruction-text-coverage.json` (before/after).
 
+### December 11 refresh
+
+The resumed collector runs as the macOS launchd job `dev.localmed.grls-collect` with
+`caffeinate -i`. It survives a closed terminal. After a host restart, check
+`scripts/grls-collect-daily.sh status` and restart the daily loop if it is stopped. The supervisor
+uses the existing group queue, one worker, batches of up to 50 and 24-hour waits. Live results are in
+`data/build/grls-collect/window-progress.json`; `progress.json` updates coverage at window boundaries.
+
+For module version `grls-2026.12.11.kd1`, `grls-additions-registry` selected 266 PDFs from the state
+snapshot taken before the resumed window. `medbase prepare` wrote 262 documents to
+`data/intermediate/grls-g1-additions-3`. Four damaged PDFs had no extractable text and remain in
+the raw archive. Vision and Tesseract re-read 11 scans. The OCR1, LEAF1 and render-repair overlays
+retain their previous rows and include the new preparation results.
+
+The staged source registry, collection snapshot and build reports live in
+`data/build/grls-refresh-2026-12-11`. The build used the existing instruction builder and
+search compaction, then reused 8,836 KD1 vectors and encoded 316 new passages for the updated
+groups before packaging. The mirror is `datasets/grls-instructions-2026.12.11-4a325b73b609-kd1`; the
+musculoskeletal module keeps its previous mirror. Reports in
+`data/build/grls-instruction-modules-refresh-2026-12-11/reports` record document membership for
+`content:substance-fallback`.
+
 ### Daily-batch loop (owner decision 2026-10-02: collect ГРЛС ourselves over time)
 
 The slow single-request run (10–20 s between requests) still hit an image CAPTCHA after 14 PDFs

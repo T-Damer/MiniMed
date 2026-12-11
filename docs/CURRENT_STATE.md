@@ -46,6 +46,15 @@ card, and shows top progress and trailing skeleton until source text arrives; th
 lookup precedes supplemental material. Indeterminate progress omits the HTML value attribute
 (instead of assigning an invalid `undefined` DOM value). No change to source claims or corpus formats.
 
+**ГРЛС instruction refresh (2026-12-11).** Fourteen ATC modules moved to
+`grls-2026.12.11.kd1` on the `datasets/grls-instructions-2026.12.11-4a325b73b609-kd1` mirror.
+The catalog now lists 9,208 ГРЛС documents in 15 modules, up from 8,946. All existing document
+IDs, version checksums, text chunks, section anchors and KD1 vectors were retained. The input
+snapshot contains official PDFs fetched through December 3. It yielded 262 new documents, with
+a second OCR pass on 11 scans. Four damaged PDFs remain in the source archive. The daily collector
+resumed on December 11 and continues to fetch files for the next refresh.
+See [the collection and build handoff](GRLS_INGESTION_HANDOFF.md#december-11-refresh).
+
 **0.6.174 — spelling correction parity (2026-12-10).** Accepted corrections run a complete
 lookup of the corrected words, including ATC classes, drug-name ranking, identity deduplication and
 title matches. A provisional corrected name pass never controls the final result set or ordering;

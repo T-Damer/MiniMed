@@ -19,9 +19,11 @@ export const MEDICATION_MODULE_ID = 'minimed.medications.antiparasitic.ru';
 const PUBLISHED_DIRECTORY = 'output/module-zstd-esklp-str2-2026-10-20/esklp-2026-08-28-str2';
 const POINTER = 'core.catalog.pointer.medication.esklp.mnn.албендазол-062d3e89c1c0b8dd';
 export const INSTRUCTION_MODULE_ID = 'minimed.medications.instructions.antiparasitic.ru';
-// The ГРЛС instruction modules as republished by FIX-BATCH2 (2026-11-06); the catalog pins their hashes.
-const INSTRUCTION_DIRECTORY =
-  'output/module-zstd-grls-fb2-2026-11-06/grls-instructions-2026.11.06-9a01334d2a42-kd1';
+// Refreshed groups are in the December mirror; the unchanged group still uses the November mirror.
+const INSTRUCTION_DIRECTORIES = [
+  'output/module-zstd-grls-refresh-2026-12-11/grls-instructions-2026.12.11-4a325b73b609-kd1',
+  'output/module-zstd-grls-fb2-2026-11-06/grls-instructions-2026.11.06-9a01334d2a42-kd1',
+];
 
 const documentRoute = (id: string) =>
   `${E2E_ASSET_ORIGIN}/#/modules/documents/d/${Buffer.from(id).toString('base64url')}`;
@@ -81,15 +83,17 @@ async function routeCompanionModules(
   instructionModuleId: string,
 ): Promise<void> {
   const served: string[] = [];
-  for (const [moduleId, directory] of [
-    [instructionModuleId, INSTRUCTION_DIRECTORY],
-    [EAEU_MODULE_ID, EAEU_DIRECTORY],
+  for (const [moduleId, directories] of [
+    [instructionModuleId, INSTRUCTION_DIRECTORIES],
+    [EAEU_MODULE_ID, [EAEU_DIRECTORY]],
   ] as const) {
     const artifact = catalog.modules.find((module) => module.id === moduleId)?.artifacts[0];
     if (!artifact?.url) continue;
     const fileName = new URL(artifact.url).pathname.split('/').at(-1) ?? '';
-    const localPath = resolve(DATA_ROOT, directory, fileName);
-    if (!existsSync(localPath)) continue;
+    const localPath = directories
+      .map((directory) => resolve(DATA_ROOT, directory, fileName))
+      .find(existsSync);
+    if (!localPath) continue;
     const bytes = await readFile(localPath);
     if (`sha256:${createHash('sha256').update(bytes).digest('hex')}` !== artifact.sha256) continue;
     await page.route(
@@ -117,8 +121,13 @@ export async function routeInstructionModule(
   const artifact = catalog.modules.find((module) => module.id === moduleId)?.artifacts[0];
   if (!artifact?.url) throw new Error('Missing instruction module artifact');
   const fileName = new URL(artifact.url).pathname.split('/').at(-1) ?? '';
-  const localPath = resolve(DATA_ROOT, INSTRUCTION_DIRECTORY, fileName);
-  test.skip(!existsSync(localPath), `The published module file ${fileName} is local-only.`);
+  const localPath = INSTRUCTION_DIRECTORIES.map((directory) =>
+    resolve(DATA_ROOT, directory, fileName),
+  ).find(existsSync);
+  if (!localPath) {
+    test.skip(true, `The published module file ${fileName} is local-only.`);
+    return;
+  }
   const bytes = await readFile(localPath);
   expect(`sha256:${createHash('sha256').update(bytes).digest('hex')}`).toBe(artifact.sha256);
   await page.route(

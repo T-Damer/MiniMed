@@ -684,6 +684,34 @@
       "modified": "2026-11-06"
     },
     {
+      "path": "data/intermediate/grls-g1-additions-3",
+      "class": "REBUILDABLE",
+      "producer": "medbase prepare over data/build/grls-refresh-2026-12-11/additions.yaml and the official GRLS PDF archive",
+      "consumers": [
+        "data/build/grls-instruction-text-manifest.jsonl",
+        "tools/ingest/scripts/build_grls_instruction_modules.py"
+      ],
+      "rebuild": "See the December 11 refresh in docs/GRLS_INGESTION_HANDOFF.md; the resolved source registry stays under data/build/grls-refresh-2026-12-11.",
+      "note": "Text and extraction provenance for 262 instructions, plus the preparation records of four damaged PDFs.",
+      "bytes": 56847714,
+      "modified": "2026-12-11"
+    },
+    {
+      "path": "output/module-zstd-grls-refresh-2026-12-11",
+      "class": "RELEASED",
+      "producer": "Instruction module build, search compaction, embed_modules.py --family medications --reuse-from, then package-instruction-modules.ts",
+      "consumers": [
+        "catalog.preview.json",
+        "content:drug-interactions, medication-safety, drug-comparison and dose-rules",
+        "e2e medication-module-fixture.ts"
+      ],
+      "release": "datasets/grls-instructions-2026.12.11-4a325b73b609-kd1",
+      "rebuild": "Read the same bytes from the datasets branch under modules/.",
+      "note": "The 14 groups updated to grls-2026.12.11.kd1. The musculoskeletal group still uses the 2026-11-06 copy.",
+      "bytes": 211601924,
+      "modified": "2026-12-11"
+    },
+    {
       "path": "data/tools/atomic-engine",
       "class": "REBUILDABLE",
       "producer": "scripts/inkling-2-mini.sh setup (git clone codex/expert-weight-source + CMake Metal release build)",
