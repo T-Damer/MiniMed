@@ -904,6 +904,9 @@ export function DrugUnifiedScreen(props: {
     const doc = instructionDoc();
     return doc ? documentClinicalExtraction(doc) : null;
   });
+  const pediatric = createMemo(() =>
+    lookupPediatricDrug(props.compiledDrug?.inn || props.inn || props.drugName),
+  );
   const offLabel = createMemo(() =>
     lookupPediatricOffLabel(
       props.inn,
@@ -1225,7 +1228,7 @@ export function DrugUnifiedScreen(props: {
       formatCodebookSafetyDetail(props.compiledDrug?.safety, id) ||
         (instructionById().get(id)?.mentions.length ?? 0) > 0 ||
         (id === 'children' &&
-          (offLabel() || (props.compiledDrug?.children?.regimens.length ?? 0) > 0)),
+          (pediatric() || offLabel() || (props.compiledDrug?.children?.regimens.length ?? 0) > 0)),
     );
 
   const hasCardiacData = (): boolean =>
@@ -1454,9 +1457,6 @@ export function DrugUnifiedScreen(props: {
 
   const interactionRules = createMemo(() =>
     drugInteractionBriefs(props.compiledDrug?.inn || props.inn || props.drugName),
-  );
-  const pediatric = createMemo(() =>
-    lookupPediatricDrug(props.compiledDrug?.inn || props.inn || props.drugName),
   );
   const hasAnyDrugData = createMemo(
     () =>
@@ -1756,6 +1756,14 @@ export function DrugUnifiedScreen(props: {
           </section>
         </Show>
 
+        <Show when={isChild && pediatric()}>
+          {(entry) => (
+            <section class="drug-uni-modal__section">
+              <PediatricDrugFacts entry={entry()} />
+            </section>
+          )}
+        </Show>
+
         <Show when={(finding()?.mentions.length ?? 0) > 0}>
           <section class="drug-uni-modal__section">
             <h3 class="drug-uni-modal__heading">Из официальной инструкции</h3>
@@ -1799,6 +1807,7 @@ export function DrugUnifiedScreen(props: {
 
         <Show
           when={
+            !(isChild && pediatric()) &&
             !cbDetail() &&
             !context().explanation &&
             (finding()?.mentions.length ?? 0) === 0 &&
@@ -1943,14 +1952,6 @@ export function DrugUnifiedScreen(props: {
         data-testid="drug-unified-screen"
       >
         <DrugInteractionReference rules={interactionRules()} />
-        <Show when={pediatric()}>
-          {(entry) => (
-            <details class="drug-uni-block pediatric-guide__details">
-              <summary class="pediatric-guide__summary">Детская психофармакология</summary>
-              <PediatricDrugFacts entry={entry()} />
-            </details>
-          )}
-        </Show>
         {/* 4) Unified Expandable Forms grouped by dosage-form paragraphs (collapsed to ≤2 visual rows) */}
         <Show when={formGroups().length > 0}>
           <div class="drug-uni-block" data-testid="drug-uni-forms">

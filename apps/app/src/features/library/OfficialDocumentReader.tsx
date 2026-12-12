@@ -764,9 +764,7 @@ function ClinicalMedicationLinksPanel(props: {
 function BriefSkeleton(): JSX.Element {
   return (
     <section class="kr-brief kr-brief--skeleton" aria-busy="true">
-      <div class="document-page__status" role="status">
-        Загружаем бриф…
-      </div>
+      <div class="document-page__status" role="status" aria-label="Загрузка брифа" />
       <div class="kr-brief__skeleton-definition" />
       <div class="kr-briefing-grid">
         <For each={[1, 2, 3, 4, 5]}>{() => <span class="kr-brief__skeleton-circle" />}</For>
@@ -1914,28 +1912,41 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         </Show>
       }
       bodyPrefix={
-        <Show when={props.document && !props.openError && (textPending() || !graphicsReady())}>
+        <Show
+          when={
+            !props.openError &&
+            (props.document
+              ? textPending() || !graphicsReady() || codebookPending() || krBriefingPending()
+              : !props.modulePointer)
+          }
+        >
           <Show
-            when={sourceTextPending()}
+            when={props.document && !sourceTextPending() && (sectionsPending() || !graphicsReady())}
             fallback={
               <progress
                 class="document-page__loading-progress"
                 aria-label={
-                  textPending()
+                  !props.document || sourceTextPending()
                     ? 'Загрузка текста документа'
-                    : 'Подготовка таблиц, ссылок и иллюстраций'
+                    : codebookPending()
+                      ? 'Загрузка сведений о препарате'
+                      : 'Загрузка брифа'
                 }
-                value={
-                  mountedSectionCount() +
-                  (graphicsReady() ? 3 : linksReady() ? 2 : tablesReady() ? 1 : 0)
-                }
-                max={orderedSections().length + 3}
               />
             }
           >
             <progress
               class="document-page__loading-progress"
-              aria-label="Загрузка текста документа"
+              aria-label={
+                sectionsPending()
+                  ? 'Загрузка текста документа'
+                  : 'Подготовка таблиц, ссылок и иллюстраций'
+              }
+              value={
+                mountedSectionCount() +
+                (graphicsReady() ? 3 : linksReady() ? 2 : tablesReady() ? 1 : 0)
+              }
+              max={orderedSections().length + 3}
             />
           </Show>
         </Show>
@@ -1960,9 +1971,6 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
               aria-live="polite"
               aria-label="Загрузка страницы"
             >
-              <div class="document-page__status" role="status">
-                Загружаем документ…
-              </div>
               <PageSkeletonBody />
             </div>
           </Show>
@@ -2021,13 +2029,6 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
       }
       content={
         <article ref={chrome.setPaper} class="document-overlay-paper">
-          <Show when={sourceTextPending() || codebookPending()}>
-            <div class="document-page__status" role="status">
-              {sourceTextPending()
-                ? 'Загружаем текст документа…'
-                : 'Загружаем сведения о препарате…'}
-            </div>
-          </Show>
           <Show when={props.document}>
             {(documentValue) => (
               <>
