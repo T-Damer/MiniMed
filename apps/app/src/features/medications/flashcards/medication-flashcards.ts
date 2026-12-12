@@ -39,6 +39,7 @@ export interface MedicationFlashcard {
 export type FlashcardDeckOrigin = 'preset' | 'collection' | 'custom';
 
 export interface MedicationFlashcardDeck {
+  readonly kind?: 'clinical';
   readonly id: string;
   readonly title: string;
   readonly subtitle: string;

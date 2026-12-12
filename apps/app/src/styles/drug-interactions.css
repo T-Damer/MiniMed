@@ -628,3 +628,18 @@
   line-height: 1.42;
   color: var(--theme-text);
 }
+
+.drug-interactions__summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--theme-accent);
+  padding-block: 0.35rem;
+}
+.drug-interactions__urgent {
+  color: var(--theme-text);
+}
+@media (hover: hover) {
+  .drug-interactions__summary:hover {
+    text-decoration: underline;
+  }
+}

@@ -1,7 +1,9 @@
 # Current state
 
 > Updated: 12 December 2026
-> Release version: `0.6.177` (public prerelease toward `1.0`)
+> Release version: `0.6.178` (public prerelease toward `1.0`)
+
+**0.6.178 (2026-12-12).** Drug cards and comparison share source-linked safety briefs (66 curated pairs plus the risperidone brief). The offline addiction medicine guide covers 47 topics in ten groups from the study inventory «Вещества» rows 2–48, 35 PubChem structures, five linked guidelines and a study deck. The 13 ARUP half-life examples illustrate first-order elimination and superposition, not discharge or dependence timing. Clinical steps are syndrome-based. Both study decks open from the guide before core consent. The visible update panel suppresses the redundant ready toast and navigation badge.
 
 **0.6.177 (2026-12-12).** Missing core consent stays in search after
 onboarding. Home tools remain usable. The intro reveals a blurred background, offers web

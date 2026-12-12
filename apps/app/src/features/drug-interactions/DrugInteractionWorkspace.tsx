@@ -15,6 +15,8 @@ import { Page } from '@/components/Page';
 import { SoftBreakText } from '@/components/SoftBreakText';
 import { Heading } from '@/components/Text';
 import { MAX_COMPARED_NAMES } from '@/features/drug-comparison/comparison-query';
+import { InteractionBriefs } from '@/features/drug-interactions/InteractionFindings';
+import { briefSources } from '@/features/drug-interactions/interaction-briefs';
 import { RecentDrugsStrip, useRecentDrugs } from '@/features/drug-picker/RecentDrugsStrip';
 import { type RecentDrugEntry, recordRecentDrug } from '@/features/drug-picker/recent-drugs';
 import { notesDrugComparisonPath, notesDrugInteractionsPath } from '@/features/notes/notes-routing';
@@ -217,6 +219,7 @@ export function DrugInteractionWorkspace(props: {
         }
         title={<Heading depth={1}>Взаимодействие препаратов</Heading>}
         description="По текстам официальных инструкций"
+        helpSources={briefSources}
         help={
           <>
             <p class="drug-interactions__notice-text" data-testid="interaction-notice">
@@ -230,7 +233,8 @@ export function DrugInteractionWorkspace(props: {
             </p>
             <p class="drug-interactions__help">
               Предложения показаны дословно из установленных инструкций, с названием раздела и
-              ссылкой на то место, откуда они взяты. Ничего не пересказывается и не переводится.
+              ссылкой на то место, откуда они взяты. Отдельная памятка для рисперидона внутрь кратко
+              описывает избранные риски. Список сочетаний и примеров внутри групп неполный.
             </p>
             <p class="drug-interactions__help">
               Если у препарата несколько инструкций, читается одна из них; тексты других
@@ -346,6 +350,9 @@ export function DrugInteractionWorkspace(props: {
         </Show>
       </section>
 
+      <Show when={items().length === 1 && !resolving() && unresolved().length === 0 && items()[0]}>
+        {(item) => <InteractionBriefs first={item().id} />}
+      </Show>
       <Show when={showEmptyPreview()}>
         <InteractionEmptyPreview ready={Boolean(index())} onOpenExample={openExamplePair} />
       </Show>

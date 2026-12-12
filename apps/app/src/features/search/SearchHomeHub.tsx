@@ -49,6 +49,7 @@ import {
 import { USER_LIBRARY_EXAMPLE_SLOTS } from '@/state/user-library';
 import '@/features/search/search-home-hub.css';
 
+const NarcologyGuide = lazy(() => import('@/features/narcology/NarcologyGuide'));
 const PediatricGuide = lazy(() => import('@/features/medications/PediatricGuide'));
 const QuickPlan = lazy(() => import('@/features/diary/QuickPlan'));
 export type HomeHubGroupId =
@@ -245,6 +246,12 @@ export function buildHomeHubGroupSheet(
             run: () => options.onSelectSection('medications'),
           },
           {
+            id: 'narcology',
+            icon: 'brain',
+            title: 'Наркология',
+            description: 'Классификация, вещества и помощь при отравлении',
+          },
+          {
             id: 'pediatric-guide',
             icon: 'pill',
             title: 'Детская психофармакология',
@@ -262,7 +269,7 @@ export function buildHomeHubGroupSheet(
             toolId: APP_TOOL_IDS.medicationFlashcards,
             icon: 'brain',
             title: 'Карточки',
-            description: 'Карточки для повторения и заучивания',
+            description: 'Препараты и наркология',
             href: MEDICATION_FLASHCARDS_HASH,
           },
           {
@@ -382,6 +389,7 @@ export function SearchHomeHub(props: {
   readonly onOpenImaging: () => void;
   readonly onStartConversation: () => void;
 }): JSX.Element {
+  const [narcology, setNarcology] = createSignal(false);
   const [guideOpen, setGuideOpen] = createSignal(false);
   const [quick, setQuick] = createSignal(false);
   const [knowledgeOpen, setKnowledgeOpen] = createSignal(false);
@@ -396,6 +404,10 @@ export function SearchHomeHub(props: {
   };
 
   const activateSheetItem = (item: HomeHubSheetItem): void => {
+    if (item.id === 'narcology') {
+      setNarcology(true);
+      return;
+    }
     if (item.id === 'pediatric-guide') {
       setGuideOpen(true);
       return;
@@ -555,10 +567,10 @@ export function SearchHomeHub(props: {
               </span>
             </span>
             <span class="search-home-hub__title">Препараты</span>
-            <HubCount count={8} forms={['инструмент', 'инструмента', 'инструментов']} />
+            <HubCount count={9} forms={['инструмент', 'инструмента', 'инструментов']} />
             <span class="search-home-hub__desc">
-              Поиск · Детская психофармакология · Таблица · Карточки · Рецепт · Сравнение ·
-              Совместимость · АТХ
+              Поиск · Наркология · Детская психофармакология · Таблица · Карточки · Рецепт ·
+              Сравнение · Совместимость · АТХ
             </span>
           </button>
         );
@@ -664,6 +676,16 @@ export function SearchHomeHub(props: {
         class="search-home-hub-dialog"
         onClose={() => setActiveGroup(null)}
       >
+        <OverlayDialog
+          open={narcology()}
+          title="Наркология"
+          class="narco-dialog"
+          onClose={() => setNarcology(false)}
+        >
+          <Show when={narcology()}>
+            <NarcologyGuide />
+          </Show>
+        </OverlayDialog>
         <OverlayDialog
           open={guideOpen()}
           title="Детская психофармакология"

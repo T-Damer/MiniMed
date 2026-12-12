@@ -18,6 +18,10 @@ import { Disclosure } from '@/components/Disclosure';
 import { createLineClamp } from '@/components/line-clamp';
 import { Heading } from '@/components/Text';
 import {
+  InteractionBriefs,
+  InteractionFindings,
+} from '@/features/drug-interactions/InteractionFindings';
+import {
   evaluatePharmacologyPair,
   lookupPharmacologyForCandidates,
   type PharmacologyInteractionFinding,
@@ -283,37 +287,12 @@ function PairCard(props: {
           )}
         </Show>
       </header>
-      <Show when={schemaFindings().length > 0}>
-        <section
-          class="drug-interactions__pharmacology"
-          aria-label="Оценка по фармакологическому профилю"
-          data-testid="interaction-pharmacology-findings"
-        >
-          <h4 class="drug-interactions__pharmacology-title">
-            По фармакологическому профилю (рецепторы, CYP, эффекты)
-          </h4>
-          <ul class="drug-interactions__pharmacology-list">
-            <For each={schemaFindings()}>
-              {(finding) => (
-                <li
-                  class={`drug-interactions__pharmacology-item drug-interactions__pharmacology-item--${finding.severity}`}
-                >
-                  <div class="drug-interactions__pharmacology-head">
-                    <strong class="drug-interactions__pharmacology-name">{finding.title}</strong>
-                    <div class="drug-interactions__pharmacology-tags">
-                      <For each={finding.tags}>
-                        {(tag) => <span class="drug-interactions__pharmacology-tag">{tag}</span>}
-                      </For>
-                    </div>
-                  </div>
-                  <p class="drug-interactions__pharmacology-mech">{finding.mechanism}</p>
-                  <p class="drug-interactions__pharmacology-detail">{finding.detail}</p>
-                </li>
-              )}
-            </For>
-          </ul>
-        </section>
-      </Show>
+      <InteractionBriefs first={props.view.a.id} second={props.view.b.id} />
+      <InteractionFindings
+        heading="По фармакологическому профилю (рецепторы, CYP, эффекты)"
+        testId="interaction-pharmacology-findings"
+        findings={schemaFindings()}
+      />
       <For each={props.view.sides.filter(hasReadableSide)}>
         {(side) => <SideBlock side={side} />}
       </For>

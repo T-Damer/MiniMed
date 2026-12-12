@@ -1,5 +1,4 @@
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import { SearchField } from '@/components/SearchField';
 import { SegmentedControl } from '@/components/SegmentedControl';
@@ -15,6 +14,8 @@ import {
   type MedicationFlashcardDeck,
   READY_FLASHCARD_DECKS,
 } from '@/features/medications/flashcards/medication-flashcards';
+import { NarcologyReview } from '@/features/medications/flashcards/NarcologyReview';
+import { narcologyDecks } from '@/features/medications/flashcards/narcology';
 import { openMedicationCatalogSearch } from '@/features/medications/medication-navigation';
 import type { MedicationProduct } from '@/features/medications/medication-record';
 import { normalizeInnLookupKey } from '@/features/medications/pharmacology/drug-pharmacology-schema';
@@ -25,6 +26,7 @@ import { itemCollections } from '@/state/item-collections';
 import '@/features/medications/flashcards/medication-flashcards.css';
 
 export function MedicationFlashcardsView(props: {
+  readonly clinicalOnly?: boolean;
   readonly products: readonly MedicationProduct[];
   readonly onOpenProduct?: ((product: MedicationProduct) => void) | undefined;
 }): JSX.Element {
@@ -81,6 +83,7 @@ export function MedicationFlashcardsView(props: {
     setFlipped(false);
   };
 
+  const clinical = () => activeDeck()?.kind === 'clinical';
   const currentCard = (): MedicationFlashcard | undefined => session()?.queue[0];
 
   const handleVerdict = (verdict: 'know' | 'repeat'): void => {
@@ -120,32 +123,44 @@ export function MedicationFlashcardsView(props: {
         when={activeDeck() && session()}
         fallback={
           <>
-            <section class="med-flashcards__section" aria-label="Готовые наборы препаратов">
-              <h2 class="med-flashcards__heading">Наборы по специальностям</h2>
-              <div class="med-flashcards__decks">
-                <For each={READY_FLASHCARD_DECKS}>
-                  {(deck) => (
-                    <button
-                      type="button"
-                      class="med-flashcards__deck"
-                      data-testid={`flashcard-deck-${deck.id}`}
-                      onClick={() => startDeck(deck)}
-                    >
-                      <div class="med-flashcards__deck-head">
-                        <strong class="med-flashcards__deck-title">{deck.title}</strong>
-                        <span class="med-flashcards__deck-count">
-                          {deck.cards.length}{' '}
-                          {pluralRu(deck.cards.length, 'карточка', 'карточки', 'карточек')}
-                        </span>
-                      </div>
-                      <p class="med-flashcards__deck-sub">{deck.subtitle}</p>
-                    </button>
-                  )}
-                </For>
-              </div>
-            </section>
+            <For
+              each={[
+                { heading: 'Наборы по специальностям', decks: READY_FLASHCARD_DECKS },
+                { heading: 'Наркология', decks: narcologyDecks },
+              ].filter((group) => !props.clinicalOnly || group.decks === narcologyDecks)}
+            >
+              {(group) => (
+                <section class="med-flashcards__section" aria-label={group.heading}>
+                  <h2 class="med-flashcards__heading">{group.heading}</h2>
+                  <div class="med-flashcards__decks">
+                    <For each={group.decks}>
+                      {(deck) => (
+                        <button
+                          type="button"
+                          class="med-flashcards__deck"
+                          data-testid={`flashcard-deck-${deck.id}`}
+                          onClick={() => startDeck(deck)}
+                        >
+                          <div class="med-flashcards__deck-head">
+                            <strong class="med-flashcards__deck-title">{deck.title}</strong>
+                            <span class="med-flashcards__deck-count">
+                              {deck.cards.length}{' '}
+                              {pluralRu(deck.cards.length, 'карточка', 'карточки', 'карточек')}
+                            </span>
+                          </div>
+                          <p class="med-flashcards__deck-sub">{deck.subtitle}</p>
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                  <Show when={group.decks === narcologyDecks}>
+                    <NarcologyReview />
+                  </Show>
+                </section>
+              )}
+            </For>
 
-            <Show when={userDecks().length > 0}>
+            <Show when={!props.clinicalOnly && userDecks().length > 0}>
               <section class="med-flashcards__section" aria-label="Ваши наборы препаратов">
                 <h2 class="med-flashcards__heading">Из ваших наборов и избранного</h2>
                 <div class="med-flashcards__decks">
@@ -244,8 +259,14 @@ export function MedicationFlashcardsView(props: {
               setFlipped(false);
             }}
             options={[
-              { value: 'drug-to-facts', label: 'Препарат → свойства' },
-              { value: 'facts-to-drug', label: 'Свойства → препарат' },
+              {
+                value: 'drug-to-facts',
+                label: clinical() ? 'Тема → разбор' : 'Препарат → свойства',
+              },
+              {
+                value: 'facts-to-drug',
+                label: clinical() ? 'Случай → тема' : 'Свойства → препарат',
+              },
             ]}
           />
 
@@ -331,7 +352,9 @@ export function MedicationFlashcardsView(props: {
                       <h3 class="med-flashcards__card-title">{card().title}</h3>
                       <p class="med-flashcards__card-sub">{card().subtitle}</p>
                       <p class="med-flashcards__hint">
-                        Вспомните механизм/рецепторы, ключевые эффекты, дозировки и главные риски.
+                        {clinical()
+                          ? 'Назовите отличительные признаки и первоочередные действия.'
+                          : 'Вспомните механизм/рецепторы, ключевые эффекты, дозировки и главные риски.'}
                       </p>
                     </Show>
                   </Show>
@@ -373,7 +396,9 @@ export function MedicationFlashcardsView(props: {
                     onClick={() => openCardInReference(card())}
                   >
                     <AppGlyph name="arrow-square-out" class="med-flashcards__btn-icon" />
-                    Открыть препарат в справочнике
+                    {clinical()
+                      ? 'Открыть клинические рекомендации'
+                      : 'Открыть препарат в справочнике'}
                   </button>
                 </div>
               </>

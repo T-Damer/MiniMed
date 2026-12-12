@@ -339,3 +339,27 @@
     border-color: var(--theme-accent);
   }
 }
+
+.med-flashcards__summary {
+  padding-block: 0.65rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--theme-accent);
+}
+.med-flashcards__cases {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.med-flashcards__case {
+  min-width: 0;
+  padding: 0.8rem;
+  border-radius: var(--theme-radius-panel, 0.75rem);
+  border: 1px solid var(--theme-border);
+  background: var(--theme-surface-raised);
+}
+@media (hover: hover) {
+  .med-flashcards__summary:hover {
+    text-decoration: underline;
+  }
+}

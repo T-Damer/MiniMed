@@ -118,7 +118,7 @@ function parentSession(): AppSessionHost | undefined {
   }
 }
 
-export function useAppSession(): AppSession {
+export function useAppSession(updatePanelOpen: () => boolean): AppSession {
   const parent = parentSession();
   if (parent) {
     const [revision, setRevision] = createSignal(0);
@@ -148,7 +148,7 @@ export function useAppSession(): AppSession {
     };
   }
 
-  const session = createAppSession();
+  const session = createAppSession(updatePanelOpen);
   if (window === window.parent) {
     const host: AppSessionHost = { session, listeners: new Set() };
     const owner = window as AppSessionWindow;
@@ -213,7 +213,7 @@ function hasPendingModuleInstallsAtStartup(): boolean {
   }
 }
 
-function createAppSession() {
+function createAppSession(updatePanelOpen: () => boolean) {
   const isNativeShell = Capacitor.getPlatform() !== 'web';
   const [ready, setReady] = createSignal<InitializedMedicalCore>();
   const [error, setError] = createSignal<string>();
@@ -279,6 +279,10 @@ function createAppSession() {
   // A new web build was installed in the background: say so once, quietly. On the web it applies
   // itself when the page is next hidden (state/app-update.ts), so the notice only offers «now»;
   // the APK build waits for «Обновить» here or in Settings.
+  const updateToastId = 'app-update-ready';
+  createEffect(() => {
+    if (updatePanelOpen()) toast.dismiss(updateToastId);
+  });
   let announcedUpdateWorker: ServiceWorker | undefined;
   let activateAnnouncedUpdate: () => void = () => undefined;
   const handleAppUpdate = (event: Event): void => {
@@ -287,9 +291,10 @@ function createAppSession() {
     setAppUpdateUpToDate(false);
     if (announcedUpdateWorker === worker) return;
     announcedUpdateWorker = worker;
+    if (updatePanelOpen()) return;
     const web = Capacitor.getPlatform() === 'web';
     toast(web ? 'Новая версия готова' : 'Доступно обновление', {
-      id: 'app-update-ready',
+      id: updateToastId,
       ...(web ? { description: 'Обновится сама, когда вы свернёте приложение.' } : {}),
       // Without the bottom bar (a narrowed app profile) and without the web's own apply there is
       // no lasting update badge: that notice stays until it is tapped.

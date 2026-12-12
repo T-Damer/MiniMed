@@ -92,6 +92,8 @@ function animateSettingsDetailEnter(detailContainer: HTMLElement | undefined): v
 }
 
 interface SettingsViewProps extends SettingsGeneralPageProps {
+  readonly active: boolean;
+  readonly onUpdatePanelChange: (visible: boolean) => void;
   /** Connects freshly downloaded packages to the search core. */
   readonly onContentChanged?: () => Promise<void>;
 }
@@ -145,6 +147,11 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
     if (current !== 'index') return current;
     return wide() ? 'general' : undefined;
   });
+  // Settings stays mounted across tabs. On a wide screen General also opens at the list URL.
+  createEffect(() => {
+    props.onUpdatePanelChange(props.active && detail() === 'general');
+  });
+  onCleanup(() => props.onUpdatePanelChange(false));
   const listVisible = () => wide() || route() === 'index';
   const selected = (): SettingsPageId | undefined => {
     const current = detail();
@@ -222,7 +229,7 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
             returnTo={returnTo()}
             compact={wide()}
             statusInputs={{
-              updateReady: () => props.appUpdateReady,
+              updateReady: () => props.appUpdateReady && detail() !== 'general',
               updating: () => props.appUpdating,
               checking: () => props.appUpdateChecking,
               upToDate: () => props.appUpdateUpToDate,

@@ -6,10 +6,11 @@ import type {
   MedicalDocument,
 } from '@localmed/contracts';
 import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
-
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { loadAtcDirectoryEntries } from '@/features/drug-comparison/comparison-atc-directory';
+import { DrugInteractionReference } from '@/features/drug-interactions/InteractionFindings';
+import { drugInteractionBriefs } from '@/features/drug-interactions/interaction-briefs';
 import { jumpReaderTo } from '@/features/library/document-reader-scroll';
 import { formatCompactMinAgeYears } from '@/features/medication-safety/age-limits';
 import {
@@ -1451,12 +1452,16 @@ export function DrugUnifiedScreen(props: {
     return [...row1, ...row2, ...row3];
   });
 
+  const interactionRules = createMemo(() =>
+    drugInteractionBriefs(props.compiledDrug?.inn || props.inn || props.drugName),
+  );
   const pediatric = createMemo(() =>
     lookupPediatricDrug(props.compiledDrug?.inn || props.inn || props.drugName),
   );
   const hasAnyDrugData = createMemo(
     () =>
       Boolean(pediatric()) ||
+      interactionRules().length > 0 ||
       Boolean(props.compiledDrug) ||
       Boolean(psychProfile()) ||
       instructionConditions().length > 0 ||
@@ -1937,6 +1942,7 @@ export function DrugUnifiedScreen(props: {
         aria-label="Основные сведения о препарате"
         data-testid="drug-unified-screen"
       >
+        <DrugInteractionReference rules={interactionRules()} />
         <Show when={pediatric()}>
           {(entry) => (
             <details class="drug-uni-block pediatric-guide__details">

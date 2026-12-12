@@ -206,7 +206,11 @@ export function App(): JSX.Element {
   const embeddedFloatingWindow = floatingWindowParams.has('minimed-floating');
   const scaledFloatingWindow =
     embeddedFloatingWindow && floatingWindowParams.get('minimed-floating-scale') !== '0';
-  const session = useAppSession();
+  const [updatePanelOpen, setUpdatePanelOpen] = createSignal(false);
+  const session = useAppSession(updatePanelOpen);
+  const showUpdateBadge = () =>
+    !updatePanelOpen() &&
+    Boolean(session.appUpdateWorker() || session.availableApkUrl() || showIosInstallHint());
   const [onboardingOpen, setOnboardingOpen] = createSignal(
     !isSetupDismissed() && !activeProfile()?.skipOnboarding,
   );
@@ -719,6 +723,8 @@ export function App(): JSX.Element {
       >
         {rootPane('settings', () => (
           <SettingsView
+            active={navigation.view() === 'settings' && !navigation.documentReadActive()}
+            onUpdatePanelChange={setUpdatePanelOpen}
             status={session.ready()?.status}
             appUpdateReady={Boolean(session.appUpdateWorker() || session.availableApkUrl())}
             appUpdating={session.appUpdating()}
@@ -781,9 +787,7 @@ export function App(): JSX.Element {
             active={navigation.view() === 'search' && !navigation.documentReadActive()}
             onOpenKnowledgeBase={() => navigation.navigate('modules')}
             onOpenSettings={() => visitRoute('#/settings')}
-            appUpdateReady={Boolean(
-              session.appUpdateWorker() || session.availableApkUrl() || showIosInstallHint(),
-            )}
+            appUpdateReady={showUpdateBadge()}
           />
         ))}
         <Show
@@ -906,11 +910,7 @@ export function App(): JSX.Element {
                 downloadedModuleCount={session.downloadedModuleCount}
                 dueReminderCount={session.dueReminderCount}
                 newsUnreadCount={newsUnreadCount}
-                appUpdateReady={() =>
-                  Boolean(
-                    session.appUpdateWorker() || session.availableApkUrl() || showIosInstallHint(),
-                  )
-                }
+                appUpdateReady={showUpdateBadge}
                 iosInstallHint={() => showIosInstallHint()}
                 bubbleStyle={bottomNav.bubbleStyle}
                 bindNav={bottomNav.bindNav}
