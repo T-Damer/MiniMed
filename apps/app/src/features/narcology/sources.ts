@@ -1,4 +1,9 @@
 export const references = {
+  butane: {
+    title: 'Бутан, раздел 4.1.1',
+    publisher: 'National Research Council',
+    url: 'https://www.ncbi.nlm.nih.gov/books/NBK201460/',
+  },
   cl: {
     title: 'Расстройства употребления ПАВ',
     url: 'https://www.msdmanuals.com/professional/psychiatric-disorders/substance-related-disorders/substance-use-disorders',

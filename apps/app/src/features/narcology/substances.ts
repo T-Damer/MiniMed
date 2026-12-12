@@ -1,3 +1,4 @@
+import type { Kinetics } from '@/features/narcology/kinetics';
 import type { molecules } from '@/features/narcology/molecules';
 import type { syndromes } from '@/features/narcology/syndromes';
 
@@ -59,13 +60,14 @@ type Substance = {
   aliases?: string;
   routes: readonly (keyof typeof routes)[];
   note: string;
-  halfLife?: string;
+  kinetics?: Kinetics;
+  kineticsGap?: string;
 };
 // Topic inventory and source row offsets from «Вещества». F-codes are headings, not diagnoses.
-// Ranges are parent compound elimination half-lives from ARUP Consult, not detection windows.
 export const substances: readonly Substance[] = [
   {
     row: 2,
+    kinetics: 'ethanol',
     group: 'alcohol',
     name: 'Этанол',
     syndrome: 'alcohol',
@@ -76,6 +78,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 3,
+    kinetics: 'opium',
     group: 'opioid',
     name: 'Опий',
     syndrome: 'opioid',
@@ -86,16 +89,17 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 4,
+    kinetics: 'morphine',
     group: 'opioid',
     name: 'Морфин',
     syndrome: 'opioid',
     cid: '5288826',
     routes: ['oral', 'iv', 'im'],
     note: 'Природный опиоид. Уточнить, была ли форма пролонгированной. Метаболиты могут продлевать угнетение дыхания.',
-    halfLife: '1,3–6,7 ч',
   },
   {
     row: 5,
+    kinetics: 'heroin',
     group: 'opioid',
     name: 'Героин',
     syndrome: 'opioid',
@@ -103,50 +107,50 @@ export const substances: readonly Substance[] = [
     aliases: 'Диацетилморфин, heroin, smack',
     routes: ['iv', 'nose', 'smoke'],
     note: 'Быстро превращается в 6-моноацетилморфин и морфин. Короткая жизнь исходной молекулы не означает короткую интоксикацию.',
-    halfLife: '2–6 мин',
   },
   {
     row: 6,
+    kinetics: 'methadone',
     group: 'opioid',
     name: 'Метадон',
     syndrome: 'opioid',
     cid: '4095',
     routes: ['oral', 'iv'],
     note: 'Длительное действие. Возможны накопление и повторное угнетение дыхания. Проверить ЭКГ, включая QTc.',
-    halfLife: '15–55 ч',
   },
   {
     row: 7,
+    kinetics: 'fentanyl',
     group: 'opioid',
     name: 'Фентанил',
     syndrome: 'opioid',
     cid: '3345',
     routes: ['iv', 'skin', 'nose'],
     note: 'Сильнодействующий синтетический опиоид. Нагревание пластыря увеличивает всасывание. Возможна незаявленная примесь в другом продукте.',
-    halfLife: '3–30 ч',
   },
   {
     row: 8,
+    kinetics: 'codeine',
     group: 'opioid',
     name: 'Кодеин',
     syndrome: 'opioid',
     cid: '5284371',
     routes: ['oral'],
     note: 'Часть дозы превращается в морфин. Проверить состав комбинированного препарата, в том числе наличие парацетамола.',
-    halfLife: '1,2–3,9 ч',
   },
   {
     row: 9,
+    kinetics: 'tramadol',
     group: 'opioid',
     name: 'Трамадол',
     syndrome: 'opioid',
     cid: '33741',
     routes: ['oral', 'iv', 'im'],
     note: 'Помимо угнетения дыхания возможны судороги. При сочетании с антидепрессантами оценить клонус и гиперрефлексию.',
-    halfLife: '4,3–11 ч',
   },
   {
     row: 10,
+    kinetics: 'thc',
     group: 'cannabis',
     name: 'Марихуана',
     syndrome: 'cannabis',
@@ -158,6 +162,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 11,
+    kinetics: 'thc',
     group: 'cannabis',
     name: 'Гашиш',
     syndrome: 'cannabis',
@@ -169,6 +174,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 12,
+    kinetics: 'thc',
     group: 'cannabis',
     name: 'Гашишное масло',
     syndrome: 'cannabis',
@@ -179,6 +185,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 13,
+    kinetics: 'jwh',
     group: 'cannabis',
     name: 'Синтетические каннабиноиды',
     syndrome: 'synthetic',
@@ -189,6 +196,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 14,
+    kinetics: 'diazepam',
     group: 'sedative',
     name: 'Бензодиазепины',
     syndrome: 'sedative',
@@ -199,6 +207,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 15,
+    kinetics: 'phenobarbital',
     group: 'sedative',
     name: 'Барбитураты',
     syndrome: 'sedative',
@@ -209,6 +218,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 16,
+    kinetics: 'ghb',
     group: 'sedative',
     name: 'ГОМК и прекурсоры',
     syndrome: 'ghb',
@@ -220,6 +230,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 17,
+    kinetics: 'pregabalin',
     group: 'sedative',
     name: 'Прегабалин',
     syndrome: 'gabapentinoid',
@@ -227,20 +238,20 @@ export const substances: readonly Substance[] = [
     aliases: 'Лирика',
     routes: ['oral'],
     note: 'Габапентиноид. Уточнить функцию почек и приём опиоидных анальгетиков.',
-    halfLife: '5–11 ч',
   },
   {
     row: 18,
+    kinetics: 'gabapentin',
     group: 'sedative',
     name: 'Габапентин',
     syndrome: 'gabapentinoid',
     cid: '3446',
     routes: ['oral'],
     note: 'Выводится почками. При снижении функции почек угнетение сознания может затянуться.',
-    halfLife: '5–9 ч',
   },
   {
     row: 19,
+    kinetics: 'cocaine',
     group: 'cocaine',
     name: 'Кокаин',
     syndrome: 'cocaine',
@@ -248,10 +259,10 @@ export const substances: readonly Substance[] = [
     aliases: 'Кокс, coke',
     routes: ['nose', 'iv'],
     note: 'При боли в груди исключить ишемию миокарда, независимо от возраста. Осмотреть слизистую носа.',
-    halfLife: '0,7–1,5 ч',
   },
   {
     row: 20,
+    kinetics: 'cocaine',
     group: 'cocaine',
     name: 'Крэк',
     syndrome: 'cocaine',
@@ -260,10 +271,10 @@ export const substances: readonly Substance[] = [
     aliases: 'Crack',
     routes: ['smoke'],
     note: 'Форма кокаина для курения. При одышке, кашле или кровохарканье проверить лёгочные осложнения.',
-    halfLife: '0,7–1,5 ч',
   },
   {
     row: 21,
+    kinetics: 'amphetamine',
     group: 'stimulant',
     name: 'Амфетамин',
     syndrome: 'stimulant',
@@ -271,10 +282,10 @@ export const substances: readonly Substance[] = [
     aliases: 'Speed, спид',
     routes: ['oral', 'nose', 'iv'],
     note: 'Возможны продолжительное возбуждение и психоз. Скорость элиминации зависит в том числе от pH мочи.',
-    halfLife: '7–34 ч',
   },
   {
     row: 22,
+    kinetics: 'methamphetamine',
     group: 'stimulant',
     name: 'Метамфетамин',
     syndrome: 'stimulant',
@@ -282,10 +293,11 @@ export const substances: readonly Substance[] = [
     aliases: 'Первитин, мет, crystal meth',
     routes: ['oral', 'smoke', 'nose', 'iv'],
     note: 'Параноидные переживания и нарушение сна могут сохраняться после ослабления сердечно-сосудистых симптомов.',
-    halfLife: '6–15 ч для D-изомера',
   },
   {
     row: 23,
+    kineticsGap:
+      'Для меткатинона недостаточно данных о выведении у человека. Оценки для катинона и мефедрона к нему не относятся.',
     group: 'stimulant',
     name: 'Меткатинон',
     syndrome: 'cathinone',
@@ -296,6 +308,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 24,
+    kinetics: 'cathinone',
     group: 'stimulant',
     name: 'Катинон',
     syndrome: 'cathinone',
@@ -305,6 +318,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 25,
+    kinetics: 'ephedrine',
     group: 'stimulant',
     name: 'Эфедрин',
     syndrome: 'adrenergic',
@@ -314,6 +328,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 26,
+    kinetics: 'ppa',
     group: 'stimulant',
     name: 'Фенилпропаноламин',
     syndrome: 'adrenergic',
@@ -324,6 +339,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 27,
+    kinetics: 'mdma',
     group: 'stimulant',
     name: 'МДМА',
     syndrome: 'mdma',
@@ -331,10 +347,10 @@ export const substances: readonly Substance[] = [
     aliases: 'MDMA, экстази, Molly',
     routes: ['oral', 'nose'],
     note: 'Сочетает стимулирующее и серотонинергическое действие. Внешний вид таблетки не подтверждает её состав.',
-    halfLife: '4–12 ч',
   },
   {
     row: 28,
+    kinetics: 'caffeine',
     group: 'stimulant',
     name: 'Кофеин',
     syndrome: 'caffeine',
@@ -344,6 +360,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 29,
+    kinetics: 'lsd',
     group: 'psychedelic',
     name: 'ЛСД',
     syndrome: 'psychedelic',
@@ -354,6 +371,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 30,
+    kinetics: 'psilocin',
     group: 'psychedelic',
     name: 'Псилоцибин',
     syndrome: 'psychedelic',
@@ -364,6 +382,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 31,
+    kinetics: 'ketamine',
     group: 'psychedelic',
     name: 'Кетамин',
     syndrome: 'dissociative',
@@ -374,6 +393,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 32,
+    kinetics: 'pcp',
     group: 'psychedelic',
     name: 'Фенциклидин',
     syndrome: 'dissociative',
@@ -384,6 +404,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 33,
+    kinetics: 'nicotine',
     group: 'nicotine',
     name: 'Сигареты',
     syndrome: 'nicotine',
@@ -394,6 +415,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 34,
+    kinetics: 'nicotine',
     group: 'nicotine',
     name: 'Кальян',
     syndrome: 'nicotine',
@@ -404,6 +426,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 35,
+    kinetics: 'nicotine',
     group: 'nicotine',
     name: 'Электронные сигареты',
     syndrome: 'nicotine',
@@ -415,6 +438,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 36,
+    kinetics: 'nicotine',
     group: 'nicotine',
     name: 'Нагреваемый табак',
     syndrome: 'nicotine',
@@ -425,6 +449,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 37,
+    kinetics: 'toluene',
     group: 'inhalant',
     name: 'Толуол',
     syndrome: 'solvent',
@@ -434,6 +459,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 38,
+    kinetics: 'solvent',
     group: 'inhalant',
     name: 'Бензин',
     syndrome: 'solvent',
@@ -443,6 +469,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 39,
+    kinetics: 'acetone',
     group: 'inhalant',
     name: 'Ацетон',
     syndrome: 'solvent',
@@ -452,6 +479,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 40,
+    kineticsGap: 'Для графика недостаточно данных о выведении у человека.',
     group: 'inhalant',
     name: '1,2-Дихлорэтан',
     syndrome: 'solvent',
@@ -461,6 +489,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 41,
+    kinetics: 'solvent',
     group: 'inhalant',
     name: 'Клеи',
     syndrome: 'solvent',
@@ -470,6 +499,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 42,
+    kinetics: 'solvent',
     group: 'inhalant',
     name: 'Пятновыводители',
     syndrome: 'solvent',
@@ -479,6 +509,8 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 43,
+    kineticsGap:
+      'Состав аэрозолей различается. Без состава продукта нельзя выбрать вещество для графика.',
     group: 'inhalant',
     name: 'Освежители воздуха',
     syndrome: 'solvent',
@@ -488,6 +520,8 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 44,
+    kineticsGap:
+      'Отдельного измерения после ингаляции недостаточно, чтобы построить кривую выведения у человека.',
     group: 'inhalant',
     name: 'Бутан',
     syndrome: 'solvent',
@@ -497,6 +531,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 45,
+    kinetics: 'nitrous',
     group: 'inhalant',
     name: 'Закись азота',
     syndrome: 'nitrous',
@@ -507,6 +542,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 46,
+    kinetics: 'trihexyphenidyl',
     group: 'antimuscarinic',
     name: 'Тригексифенидил',
     syndrome: 'antimuscarinic',
@@ -517,6 +553,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 47,
+    kinetics: 'tropicamide',
     group: 'antimuscarinic',
     name: 'Тропикамид',
     syndrome: 'antimuscarinic',
@@ -526,6 +563,7 @@ export const substances: readonly Substance[] = [
   },
   {
     row: 48,
+    kinetics: 'diphenhydramine',
     group: 'antimuscarinic',
     name: 'Дифенгидрамин',
     syndrome: 'antimuscarinic',

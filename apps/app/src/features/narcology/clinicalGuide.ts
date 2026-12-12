@@ -1,4 +1,5 @@
 import type { HelpSource } from '@/components/help-sources';
+import { profileFor } from '@/features/narcology/kinetics';
 import { references } from '@/features/narcology/sources';
 import { classes, substances } from '@/features/narcology/substances';
 import { syndromes } from '@/features/narcology/syndromes';
@@ -29,6 +30,7 @@ const additional: Partial<Record<number, keyof typeof references>> = {
   37: 'toluol',
   39: 'aco',
   40: 'dc',
+  44: 'butane',
 };
 export function articleSources(item: Substance): HelpSource[] {
   const extra = additional[item.row];
@@ -38,11 +40,10 @@ export function articleSources(item: Substance): HelpSource[] {
     ...syndromes[item.syndrome].sources,
   ]);
   if (extra) keys.add(extra);
-  if (item.halfLife) {
-    keys.add('time');
-    keys.add('t1');
-  }
+  const profile = profileFor(item.kinetics);
+  if (profile?.kind === 'decay') keys.add('t1');
   const list: HelpSource[] = Array.from(keys, (key) => references[key]);
+  if (profile) list.push(...profile.sources);
   if (item.cid)
     list.push({
       title: 'Структура и молекулярная формула',
