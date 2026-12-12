@@ -4,12 +4,14 @@ import { DiaryApiError } from '@/features/diary/connected/diary-api';
 import type { DoctorSession } from '@/features/diary/connected/doctor-account';
 import { DoctorDiaries } from '@/features/diary/connected/doctor-workspace';
 
+const page = vi.hoisted(() => vi.fn());
 const listPatients = vi.fn();
 const listAlerts = vi.fn();
 const readCopy = vi.fn();
 
 vi.mock('@/features/diary/connected/diary-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/diary/connected/diary-api')>()),
+  diaryRecords: { page },
   diaryPatients: { list: () => listPatients() },
   diaryAlerts: { list: () => listAlerts() },
 }));
@@ -21,6 +23,7 @@ vi.mock('@/features/diary/connected/doctor-account', () => ({
 
 const SESSION = {
   token: 'token',
+  identity: { sign: {} },
   doctor: { id: 'doctor000001', name: 'Врач', email: 'a@b.c' },
 } as unknown as DoctorSession;
 
@@ -178,4 +181,30 @@ describe('coming back to a list that is on screen', () => {
     diaries.refreshQuietly(0);
     expect(listPatients).not.toHaveBeenCalled();
   });
+});
+
+it('reuses a caught-up session, updating alerts and pulling changed diaries only', async () => {
+  readCopy.mockResolvedValue(undefined);
+  const diaries = new DoctorDiaries(SESSION);
+  const rows = Array.from({ length: 4 }, (_, i) => ({
+    id: `patient0000${i}`,
+    createdAt: COPY_AT,
+    epoch: 1,
+    keys: [],
+    status: 'active',
+    lastSeq: 1,
+    openAlerts: 0,
+  }));
+  listPatients.mockResolvedValue(rows);
+  page.mockResolvedValue({ records: [], last: 1, more: false });
+  await diaries.refresh();
+  expect(page).toHaveBeenCalledTimes(4);
+  page.mockClear();
+  listPatients.mockResolvedValue(rows.map((row) => ({ ...row, openAlerts: 1 })));
+  await diaries.refresh();
+  expect(diaries.patients()[0]?.summary.openAlerts).toBe(1);
+  expect(page).toHaveBeenCalledTimes(0);
+  listPatients.mockResolvedValue(rows.map((row, i) => ({ ...row, lastSeq: i === 0 ? 2 : 1 })));
+  await diaries.refresh();
+  expect(page).toHaveBeenCalledTimes(1);
 });

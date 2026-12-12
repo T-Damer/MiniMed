@@ -38,9 +38,12 @@ GitVerse answers a directory address with a query (`/minimed/?profile=diaries`) 
 page, so links with a query name `index.html`. To move the pages elsewhere, change `DIARY_PAGES_URL`
 and `DIARY_CORS_ORIGINS` in `apps/diary-server/deploy/serverless/yandex.env` and redeploy.
 
-Sign-up is open for the prototype (owner 2026-10-28). Invite codes (`DIARY_SIGNUP=invite`) are made
-only by the server mode's CLI today; switch sign-up back to invites together with a serverless
-invite command.
+Hosted registration uses a shared pilot invitation. To replace it, run
+`scripts/diary-admin.sh rotate-pilot "$HOME/Documents/Signum-$(date +%s).txt"` with YDB access.
+Use a new private path outside the repository. Only distribute the code after the command confirms
+the update. The operation saves a mode-0600 file and replaces one verifier in YDB. It neither logs
+the code nor changes logins, sessions or patient links. Share privately with doctors for the
+registration field only. Keep the old file private until success, then remove it.
 
 ## «Обзор сервиса» (the owner's numbers)
 

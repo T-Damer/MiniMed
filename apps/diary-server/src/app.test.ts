@@ -6,6 +6,8 @@ import {
   deriveAccountSecrets,
   deriveRecoverySecrets,
   generateIdentity,
+  inviteProof,
+  inviteStorageKey,
   newDataKey,
   newPairingSecret,
   newRecoveryCode,
@@ -32,7 +34,7 @@ import { sendDueReminders, sendMissedDoses } from './reminders';
 import { openDatabase, SqliteStore } from './sqlite-store';
 
 async function setup(
-  signup: 'open' | 'invite' = 'open',
+  signup: 'open' | 'invite' | 'pilot' = 'open',
   onlineWindowMs?: number,
   adminEmails: readonly string[] = [],
 ) {
@@ -67,16 +69,12 @@ async function setup(
 
 const KDF = { salt: 'c2FsdHNhbHRzYWx0c2FsdA', iterations: 100_000 };
 
-async function register(
-  call: Awaited<ReturnType<typeof setup>>['call'],
-  email: string,
-  name: string,
-) {
+async function registration(email: string, name: string) {
   const identity = await generateIdentity();
   const secrets = await deriveAccountSecrets('password-1', KDF);
   const code = newRecoveryCode();
   const recovery = await deriveRecoverySecrets(code, email);
-  const result = await call('POST', '/api/auth/register', {
+  const body = {
     email,
     name,
     authKey: secrets.authKey,
@@ -88,7 +86,16 @@ async function register(
       identityBlob: await sealIdentity(identity, recovery.wrapKey),
     },
     privacy: { version: 'policy-test' },
-  });
+  };
+  return { identity, code, body };
+}
+async function register(
+  call: Awaited<ReturnType<typeof setup>>['call'],
+  email: string,
+  name: string,
+) {
+  const { identity, code, body } = await registration(email, name);
+  const result = await call('POST', '/api/auth/register', body);
   expect(result.status).toBe(201);
   return {
     identity,
@@ -769,6 +776,31 @@ describe('diary server', () => {
     }
   });
 
+  it('gates each pilot registration, rotates without revoking sessions and never creates a shared login', async () => {
+    const { store, call } = await setup('pilot');
+    expect((await call('GET', '/api/info')).body).toEqual({ signup: 'invite' });
+    const proof = await inviteProof('TEST-ALPHA');
+    const next = await inviteProof('NEXT-ALPHA');
+    const attempt = async (email: string, inviteProof?: string) =>
+      call('POST', '/api/auth/register', {
+        ...(await registration(email, 'Врач')).body,
+        inviteProof,
+      });
+    expect((await attempt('missing@example.org', proof)).status).toBe(403);
+    await store.setSetting('pilot_invite_digest', await inviteStorageKey(proof));
+    expect((await attempt('empty@example.org')).status).toBe(403);
+    expect((await attempt('wrong@example.org', next)).status).toBe(403);
+    expect((await attempt('shared@code.invalid', proof)).status).toBe(403);
+    const first = await attempt('one@example.org', proof);
+    const second = await attempt('two@example.org', proof);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(second.body['doctor'].id).not.toBe(first.body['doctor'].id);
+    await store.setSetting('pilot_invite_digest', await inviteStorageKey(next));
+    expect((await attempt('old@example.org', proof)).status).toBe(403);
+    expect((await attempt('new@example.org', next)).status).toBe(201);
+    expect((await call('GET', '/api/auth/me', undefined, first.body['token'])).status).toBe(200);
+  });
   it('asks for an invite when sign-up is closed and resets a password with the recovery code', async () => {
     const { db, call } = await setup('invite');
     const identity = await generateIdentity();

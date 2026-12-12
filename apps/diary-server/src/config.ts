@@ -11,7 +11,7 @@ export interface ServerSettings {
   readonly host: string;
   readonly port: number;
   readonly database: string;
-  readonly signup: 'open' | 'invite';
+  readonly signup: 'open' | 'invite' | 'pilot';
   readonly staticDir: string | undefined;
   /** VAPID contact (`mailto:` or `https:`), required by push services. */
   readonly pushSubject: string;
@@ -32,7 +32,8 @@ export function readSettings(
   const mode = env['DIARY_MODE'] === 'serverless' ? 'serverless' : 'server';
   const database = resolve(env['DIARY_DB'] ?? 'data/diary-server/diary.db');
   if (mode === 'server') mkdirSync(dirname(database), { recursive: true });
-  const signup = env['DIARY_SIGNUP'] === 'open' ? 'open' : 'invite';
+  const modeName = env['DIARY_SIGNUP'];
+  const signup = modeName === 'open' || modeName === 'pilot' ? modeName : 'invite';
   return {
     mode,
     host: env['DIARY_HOST'] ?? '127.0.0.1',

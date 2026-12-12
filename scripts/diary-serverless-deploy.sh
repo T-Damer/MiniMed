@@ -11,13 +11,11 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY="$ROOT/apps/diary-server/deploy/serverless"
-# shellcheck source=/dev/null
-# The tracked file is public: the owner's e-mail must not be in it (secrets:check fails on it too).
-if grep -Eq '^[[:space:]]*DIARY_ADMIN_EMAILS=' "$DEPLOY/yandex.env"; then
-  echo "DIARY_ADMIN_EMAILS belongs in yandex.local.env (ignored by git), not in yandex.env" >&2
+source "$DEPLOY/yandex.env"
+if [[ -n "${DIARY_ADMIN_EMAILS+x}" ]]; then
+  echo "Use the private deployment override for administrator addresses" >&2
   exit 1
 fi
-source "$DEPLOY/yandex.env"
 # Personal values (the owner's e-mail), ignored by git: yandex.local.env.example.
 # shellcheck source=/dev/null
 [[ -f "$DEPLOY/yandex.local.env" ]] && source "$DEPLOY/yandex.local.env"
@@ -49,7 +47,7 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
   --output "type=image,name=$TAG,push=true,oci-mediatypes=false" "$STAGE"
 
 revision_flags=(
-  --environment "DIARY_MODE=serverless,DIARY_YDB=$DIARY_YDB,YDB_METADATA_CREDENTIALS=1,DIARY_SIGNUP=$DIARY_SIGNUP,DIARY_PUSH_SUBJECT=$DIARY_PUSH_SUBJECT,DIARY_CORS_ORIGINS=$DIARY_CORS_ORIGINS${DIARY_ADMIN_EMAILS:+,DIARY_ADMIN_EMAILS=$DIARY_ADMIN_EMAILS}${DIARY_MEDIA_ICE_URLS:+,DIARY_MEDIA_ICE_URLS=$DIARY_MEDIA_ICE_URLS}"
+  --environment "DIARY_MODE=serverless,DIARY_YDB=$DIARY_YDB,YDB_METADATA_CREDENTIALS=1,DIARY_SIGNUP=pilot,DIARY_PUSH_SUBJECT=$DIARY_PUSH_SUBJECT,DIARY_CORS_ORIGINS=$DIARY_CORS_ORIGINS${DIARY_ADMIN_EMAILS:+,DIARY_ADMIN_EMAILS=$DIARY_ADMIN_EMAILS}${DIARY_MEDIA_ICE_URLS:+,DIARY_MEDIA_ICE_URLS=$DIARY_MEDIA_ICE_URLS}"
 )
 if [[ -n "${DIARY_MEDIA_TURN_LOCKBOX_ID:-}" ]]; then
   revision_flags+=(--secret "environment-variable=DIARY_MEDIA_TURN_SECRET,id=$DIARY_MEDIA_TURN_LOCKBOX_ID,key=turn-shared-key")

@@ -16,6 +16,15 @@ source "$ROOT/apps/diary-server/deploy/serverless/yandex.env"
 API="${DIARY_API:-https://med.1damer.com}"
 
 case "${1:-status}" in
+  rotate-pilot)
+    output="${2:?supply a new private file outside the repository}"
+    [[ "$output" = /* && "$output" != "$ROOT"/* ]] || exit 1
+    stage="$(mktemp -d)"
+    trap 'rm -rf "$stage"' EXIT
+    bun build "$ROOT/apps/diary-server/src/rotate-pilot.ts" --target=node --format=esm --outfile "$stage/pilot.mjs" >/dev/null
+    export DIARY_YDB
+    YDB_ACCESS_TOKEN_CREDENTIALS="$(yc iam create-token)" node "$stage/pilot.mjs" "$output"
+    ;;
   status)
     curl -fsS "$API/api/health" && echo
     yc serverless container revision list --folder-id "$YC_FOLDER" --container-name "$YC_CONTAINER" \
@@ -28,7 +37,7 @@ case "${1:-status}" in
     yc logging read --folder-id "$YC_FOLDER" --resource-ids "$YC_CONTAINER_ID" --since 30m --limit 200
     ;;
   *)
-    echo "usage: $0 status|logs" >&2
+    echo "usage: $0 status|logs|rotate-pilot" >&2
     exit 1
     ;;
 esac

@@ -3,6 +3,11 @@
 > Updated: 12 December 2026
 > Release version: `0.6.181` (public prerelease toward `1.0`)
 
+**Signum pilot.** Hosted doctor registration requires a replaceable eight-character invitation.
+Existing sign-in and pairing stay independent. The doctor refresh reads alerts alongside summaries,
+skips record fetches for caught-up live replicas and refreshes metadata even when records are unchanged.
+The server reads independent summary fields concurrently.
+
 **0.6.181 (2026-12-12).** ATC navigation and full codes in the medication list use the bundled
 comparison index for installed substances, falling back to the catalog if coverage is incomplete.
 Catalog metadata reads pause between batches when the view has no subscribers. The main dock

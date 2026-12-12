@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#server/*": "./src/*.ts"
+  },
   "scripts": {
     "start": "bun src/main.ts",
     "dev": "DIARY_SIGNUP=open DIARY_DB=../../data/diary-server/dev.db bun --watch src/main.ts",

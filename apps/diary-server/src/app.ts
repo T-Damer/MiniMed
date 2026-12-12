@@ -6,7 +6,7 @@
  * logs carry the route template, status and time only.
  */
 
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   DIARY_CHAT_RECORD,
   DIARY_MEDIA_RECORD,
@@ -75,7 +75,7 @@ export type DiaryMode = 'server' | 'serverless';
 export interface AppConfig {
   readonly mode?: DiaryMode;
   readonly passwords: Passwords;
-  readonly signup: 'open' | 'invite';
+  readonly signup: 'open' | 'invite' | 'pilot';
   /** Server secret for the decoy salt of unknown e-mails (no account enumeration). */
   readonly secret: string;
   readonly vapid: Vapid;
@@ -469,8 +469,11 @@ export function createApp(
     status: string,
     doctorId: string,
   ): Promise<DiaryPatientSummary> => {
-    const keys = await store.keysFor(row.id, `d:${doctorId}`);
-    const counts = await store.counts(row.id);
+    const [keys, counts, presence] = await Promise.all([
+      store.keysFor(row.id, `d:${doctorId}`),
+      store.counts(row.id),
+      presenceOf(row.id),
+    ]);
     return {
       id: row.id,
       role,
@@ -484,7 +487,7 @@ export function createApp(
       openAlerts: counts.openAlerts,
       devices: counts.devices,
       carers: counts.carers,
-      ...(await presenceOf(row.id)),
+      ...presence,
       createdAt: row.created_at,
     };
   };
@@ -533,7 +536,9 @@ export function createApp(
 
   route('GET', '/api/push/key', async () => json({ publicKey: config.vapid.publicKey }));
 
-  route('GET', '/api/info', async () => json({ signup: config.signup }));
+  route('GET', '/api/info', async () =>
+    json({ signup: config.signup === 'open' ? 'open' : 'invite' }),
+  );
 
   route('POST', '/api/auth/prelogin', async (request) => {
     const { email } = await body(request, DiaryPreloginRequestSchema);
@@ -554,9 +559,22 @@ export function createApp(
     await limit(`register:${input.email}`);
     await limit(`register-from:${clientAddress(request)}`);
     // Open sign-up: a cap on new accounts for the whole service, not only per address.
-    if (config.signup === 'open') await limit('register');
+    if (config.signup !== 'invite') await limit('register');
     let inviteCode: string | undefined;
-    if (config.signup === 'invite') {
+    if (config.signup === 'pilot') {
+      // A shared invitation must never become a shared account via the access-code flow.
+      const expected = await store.setting('pilot_invite_digest');
+      const actual = input.inviteProof && (await inviteStorageKey(input.inviteProof));
+      if (
+        !expected ||
+        !actual ||
+        input.email.endsWith('@code.invalid') ||
+        Buffer.byteLength(expected) !== Buffer.byteLength(actual) ||
+        !timingSafeEqual(Buffer.from(expected), Buffer.from(actual))
+      ) {
+        throw new HttpError(403, 'Проверьте код приглашения для врачей.');
+      }
+    } else if (config.signup === 'invite') {
       // New clients send only the proof; older ones the code, which is turned into the same proof.
       const proof =
         input.inviteProof ?? (input.invite ? await inviteProof(input.invite) : undefined);

@@ -336,6 +336,15 @@ export class DoctorDiaries {
       if (summary.status === 'withdrawn') this.sessions.delete(summary.id);
       return;
     }
+    // Only a live replica has a trusted cursor. An offline snapshot still needs its first pull.
+    if (
+      previous?.summary.status === 'active' &&
+      previous.summary.epoch === summary.epoch &&
+      this.sessions.get(summary.id)?.snapshot().cursor === summary.lastSeq
+    ) {
+      this.entries.set(summary.id, { ...previous, summary });
+      return;
+    }
     const session = await this.sessionFor(summary);
     const pulled = await session.pull();
     this.applyMedia(summary.id, pulled.revisions);
@@ -369,11 +378,14 @@ export class DoctorDiaries {
   private async readAll(): Promise<void> {
     if (!this.loaded) void this.showCopy();
     try {
-      const summaries = await diaryPatients.list(this.api);
+      const [summaries, alerts] = await Promise.all([
+        diaryPatients.list(this.api),
+        diaryAlerts.list(this.api),
+      ]);
       const seen = new Set(summaries.map((summary) => summary.id));
       for (const id of this.entries.keys()) if (!seen.has(id)) this.entries.delete(id);
       await Promise.all(summaries.map((summary) => this.load(summary)));
-      this.alertList = await diaryAlerts.list(this.api);
+      this.alertList = alerts;
     } catch (cause) {
       if (!unreachable(cause) || this.fresh || this.offlineAt !== undefined) throw cause;
       if (!(await this.showCopy())) throw cause;

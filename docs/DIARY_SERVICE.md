@@ -44,7 +44,7 @@ and `apps/app/src/features/diary`.
 | `DIARY_HOST` / `DIARY_PORT` | `127.0.0.1` / `8790` | listen address (8787 is taken by OrbStack on the owner's Mac); a serverless container sets `PORT` |
 | `DIARY_DB` | `data/diary-server/diary.db` | SQLite file (WAL) |
 | `DIARY_STATIC` | — | built app (`apps/app/dist`) to serve next to the API |
-| `DIARY_SIGNUP` | `invite` | `open` lets any doctor register (the pilot since 2026-10-28; at most 12 new accounts a minute); `invite` needs a code from `bun run --cwd apps/diary-server invite`. `GET /api/info` tells the sign-in form, which then hides the code field |
+| `DIARY_SIGNUP` | `invite` | One-time invites by default. `open` for local demos. Hosted deployment pins `pilot` and requires the current shared code on registration. See DIARY_ADMIN.md. Both closed modes advertise `invite` to clients. |
 | `DIARY_PUSH_SUBJECT` | `mailto:admin@1damer.com` | VAPID contact |
 | `DIARY_TICK_TOKEN` | — | key of `POST /api/tick` (Bearer or `?key=`): sends due reminders and missed-dose notices for a scheduler outside the process — the `serverless` mode's timer trigger; the `server` mode ticks by itself every 20 s and needs it only for an outside scheduler. Unset: no such route |
 | `DIARY_CORS_ORIGINS` | — | origins (commas or semicolons) allowed cross-origin: the Pages app and the native shells; any other origin is answered with the first allowed one, so browsers refuse it |
