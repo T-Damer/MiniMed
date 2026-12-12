@@ -1,9 +1,9 @@
 # Current state
 
 > Updated: 12 December 2026
-> Release version: `0.6.179` (public prerelease toward `1.0`)
+> Release version: `0.6.180` (public prerelease toward `1.0`)
 
-**Reader and drug cards (2026-12-12, unreleased).** The reader shows a thin progress bar from the first loading frame and keeps placeholders in the body. Drug cards show pediatric psychopharmacology in «Дети». The age-filtered catalog remains available from the home screen.
+**0.6.180 (2026-12-12).** The reader shows a thin progress bar from the first loading frame and keeps placeholders in the body. Drug cards show pediatric psychopharmacology in «Дети». The age-filtered catalog remains available from the home screen.
 
 **0.6.179 (2026-12-12).** The offline narcology guide shows 61 source-linked plots in 43 of 47 topics. Half-life ranges use physical time, with separate axes for phases or populations. Class and mixture examples identify the analyte. Ethanol shows the amount of decline, tropicamide discrete measurements and a reporting limit. Methcathinone, 1,2-dichloroethane, air fresheners and butane have no usable human series or applicable model in the reviewed sources.
 
