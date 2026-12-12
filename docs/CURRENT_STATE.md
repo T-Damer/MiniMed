@@ -1,9 +1,9 @@
 # Current state
 
 > Updated: 12 December 2026
-> Release version: `0.6.178` (public prerelease toward `1.0`)
+> Release version: `0.6.179` (public prerelease toward `1.0`)
 
-**Unreleased · 2026-12-12.** The offline narcology guide shows 61 source-linked plots in 43 of 47 topics. Half-life ranges use physical time, with separate axes for phases or populations. Class and mixture examples identify the analyte. Ethanol shows the amount of decline, tropicamide discrete measurements and a reporting limit. Methcathinone, 1,2-dichloroethane, air fresheners and butane have no usable human series or applicable model in the reviewed sources.
+**0.6.179 (2026-12-12).** The offline narcology guide shows 61 source-linked plots in 43 of 47 topics. Half-life ranges use physical time, with separate axes for phases or populations. Class and mixture examples identify the analyte. Ethanol shows the amount of decline, tropicamide discrete measurements and a reporting limit. Methcathinone, 1,2-dichloroethane, air fresheners and butane have no usable human series or applicable model in the reviewed sources.
 
 **0.6.178 (2026-12-12).** Drug cards and comparison share source-linked safety briefs (66 curated pairs plus the risperidone brief). The offline addiction medicine guide covers 47 topics in ten groups from the study inventory «Вещества» rows 2–48, 35 PubChem structures, five linked guidelines and a study deck. The 13 ARUP half-life examples illustrate first-order elimination and superposition, not discharge or dependence timing. Clinical steps are syndrome-based. Both study decks open from the guide before core consent. The visible update panel suppresses the redundant ready toast and navigation badge.
 
