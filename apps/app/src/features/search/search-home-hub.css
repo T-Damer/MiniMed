@@ -1,4 +1,5 @@
 .search-home-hub {
+  container: home-hub / inline-size;
   display: grid;
   gap: 0.55rem;
   margin-block: var(--home-gap, 0.85rem) 1rem;
@@ -460,4 +461,48 @@
   padding: 0.65rem 0.75rem;
   color: var(--theme-text-muted);
   cursor: pointer;
+}
+
+@container home-hub (min-width: 36rem) {
+  .search-home-hub__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    overflow: hidden;
+    background: var(--theme-border);
+  }
+  .search-home-hub__card,
+  .search-home-hub__card:first-child,
+  .search-home-hub__card:last-child,
+  .search-home-hub__card + .search-home-hub__card {
+    border: 0;
+    border-radius: 0;
+    padding: 0.8rem;
+    column-gap: 0.8rem;
+    row-gap: 0.2rem;
+  }
+  .search-home-hub__desc {
+    white-space: normal;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 20rem) {
+  .search-home-status {
+    padding-inline-start: 0;
+    gap: 0.25rem;
+  }
+  .search-home-status__label {
+    white-space: normal;
+  }
+  .search-home-status__action {
+    padding-inline: 0.5rem;
+  }
+  .home-quick-notes__action {
+    font-size: 0.875rem;
+    gap: 0.25rem;
+  }
+  .search-home-hub__card {
+    column-gap: 0.45rem;
+    padding-inline: 0.5rem;
+  }
 }

@@ -761,6 +761,20 @@ function ClinicalMedicationLinksPanel(props: {
   );
 }
 
+function BriefSkeleton(): JSX.Element {
+  return (
+    <section class="kr-brief kr-brief--skeleton" aria-busy="true">
+      <div class="document-page__status" role="status">
+        Загружаем бриф…
+      </div>
+      <div class="kr-brief__skeleton-definition" />
+      <div class="kr-briefing-grid">
+        <For each={[1, 2, 3, 4, 5]}>{() => <span class="kr-brief__skeleton-circle" />}</For>
+      </div>
+    </section>
+  );
+}
+
 export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.Element {
   /** A medication card saves the product (its stable card id), other pages save themselves. */
   const bookmarkItem = (document: MedicalDocument): ItemRefInput => {
@@ -1090,9 +1104,11 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
   );
   // Non-suspending async hydration: reading `drugCodebook()` must never suspend the host's
   // `<Suspense fallback={<PageSkeleton variant="reader" />}>` and blink the already-rendered reader.
+  const [codebookPending, setCodebookPending] = createSignal(false);
   const [drugCodebook, setDrugCodebook] =
     createSignal<Awaited<ReturnType<typeof loadDrugCodebook>>>(null);
   createEffect(() => {
+    setCodebookPending(false);
     if (!isMedicationDocument()) {
       setDrugCodebook(null);
       return;
@@ -1107,11 +1123,15 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     onCleanup(() => {
       cancelled = true;
     });
+    setCodebookPending(true);
     void loadDrugCodebook().then(
       (loaded) => {
-        if (!cancelled && loaded) setDrugCodebook(loaded);
+        if (cancelled) return;
+        setCodebookPending(false);
+        if (loaded) setDrugCodebook(loaded);
       },
       (cause: unknown) => {
+        if (!cancelled) setCodebookPending(false);
         console.warn('Не удалось загрузить справочник препаратов.', cause);
       },
     );
@@ -1183,6 +1203,8 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     );
   });
   // Non-suspending async hydration so KR briefings never blink the reader back to a skeleton.
+  const [briefFailure, setBriefFailure] = createSignal<string>();
+  const [briefAttempt, retryBrief] = createSignal(0);
   const [activeKrBriefing, setActiveKrBriefing] = createSignal<CompiledKrBriefing | null>(null);
   const [krBriefingSettledId, setKrBriefingSettledId] = createSignal<string | null>(null);
   const krBriefingPending = createMemo(() => {
@@ -1193,6 +1215,8 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
     return krBriefingSettledId() !== id;
   });
   createEffect(() => {
+    briefAttempt();
+    setBriefFailure(undefined);
     const id = krOfficialId();
     if (!id) {
       setActiveKrBriefing(null);
@@ -1206,6 +1230,7 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
       return;
     }
     setActiveKrBriefing(null);
+    setKrBriefingSettledId(null);
     let cancelled = false;
     onCleanup(() => {
       cancelled = true;
@@ -1218,7 +1243,10 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
         }
       },
       (cause: unknown) => {
-        if (!cancelled) setKrBriefingSettledId(id);
+        if (!cancelled) {
+          setBriefFailure(id);
+          setKrBriefingSettledId(id);
+        }
         console.warn('Не удалось загрузить краткую справку КР.', cause);
       },
     );
@@ -1932,6 +1960,9 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
               aria-live="polite"
               aria-label="Загрузка страницы"
             >
+              <div class="document-page__status" role="status">
+                Загружаем документ…
+              </div>
               <PageSkeletonBody />
             </div>
           </Show>
@@ -1990,6 +2021,13 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
       }
       content={
         <article ref={chrome.setPaper} class="document-overlay-paper">
+          <Show when={sourceTextPending() || codebookPending()}>
+            <div class="document-page__status" role="status">
+              {sourceTextPending()
+                ? 'Загружаем текст документа…'
+                : 'Загружаем сведения о препарате…'}
+            </div>
+          </Show>
           <Show when={props.document}>
             {(documentValue) => (
               <>
@@ -2437,43 +2475,20 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                 <Show
                   when={activeKrBriefing()}
                   fallback={
-                    <Show when={krBriefingPending()}>
-                      <section class="kr-brief kr-brief--skeleton" aria-hidden="true">
-                        <div class="kr-brief__meta-row">
-                          <span class="kr-brief__skeleton-pill" />
-                          <span class="kr-brief__skeleton-pill kr-brief__skeleton-pill--short" />
-                        </div>
-                        <div class="kr-brief__skeleton-definition" />
-                        <div class="kr-briefing-grid">
-                          <span class="kr-brief__skeleton-circle" />
-                          <span class="kr-brief__skeleton-circle" />
-                          <span class="kr-brief__skeleton-circle" />
-                          <span class="kr-brief__skeleton-circle" />
-                          <span class="kr-brief__skeleton-circle" />
-                        </div>
-                      </section>
-                    </Show>
+                    <>
+                      <Show when={briefFailure() && briefFailure() === krOfficialId()}>
+                        <Button onClick={() => retryBrief((n) => n + 1)}>
+                          Бриф не загрузился · Повторить
+                        </Button>
+                      </Show>
+                      <Show when={krBriefingPending()}>
+                        <BriefSkeleton />
+                      </Show>
+                    </>
                   }
                 >
                   {(briefing) => (
-                    <Suspense
-                      fallback={
-                        <section class="kr-brief kr-brief--skeleton" aria-hidden="true">
-                          <div class="kr-brief__meta-row">
-                            <span class="kr-brief__skeleton-pill" />
-                            <span class="kr-brief__skeleton-pill kr-brief__skeleton-pill--short" />
-                          </div>
-                          <div class="kr-brief__skeleton-definition" />
-                          <div class="kr-briefing-grid">
-                            <span class="kr-brief__skeleton-circle" />
-                            <span class="kr-brief__skeleton-circle" />
-                            <span class="kr-brief__skeleton-circle" />
-                            <span class="kr-brief__skeleton-circle" />
-                            <span class="kr-brief__skeleton-circle" />
-                          </div>
-                        </section>
-                      }
-                    >
+                    <Suspense fallback={<BriefSkeleton />}>
                       <KrBriefingPanel
                         briefing={briefing()}
                         availableDocuments={props.availableDocuments}

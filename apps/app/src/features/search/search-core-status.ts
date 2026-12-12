@@ -97,7 +97,7 @@ export function searchCoreProgress(status: SearchCoreStatus): number | null {
 export function searchCoreStatusLabel(status: SearchCoreStatus): string {
   switch (status.kind) {
     case 'opening':
-      return 'Подготавливаем поиск…';
+      return '';
     case 'waiting':
       return 'Поиск откроется после загрузки основной базы';
     case 'other-tab':

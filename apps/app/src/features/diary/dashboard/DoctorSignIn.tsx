@@ -255,7 +255,9 @@ export function DoctorSignIn(props: {
           </OverlayDialog>
         </Show>
         <Show when={!recovery()}>
-          <Button onClick={() => setQuick(true)}>Назначить без наблюдения</Button>
+          <Button class="diary-signin__quick" variant="primary" onClick={() => setQuick(true)}>
+            Назначить без наблюдения
+          </Button>
         </Show>
         <Show
           when={recovery()}

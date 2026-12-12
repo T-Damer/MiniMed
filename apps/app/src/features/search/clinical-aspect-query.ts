@@ -201,6 +201,12 @@ function normalizeRussianClinicalWord(word: string, prepositional: boolean): str
 
 function expandClinicalTopic(topic: string, prepositional: boolean): string {
   if (!topic) return topic;
+  // Keep the type when the topic is a disease family, without expanding complications.
+  const diabetes =
+    /^(?:сахарн(?:ый|ого|ом)\s+)?(?:диабет[ае]?|сд)(?:\s*[- ]?([12])(?:-?го)?(?:\s+типа)?)?$/iu.exec(
+      topic,
+    );
+  if (diabetes) return diabetes[1] ? 'сахарный диабет ' + diabetes[1] + ' типа' : 'сахарный диабет';
   // A disease name in the genitive keeps its eponym («болезни Лайма»).
   const [noun, ...name] = topic.split(/\s+/u);
   if (noun && name.length && levenshteinDistance(noun.toLowerCase(), 'болезни', 1) <= 1) {

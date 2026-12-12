@@ -1061,16 +1061,19 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   };
   createEffect(() => {
     const trimmed = catalogQuery().trim();
-    if (!trimmed) {
-      manualRazborDismissedQuery = '';
-      if (autoRazborActive() && scope() === 'diagnosis') {
-        setAutoRazborActive(false);
-        setScope(sourceScope());
+    const currentScope = scope();
+    if (trimmed !== manualRazborDismissedQuery) manualRazborDismissedQuery = '';
+    if (currentScope === 'diagnosis') {
+      // A manual choice persists. Only unwind a switch made for a complex question.
+      if (autoRazborActive() && !shouldAutoEnableRazbor(trimmed)) {
+        batch(() => {
+          setAutoRazborActive(false);
+          setScope(sourceScope());
+        });
       }
       return;
     }
-    if (trimmed === manualRazborDismissedQuery) return;
-    const currentScope = scope();
+    if (!trimmed || trimmed === manualRazborDismissedQuery) return;
     if (
       (currentScope === 'all' || currentScope === 'guidelines') &&
       !specialty() &&
@@ -1366,8 +1369,9 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       ? entry.scope
       : 'all';
     batch(() => {
+      setCatalogQuery(entry.query);
+      setAutoRazborActive(next === 'diagnosis' && shouldAutoEnableRazbor(entry.query));
       if (next !== 'diagnosis') {
-        setAutoRazborActive(false);
         setSourceScope(next);
         manualRazborDismissedQuery = entry.query.trim();
       } else {
@@ -1573,7 +1577,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                 data-testid="search-core-download-bar"
                 data-tour="section-picker"
               >
-                <span class="search-home-status__label">Нужна основная база</span>
+                <span class="search-home-status__label">Основная база</span>
                 <Show when={props.onDownloadCore}>
                   {(download) => (
                     <Button
@@ -1582,7 +1586,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                       class="search-home-status__action"
                       onClick={() => download()()}
                     >
-                      Скачать · ~{CORE_DOWNLOAD_SIZE_LABEL}
+                      Скачать · {CORE_DOWNLOAD_SIZE_LABEL}
                     </Button>
                   )}
                 </Show>
@@ -1612,7 +1616,9 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                       />
                     )}
                   </Show>
-                  <span class="search-home-status__label">{pendingSearchStatus()?.label}</span>
+                  <Show when={pendingSearchStatus()?.label}>
+                    {(label) => <span class="search-home-status__label">{label()}</span>}
+                  </Show>
                   <Show when={pendingSearchStatus()?.counter}>
                     {(counter) => <span class="search-home-status__counter">{counter()}</span>}
                   </Show>
@@ -1683,7 +1689,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
           // One line on a 375 px phone: a textarea placeholder cannot end with «…».
           placeholder={
             coreNeedsDownload()
-              ? 'Начните вводить запрос — найдём после загрузки базы'
+              ? 'Введите запрос'
               : scope() === 'diagnosis'
                 ? 'Опишите случай: жалобы, анамнез, находки'
                 : scope() === 'icd11'

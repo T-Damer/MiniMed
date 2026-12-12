@@ -4,11 +4,11 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { downloadTaskFraction, isDownloadActive } from '@/features/downloads/download-queue';
 import { getDownloadQueue } from '@/features/downloads/download-service';
-import { E5_DOWNLOAD_ID, E5_MODEL_TOTAL_BYTES } from './e5-model';
-import { installE5Model, subscribeE5Model } from './e5-model-store';
-import { resetE5QueryEmbedder } from './e5-query-embedder';
+import { E5_DOWNLOAD_ID, E5_MODEL_TOTAL_BYTES } from '@/features/semantic/e5-model';
+import { installE5Model, subscribeE5Model } from '@/features/semantic/e5-model-store';
+import { resetE5QueryEmbedder } from '@/features/semantic/e5-query-embedder';
 
-import './semantic-model-offer.css';
+import '@/features/semantic/semantic-model-offer.css';
 
 const SIZE_LABEL = `${Math.round(E5_MODEL_TOTAL_BYTES / 1024 / 1024)} МБ`;
 
@@ -63,7 +63,7 @@ export function SemanticModelOffer(props: SemanticModelOfferProps): JSX.Element 
       <p class="semantic-model-offer__text">
         <Show when={!failed()} fallback="Не удалось скачать модель поиска по смыслу.">
           <strong class="semantic-model-offer__title">Поиск по смыслу</strong>
-          <span class="semantic-model-offer__detail">Жалобы своими словами · {SIZE_LABEL}</span>
+          <span class="semantic-model-offer__detail">По описанию жалоб</span>
         </Show>
       </p>
       <Button
@@ -74,6 +74,7 @@ export function SemanticModelOffer(props: SemanticModelOfferProps): JSX.Element 
         onClick={install}
       >
         {downloading() ? `${progress()}%` : failed() ? 'Повторить' : 'Скачать'}
+        <span class="semantic-model-offer__size">{SIZE_LABEL}</span>
       </Button>
     </section>
   );

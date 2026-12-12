@@ -20,10 +20,15 @@ function outcomeKey(response: SearchResponse): string {
 
 /**
  * True when a refreshed search shows what is already on screen: the same first documents in the
- * same order, the same dictionary entries and the same rewrite or correction. Such a refresh is
- * applied silently; a different one waits behind «Обновить» (only after installed content changed,
- * SearchWorkspace) so the list never changes under the reader's finger.
+ * same order, the same dictionary entries and the same rewrite or correction. This also detects changes
+ * during semantic refinement. Only new visible leads qualify for a refresh prompt.
  */
 export function sameSearchOutcome(current: SearchResponse, next: SearchResponse): boolean {
   return outcomeKey(current) === outcomeKey(next);
+}
+
+// Compare the next visible leads with the entire list, including sources that merely moved up.
+export function hasNewSearchResults(current: readonly string[], next: readonly string[]): boolean {
+  const seen = new Set(current);
+  return next.slice(0, COMPARED_GROUPS).some((id) => !seen.has(id));
 }

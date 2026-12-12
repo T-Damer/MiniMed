@@ -1,6 +1,6 @@
 import type { SearchResponse, SearchResultGroup } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
-import { sameSearchOutcome } from '@/features/search/search-refresh';
+import { hasNewSearchResults, sameSearchOutcome } from '@/features/search/search-refresh';
 
 function group(documentId: string, chunkIds: readonly string[]): SearchResultGroup {
   return {
@@ -54,4 +54,13 @@ describe('sameSearchOutcome', () => {
       ]);
     expect(sameSearchOutcome(many('x'), many('y'))).toBe(true);
   });
+});
+
+it('offers only genuinely new results near the top after a background reload', () => {
+  const seen = Array.from({ length: 15 }, (_, i) => String(i));
+  expect(hasNewSearchResults(seen, [])).toBe(false);
+  expect(hasNewSearchResults(seen, [...seen].reverse())).toBe(false);
+  expect(hasNewSearchResults(seen, ['1', '1'])).toBe(false);
+  expect(hasNewSearchResults(seen, [...seen, 'new'])).toBe(false);
+  expect(hasNewSearchResults(seen, ['new', ...seen])).toBe(true);
 });

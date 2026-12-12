@@ -38,10 +38,8 @@ describe('search core status', () => {
     );
   });
 
-  it('reports opening, errors and another tab with the boot-screen wording', () => {
-    expect(searchCoreStatusLabel(searchCoreStatus(idle) ?? { kind: 'verifying' })).toBe(
-      'Подготавливаем поиск…',
-    );
+  it('keeps opening quiet and reports errors and another tab', () => {
+    expect(searchCoreStatusLabel(searchCoreStatus(idle) ?? { kind: 'verifying' })).toBe('');
     const error = searchCoreStatus({
       ...idle,
       error: 'Не удалось открыть ядро',

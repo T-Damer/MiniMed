@@ -73,6 +73,8 @@ import {
   resolveAvoidCombinations,
   safetyLevelFromCodebook,
 } from '@/features/medications/codebook/drug-unified-model';
+import { PediatricDrugFacts } from '@/features/medications/codebook/PediatricDrugFacts';
+import { lookupPediatricDrug } from '@/features/medications/codebook/pediatric-guide';
 import type { DrugAtcCode, DrugRelatedProduct } from '@/features/medications/drug-screen';
 import { openMedicationCatalogSearch } from '@/features/medications/medication-navigation';
 import {
@@ -1449,8 +1451,12 @@ export function DrugUnifiedScreen(props: {
     return [...row1, ...row2, ...row3];
   });
 
+  const pediatric = createMemo(() =>
+    lookupPediatricDrug(props.compiledDrug?.inn || props.inn || props.drugName),
+  );
   const hasAnyDrugData = createMemo(
     () =>
+      Boolean(pediatric()) ||
       Boolean(props.compiledDrug) ||
       Boolean(psychProfile()) ||
       instructionConditions().length > 0 ||
@@ -1931,6 +1937,14 @@ export function DrugUnifiedScreen(props: {
         aria-label="Основные сведения о препарате"
         data-testid="drug-unified-screen"
       >
+        <Show when={pediatric()}>
+          {(entry) => (
+            <details class="drug-uni-block pediatric-guide__details">
+              <summary class="pediatric-guide__summary">Детская психофармакология</summary>
+              <PediatricDrugFacts entry={entry()} />
+            </details>
+          )}
+        </Show>
         {/* 4) Unified Expandable Forms grouped by dosage-form paragraphs (collapsed to ≤2 visual rows) */}
         <Show when={formGroups().length > 0}>
           <div class="drug-uni-block" data-testid="drug-uni-forms">

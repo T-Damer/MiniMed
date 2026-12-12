@@ -30,7 +30,8 @@
   opacity: 1;
   transition: opacity 480ms ease;
   /* Everything under the tour stays put: no scrolling or taps reach the app. */
-  touch-action: none;
+  touch-action: pan-y;
+  overscroll-behavior: none;
 }
 
 .onboarding--leaving {
@@ -128,6 +129,7 @@
   align-items: center;
   padding: calc(var(--safe-top, 0px) + 1.5rem) 1.5rem calc(var(--safe-bottom, 0px) + 3.25rem);
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   outline: none;
 }
 
@@ -362,6 +364,10 @@
   font-size: 1.05rem;
   line-height: 1.4;
   text-wrap: balance;
+}
+
+.onboarding-intro__install {
+  margin-top: 0.75rem;
 }
 
 .onboarding-intro__about {
@@ -1104,4 +1110,17 @@
   .core-progress-line__fill--indeterminate {
     animation: none;
   }
+}
+
+/* Cover the already blurred page until the splash has handed off the first frame. */
+.onboarding__veil--full::before {
+  position: absolute;
+  inset: 0;
+  background: var(--theme-surface);
+  content: "";
+  transition: opacity var(--motion-slow) var(--motion-ease-out);
+}
+
+.onboarding--started .onboarding__veil--full::before {
+  opacity: 0;
 }

@@ -61,12 +61,14 @@ export function SearchCoreStatusNote(props: {
         class="search-core-status__copy"
         classList={{ 'search-core-status__copy--inline': inline() }}
       >
-        <strong
-          class="search-core-status__title"
-          classList={{ 'search-core-status__title--inline': inline() }}
-        >
-          {searchCoreStatusLabel(props.status)}
-        </strong>
+        <Show when={props.status.kind !== 'opening'}>
+          <strong
+            class="search-core-status__title"
+            classList={{ 'search-core-status__title--inline': inline() }}
+          >
+            {searchCoreStatusLabel(props.status)}
+          </strong>
+        </Show>
         <span
           class="search-core-status__detail"
           classList={{ 'search-core-status__detail--inline': inline() }}

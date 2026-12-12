@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { addDays, dayKey, dayPlan } from '@/features/diary/diary-care';
 import { diaryInvitationLink, readInvitationFragment } from '@/features/diary/diary-codec';
+import { pediatricPlans } from '@/features/diary/pediatric-plans';
 import { depositPlan, takePlan } from '@/features/diary/plan-code';
 import { doseForPlan, issueQuickPlan, planPresets } from '@/features/diary/quick-plan';
 
@@ -66,3 +67,13 @@ it('hands off a plan without giving the server the code, URL or plaintext', asyn
     vi.unstubAllGlobals();
   }
 });
+it.each(pediatricPlans)(
+  'keeps the full family note without scheduling optional drugs for $title',
+  async (plan) => {
+    const invitation = issueQuickPlan(plan);
+    const url = new URL(await diaryInvitationLink(invitation, 'https://example.org/diary/'));
+    const received = await readInvitationFragment(url.hash);
+    expect(received?.note).toBe(plan.note);
+    expect(dayPlan(invitation, [], dayKey(new Date()), new Date()).doses).toHaveLength(0);
+  },
+);

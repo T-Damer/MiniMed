@@ -348,6 +348,12 @@
   }
 }
 
+.diary-signin__quick {
+  width: 100%;
+  white-space: normal;
+  margin-block: 0.5rem;
+}
+
 .diary-signin__form {
   /* Flex, not grid: a folded field's negative margin takes its gap back. */
   display: flex;

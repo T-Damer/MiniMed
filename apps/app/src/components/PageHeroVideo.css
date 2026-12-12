@@ -8,15 +8,9 @@
   position: fixed;
   z-index: 0;
   inset: 0;
-  width: min(100%, var(--page-content-width));
-  margin-inline: auto;
   display: none;
   pointer-events: none;
   background: #242d2d;
-}
-
-.search-history-reveal-surface .page-hero-video-layer {
-  width: 100%;
 }
 
 .page-hero-video-layer--visible {
@@ -59,10 +53,4 @@
 .page-hero-video__shader--ready {
   opacity: 0.92;
   transition: opacity 520ms var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-@media (orientation: landscape) and (min-width: 640px) and (max-height: 550px) {
-  .page-hero-video-layer {
-    width: 100%;
-  }
 }

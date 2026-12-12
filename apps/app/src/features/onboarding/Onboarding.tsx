@@ -17,7 +17,6 @@ import { useFullDownload } from '@/features/setup/use-full-download';
 import {
   getSpecialtyProfiles,
   hasSeenSpecialtyPrompt,
-  markSpecialtyPromptSeen,
   setSpecialtyProfiles,
 } from '@/state/app-preferences';
 import { motionMs } from '@/state/motion';
@@ -57,6 +56,7 @@ import { createTourTarget } from './use-tour-target';
 import './onboarding.css';
 
 export interface OnboardingProps {
+  readonly native?: boolean;
   readonly coreReady: boolean;
   readonly coreDownloading: boolean;
   /** The core download waits for the person's choice: nothing downloads before it. */
@@ -372,8 +372,7 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
     else controller.send({ type: 'next' });
   };
   const finishSkip = (profileIds: readonly string[]): void => {
-    if (profileIds.length > 0) setSpecialtyProfiles(profileIds);
-    else markSpecialtyPromptSeen();
+    setSpecialtyProfiles(profileIds);
     setSkipPromptOpen(false);
     controller.send({ type: 'skip' });
   };
@@ -422,6 +421,13 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
     const onKey = (event: KeyboardEvent): void => {
       if (!active() || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey)
         return;
+      if (skipPromptOpen() && event.key !== 'Tab') {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setSkipPromptOpen(false);
+        }
+        return;
+      }
       const onControl = (event.target as Element | null)?.closest(
         'button, a, input, textarea, select',
       );
@@ -445,7 +451,10 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
           }
           return;
         case 'Tab': {
-          const items = Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
+          const scope = skipPromptOpen()
+            ? root?.querySelector<HTMLElement>('.onboarding-skip-profile')
+            : root;
+          const items = Array.from(scope?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
             (item) => item.offsetParent !== null || item.getClientRects().length > 0,
           );
           const first = items[0];
@@ -480,6 +489,7 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
             }}
             class="onboarding"
             classList={{
+              'onboarding--started': introPhase() !== 'wait',
               'onboarding--tour': touring(),
               'onboarding--leaving': leaving(),
               'onboarding--flying': flying(),
@@ -494,6 +504,7 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
                 classList={{ 'onboarding__intro-layer--leaving': introLeaving() }}
               >
                 <OnboardingIntro
+                  native={Boolean(props.native)}
                   phase={introPhase()}
                   coreReady={props.coreReady}
                   coreDownloading={props.coreDownloading}
@@ -538,9 +549,7 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
                       data-testid="onboarding-skip-profile-confirm"
                       onClick={() => finishSkip(selectedProfiles())}
                     >
-                      {selectedProfiles().length > 0
-                        ? `Сохранить и начать (${selectedProfiles().length})`
-                        : 'Показать всё'}
+                      Пропустить обучение
                     </button>
                     <Show when={selectedProfiles().length > 0}>
                       <button
@@ -548,8 +557,8 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
                         class="ui-button ui-button--quiet onboarding-skip-profile__all"
                         data-testid="onboarding-skip-profile-all"
                         onClick={() => {
-                          setSelectedProfiles([]);
-                          finishSkip([]);
+                          updateSelectedProfiles([]);
+                          setSkipPromptOpen(false);
                         }}
                       >
                         Показать всё без фильтра

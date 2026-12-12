@@ -293,6 +293,7 @@ fieldset.search-mode-picker::-webkit-scrollbar {
 
 /* The source picker stays left; the clinical-reasoning capsule sits right beside the submit button. */
 .search-source-controls {
+  container: search-source-controls / inline-size;
   display: flex;
   flex: 1 1 0;
   flex-wrap: nowrap;
@@ -363,7 +364,8 @@ fieldset.search-mode-picker::-webkit-scrollbar {
   letter-spacing: -0.01em;
 }
 
-@media (max-width: 340px) {
+/* A tablet sidebar can be as narrow as a phone, regardless of the viewport. */
+@container search-source-controls (max-width: 17rem) {
   .search-clinical-toggle {
     padding: 0 0.5rem;
   }

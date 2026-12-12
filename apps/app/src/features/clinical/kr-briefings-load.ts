@@ -98,7 +98,11 @@ export function loadKrBriefings(): Promise<LoadedKrBriefings | null> {
       return null;
     }
   })();
-  return cachedPromise;
+  const request = cachedPromise;
+  void request.then((value) => {
+    if (!value && cachedPromise === request) cachedPromise = null;
+  });
+  return request;
 }
 
 export function lookupKrBriefing(
@@ -147,7 +151,9 @@ export async function loadKrBriefing(officialId: string): Promise<CompiledKrBrie
     cachedByOfficialId.set(officialId, briefing);
     return briefing;
   }
-  const fallback = lookupKrBriefing(await loadKrBriefings(), null, officialId);
+  const pack = await loadKrBriefings();
+  if (!pack) throw new Error('KR briefing assets unavailable');
+  const fallback = lookupKrBriefing(pack, null, officialId);
   cachedByOfficialId.set(officialId, fallback);
   return fallback;
 }

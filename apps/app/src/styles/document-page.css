@@ -352,6 +352,29 @@
 
 /* A pending text slice can be well below the viewport. This overlay stays visible even when
    the reader's direction-sensitive toolbar is hidden; it never changes the paper layout. */
+.document-page__status {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  font-weight: 600;
+  color: var(--theme-text);
+}
+.document-page__status::before {
+  content: "";
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: document-status-spin 750ms linear infinite;
+}
+@keyframes document-status-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 .document-page__loading-progress {
   position: fixed;
   z-index: var(--z-scroll-top);

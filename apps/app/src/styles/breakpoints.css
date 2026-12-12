@@ -1,4 +1,4 @@
-/* Phone is the default. Tablet is the widest layout; larger viewports keep that cap and center.
+/* The shared page board caps the reading width. Workspaces can split inside the board.
    --bp-tablet is a documentation token only; @media cannot read custom properties. */
 :root {
   --bp-tablet: 760px;
@@ -9,8 +9,7 @@
   --page-content-width: var(--page-board-width);
 }
 
-/* Portrait tablets (iPad mini is 744 pt wide) keep the phone's single column, but the page board
-   uses the room instead of a 65ch strip between wide desk-coloured gutters. */
+/* Give portrait tablets room for multi-column content inside the board. */
 @media (min-width: 600px) {
   :root {
     --page-board-width: min(100% - 2rem, 72rem);

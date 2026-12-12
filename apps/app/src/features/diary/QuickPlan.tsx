@@ -7,12 +7,12 @@ import { TextField } from '@/components/TextField';
 import { diaryInvitationLink } from '@/features/diary/diary-codec';
 import { diaryPageUrl } from '@/features/diary/diary-links';
 import { PlanCodeOffer } from '@/features/diary/PlanCodeOffer';
+import { PlanPicker } from '@/features/diary/PlanPicker';
 import {
   doseForPlan,
   issueQuickPlan,
   newDrug,
   type QuickPlan as Plan,
-  planPresets,
   type QuickDrug,
   readQuickTemplates,
   storeQuickTemplate,
@@ -25,6 +25,7 @@ export default function QuickPlan(props: {
   readonly pediatric: boolean;
 }): JSX.Element {
   const [draft, setDraft] = createSignal<Plan>({ title: 'План лечения', note: '', drugs: [] });
+  const [options, setOptions] = createSignal<readonly string[]>([]);
   const [age, setAge] = createSignal('');
   const [weight, setWeight] = createSignal('');
   const [templates, setTemplates] = createSignal<Plan[]>([]);
@@ -98,26 +99,16 @@ export default function QuickPlan(props: {
             <p class="quick-plan__hint">
               Семья отмечает приёмы и самочувствие у себя. Записи врачу не отправляются.
             </p>
-            <div class="quick-plan__templates">
-              <For
-                each={[
-                  ...templates(),
-                  ...(props.pediatric ? planPresets : [...planPresets].reverse()),
-                ]}
-              >
-                {(t) => (
-                  <Button
-                    onClick={() => {
-                      setAge('');
-                      setWeight('');
-                      change(t);
-                    }}
-                  >
-                    {t.title}
-                  </Button>
-                )}
-              </For>
-            </div>
+            <PlanPicker
+              templates={templates()}
+              pediatric={props.pediatric}
+              onSelect={(plan, options) => {
+                setOptions(options);
+                setAge('');
+                setWeight('');
+                change(plan);
+              }}
+            />
             <TextField
               label="Название плана"
               maxLength={100}
@@ -138,6 +129,17 @@ export default function QuickPlan(props: {
                 onInput={(e) => patient(() => setWeight(e.currentTarget.value))}
               />
             </div>
+            <Show when={options().length && !draft().drugs.length}>
+              <div class="quick-plan__templates">
+                <For each={options()}>
+                  {(name) => (
+                    <Button onClick={() => change({ ...draft(), drugs: [{ ...newDrug(), name }] })}>
+                      + {name}
+                    </Button>
+                  )}
+                </For>
+              </div>
+            </Show>
             <Index each={draft().drugs}>
               {(drug, i) => (
                 <div class="quick-plan__drug">
@@ -208,12 +210,16 @@ export default function QuickPlan(props: {
             <Button onClick={() => change({ ...draft(), drugs: [...draft().drugs, newDrug()] })}>
               Добавить препарат
             </Button>
-            <TextField
-              label="Пояснение семье"
-              maxLength={200}
-              value={draft().note}
-              onInput={(e) => change({ ...draft(), note: e.currentTarget.value })}
-            />
+            <label class="quick-plan__family">
+              Пояснение семье
+              <textarea
+                class="quick-plan__note"
+                rows={7}
+                maxLength={200}
+                value={draft().note}
+                onInput={(e) => change({ ...draft(), note: e.currentTarget.value })}
+              />
+            </label>
             <p class="quick-plan__hint">
               Любой, у кого есть ссылка, увидит план. Не указывайте ФИО. Курс начинается сегодня.
             </p>

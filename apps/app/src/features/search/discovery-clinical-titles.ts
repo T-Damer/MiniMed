@@ -12,17 +12,33 @@ import type {
 const AUDIENCE_SUFFIX = / у (детей|взрослых)$/u;
 const CLINICAL_TITLE_LIMIT = 4;
 
-export function clinicalTitleCandidates(catalog: ContentModuleCatalog, query: string) {
+function titleForTopic(title: string, topic: string) {
+  const base = title.replace(AUDIENCE_SUFFIX, '');
+  return base.replace(/ [12] типа$/u, '') === topic ? topic : base;
+}
+
+export function clinicalTitleCandidates(
+  catalog: ContentModuleCatalog,
+  query: string,
+  population?: ClinicalAspectAudience,
+) {
   const fullTitle = searchSubjectText(query);
-  const suffix = fullTitle.match(AUDIENCE_SUFFIX)?.[1];
+  const suffix = population
+    ? population === 'children'
+      ? 'детей'
+      : 'взрослых'
+    : fullTitle.match(AUDIENCE_SUFFIX)?.[1];
   const subject = fullTitle.replace(AUDIENCE_SUFFIX, '');
   const audience = suffix === 'детей' ? 'дети' : 'взрослые';
   return catalog.modules
     .flatMap((module) => {
       if (module.kind !== 'clinical') return [];
       const title = searchSubjectText(module.title);
-      if (title !== fullTitle && title !== subject) return [];
+      if (titleForTopic(title, subject) !== subject) return [];
+      const titleAudience = title.match(AUDIENCE_SUFFIX)?.[1];
+      if (suffix && titleAudience && titleAudience !== suffix) return [];
       if (
+        suffix &&
         title !== fullTitle &&
         module.populations.length > 0 &&
         !module.populations.some((population) => population.toLowerCase() === audience)
@@ -41,12 +57,14 @@ export function clinicalTitleCandidates(catalog: ContentModuleCatalog, query: st
 export async function readDiscoveryClinicalTitles(
   query: string,
   isCurrent: () => boolean,
+  population?: ClinicalAspectAudience,
 ): Promise<readonly MedicalDocumentSummary[]> {
   const catalog = await loadModuleCatalog();
   if (!isCurrent()) return [];
   const candidates = clinicalTitleCandidates(
     catalog,
-    clinicalTopicTarget(catalog, query)?.query ?? query,
+    clinicalTopicTarget(catalog, query, population)?.query ?? query,
+    population,
   );
   if (candidates.length === 0) return [];
   return prioritizeInstalledModuleRead(async () => {
@@ -93,12 +111,15 @@ export function clinicalTopicTarget(
       !module.populations.some((value) => value.toLowerCase() === audience)
     )
       continue;
-    const title = searchSubjectText(module.title).replace(AUDIENCE_SUFFIX, '');
-    if (topic !== title && (topic.length < 7 || levenshteinDistance(topic, title, 1) > 1)) continue;
+    const title = searchSubjectText(module.title);
+    // A broad disease name may name a family of type-specific recommendations.
+    // Keep all types in the section lookup, never a complication with a similar prefix.
+    const match = titleForTopic(title, topic);
+    if (topic !== match && (topic.length < 7 || levenshteinDistance(topic, match, 1) > 1)) continue;
     const ids = module.documents
       .filter((doc) => doc.status === 'active')
       .map((doc) => doc.documentId);
-    if (ids.length) matches.set(title, [...(matches.get(title) ?? []), ...ids]);
+    if (ids.length) matches.set(match, [...(matches.get(match) ?? []), ...ids]);
   }
   const query = matches.has(topic)
     ? topic

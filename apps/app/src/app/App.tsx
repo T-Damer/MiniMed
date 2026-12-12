@@ -14,7 +14,6 @@ import { Dynamic, Portal } from 'solid-js/web';
 import { Toaster, toast } from 'solid-sonner';
 import { AppBottomNav } from '@/app/AppBottomNav';
 import { AppBottomTray } from '@/app/AppBottomTray';
-import { BootScreen } from '@/app/BootScreen';
 import { afterBootReveal, firstScreenPainted, revealFromBootSurface } from '@/app/boot-surface';
 import { isFullScreen } from '@/app/full-screen-routes';
 import { LazyBoundary } from '@/app/LazyBoundary';
@@ -296,8 +295,7 @@ export function App(): JSX.Element {
     navigation.navigate(next);
   };
   const personalDocumentActive = () => parseDocumentReadRoute(currentHash())?.kind === 'user';
-  const personalLibraryActive = () =>
-    isUserLibraryCatalogRoute(currentHash().replace(/^#\/?/u, ''));
+
   const coreStatus = createMemo(() =>
     searchCoreStatus({
       ready: Boolean(session.ready()),
@@ -311,28 +309,12 @@ export function App(): JSX.Element {
       slow: session.bootSlow(),
     }),
   );
-  // A separate screen only while the application itself loads, or while a missing core waits for
-  // the user's consent to download. Opening, verifying, another tab, errors and later downloads
-  // keep the search page (field disabled, compact status); tools, notes and settings never read
-  // the medical core and stay usable throughout (offline-first). While the onboarding is open it
-  // owns the screen (the real search page under its blur), including the consent to download;
-  // the boot screen never layers under it.
+  // The search field owns download consent. A missing core never hides the home tools.
   const onboardingVisible = () => shellReady() && !embeddedFloatingWindow && onboardingOpen();
   createEffect(() => {
     if (!onboardingVisible() && (shellReady() || !onboardingOpen())) releaseCoreStart();
   });
-  const showingBootScreen = () =>
-    !shellReady() ||
-    (!onboardingVisible() &&
-      !onboardingFinished() &&
-      coreStatus()?.kind === 'download-required' &&
-      navigation.view() !== 'notes' &&
-      navigation.view() !== 'news' &&
-      navigation.view() !== 'settings' &&
-      navigation.view() !== 'calculators' &&
-      navigation.view() !== 'assessments' &&
-      !personalLibraryActive() &&
-      !personalDocumentActive());
+  const showingBootScreen = () => !shellReady();
   useRootTabSwipe({
     items: swipeItems,
     activeView: navView,
@@ -654,6 +636,11 @@ export function App(): JSX.Element {
       class="app-shell archive-app"
       classList={{
         'app-shell--booting': showingBootScreen(),
+        'app-shell--intro-pending':
+          onboardingOpen() &&
+          !embeddedFloatingWindow &&
+          !onboardingOnScreen() &&
+          !onboardingFinished(),
         'app-shell--native': session.isNativeShell,
         'app-shell--medical-image': medicalImageViewerActive(),
         'app-shell--chrome-hidden': navigation.chromeHidden(),
@@ -705,6 +692,7 @@ export function App(): JSX.Element {
       <Show when={onboardingVisible()}>
         <Suspense>
           <Onboarding
+            native={session.isNativeShell}
             coreReady={Boolean(session.ready())}
             coreDownloading={session.coreDownloading()}
             coreDeferred={session.coreDownloadDeferred()}
@@ -778,18 +766,6 @@ export function App(): JSX.Element {
         {rootPane('news', () => (
           <NewsView active={navigation.view() === 'news' && !navigation.documentReadActive()} />
         ))}
-        <Show when={shellReady() && showingBootScreen()}>
-          <BootScreen
-            error={session.error()}
-            bootSlow={session.bootSlow()}
-            waitingForOtherTab={session.coreWaitingForOtherTab()}
-            coreDownloadRequired={session.coreDownloadRequired()}
-            coreDownloading={session.coreDownloading()}
-            coreWaitingForNetwork={session.coreWaitingForNetwork()}
-            coreProgress={session.coreProgress()}
-            onDownloadCore={session.downloadCore}
-          />
-        </Show>
         {/* Mounted before the core is ready and kept when it arrives: no remount, no lost state. */}
         {rootPane('search', () => (
           <SearchHome
@@ -918,19 +894,7 @@ export function App(): JSX.Element {
             }}
             class="app-bottom-dock"
           >
-            <AppBottomTray
-              recorderEnabled={() => !activeProfile()}
-              showFloatingWindowToggle={() =>
-                Boolean(session.ready()) &&
-                !activeProfile() &&
-                floatingWindowsEnabled() &&
-                !clinicalTabsEnabled() &&
-                navigation.view() !== 'settings' &&
-                !floatingWindows.fullscreenWindowId()
-              }
-              floatingWindowActive={() => Boolean(currentFloatingWindow())}
-              onToggleFloatingWindow={toggleFloatingWindow}
-            >
+            <AppBottomTray recorderEnabled={() => !activeProfile()}>
               <AppBottomNav
                 class="app-bottom-dock__nav"
                 view={dockView}

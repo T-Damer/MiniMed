@@ -50,6 +50,10 @@ body {
   overscroll-behavior: none;
 }
 
+.app-shell--intro-pending {
+  visibility: hidden;
+}
+
 .app-shell {
   --shell-top-inset: var(--safe-top);
   position: relative;
@@ -622,6 +626,7 @@ body {
   display: none;
   min-height: 100dvh;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: calc(1.125rem + var(--safe-top)) max(0.75rem, var(--safe-right))
     calc(1.125rem + var(--safe-bottom)) max(0.75rem, var(--safe-left));
   background: rgb(45 43 38 / 92%);

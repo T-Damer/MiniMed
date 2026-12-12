@@ -274,3 +274,59 @@
     transform: translateX(calc(100% + var(--safe-right)));
   }
 }
+
+.app-view:has(.search-home) {
+  --page-board-width: 100%;
+  --page-content-width: 100%;
+}
+
+/* Keep the search form in reach alongside the same live results in a wide window. */
+@media (min-width: 60rem) and (min-height: 551px) {
+  .search-workspace-main .case-folder {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .search-workspace__controls,
+  .search-workspace__results {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    align-content: start;
+  }
+
+  .search-workspace__controls {
+    position: sticky;
+    top: calc(var(--safe-top) + 4.5rem);
+    width: auto;
+    justify-self: stretch;
+    /* Reserve room for the dock even before the header sticks. */
+    max-height: calc(100dvh - var(--search-hero-height) + 2.5rem - var(--bottom-nav-clearance));
+    overflow-y: auto;
+    padding-inline: 0.75rem;
+    margin-inline: -0.75rem;
+  }
+
+  /* The real field stays beside the results, so the sticky row only needs its title. */
+  .search-field-pill {
+    display: none;
+  }
+
+  .search-home__mark.search-home__mark--away {
+    animation: none;
+    opacity: 1;
+  }
+
+  /* The dock lives outside the route. Keep it under the controls only on active search. */
+  :root:has(.app-view.active:not(.app-view--reader-underlay) .search-home) .app-bottom-dock {
+    right: 60%;
+  }
+
+  .search-workspace__results .search-more-below {
+    right: calc(60% + 1rem);
+    bottom: calc(var(--bottom-nav-offset) + 0.375rem);
+    left: auto;
+  }
+}

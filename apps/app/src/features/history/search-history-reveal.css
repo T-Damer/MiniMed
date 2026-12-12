@@ -86,7 +86,7 @@
   translate: 0 0;
   scale: 1;
   opacity: 0;
-  transform-origin: left var(--history-reveal-origin, 0px);
+  transform-origin: left top;
   pointer-events: none;
   transition:
     translate var(--history-reveal-duration) var(--motion-ease-out),
@@ -99,11 +99,6 @@
   translate: var(--history-reveal-width) 4.5dvh;
   scale: var(--history-reveal-scale);
   opacity: 1;
-}
-
-.search-history-drawer-backdrop--reveal.closing::before {
-  opacity: 0;
-  transition: opacity 70ms ease-out;
 }
 
 .search-history-drawer-backdrop.search-history-drawer-backdrop--reveal.closing {

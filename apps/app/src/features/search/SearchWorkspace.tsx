@@ -159,7 +159,7 @@ import {
   replaceSearchQueryInAddress,
   searchQueryFromHash,
 } from '@/features/search/search-query-route';
-import { sameSearchOutcome } from '@/features/search/search-refresh';
+import { hasNewSearchResults, sameSearchOutcome } from '@/features/search/search-refresh';
 import {
   hasExcerptContext,
   presentSourceChunkText,
@@ -940,13 +940,22 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
   const effectiveSpecialtyProfiles = createMemo(() =>
     inferredQueryProfiles().length > 0 ? inferredQueryProfiles() : specialtyProfiles(),
   );
-  const visibleGroups = createMemo(() => {
+  // Reuse the debounced search for both retrieval and ranking, never scan on every keystroke.
+  const requestedSection = createMemo(() => {
+    const aspect = parseClinicalAspectQuery(typedTitleQuery());
+    const catalog = loadedModuleCatalog();
+    if (!aspect || !catalog || !['all', 'guidelines', 'diagnosis'].includes(props.scope)) return;
+    return clinicalSectionTarget(catalog, aspect);
+  });
+  const requestedGuidelines = createMemo(() => {
+    const target = requestedSection();
+    return target && new Set(target.documentIds);
+  });
+  function groupsFor(value: SearchResponse | undefined) {
     const documents = contextDocumentsById();
-    const matched = new Map(
-      response()?.matchedDocuments?.map((document) => [document.id, document]),
-    );
+    const matched = new Map(value?.matchedDocuments?.map((document) => [document.id, document]));
     const primary = primaryMedication();
-    const rawGroups = (response()?.groups ?? []).filter((group) => {
+    const rawGroups = (value?.groups ?? []).filter((group) => {
       const document = documents.get(group.documentId) ?? matched.get(group.documentId);
       return (
         !primary ||
@@ -966,12 +975,23 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           );
         });
     if (props.scope === 'personal' || props.specialty) return deduped;
-    const ranked = rankSearchGroupsByProfile(
+    const byProfile = rankSearchGroupsByProfile(
       deduped,
       documents,
       effectiveSpecialtyProfiles(),
       activeQueryTopic(),
     );
+    // Installed recommendations and their catalog pointers outrank incidental mentions
+    // even when cached and early results arrived in a different order.
+    const requested = requestedGuidelines();
+    const isRequested = (group: SearchResultGroup) => {
+      const doc = documents.get(group.documentId) ?? matched.get(group.documentId);
+      const target = doc?.metadata?.['targetDocumentId'];
+      return Number(requested?.has(typeof target === 'string' ? target : group.documentId));
+    };
+    const ranked = requested
+      ? byProfile.toSorted((left, right) => isRequested(right) - isRequested(left))
+      : byProfile;
     const wantedAudience = aspectQuery()?.audience;
     if (!wantedAudience) return ranked;
     const wantedLabel = wantedAudience === 'children' ? 'дети' : 'взрослые';
@@ -988,7 +1008,8 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       const rightMatch = rightLabel === wantedLabel || rightLabel === 'взрослые и дети' ? 1 : 0;
       return rightMatch - leftMatch;
     });
-  });
+  }
+  const visibleGroups = createMemo(() => groupsFor(response()));
   const repeatedTitles = createMemo(() =>
     repeatedResultTitles(visibleGroups().map((group) => group.title)),
   );
@@ -1005,6 +1026,20 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     if (!repeatedTitles().has(group.title)) return undefined;
     return resultQualifier(contextDocumentsById().get(group.documentId));
   };
+  function resultKey(group: SearchResultGroup) {
+    return (
+      group.targetDocumentId ??
+      resultIdentity(group.documentId, contextDocumentsById().get(group.documentId))
+    );
+  }
+  const refreshOffer = createMemo(() => {
+    const pending = pendingResponse();
+    if (!pending || pending.analysis.originalQuery !== searchableQuery(query())) return undefined;
+    const titles = titleKeys();
+    const next = groupsFor(pending).filter((group) => !titles.has(resultKey(group)));
+    const leads = clusterResultGroups(next, audienceOf).map((cluster) => resultKey(cluster.lead));
+    return hasNewSearchResults(visibleGroups().map(resultKey), leads) ? pending : undefined;
+  });
   // One condition, one card: the sources of the same name fold under the recommendation.
   // What a later answer added is clustered on its own, after the first results: a card on screen
   // never gains a source or changes its lead. A cluster that did not change is the same object as
@@ -1016,13 +1051,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const groups =
       titles.size === 0
         ? visibleGroups()
-        : visibleGroups().filter(
-            (group) =>
-              !titles.has(
-                group.targetDocumentId ??
-                  resultIdentity(group.documentId, contextDocumentsById().get(group.documentId)),
-              ),
-          );
+        : visibleGroups().filter((group) => !titles.has(resultKey(group)));
     const next =
       added.size === 0
         ? clusterResultGroups(groups, audienceOf)
@@ -2039,7 +2068,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         (scope === 'all' || scope === 'guidelines' || scope === 'diagnosis') &&
         !specialty
       ) {
-        void readDiscoveryClinicalTitles(queryForCore, isCurrent)
+        void readDiscoveryClinicalTitles(queryForCore, isCurrent, aspect?.audience)
           .then((documents) => {
             if (isCurrent() && documents.length > 0 && retainedTitles().length === 0) {
               if (presentationQuery() !== trimmed) return;
@@ -2099,17 +2128,16 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       };
       if (quickShown) setRefinePending(true);
 
-      const catalog = loadedModuleCatalog() ?? (aspect ? await loadModuleCatalog() : undefined);
+      if (aspect && !loadedModuleCatalog()) await loadModuleCatalog();
       if (!isCurrent()) return;
       const target =
         aspect &&
-        catalog &&
         !everywhere &&
         !specialty &&
         (scope === 'all' || scope === 'guidelines' || scope === 'diagnosis') &&
         !request.filters.documentIds?.length &&
         !request.filters.sectionTypes?.length
-          ? clinicalSectionTarget(catalog, aspect)
+          ? requestedSection()
           : undefined;
       if (target) {
         const focused = await core.search({
@@ -2276,20 +2304,17 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       lastSearchedQuery = trimmed;
       const finalResponse = alignAspectResponse(result.value, aspect);
       setSearchProgressText(undefined);
-      // A refresh after installed content changed never swaps the list under the reader: an
-      // identical outcome is applied silently, a different one is offered. Any other search of the
-      // query on screen (a return to the page, a retyped query) is applied at once, so «Обновить»
-      // never appears without a reason the reader can name.
+      // Keep the current list stable during a background refresh, even if matches disappear.
+      // Only refreshOffer can promote a new visible result to a user action.
       const current = response();
       if (
         refreshOfShown &&
         !recordHistory &&
         !options.apply &&
         options.reloadContextDocuments &&
-        current &&
-        !sameSearchOutcome(current, finalResponse)
+        current
       ) {
-        setPendingResponse(finalResponse);
+        setPendingResponse(sameSearchOutcome(current, finalResponse) ? undefined : finalResponse);
       } else if (quickShown && response() === quickShown) {
         const quickTopTier = quickShown.groups[0]
           ? titleRelevanceTier(
@@ -3443,7 +3468,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                     {(emptyResults) => emptyResults()(searchableQuery(query()))}
                   </Show>
 
-                  <Show when={pendingResponse()}>
+                  <Show when={refreshOffer()}>
                     {(pending) => (
                       <div class="search-refresh-offer" role="status">
                         <span class="search-refresh-offer__text">Есть новые результаты</span>
@@ -3454,6 +3479,8 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                           data-testid="search-refresh-apply"
                           icon={<AppGlyph name="refresh" class="search-refresh-offer__icon" />}
                           onClick={() => {
+                            setAppended(new Set<string>());
+                            setIdentitiesLate(false);
                             setResponse(pending());
                             setPendingResponse(undefined);
                           }}

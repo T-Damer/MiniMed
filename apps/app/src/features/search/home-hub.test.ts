@@ -32,6 +32,7 @@ describe('home hub grouped modal cards', () => {
       'utf8',
     );
     expect(source).toContain("openGroup('patients')");
+    expect(source).toContain("openGroup('assessments')");
     expect(source).toContain("openGroup('calculators')");
     expect(source).toContain("openGroup('medications')");
     expect(source).toContain("openGroup('analog')");

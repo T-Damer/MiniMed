@@ -78,17 +78,7 @@ document.documentElement.classList.add('scrollbar-themed');
 // workers and locks, and this page only offers to take the database back (state/tab-takeover.ts).
 const standby = isStandbyTab();
 if (standby) {
-  render(
-    () => (
-      <BootScreen
-        error={undefined}
-        bootSlow={false}
-        waitingForOtherTab
-        onUseHere={resumeFromStandby}
-      />
-    ),
-    root,
-  );
+  render(() => <BootScreen onUseHere={resumeFromStandby} />, root);
 } else {
   // The diaries copy mounts its sign-in alone when nobody is in (app/mount-diaries.tsx).
   mountApp(root);

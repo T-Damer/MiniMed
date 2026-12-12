@@ -1,7 +1,34 @@
 # Current state
 
 > Updated: 12 December 2026
-> Release version: `0.6.176` (public prerelease toward `1.0`)
+> Release version: `0.6.177` (public prerelease toward `1.0`)
+
+**0.6.177 (2026-12-12).** Missing core consent stays in search after
+onboarding. Home tools remain usable. The intro reveals a blurred background, offers web
+installation and clears the specialty selection when continuing without a profile. Assessments
+open in a group sheet. Floating windows no longer have a bottom tray shortcut. Readers distinguish
+pending text, drug data and guideline briefs, with retry on briefing retrieval failure.
+
+Signum's plan picker groups four pediatric templates under «Педиатрия», with three variants
+under «ОРВИ». Suggested drugs require explicit selection and a clinician-entered schedule.
+The offline pediatric codebook supplement covers all 33 chapters of Stahl & Grady, vol. 1
+(2018), with source folios, selected adverse effects, monitoring and off-label topics.
+It joins drug cards by exact INN or explicit aliases and is also searchable by age on Home.
+All 33 entries include selected interactions and a dosing section. 32 include numerical
+regimens. Fluphenazine's adult-only chapter does not supply a pediatric dose. US product
+labels (DailyMed set ID and version) are distinguished from the historical off-label
+examples. The age filter matches explicit indication or regimen ranges and excludes
+unaged examples. No PDF import, prescription logic or changes to official instructions.
+The pediatric browser keeps its selection across the phone picker and tablet list/detail
+layout. Home tools use two columns when the board fits them. Search fills the window.
+At 60rem and above, taller than 550px, the field and favorite tools stay on the left
+with navigation below them. Results take the other 60% across a 1rem gap. Resizing
+preserves the live query and results.
+Automatic «Разбор» returns to the prior source on simple queries, preserving manual choices.
+Broad diabetes treatment queries prioritize both types' guidelines over incidental mentions.
+Explicit age groups also constrain early clinical titles.
+Background search offers a refresh only for new visible document leads in the first 12
+after resolving pointers, retained titles and grouped sources. Reordering alone is silent.
 
 **Android 0.6.176** bundles the compressed core and module routing index in the compact APK. SQLite candidate routing and typo correction are included. Experimental ScriptC remains disabled by default.
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen

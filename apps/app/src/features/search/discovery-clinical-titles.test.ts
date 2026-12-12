@@ -33,6 +33,26 @@ describe('early clinical titles', () => {
   it('leaves symptom descriptions and evidence queries to full search', () => {
     expect(clinicalTitleCandidates(BASE_MODULE_CATALOG, 'мигрень лечение')).toEqual([]);
   });
+  it('includes the same type-specific titles in early discovery as in the treatment search', () => {
+    const ids = (query: string) =>
+      clinicalTitleCandidates(BASE_MODULE_CATALOG, query)
+        .map(({ id }) => id)
+        .sort();
+    expect(ids('сахарный диабет')).toEqual([
+      'kr.rf.286_3',
+      'kr.rf.287_3',
+      'kr.rf.290_2',
+      'kr.rf.622_5',
+    ]);
+    expect(ids('сахарный диабет 2 типа у детей')).toEqual(['kr.rf.622_5']);
+    const aspect = parseClinicalAspectQuery('Лечение диабета у детей');
+    if (!aspect) throw new Error('Expected a treatment query');
+    expect(
+      clinicalTitleCandidates(BASE_MODULE_CATALOG, aspect.searchQuery, aspect.audience)
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual(['kr.rf.287_3', 'kr.rf.622_5']);
+  });
 });
 
 describe('clinical section targeting', () => {
@@ -58,4 +78,22 @@ describe('clinical section targeting', () => {
     expect(target('Течение шизофрении')).toBeUndefined();
     expect(target('Лечение шизофрении при беременности')).toBeUndefined();
   });
+});
+
+it('targets both diabetes types without confusing complications or selecting a type for the reader', () => {
+  const ids = (query: string) => {
+    const aspect = parseClinicalAspectQuery(query);
+    return aspect && clinicalSectionTarget(BASE_MODULE_CATALOG, aspect)?.documentIds.sort();
+  };
+  expect(ids('Лечение диабета')).toEqual([
+    'kr.rf.286_3',
+    'kr.rf.287_3',
+    'kr.rf.290_2',
+    'kr.rf.622_5',
+  ]);
+  expect(ids('Лечение сахарного диабета у детей')).toEqual(['kr.rf.287_3', 'kr.rf.622_5']);
+  expect(ids('Лечение СД 2 типа у взрослых')).toEqual(['kr.rf.290_2']);
+  expect(ids('Лечение диабета 1 типа')).toEqual(['kr.rf.286_3', 'kr.rf.287_3']);
+  expect(ids('Лечение диабетической гангрены')).toBeUndefined();
+  expect(ids('Лечение несахарного диабета')).toBeUndefined();
 });

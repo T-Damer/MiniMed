@@ -1,6 +1,7 @@
 import { createEffect, createSignal, type JSX, on, onCleanup, Show } from 'solid-js';
 import { Button } from '@/components/Button';
 import { CORE_DOWNLOAD_SIZE_LABEL } from '@/composition/core-download';
+import { currentInstallAdvice, requestInstall } from '@/diary/install-state';
 import { OnboardingArrow } from './OnboardingArrow';
 import { OnboardingDocuments } from './OnboardingDocuments';
 import type { CoreChoice, IntroPhase } from './onboarding-controller';
@@ -40,8 +41,34 @@ function introArrow(
  * the core download (the icon opens up and its documents float; an arrow points to the progress
  * line along the bottom edge).
  */
+function InstallOffer(): JSX.Element {
+  const [guide, setGuide] = createSignal(false);
+  const advice = currentInstallAdvice;
+  return (
+    <Show when={advice() !== 'none' && advice() !== 'installed'}>
+      <Button
+        class="onboarding-intro__install"
+        onClick={async () => {
+          if (advice() === 'prompt' && (await requestInstall()) !== 'unavailable') return;
+          setGuide((value) => !value);
+        }}
+      >
+        Установить MiniMed
+      </Button>
+      <Show when={guide()}>
+        <p class="onboarding-intro__about" role="status">
+          {advice() === 'ios'
+            ? 'В Safari нажмите «Поделиться» → На экран «Домой» → «Добавить».'
+            : 'В меню браузера выберите «Установить приложение» или «Добавить на главный экран».'}
+        </p>
+      </Show>
+    </Show>
+  );
+}
+
 export function OnboardingIntro(props: {
   readonly phase: IntroPhase;
+  readonly native: boolean;
   readonly coreReady: boolean;
   /** The main database is being fetched right now. */
   readonly coreDownloading: boolean;
@@ -171,6 +198,9 @@ export function OnboardingIntro(props: {
               Поиск по справочникам и рекомендациям, опросники, калькуляторы и личные файлы — всё
               хранится и работает на вашем устройстве, без интернета.
             </p>
+            <Show when={!props.native && props.phase === 'welcome'}>
+              <InstallOffer />
+            </Show>
           </section>
 
           <section
@@ -281,9 +311,14 @@ export function OnboardingIntro(props: {
           classList={{ 'onboarding-intro__skip--shown': footerShown() }}
           variant="quiet"
           tabindex={footerShown() ? undefined : -1}
-          onClick={props.onSkip}
+          onClick={(event) => {
+            if (profileVisible()) {
+              props.onSpecialtyProfilesChange([]);
+              props.onNext(event.currentTarget);
+            } else props.onSkip();
+          }}
         >
-          Пропустить обучение
+          {profileVisible() ? 'Продолжить без специальности' : 'Пропустить обучение'}
         </Button>
       </div>
     </div>

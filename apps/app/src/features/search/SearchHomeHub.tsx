@@ -1,9 +1,13 @@
 import type { MedicalCore } from '@localmed/contracts';
 import { batch, createMemo, createSignal, For, type JSX, lazy, Show } from 'solid-js';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
-import { Button } from '@/components/Button';
 import type { ListTileTone } from '@/components/ListRow';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { ASSESSMENT_SPECIALTIES } from '@/features/assessments/assessment-catalog';
+import {
+  specialtyPath,
+  userQuestionnaireHomePath,
+} from '@/features/assessments/assessment-routing';
 import { CALCULATOR_SECTIONS } from '@/features/calculators/calculator-packs';
 import { ECG_PHOTO_CALIPER_ID } from '@/features/calculators/calculator-registry';
 import { calculatorSectionPath } from '@/features/calculators/calculator-routing';
@@ -45,8 +49,15 @@ import {
 import { USER_LIBRARY_EXAMPLE_SLOTS } from '@/state/user-library';
 import '@/features/search/search-home-hub.css';
 
+const PediatricGuide = lazy(() => import('@/features/medications/PediatricGuide'));
 const QuickPlan = lazy(() => import('@/features/diary/QuickPlan'));
-export type HomeHubGroupId = 'patients' | 'calculators' | 'medications' | 'analog' | 'calendars';
+export type HomeHubGroupId =
+  | 'assessments'
+  | 'patients'
+  | 'calculators'
+  | 'medications'
+  | 'analog'
+  | 'calendars';
 
 type HomeHubTileTone = ListTileTone | 'red';
 
@@ -151,7 +162,42 @@ export function buildHomeHubGroupSheet(
       return {
         id: 'patients',
         title: 'Signum',
-        items: PATIENT_HUB_ACTIONS,
+        items: [
+          {
+            id: 'quick-plan',
+            icon: 'list-checks',
+            title: 'Назначить без наблюдения',
+            description: 'Шаблоны, ссылка и QR-код для семьи',
+          },
+          ...PATIENT_HUB_ACTIONS,
+        ],
+      };
+    case 'assessments':
+      return {
+        id: 'assessments',
+        title: 'Опросники',
+        items: [
+          {
+            id: 'all-assessments',
+            toolId: APP_TOOL_IDS.assessments,
+            icon: 'search',
+            title: 'Все опросники',
+            description: 'Каталог и поиск по шкалам',
+            href: '#/assessments',
+          },
+          {
+            id: 'mine',
+            icon: 'list-checks',
+            title: 'Мои опросники',
+            description: 'Создание и заполнение',
+            href: userQuestionnaireHomePath(),
+          },
+          ...ASSESSMENT_SPECIALTIES.map((s) => ({
+            ...s,
+            icon: 'list-checks' as const,
+            href: specialtyPath(s.id),
+          })),
+        ],
       };
     case 'calculators': {
       const rankedSections = rankCalculatorSectionsByProfile(
@@ -197,6 +243,12 @@ export function buildHomeHubGroupSheet(
             title: 'Поиск по препаратам',
             description: 'Поиск по названиям, МНН и показаниям',
             run: () => options.onSelectSection('medications'),
+          },
+          {
+            id: 'pediatric-guide',
+            icon: 'pill',
+            title: 'Детская психофармакология',
+            description: '33 препарата · подбор по возрасту',
           },
           {
             id: 'table',
@@ -330,6 +382,7 @@ export function SearchHomeHub(props: {
   readonly onOpenImaging: () => void;
   readonly onStartConversation: () => void;
 }): JSX.Element {
+  const [guideOpen, setGuideOpen] = createSignal(false);
   const [quick, setQuick] = createSignal(false);
   const [knowledgeOpen, setKnowledgeOpen] = createSignal(false);
   const [activeGroup, setActiveGroup] = createSignal<HomeHubGroupId | null>(null);
@@ -343,6 +396,14 @@ export function SearchHomeHub(props: {
   };
 
   const activateSheetItem = (item: HomeHubSheetItem): void => {
+    if (item.id === 'pediatric-guide') {
+      setGuideOpen(true);
+      return;
+    }
+    if (item.id === 'quick-plan') {
+      setQuick(true);
+      return;
+    }
     setActiveGroup(null);
     if (item.href) {
       window.location.hash = item.href;
@@ -422,7 +483,7 @@ export function SearchHomeHub(props: {
             </span>
             <span class="search-home-hub__title">Signum</span>
             <HubCount
-              count={PATIENT_HUB_ACTIONS.length}
+              count={PATIENT_HUB_ACTIONS.length + 1}
               forms={['раздел', 'раздела', 'разделов']}
               showUnit
             />
@@ -455,9 +516,10 @@ export function SearchHomeHub(props: {
         );
       case 'assessments':
         return (
-          <a
+          <button
+            type="button"
             class="search-home-hub__card search-home-hub__card--link"
-            href="#/assessments"
+            onClick={() => openGroup('assessments')}
             data-testid="home-hub-assessments"
           >
             <span class="search-home-hub__top">
@@ -474,7 +536,7 @@ export function SearchHomeHub(props: {
               forms={['опросник', 'опросника', 'опросников']}
             />
             <span class="search-home-hub__desc">Скрининг · Шкалы симптомов · Качество жизни</span>
-          </a>
+          </button>
         );
       case 'medications':
         return (
@@ -493,9 +555,10 @@ export function SearchHomeHub(props: {
               </span>
             </span>
             <span class="search-home-hub__title">Препараты</span>
-            <HubCount count={7} forms={['инструмент', 'инструмента', 'инструментов']} />
+            <HubCount count={8} forms={['инструмент', 'инструмента', 'инструментов']} />
             <span class="search-home-hub__desc">
-              Поиск · Таблица · Карточки · Рецепт · Сравнение · Совместимость · АТХ
+              Поиск · Детская психофармакология · Таблица · Карточки · Рецепт · Сравнение ·
+              Совместимость · АТХ
             </span>
           </button>
         );
@@ -601,10 +664,17 @@ export function SearchHomeHub(props: {
         class="search-home-hub-dialog"
         onClose={() => setActiveGroup(null)}
       >
+        <OverlayDialog
+          open={guideOpen()}
+          title="Детская психофармакология"
+          class="pediatric-guide-dialog"
+          onClose={() => setGuideOpen(false)}
+        >
+          <Show when={guideOpen()}>
+            <PediatricGuide />
+          </Show>
+        </OverlayDialog>
         <Show when={displayedGroup() === 'patients'}>
-          <Button variant="primary" onClick={() => setQuick(true)}>
-            Назначить без наблюдения
-          </Button>
           <OverlayDialog open={quick()} title="Назначить" onClose={() => setQuick(false)}>
             <Show when={quick()}>
               <QuickPlan

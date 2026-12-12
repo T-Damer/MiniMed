@@ -181,6 +181,49 @@
   white-space: nowrap;
 }
 
+@media (min-width: 60rem) and (min-height: 551px) {
+  .search-quick-access__row {
+    margin: 0;
+  }
+
+  .search-quick-access__chips {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    gap: 1px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--theme-border);
+    border-radius: 1rem;
+    background: var(--theme-border);
+  }
+
+  .search-quick-access__all,
+  .search-quick-access__chip {
+    width: 100%;
+    max-width: none;
+    min-height: 2.75rem;
+    justify-content: flex-start;
+    gap: 0.625rem;
+    padding-inline: 0.875rem;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    text-align: start;
+    outline-offset: -3px;
+  }
+
+  .search-quick-access__chip-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .search-quick-access__chip-icon {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+}
+
 .tool-collection-menu {
   z-index: var(--z-dialog);
   display: grid;
