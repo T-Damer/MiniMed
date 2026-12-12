@@ -15,7 +15,8 @@ Tools links to questionnaires, calculators, appearance and patient handouts. Han
 as patient-facing text or assigned through the existing plan editor. The patient companion can
 reopen assigned reading on request. The owner-only service overview uses existing server aggregates
 to show the share of physician accounts with at least one diary. Retapping a tab returns to its
-root, or scrolls that root to the top in both profiles.
+root, or scrolls that root to the top in both profiles. In the doctor chat, the composer replaces
+the bottom bar. Its menu opens the same tabs above the field and Back closes the menu first.
 
 **0.6.181 (2026-12-12).** ATC navigation and full codes in the medication list use the bundled
 comparison index for installed substances, falling back to the catalog if coverage is incomplete.

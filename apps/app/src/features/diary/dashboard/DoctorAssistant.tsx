@@ -1,4 +1,5 @@
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import type { DoctorSession } from '@/features/diary/connected/doctor-account';
 import type { DoctorPatient } from '@/features/diary/connected/doctor-workspace';
@@ -6,6 +7,7 @@ import { doctorAnswer, prompts } from '@/features/diary/dashboard/doctor-assista
 import { patientLabel, relative } from '@/features/diary/dashboard/patient-list';
 import { lastPatientEntry } from '@/features/diary/dashboard/patient-order';
 import { visitRoute } from '@/state/app-back';
+import { foldNavigation, useComposerNavigation } from '@/state/composer-navigation';
 import { motionRate } from '@/state/motion';
 import '@/features/diary/dashboard/doctor-assistant.css';
 
@@ -164,6 +166,29 @@ function DoctorReply(props: {
   );
 }
 
+// Some mobile browsers shrink only the visual viewport when the keyboard opens.
+function followKeyboard(element: HTMLDivElement) {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  let frame = 0;
+  const update = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const lift = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      element.style.setProperty('--chat-lift', `${lift}px`);
+    });
+  };
+  viewport.addEventListener('resize', update);
+  viewport.addEventListener('scroll', update);
+  update();
+  onCleanup(() => {
+    cancelAnimationFrame(frame);
+    viewport.removeEventListener('resize', update);
+    viewport.removeEventListener('scroll', update);
+  });
+}
+
 // Only the authenticated session owns the draft and questions. Recompute answers from live diaries.
 const historyBySession = new WeakMap<
   DoctorSession,
@@ -182,6 +207,7 @@ export function DoctorAssistant(props: {
   onOpen: (id: string) => void;
   onCreate: () => void;
 }) {
+  const navigation = useComposerNavigation();
   const memory = historyBySession.get(props.session) ?? { draft: '', questions: [] };
   historyBySession.set(props.session, memory);
   const key = `signum.tour.v1.${props.session.doctor.id}`;
@@ -282,47 +308,67 @@ export function DoctorAssistant(props: {
           )}
         </For>
       </div>
-      <form
-        class="doctor-chat__form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask(draft());
-          memory.draft = '';
-          setDraft('');
-        }}
-      >
-        <button
-          type="button"
-          class="doctor-chat__quick"
-          aria-label="Быстрые вопросы"
-          onClick={() =>
-            window.scrollTo({ top: 0, behavior: motionRate() === 0 ? 'instant' : 'smooth' })
-          }
-        >
-          <AppGlyph name="squares-four" class="doctor-chat__glyph" />
-        </button>
-        <input
-          class="doctor-chat__input"
-          aria-label="Вопрос помощнику"
-          autocomplete="off"
-          maxlength={240}
-          placeholder="Вопрос или имя пациента"
-          enterkeyhint="send"
-          value={draft()}
-          onInput={(e) => {
-            memory.draft = e.currentTarget.value;
-            setDraft(memory.draft);
-          }}
-        />
-        <button
-          class="doctor-chat__send"
-          type="submit"
-          disabled={!draft().trim()}
-          aria-label="Отправить"
-        >
-          <AppGlyph class="doctor-tools__next" name="arrow-up" />
-        </button>
-      </form>
+      <Portal>
+        <Show when={navigation.expanded()}>
+          <button
+            type="button"
+            class="doctor-chat__dismiss"
+            aria-label="Закрыть меню разделов"
+            tabindex="-1"
+            onClick={foldNavigation}
+          />
+        </Show>
+        <div class="doctor-chat__composer" ref={followKeyboard}>
+          <button
+            type="button"
+            class="doctor-chat__quick"
+            classList={{ 'menu-owner--open': navigation.expanded() }}
+            aria-label="Разделы приложения"
+            aria-expanded={navigation.expanded()}
+            aria-controls="app-bottom-dock"
+            onClick={navigation.toggle}
+          >
+            <AppGlyph
+              name={navigation.expanded() ? 'caret-down' : 'caret-up'}
+              class="doctor-chat__caret"
+            />
+            <AppGlyph name="squares-four" class="doctor-chat__grid" />
+          </button>
+          <form
+            class="doctor-chat__form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              foldNavigation();
+              ask(draft());
+              memory.draft = '';
+              setDraft('');
+            }}
+          >
+            <input
+              class="doctor-chat__input"
+              aria-label="Вопрос помощнику"
+              onFocus={foldNavigation}
+              autocomplete="off"
+              maxlength={240}
+              placeholder="Вопрос или имя"
+              enterkeyhint="send"
+              value={draft()}
+              onInput={(e) => {
+                memory.draft = e.currentTarget.value;
+                setDraft(memory.draft);
+              }}
+            />
+            <button
+              class="doctor-chat__send"
+              type="submit"
+              disabled={!draft().trim()}
+              aria-label="Отправить"
+            >
+              <AppGlyph class="doctor-tools__next" name="arrow-up" />
+            </button>
+          </form>
+        </div>
+      </Portal>
     </div>
   );
 }

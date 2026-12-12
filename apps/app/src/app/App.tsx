@@ -70,12 +70,14 @@ import {
   profileHidesNavigation,
   profileTabFor,
 } from '@/state/app-profile';
+import { composerNavigation, foldNavigation } from '@/state/composer-navigation';
 import { parseDocumentReadRoute } from '@/state/document-route';
 import {
   createFloatingWindows,
   OPEN_FLOATING_WINDOW_EVENT,
   type OpenFloatingWindowDetail,
 } from '@/state/floating-windows';
+import { afterLayersClosed } from '@/state/history-layer';
 import { showIosInstallHint } from '@/state/ios-install-hint';
 import { restoreLastPage, trackLastPage } from '@/state/last-page';
 import { getMemoryPolicy } from '@/state/memory-budget';
@@ -85,6 +87,7 @@ import {
   ROUTE_WINDOW_REQUEST_EVENT,
   type RouteWindowRequestDetail,
 } from '@/state/route-window-request';
+import { cancelScrollRestoration } from '@/state/scroll-restore';
 import { holdLightStatusBarWhileShown } from '@/state/system-bars';
 
 const loadAssessmentsView = () =>
@@ -284,7 +287,15 @@ export function App(): JSX.Element {
         profileTab?.hash ??
         (!expandedNavigation() && next === 'notes' ? USER_LIBRARY_CATALOG_HASH : `#/${next}`);
       if (currentHash().split('?')[0] === home || (!currentHash() && home === '#/search')) {
-        window.scrollTo({ top: 0, behavior: motionRate() === 0 ? 'instant' : 'smooth' });
+        const scrollToTop = () => {
+          if (dockView() !== next) return;
+          cancelScrollRestoration();
+          window.scrollTo({ top: 0, behavior: motionRate() === 0 ? 'instant' : 'smooth' });
+        };
+        if (composerNavigation() === 'expanded') {
+          foldNavigation();
+          afterLayersClosed(scrollToTop);
+        } else scrollToTop();
       } else {
         visitRoute(home, '', 'replace');
       }
@@ -914,7 +925,12 @@ export function App(): JSX.Element {
                 root.style.removeProperty('--bottom-dock-width');
               });
             }}
+            id="app-bottom-dock"
             class="app-bottom-dock"
+            classList={{
+              'app-bottom-dock--composer': !!composerNavigation(),
+              'app-bottom-dock--folded': composerNavigation() === 'folded',
+            }}
           >
             <AppBottomTray recorderEnabled={() => !activeProfile()}>
               <AppBottomNav
@@ -990,7 +1006,7 @@ export function App(): JSX.Element {
             />
           </button>
         </Show>
-        {/* The assistant has a persistent shortcut to the top beside its input. */}
+        {/* Retapping the chat tab returns to the quick questions. */}
         <Show
           when={
             !embeddedFloatingWindow &&

@@ -56,6 +56,11 @@ function savePositions(): void {
   }
 }
 
+/** Explicit navigation (such as retapping a tab) takes precedence over a pending restore. */
+export function cancelScrollRestoration(): void {
+  cancelRestore?.();
+}
+
 /** The remembered position of an entry, if any. */
 export function rememberedScroll(entryId: string): number | undefined {
   return positions.get(entryId);

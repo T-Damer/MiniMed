@@ -19,6 +19,23 @@
     bottom var(--motion-base, 180ms) var(--motion-ease, ease);
 }
 
+.app-bottom-dock--composer {
+  bottom: calc(var(--bottom-nav-offset) + 4.25rem);
+  transition:
+    transform var(--motion-base) var(--motion-ease-out),
+    opacity var(--motion-fast) var(--motion-ease);
+}
+
+.app-bottom-dock--folded {
+  visibility: hidden;
+  transform: translateY(0.85rem);
+  opacity: 0;
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    opacity var(--motion-fast) var(--motion-ease),
+    visibility 0s linear var(--motion-fast);
+}
+
 /* Compound selector beats `.app-bottom-nav` in bottom-nav.css regardless of chunk order:
    inside `.app-bottom-dock`, the pill MUST stay in normal flow (`position: relative`) so the dock's
    `transform` never creates a 0-width containing block for a `position: fixed` nav. */

@@ -6,6 +6,7 @@ import {
 } from '@/state/history-entries';
 import { type FakeBrowser, installFakeBrowser } from '@/state/history-test-double';
 import {
+  cancelScrollRestoration,
   installScrollRestoration,
   rememberedScroll,
   restoreScrollWhenSettled,
@@ -15,7 +16,8 @@ import {
 function stubPage(initialHeight: number) {
   const page = { scrollY: 0, height: initialHeight, viewport: 800 };
   const scrollListeners = new Set<() => void>();
-  const frames: Array<() => void> = [];
+  const frames = new Map<number, () => void>();
+  let frameId = 0;
   const maxScroll = (): number => Math.max(0, page.height - page.viewport);
   const base = (globalThis as unknown as { window?: Record<string, unknown> }).window ?? {};
   Object.defineProperty(base, 'scrollY', { configurable: true, get: () => page.scrollY });
@@ -42,8 +44,11 @@ function stubPage(initialHeight: number) {
     if (name === 'scroll') scrollListeners.delete(listener);
     else removeEventListener(name, listener);
   };
-  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => frames.push(callback));
-  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   vi.stubGlobal('performance', { now: () => Date.now() });
   const documentStub =
     (globalThis as unknown as { document?: Record<string, unknown> }).document ?? {};
@@ -57,7 +62,8 @@ function stubPage(initialHeight: number) {
   vi.stubGlobal('document', documentStub);
   const runFrames = (count: number): void => {
     for (let index = 0; index < count; index += 1) {
-      const batch = frames.splice(0);
+      const batch = [...frames.values()];
+      frames.clear();
       for (const frame of batch) frame();
     }
   };
@@ -97,6 +103,17 @@ describe('scroll restoration', () => {
     expect(page.scrollY).toBe(900);
     // It lets go once the page has been still for a while.
     runFrames(30);
+  });
+
+  it('lets a tab retap scroll to the start while a menu close is restoring the page', () => {
+    const { page, runFrames } = stubPage(3000);
+    restoreScrollWhenSettled(450);
+    runFrames(1);
+    expect(page.scrollY).toBe(450);
+    cancelScrollRestoration();
+    window.scrollTo({ top: 0 });
+    runFrames(15);
+    expect(page.scrollY).toBe(0);
   });
 
   it('remembers the place of an entry as the user scrolls and restores it on arrival', async () => {
