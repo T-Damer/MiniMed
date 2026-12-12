@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./normalize": "./src/normalize.ts"
+    "./normalize": "./src/normalize.ts",
+    "./word-typo-kernel": "./src/word-typo-kernel.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

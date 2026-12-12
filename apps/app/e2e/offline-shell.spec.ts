@@ -48,11 +48,9 @@ test.describe('the app shell works offline (service worker)', () => {
     await mountBuiltApp(page);
     await waitForShellCache(page);
 
-    await installClinicalModule(page);
-    await page.locator('.document-overlay-section__title').first().waitFor();
     const isolatedOnline = await page.evaluate(() => crossOriginIsolated);
 
-    // The shell is in Cache Storage, with the three small files the core needs to open at start.
+    // The shell is in Cache Storage, with the four small files the core needs to open at start.
     // The core, the modules and every other pack are in OPFS and never in Cache Storage.
     const paths = await cachedPaths(page);
     expect(paths).toContain('/index.html');
@@ -60,10 +58,31 @@ test.describe('the app shell works offline (service worker)', () => {
     expect(paths.some((path) => /\/assets\/safety-document-[\w-]+\.js$/u.test(path))).toBe(true);
     expect(paths.some((path) => /\/assets\/atc-names-[\w-]+\.js$/u.test(path))).toBe(true);
     expect(paths.filter((path) => path.includes('/content/')).sort()).toEqual([
+      '/content/core-name-index.json.gz',
       '/content/core-report.json',
       '/content/reference.db',
       '/content/regulatory.db',
     ]);
+
+    await installClinicalModule(page);
+    await page.locator('.document-overlay-section__title').first().waitFor();
+    await expect.poll(() => cachedPaths(page)).toContain('/content/kr-briefings/1006_1.json');
+    const openScheme = async () => {
+      await page.getByTestId('kr-brief-tab-schemes').click({ timeout: 15_000 });
+      await page.locator('.kr-map__summary').click();
+      const image = page.locator('.kr-map__image').first();
+      await expect(image).toBeVisible({ timeout: 10_000 });
+      await expect
+        .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
+        .toBeGreaterThan(0);
+    };
+    await openScheme();
+    await expect
+      .poll(async () =>
+        (await cachedPaths(page)).some((path) => path.startsWith('/content/kr-algorithms/')),
+      )
+      .toBe(true);
+    await page.goBack();
 
     await page.goto(`${E2E_ASSET_ORIGIN}/#/search`);
     await page.getByTestId('search-input').waitFor();
@@ -85,6 +104,7 @@ test.describe('the app shell works offline (service worker)', () => {
     await expect(page.locator('.document-overlay-section__title').first()).toBeVisible({
       timeout: 120_000,
     });
+    await openScheme();
     await expect(page.getByTestId('lazy-load-error')).toHaveCount(0);
     expect(failedAssets).toEqual([]);
   });

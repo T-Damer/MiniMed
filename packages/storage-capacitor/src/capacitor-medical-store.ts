@@ -434,6 +434,7 @@ export interface CapacitorMedicalStoreOptions extends OpenPackOptions {
  */
 const LEXICAL_OVERFETCH = 4;
 const LEXICAL_CHUNKS_PER_DOCUMENT = 3;
+const ROWID_BOUND_MAX_DOCUMENTS = 64;
 
 export class CapacitorMedicalStore implements MedicalStore {
   private readonly plugin: LocalMedDatabasePlugin;
@@ -836,13 +837,31 @@ export class CapacitorMedicalStore implements MedicalStore {
 
     if (request.filters.documentIds?.length) {
       if (external) {
+        const documentIdsJson = JSON.stringify(request.filters.documentIds);
+        if (request.filters.documentIds.length <= ROWID_BOUND_MAX_DOCUMENTS) {
+          // Seek to the candidate documents before ranking FTS matches. The exact document
+          // filter still applies inside the span, which may also cover unrelated chunks.
+          const [span] = await this.query(
+            `SELECT min(c.rowid) AS lowest, max(c.rowid) AS highest
+             FROM document_versions dv
+             CROSS JOIN chunks c ON c.document_version_id = dv.id
+             WHERE dv.document_id IN (SELECT value FROM json_each(?))`,
+            [documentIdsJson],
+          );
+          const lowest = span ? readNullableNumber(span, 'lowest') : null;
+          const highest = span ? readNullableNumber(span, 'highest') : null;
+          if (lowest === null || highest === null) return [];
+          clauses.push('chunks_fts.rowid BETWEEN ? AND ?');
+          bind.push(lowest, highest);
+        }
         joinVersions();
-        clauses.push(`dv.document_id IN (${placeholders(request.filters.documentIds.length)})`);
+        clauses.push('dv.document_id IN (SELECT value FROM json_each(?))');
+        bind.push(documentIdsJson);
       } else {
         joinDocuments();
         clauses.push(`d.id IN (${placeholders(request.filters.documentIds.length)})`);
+        bind.push(...request.filters.documentIds);
       }
-      bind.push(...request.filters.documentIds);
     }
     if (request.filters.sectionTypes?.length) {
       joinSections();

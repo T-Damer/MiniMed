@@ -153,6 +153,7 @@ interface ShelfShardOptions {
   readonly poolName: string;
   readonly idleShutdownMs?: number | undefined;
   readonly hibernateAfterMs?: number | undefined;
+  readonly searchInProgress: () => boolean;
 }
 
 const IDLE_SHUTDOWN_MS = 4_000;
@@ -451,6 +452,7 @@ class ShelfShard {
   public hibernate(): boolean {
     if (
       !this.worker ||
+      this.options.searchInProgress() ||
       this.pending.size > 0 ||
       this.queued.length > 0 ||
       this.flushing ||
@@ -481,11 +483,12 @@ class ShelfShard {
     this.hibernateTimer = undefined;
   }
 
-  private scheduleHibernate(): void {
+  public scheduleHibernate(): void {
     const afterMs = this.options.hibernateAfterMs;
     if (
       afterMs === undefined ||
       afterMs <= 0 ||
+      this.options.searchInProgress() ||
       !this.worker ||
       this.entries.size === 0 ||
       this.pending.size > 0 ||
@@ -610,6 +613,7 @@ class ShelfShard {
  */
 export class ModuleShelf {
   private readonly shards: readonly ShelfShard[];
+  private activeSearches = 0;
   private readonly waitingShards = new Set<number>();
   private waitingForOtherTab: ((waiting: boolean) => void) | undefined;
   /** Moves read a whole image into this thread: one at a time. */
@@ -625,6 +629,7 @@ export class ModuleShelf {
         poolName: (options.poolName ?? shelfPoolName)(index),
         idleShutdownMs: options.idleShutdownMs,
         hibernateAfterMs: options.hibernateAfterMs,
+        searchInProgress: () => this.activeSearches > 0,
       });
       shard.onWaitingForOtherTab((waiting) => {
         const before = this.waitingShards.size > 0;
@@ -639,6 +644,19 @@ export class ModuleShelf {
   /** True once a shard could not start (no OPFS, a worker error): callers keep modules in memory. */
   public get unavailable(): boolean {
     return this.shards.some((shard) => shard.unavailable);
+  }
+
+  /** A search visits the shards in batches. A gap on one shard is not the end of the search. */
+  public async duringSearch<T>(search: () => Promise<T>): Promise<T> {
+    this.activeSearches += 1;
+    try {
+      return await search();
+    } finally {
+      this.activeSearches -= 1;
+      if (this.activeSearches === 0) {
+        for (const shard of this.shards) shard.scheduleHibernate();
+      }
+    }
   }
 
   /** Hibernates every currently idle shard worker to return its WASM heap and caches to the OS. */
@@ -1018,6 +1036,10 @@ export function getModuleShelf(): ModuleShelf | undefined {
     });
   }
   return sharedShelf.unavailable ? undefined : sharedShelf;
+}
+
+export function keepModuleShelfDuringSearch<T>(search: () => Promise<T>): Promise<T> {
+  return sharedShelf?.duringSearch(search) ?? search();
 }
 
 export function resetModuleShelfForTests(): void {

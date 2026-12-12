@@ -115,6 +115,48 @@ async function store(value: ContentPackSeed): Promise<InMemoryMedicalStore> {
 }
 
 describe('MultiMedicalStore', () => {
+  it('prunes only excluded index revisions and keeps scoped and fallback searches intact', async () => {
+    const known = await store(seed({ packId: 'known', documentId: 'known.doc', term: 'одышка' }));
+    const updated = await store(
+      seed({ packId: 'updated', documentId: 'updated.doc', term: 'кашель' }),
+    );
+    const unindexed = await store(
+      seed({ packId: 'unindexed', documentId: 'unindexed.doc', term: 'кашель' }),
+    );
+    const knownSearch = vi.spyOn(known, 'search');
+    const checksum = `sha256:${'a'.repeat(64)}`;
+    const router = vi.fn(async () => new Set([checksum]));
+    const combined = new MultiMedicalStore(
+      [
+        { moduleId: 'known', store: known, indexSha256: checksum },
+        { moduleId: 'updated', store: updated, indexSha256: `sha256:${'b'.repeat(64)}` },
+        { moduleId: 'unindexed', store: unindexed },
+      ],
+      router,
+    );
+    await combined.initialize();
+    const request = { ftsQuery: '"кашель"', terms: ['кашель'], filters: {}, limit: 5 };
+    const routed = await combined.search(request);
+    expect(routed.map((hit) => hit.document.id)).toEqual(['unindexed.doc', 'updated.doc']);
+    expect(router).toHaveBeenCalledWith(request.ftsQuery);
+    expect(knownSearch).not.toHaveBeenCalled();
+
+    await combined.search({ ...request, filters: { documentIds: ['known.doc'] } });
+    expect(knownSearch).toHaveBeenCalledOnce();
+    expect(router).toHaveBeenCalledOnce();
+
+    const scoped = await combined.search({
+      ...request,
+      filters: { documentIds: ['known.doc', 'updated.doc'] },
+    });
+    expect(scoped.map((hit) => hit.document.id)).toEqual(['updated.doc']);
+    expect(knownSearch).toHaveBeenCalledOnce();
+
+    router.mockResolvedValueOnce(new Set());
+    expect(await combined.search(request)).toEqual(routed);
+    expect(knownSearch).toHaveBeenCalledTimes(2);
+  });
+
   it('reuses validated aliases and refreshes them when the active modules change', async () => {
     const core = await store(seed({ packId: 'core', documentId: 'core.topic', term: 'кашель' }));
     const extra = await store(
@@ -201,6 +243,10 @@ describe('MultiMedicalStore', () => {
     const unrelatedDocument = vi.spyOn(core, 'getDocument');
     const unrelatedSections = vi.spyOn(core, 'getSectionsByDocument');
     const unrelatedChunks = vi.spyOn(core, 'getChunksByDocument');
+    const unrelatedSection = vi.spyOn(core, 'getSection');
+    const unrelatedSectionChunks = vi.spyOn(core, 'getChunksBySection');
+    const unrelatedChunk = vi.spyOn(core, 'getChunk');
+    const unrelatedWindow = vi.spyOn(core, 'getChunkWindow');
     expect((await multi.getDocument('clinical.fever'))?.contentPackId).toBe('clinical');
     await multi.getDocument('core.topic');
     unrelatedDocument.mockClear();
@@ -209,6 +255,18 @@ describe('MultiMedicalStore', () => {
 
     expect(sections.map((section) => section.id)).toEqual(['clinical.fever@1/section']);
     expect(chunks.map((chunk) => chunk.sectionId)).toEqual(['clinical.fever@1/section']);
+    const [section] = sections;
+    const [chunk] = chunks;
+    if (!section || !chunk) throw new Error('Expected a section with text.');
+    const documentId = 'clinical.fever';
+    expect(await multi.getSection(section.id, documentId)).toEqual(section);
+    expect(await multi.getChunksBySection(section.id, documentId)).toEqual(chunks);
+    expect(await multi.getChunk(chunk.id, documentId)).toEqual(chunk);
+    expect(await multi.getChunkWindow(chunk.id, 1, documentId)).toEqual(chunks);
+    expect(unrelatedSection).not.toHaveBeenCalled();
+    expect(unrelatedSectionChunks).not.toHaveBeenCalled();
+    expect(unrelatedChunk).not.toHaveBeenCalled();
+    expect(unrelatedWindow).not.toHaveBeenCalled();
     expect(unrelatedSections).not.toHaveBeenCalled();
     expect(unrelatedChunks).not.toHaveBeenCalled();
     expect((await multi.getDocument('clinical.fever'))?.contentPackId).toBe('clinical');
@@ -216,6 +274,7 @@ describe('MultiMedicalStore', () => {
     expect(unrelatedDocument).not.toHaveBeenCalled();
     expect(await multi.getSectionsByDocument('missing.document')).toEqual([]);
     await multi.setEnabled('clinical', false);
+    expect(await multi.getChunk(chunk.id, documentId)).toBeNull();
     expect(await multi.getChunksByDocument('clinical.fever')).toEqual([]);
     expect(await multi.getDocument('clinical.fever')).toBeNull();
     await multi.setEnabled('clinical', true);
@@ -257,6 +316,42 @@ describe('MultiMedicalStore', () => {
     ]);
 
     await expect(multi.initialize()).rejects.toThrow('Duplicate active document ID');
+  });
+
+  it('stops at a proven reciprocal-rank cutoff and keeps heavier cold packs eligible', async () => {
+    const mounts = await Promise.all(
+      Array.from({ length: 40 }, async (_, i) => {
+        const id = 'pack-' + String(i).padStart(2, '0');
+        const base = await store(seed({ packId: id, documentId: id, term: 'кашель' }));
+        const search = vi.spyOn(base, 'search');
+        return {
+          moduleId: id,
+          store: Object.assign(base, { isWarm: () => i < 20 }),
+          search,
+          required: i === 0,
+        };
+      }),
+    );
+    const request = {
+      ftsQuery: 'кашель',
+      terms: ['кашель'],
+      filters: {},
+      limit: 3,
+      compactDocumentMetadata: true,
+    };
+    const multi = new MultiMedicalStore(mounts);
+    await multi.initialize();
+    expect((await multi.search(request)).map((hit) => hit.document.id)).toEqual([
+      'pack-00',
+      'pack-01',
+      'pack-02',
+    ]);
+    expect(mounts.at(-1)?.search).not.toHaveBeenCalled();
+    const weighted = new MultiMedicalStore(
+      mounts.map((mount, i) => ({ ...mount, searchWeight: i === 39 ? 2 : 1 })),
+    );
+    await weighted.initialize();
+    expect((await weighted.search(request))[0]?.document.id).toBe('pack-39');
   });
 
   it('hydrates only selected lexical hits and scopes rank requests to their owning pack', async () => {
@@ -304,6 +399,14 @@ describe('MultiMedicalStore', () => {
       filters: { documentIds: ['core.topic'] },
     });
     expect(clinicalStore.rankLexicalMatches).toHaveBeenCalledTimes(1);
+
+    // Identity completion requests full metadata and must skip unrelated packs too.
+    const unrelated = vi.spyOn(clinicalStore, 'search');
+    expect(
+      (await multi.search({ ...scoped, compactDocumentMetadata: false }))[0]?.document.id,
+    ).toBe('core.topic');
+    expect(await multi.search({ ...request, filters: { documentIds: ['missing'] } })).toEqual([]);
+    expect(unrelated).not.toHaveBeenCalled();
   });
 
   it('hydrates only the global vector window across packs', async () => {

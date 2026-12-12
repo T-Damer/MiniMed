@@ -9,6 +9,8 @@ import {
   SQLITE_WASM_DESERIALIZE_MAX_BYTES,
   SqliteMedicalStore,
 } from '@localmed/storage-sqlite';
+import { routeAndroidModuleSearch } from '@/composition/android-module-search-router';
+import { createAndroidWordCorrection } from '@/composition/android-word-correction';
 import { readBoundedResponse } from '@/composition/bounded-response';
 import { withCalmCoreErrors } from '@/composition/calm-core-errors';
 import { ANDROID_CORE_DOWNLOAD } from '@/composition/core-download';
@@ -41,6 +43,8 @@ interface CompanionStores {
 
 // e5-small query vectors against the КР modules' passage vectors (ADR 0008); lexical without it.
 const QUERY_EMBEDDER = E5_QUERY_EMBEDDER;
+const ANDROID_WORD_CORRECTION =
+  Capacitor.getPlatform() === 'android' ? createAndroidWordCorrection() : undefined;
 
 const PACK_DATABASE_NAME = 'core.db';
 const MKB_DATABASE_NAME = 'mkb.db';
@@ -49,6 +53,7 @@ const AMBULATORY_DATABASE_NAME = 'ambulatory.db';
 const REGULATORY_DATABASE_NAME = 'regulatory.db';
 const REFERENCE_DATABASE_NAME = 'reference.db';
 const PACK_ASSET_PATH = `public/content/${PACK_DATABASE_NAME}`;
+const ANDROID_PACK_ASSET_PATH = 'minimed-search/core.db.gzip';
 const BUILT_IN_REGULATORY_MODULE_ID = 'minimed.regulatory.pediatrics.ru';
 // Must match the catalog id of the downloadable module built from the same source content
 // (minimed.reference.pediatrics.ru in catalog.preview.json) — otherwise this guard fails to skip the
@@ -174,7 +179,8 @@ export async function createNativeStore(
       : (await readPackReport()).outputChecksum;
   if (Capacitor.getPlatform() === 'android' && downloadUi) {
     const options = { expectedSha256: checksum };
-    if (!(await LocalMedDatabase.hasCorePack(options)).installed) {
+    const { installed, bundled } = await LocalMedDatabase.hasCorePack(options);
+    if (!installed && !bundled) {
       // The retained partial download is keyed by the transfer's identity: raw and gzip bytes of
       // the same core must never resume each other's file.
       const transfer = {
@@ -233,7 +239,7 @@ export async function createNativeStore(
 
 async function openNativeStore(checksum: string): Promise<CapacitorMedicalStore> {
   const store = new CapacitorMedicalStore({
-    assetPath: PACK_ASSET_PATH,
+    assetPath: Capacitor.getPlatform() === 'android' ? ANDROID_PACK_ASSET_PATH : PACK_ASSET_PATH,
     databaseName: PACK_DATABASE_NAME,
     expectedSha256: checksum,
   });
@@ -535,7 +541,10 @@ async function withInstalledModules(
     },
     ...builtInCompanionMounts(companions, installedModuleIds),
   ];
-  return new MultiMedicalStore([...builtInMounts, ...installedModules]);
+  return new MultiMedicalStore(
+    [...builtInMounts, ...installedModules],
+    Capacitor.getPlatform() === 'android' ? routeAndroidModuleSearch : undefined,
+  );
 }
 
 export function shouldOpenPackagedMedicationsInSearchWorker(): boolean {
@@ -734,6 +743,7 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
         platform,
         embedder: QUERY_EMBEDDER,
         drugCodes: comparisonDrugCodes,
+        ...(ANDROID_WORD_CORRECTION ? { wordCorrectionAccelerator: ANDROID_WORD_CORRECTION } : {}),
         // Search must reuse the native bridge and its installed packs, not open a second WASM core.
         searchExecution: 'direct-only',
         discoveryOnly: startWithBase,
@@ -796,6 +806,7 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
       platform,
       embedder: QUERY_EMBEDDER,
       drugCodes: comparisonDrugCodes,
+      ...(ANDROID_WORD_CORRECTION ? { wordCorrectionAccelerator: ANDROID_WORD_CORRECTION } : {}),
       // SQL already runs in the OPFS owner worker. A second search core would reopen its
       // exclusive pool and wait on the live owner's lock.
       discoveryOnly: startWithBase,

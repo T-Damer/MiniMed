@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { MultiMedicalStore } from '@localmed/storage';
 import { SqliteMedicalStore } from '@localmed/storage-sqlite';
 import { CORE_SLICE, CORE_SLICE_CORE_DB_PACK, CORE_SLICE_PACK } from '@localmed/test-fixtures';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createMedicalCore } from '../src/create-medical-core';
 import { createInMemoryMedicalCore } from '../src/in-memory';
@@ -40,6 +40,16 @@ describe('search-context', () => {
       .flatMap((group) => group.results)
       .find((result) => result.documentId === 'kr.rf.714_2.pneumonia.full');
     if (!fullHit) throw new Error('Expected a full-text pneumonia hit.');
+
+    const unrelatedChunk = vi.spyOn(coreStore, 'getChunk');
+    const unrelatedSection = vi.spyOn(coreStore, 'getSection');
+    const unrelatedVersion = vi.spyOn(coreStore, 'getDocumentByVersionId');
+    const live = await core.getSearchResultContext(fullHit, 2);
+    expect(live.value?.document.id).toBe(fullHit.documentId);
+    expect(live.value?.focusChunkId).toBe(fullHit.chunkId);
+    expect(unrelatedChunk).not.toHaveBeenCalled();
+    expect(unrelatedSection).not.toHaveBeenCalled();
+    expect(unrelatedVersion).not.toHaveBeenCalled();
 
     const summaryOnly = new MultiMedicalStore([
       {

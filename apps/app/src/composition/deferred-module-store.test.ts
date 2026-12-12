@@ -14,6 +14,8 @@ const METHODS = new Set([
   'getHealth',
   'close',
   'listAliases',
+  'listCoreIdentityNames',
+  'lookupCoreIdentities',
   'listDocumentIdentities',
   'listNavigationDocuments',
   'listDocuments',
@@ -29,6 +31,8 @@ function realStore() {
     getHealth: vi.fn(async () => HEALTH),
     close: vi.fn(async () => undefined),
     listAliases: vi.fn(async () => [{ id: 'a' }]),
+    listCoreIdentityNames: vi.fn(async (): Promise<readonly string[]> => []),
+    lookupCoreIdentities: vi.fn(async (_query: string) => []),
     listDocumentIdentities: vi.fn(async () => [{ id: 'd', versionId: 'v1' }]),
     listNavigationDocuments: vi.fn(async () => [{ id: 'd' }]),
     listDocuments: vi.fn(async () => [{ id: 'd', metadata: { big: true } }]),
@@ -109,6 +113,49 @@ describe('a large module mounted from kept facts', () => {
     });
     await store.listDocuments();
     expect(Object.keys(facts.saved.get('k')?.listings ?? {})).not.toContain('listDocuments');
+  });
+
+  it('remembers an empty name listing so later identity lookups leave the module closed', async () => {
+    const facts = factsStore();
+    const real = realStore();
+    const open = vi.fn(async () => real);
+    const store = createDeferredModuleStore({
+      key: 'k',
+      facts,
+      kept: undefined,
+      open,
+      methods: METHODS,
+    });
+    expect(await store.lookupCoreIdentities?.('БАР')).toEqual([]);
+    expect(real.listCoreIdentityNames).toHaveBeenCalledTimes(1);
+    expect(real.lookupCoreIdentities).not.toHaveBeenCalled();
+    await store.close();
+
+    const nextOpen = vi.fn(async () => real);
+    const next = createDeferredModuleStore({
+      key: 'k',
+      facts,
+      kept: facts.saved.get('k'),
+      open: nextOpen,
+      methods: METHODS,
+    });
+    expect(await next.lookupCoreIdentities?.('БАР')).toEqual([]);
+    expect(nextOpen).not.toHaveBeenCalled();
+  });
+
+  it('leaves matching to SQLite when the module has identity names', async () => {
+    const real = realStore();
+    const store = createDeferredModuleStore({
+      key: 'k',
+      facts: factsStore(),
+      kept: { health: HEALTH, listings: { listCoreIdentityNames: ['БАР'] } },
+      open: async () => real,
+      methods: METHODS,
+    });
+    expect(await store.lookupCoreIdentities?.('бар')).toEqual([]);
+    expect(real.listCoreIdentityNames).not.toHaveBeenCalled();
+    expect(real.lookupCoreIdentities).toHaveBeenCalledWith('бар');
+    await store.close();
   });
 
   it('opens a cold module for the reader only when it may hold the requested document', async () => {

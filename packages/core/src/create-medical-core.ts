@@ -24,6 +24,7 @@ import {
   type SearchResultGroup,
 } from '@localmed/contracts';
 import type { PreparedNameIndex } from '@localmed/core/prepared-name-index';
+import type { ChunkRecord } from '@localmed/domain';
 import {
   analyzeClinicalQuery,
   buildLookupQueryPlan,
@@ -87,11 +88,11 @@ import {
   withOverviewFirst,
 } from './medication-overview';
 import {
-  drugSpellingCorrection,
+  drugSpellingCorrectionAccelerated,
   nameVariantCandidates,
   responseNamesQuery,
-  spellingCorrection,
-  spellingCorrectionWithCost,
+  spellingCorrectionAccelerated,
+  type WordCorrectionAccelerator,
 } from './name-variant-fallback';
 import { QueryDocumentIndex } from './query-document-index';
 import {
@@ -123,6 +124,8 @@ export interface CreateMedicalCoreOptions {
   readonly nameVariants?: boolean;
   /** Roadmap item 19: misspelt words corrected after the name variants; on by default. */
   readonly spellingCorrection?: boolean;
+  /** Optional device accelerator; the browser kernel remains authoritative. */
+  readonly wordCorrectionAccelerator?: WordCorrectionAccelerator;
   /**
    * Roadmap items 5/14: a lookup that names nothing and reads like a description also gets the
    * recommendations the semantic model finds for it; on by default.
@@ -943,7 +946,7 @@ async function readIdentityHit(
       (section.sectionType === null || !filters.sectionTypes.includes(section.sectionType))
     )
       continue;
-    const chunk = (await store.getChunksBySection(section.id)).find(
+    const chunk = (await store.getChunksBySection(section.id, documentId)).find(
       (candidate) => candidate.originalText.trim().length > 0,
     );
     if (chunk) return { chunk, section, document, rank: 1 };
@@ -1551,21 +1554,26 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
   };
 
   const buildChunkContext = async (
-    chunkId: string,
+    chunk: ChunkRecord,
     radius: number,
+    documentId?: string,
   ): Promise<ChunkContext | null> => {
-    const chunk = await options.store.getChunk(chunkId);
-    if (!chunk) return null;
-    const [section, document] = await Promise.all([
-      options.store.getSection(chunk.sectionId),
-      options.store.getDocumentByVersionId(chunk.documentVersionId),
+    const current = documentId ? await options.store.getDocument(documentId) : null;
+    const document =
+      current?.version.id === chunk.documentVersionId
+        ? current
+        : await options.store.getDocumentByVersionId(chunk.documentVersionId);
+    if (!document) return null;
+    const [section, window, sectionChunks] = await Promise.all([
+      options.store.getSection(chunk.sectionId, document.id),
+      options.store.getChunkWindow(chunk.id, Math.max(0, Math.min(radius, 8)), document.id),
+      options.store.getChunksBySection(chunk.sectionId, document.id),
     ]);
-    if (!section || !document) return null;
-    const window = await options.store.getChunkWindow(chunkId, Math.max(0, Math.min(radius, 8)));
+    if (!section) return null;
     return {
       document: toDocumentSummary(document),
-      section: toMedicalSection(section, await options.store.getChunksBySection(section.id)),
-      focusChunkId: chunkId,
+      section: toMedicalSection(section, sectionChunks),
+      focusChunkId: chunk.id,
       chunks: window.map((item) => ({
         id: item.id,
         sectionId: item.sectionId,
@@ -1685,19 +1693,28 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         searches: readonly {
           readonly branch: (typeof plan.branches)[number];
           readonly filters: SearchFilters;
+          readonly preferredDocumentIds?: readonly string[];
         }[],
       ) =>
         Promise.all(
-          searches.map(async ({ branch, filters }) => {
+          searches.map(async ({ branch, filters, preferredDocumentIds }) => {
             const branchStartedAt = performance.now();
-            const hits = await options.store.search({
+            const branchRequest = {
               ftsQuery: branch.ftsQuery,
               terms: branch.terms,
               filters,
               limit: perBranchLimit,
               diversifyDocuments: parsed.data.analysisMode === 'lookup',
               compactDocumentMetadata: true,
-            });
+            };
+            const preferred = preferredDocumentIds?.length
+              ? await options.store.search({
+                  ...branchRequest,
+                  filters: { ...filters, documentIds: [...preferredDocumentIds] },
+                })
+              : [];
+            const hits =
+              preferred.length > 0 ? preferred : await options.store.search(branchRequest);
             return {
               branch,
               hits,
@@ -1713,6 +1730,13 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
           }),
         );
       const spelling = 'medicationSpelling' in plan ? plan.medicationSpelling : undefined;
+      // Spelling branches for a bare name look for named alternatives. The typed search still
+      // checks every source, and a confirmed rewrite gets the usual full-text search.
+      const spellingDocumentIds = new Set(
+        ('medicationSpellingNames' in plan ? (plan.medicationSpellingNames ?? []) : [])
+          .flatMap((name) => [...documentIndex.exactIdentityIds(name)])
+          .slice(0, 40),
+      );
       const baseBranches = spelling ? spelling.withoutSpelling.branches : plan.branches;
       const [baseSearches, terminologyBranchSearches] = await Promise.all([
         runBranchSearches(baseBranches.map((branch) => ({ branch, filters: parsed.data.filters }))),
@@ -1728,12 +1752,22 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         ) {
           // The typed word exists in the searched source text, so it is not a misspelling here.
           plan = spelling.withoutSpelling;
+          spellingDocumentIds.clear();
         } else {
           const baseIds = new Set(baseBranches.map((branch) => branch.id));
+          const alternatives = plan.branches.filter((branch) => !baseIds.has(branch.id));
+          const filters = parsed.data.filters;
+          const scopedIds = [...spellingDocumentIds].filter(
+            (id) => !filters.documentIds?.length || filters.documentIds.includes(id),
+          );
           spellingSearches = await runBranchSearches(
-            plan.branches
-              .filter((branch) => !baseIds.has(branch.id))
-              .map((branch) => ({ branch, filters: parsed.data.filters })),
+            alternatives.map((branch) => ({
+              branch,
+              filters,
+              ...(lexicalOnly && /^[\p{L}]+$/u.test(request.query)
+                ? { preferredDocumentIds: scopedIds }
+                : {}),
+            })),
           );
         }
       }
@@ -1774,12 +1808,6 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         ...exactTitleDocumentIds,
         ...exactSecondaryIdentityDocumentIds,
       ]);
-      // Spelling alternatives are navigation candidates, never exact matches or medication facts.
-      const spellingDocumentIds = new Set(
-        ('medicationSpellingNames' in plan ? (plan.medicationSpellingNames ?? []) : [])
-          .flatMap((name) => [...documentIndex.exactIdentityIds(name)])
-          .slice(0, 40),
-      );
       // Keep exact names and every declared meaning through the chunk cutoff for document ranking.
       const lexicalResults = fuseBranchHits(
         branchHits,
@@ -2302,7 +2330,6 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
     request: SearchRequest,
     index: Pick<PreparedNameIndex, 'quickNameIds'>,
     vocabulary: NameVocabulary | undefined,
-    prepared = false,
   ): Promise<Result<SearchResponse, LocalMedError> | undefined> => {
     if (
       !vocabulary ||
@@ -2311,7 +2338,11 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       index.quickNameIds(request.query).size
     )
       return undefined;
-    const proposed = spellingCorrectionWithCost(request.query, vocabulary);
+    const proposed = await spellingCorrectionAccelerated(
+      request.query,
+      vocabulary,
+      options.wordCorrectionAccelerator,
+    );
     if (!proposed) return undefined;
     const { correction } = proposed;
     const ids = [...index.quickNameIds(correction.correctedQuery)].filter(
@@ -2325,7 +2356,7 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         query: correction.correctedQuery,
         filters: { ...request.filters, documentIds: ids },
       },
-      prepared ? ids : undefined,
+      ids,
     );
     if (!result.ok || !result.value.groups.length) return undefined;
     return ok({
@@ -2345,7 +2376,11 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       // Named only by a close word («Внеплания» for «пневмания», «АМОКСИЦИЛЛИН» for
       // «амоксицилин»): a correction whose own search names the corrected words exactly wins.
       if (!responseNamesQuery(primary, request.query, index, 'exact')) {
-        const costed = spellingCorrectionWithCost(request.query, await spellingVocabulary(index));
+        const costed = await spellingCorrectionAccelerated(
+          request.query,
+          await spellingVocabulary(index),
+          options.wordCorrectionAccelerator,
+        );
         // A close name already answers; only a confident correction (one edit) may replace it.
         const correction = costed && !costed.stretched ? costed.correction : null;
         if (correction) {
@@ -2362,10 +2397,11 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         }
       }
       // A drug found for a misspelt name: the box shows the same correction as any other word.
-      const spelled = drugSpellingCorrection(
+      const spelled = await drugSpellingCorrectionAccelerated(
         primary,
         request.query,
-        await spellingVocabulary(index),
+        () => spellingVocabulary(index),
+        options.wordCorrectionAccelerator,
       );
       if (!spelled) return ok(primary);
       const corrected = await runSearch({ ...request, query: spelled.correctedQuery });
@@ -2391,7 +2427,11 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
     // A misspelt word (roadmap item 19): the corrected query replaces the result only when it
     // names what was corrected to, or found something where the typed query found nothing.
     if (options.spellingCorrection === false) return ok(primary);
-    const costed = spellingCorrectionWithCost(request.query, await spellingVocabulary(index));
+    const costed = await spellingCorrectionAccelerated(
+      request.query,
+      await spellingVocabulary(index),
+      options.wordCorrectionAccelerator,
+    );
     if (!costed) return ok(primary);
     const { correction, stretched } = costed;
     // Two edits from a name do not replace a hit the typed words already found («мекибил» finds
@@ -2705,7 +2745,7 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       ) {
         const prepared = options.discoveryOnly ? await preparedNames() : undefined;
         if (prepared) {
-          const early = await quickSpellingSearch(parsed.data, prepared, prepared.vocabulary, true);
+          const early = await quickSpellingSearch(parsed.data, prepared, prepared.vocabulary);
           if (early) return early;
         } else if (queryDocumentIndex) {
           const early = await quickSpellingSearch(
@@ -2869,7 +2909,8 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       try {
         const ready = await ensureInitialized();
         if (!ready.ok) return err(ready.error);
-        const context = await buildChunkContext(chunkId, radius);
+        const chunk = await options.store.getChunk(chunkId);
+        const context = chunk ? await buildChunkContext(chunk, radius) : null;
         if (!context) {
           return err(localMedError('CONTENT_NOT_FOUND', `Chunk not found: ${chunkId}`));
         }
@@ -2890,7 +2931,7 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
           options.store,
           result,
           radius,
-          async (chunkId, resolvedRadius) => buildChunkContext(chunkId, resolvedRadius),
+          buildChunkContext,
         );
         if (!context) {
           return err(

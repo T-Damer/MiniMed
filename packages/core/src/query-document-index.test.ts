@@ -292,7 +292,10 @@ describe('exact identity retention through MedicalCore', () => {
       const result = group?.results[0];
       expect(result?.chunkId).toBe('definition.0');
       expect(result?.anchor).toBe('definition-anchor-0');
-      expect(sections.mock.calls).toEqual([['outline'], ['definition']]);
+      expect(sections.mock.calls).toEqual([
+        ['outline', 'identity'],
+        ['definition', 'identity'],
+      ]);
       expect(wholeDocument).not.toHaveBeenCalled();
       if (!result) throw new Error('Missing retained source result');
       const context = await core.getSearchResultContext(result);
@@ -339,7 +342,10 @@ describe('exact identity retention through MedicalCore', () => {
     expect(response.ok).toBe(true);
     if (!response.ok) throw response.error;
     expect(response.value.groups[0]?.results[0]?.chunkId).toBe('treatment.0');
-    expect(sections.mock.calls).toEqual([['empty-treatment'], ['treatment']]);
+    expect(sections.mock.calls).toEqual([
+      ['empty-treatment', 'identity'],
+      ['treatment', 'identity'],
+    ]);
   });
 
   it.each<SearchFilters>([

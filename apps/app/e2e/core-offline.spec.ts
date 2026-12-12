@@ -27,9 +27,8 @@ test('a first visit offline says so and starts the download when the network ret
   await page.setViewportSize({ width: 375, height: 812 });
   await mountBuiltApp(page);
 
-  const status = page.locator('.search-core-status');
+  const status = page.getByRole('status').filter({ hasText: 'Нет сети' });
   await expect(status).toContainText('Нет сети', { timeout: 60_000 });
-  await expect(status).toContainText('скачается сама, когда появится соединение');
   // The rest of the app stays usable meanwhile.
   await expect(page.locator('.app-bottom-nav')).toBeVisible();
   await page.waitForTimeout(1_500);

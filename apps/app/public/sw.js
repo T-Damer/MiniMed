@@ -183,12 +183,18 @@ async function serveFromShell(url, request) {
 }
 
 async function serveRuntime(event, url, request) {
-  const cache = await caches.open(RUNTIME_CACHE);
+  // Briefs and the codebook change at stable URLs. Keep them with the build that
+  // read them. Algorithm filenames are content hashes and survive a shell update.
+  const clinical = url.startsWith(absolute('content/'));
+  const cache = await caches.open(
+    clinical && !url.endsWith('.webp') ? shellCacheName : RUNTIME_CACHE,
+  );
   const cached = await cache.match(url);
   if (cached) return cached;
   const response = await fetch(request);
   const length = Number(response.headers.get('content-length') ?? 0);
-  if (response.ok && response.status === 200 && length <= RUNTIME_MAX_BYTES) {
+  const htmlFallback = clinical && response.headers.get('content-type')?.includes('text/html');
+  if (!htmlFallback && response.status === 200 && length <= RUNTIME_MAX_BYTES) {
     event.waitUntil(cache.put(url, response.clone()));
   }
   return response;

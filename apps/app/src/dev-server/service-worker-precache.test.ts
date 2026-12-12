@@ -306,6 +306,9 @@ describe('writing a build output', () => {
     writeFileSync(join(outDir, 'assets/main-A1.js'), 'export {}');
     writeFileSync(join(outDir, 'content/core.db'), 'x'.repeat(100));
     writeFileSync(join(outDir, 'content/core-report.json'), '{}');
+    mkdirSync(join(outDir, 'content/kr-briefings'));
+    writeFileSync(join(outDir, 'content/kr-briefings/451_3.json'), '{}');
+    writeFileSync(join(outDir, 'content/drug-codebook.json.gz'), 'gzip');
     mkdirSync(join(outDir, 'content/modules'));
     writeFileSync(join(outDir, 'content/modules/a.db'), 'y');
     writeFileSync(join(outDir, 'sw.js'), `const BUILD = ${SERVICE_WORKER_BUILD_PLACEHOLDER};\n`);
@@ -313,6 +316,10 @@ describe('writing a build output', () => {
     const build = writeServiceWorkerBuild(outDir, '0.6.60');
 
     expect(build.precache).toEqual(['assets/main-A1.js', 'content/core-report.json', 'index.html']);
+    expect(build.optional).toEqual([
+      'content/drug-codebook.json.gz',
+      'content/kr-briefings/451_3.json',
+    ]);
     const manifest = JSON.parse(readFileSync(join(outDir, BUILD_MANIFEST_FILE), 'utf8'));
     expect(manifest).toEqual(build);
     expect(readFileSync(join(outDir, 'sw.js'), 'utf8')).toBe(

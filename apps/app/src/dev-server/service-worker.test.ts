@@ -328,6 +328,30 @@ describe('service worker requests while offline', () => {
     );
   });
 
+  it('keeps opened clinical files offline and refreshes mutable text with its build', async () => {
+    const brief = 'content/kr-briefings/451_3.json';
+    const image = `content/kr-algorithms/${'a'.repeat(64)}.webp`;
+    const optional = [brief, image, 'content/drug-codebook.json.gz'];
+    const first = await installed(createBuild('a1', { optional }));
+    for (const path of optional) {
+      const result = await first.fetch({ url: url(path) });
+      await Promise.all(result.pending);
+      expect(await result.response?.text()).toBe(path);
+    }
+    first.network.offline = true;
+    for (const path of optional) {
+      expect(await (await first.fetch({ url: url(path) })).response?.text()).toBe(path);
+    }
+    const nextBuild = createBuild('b2', { optional });
+    const next = createWorker(nextBuild, first.caches);
+    publish(next.network, nextBuild, '-updated');
+    await next.install();
+    await next.activate();
+    expect(await (await next.fetch({ url: url(brief) })).response?.text()).toBe(`${brief}-updated`);
+    next.network.offline = true;
+    expect(await (await next.fetch({ url: url(image) })).response?.text()).toBe(image);
+  });
+
   it('does not keep an optional file larger than the runtime limit', async () => {
     const worker = await installed();
     const address = url('assets/ort-wasm-X.wasm');

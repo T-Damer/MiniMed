@@ -104,11 +104,16 @@ export interface MedicalStore {
   getDocument(id: string, projection?: 'medication-catalog'): Promise<DocumentRecord | null>;
   getDocumentByVersionId(versionId: string): Promise<DocumentRecord | null>;
   getSectionsByDocument(documentId: string): Promise<readonly SectionRecord[]>;
-  getSection(id: string): Promise<SectionRecord | null>;
+  /** Pass the owning document when known so a composite store can read only that pack. */
+  getSection(id: string, documentId?: string): Promise<SectionRecord | null>;
   getChunksByDocument(documentId: string): Promise<readonly ChunkRecord[]>;
-  getChunksBySection(sectionId: string): Promise<readonly ChunkRecord[]>;
-  getChunk(id: string): Promise<ChunkRecord | null>;
-  getChunkWindow(chunkId: string, radius: number): Promise<readonly ChunkRecord[]>;
+  getChunksBySection(sectionId: string, documentId?: string): Promise<readonly ChunkRecord[]>;
+  getChunk(id: string, documentId?: string): Promise<ChunkRecord | null>;
+  getChunkWindow(
+    chunkId: string,
+    radius: number,
+    documentId?: string,
+  ): Promise<readonly ChunkRecord[]>;
   listAliases(): Promise<readonly AliasRecord[]>;
   lookupAliasTerms?(spellings: readonly string[]): Promise<readonly string[]>;
   listEmbeddingProfiles(): Promise<readonly EmbeddingProfile[]>;

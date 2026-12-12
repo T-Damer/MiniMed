@@ -27,6 +27,7 @@
     "cap:add:ios": "cap add ios",
     "cap:open:android": "cap open android",
     "cap:open:ios": "cap open ios",
+    "cap:sync:compact": "cap sync android",
     "cap:sync:android": "cap sync android && bun ../../scripts/fetch-query-model.ts --stage android",
     "cap:sync:ios": "cap sync ios"
   },

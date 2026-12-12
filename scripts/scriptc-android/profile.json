@@ -1,0 +1,27 @@
+{
+  "profile_format": 2,
+  "name": "minimed_spelling",
+  "entry": "kernel.ts",
+  "emission": "llvm",
+  "optimization": "speed",
+  "abi": {
+    "prefix": "minimed_spelling_",
+    "init_symbol": "minimed_spelling_init",
+    "sink_register_symbol": "minimed_spelling_sink"
+  },
+  "callbacks": [],
+  "exports": [
+    {
+      "export": "setupVocabulary",
+      "symbol": "minimed_spelling_setup",
+      "params": ["cstring"],
+      "returns": "f64"
+    },
+    {
+      "export": "correctJson",
+      "symbol": "minimed_spelling_correct",
+      "params": ["cstring"],
+      "returns": "cstring"
+    }
+  ]
+}

@@ -1,7 +1,11 @@
-import { buildNameVocabulary } from '@localmed/search-lexical';
-import { describe, expect, it } from 'vitest';
-
-import { spellingCorrection, spellingCorrectionWithCost } from './name-variant-fallback';
+import {
+  spellingCorrection,
+  spellingCorrectionAccelerated,
+  spellingCorrectionWithCost,
+  type WordCorrectionAccelerator,
+} from '@localmed/core/name-variant-fallback';
+import { buildNameVocabulary, correctWord } from '@localmed/search-lexical';
+import { describe, expect, it, vi } from 'vitest';
 
 const vocabulary = buildNameVocabulary(['деструкция стекловидного тела', 'ибупрофен', 'метформин']);
 
@@ -30,5 +34,38 @@ describe('spellingCorrectionWithCost (roadmap item 24)', () => {
   it('trusts a correction of one full edit or two cheap slips', () => {
     expect(spellingCorrectionWithCost('мтеформин', names)?.stretched).toBe(false);
     expect(spellingCorrectionWithCost('дипрессея', names)?.stretched).toBe(false);
+  });
+});
+
+describe('optional word correction accelerator', () => {
+  it('batches only eligible misspellings and preserves punctuation and costs', async () => {
+    const names = buildNameVocabulary(['депрессия', 'метформин', 'ибупрофен']);
+    const correctWords = vi.fn<WordCorrectionAccelerator['correctWords']>(async (vocab, words) =>
+      words.map((word) => correctWord(word, vocab)),
+    );
+    const query = 'Мтеформин, дшпресшия: инструкция, B12, ibuprofen, ибупрофен';
+    const fallback = spellingCorrectionWithCost(query, names);
+    expect(await spellingCorrectionAccelerated(query, names, { correctWords })).toEqual(fallback);
+    expect(correctWords).toHaveBeenCalledWith(names, ['мтеформин', 'дшпресшия', 'ibuprofen']);
+  });
+
+  it('does not call the accelerator for a known prefix', async () => {
+    const correctWords = vi.fn<WordCorrectionAccelerator['correctWords']>();
+    expect(
+      await spellingCorrectionAccelerated('метфор, инструкция, b12', vocabulary, { correctWords }),
+    ).toBeNull();
+    expect(correctWords).not.toHaveBeenCalled();
+  });
+
+  it('uses TypeScript if the accelerator is unavailable or returns a partial batch', async () => {
+    const query = 'мтеформин инструкция';
+    const expected = spellingCorrectionWithCost(query, vocabulary);
+    for (const result of [undefined, []]) {
+      expect(
+        await spellingCorrectionAccelerated(query, vocabulary, {
+          correctWords: async () => result,
+        }),
+      ).toEqual(expected);
+    }
   });
 });

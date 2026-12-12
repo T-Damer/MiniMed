@@ -1,0 +1,19 @@
+// This file is appended to the import-free production word-typo-kernel.ts.
+let sharedVocabulary: NameVocabulary = { words: [], weights: new Uint32Array(0) };
+
+export function setupVocabulary(tsv: string): number {
+  const lines = tsv.split('\n');
+  const words: string[] = [];
+  const weights = new Uint32Array(lines.length);
+  for (let i = 0; i < lines.length; i += 1) {
+    const parts = (lines[i] ?? '').split('\t');
+    if (i < lines.length - 1) words.push(parts[0] ?? '');
+    weights[i] = Number(parts[1]);
+  }
+  sharedVocabulary = { words, weights };
+  return words.length;
+}
+
+export function correctJson(query: string): string {
+  return JSON.stringify(correctWord(query, sharedVocabulary));
+}

@@ -169,6 +169,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LocalMedTranscriberPlugin.class);
         registerPlugin(LocalMedRecordingActivityPlugin.class);
         registerPlugin(LocalMedPerfPlugin.class);
+        registerPlugin(LocalMedSpellingPlugin.class);
         registerPlugin(LocalMedHealthTelemetryPlugin.class);
         registerPlugin(LocalMedSignumWidgetPlugin.class);
         super.onCreate(savedInstanceState);

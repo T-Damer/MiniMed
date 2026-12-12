@@ -11,11 +11,14 @@ import {
   isLookupMetaToken,
   levenshteinDistance,
   MEDICATION_SPELLING_LABEL,
+  maxTypoCost,
   type NameVocabulary,
   nameQueryVariants,
   normalizeSurfaceText,
   searchSubjectText,
   swapKeyboardLayout,
+  vocabularyHasPrefix,
+  type WordCorrection,
 } from '@localmed/search-lexical';
 
 import type { QueryDocumentIndex } from './query-document-index';
@@ -148,23 +151,54 @@ export function spellingCorrectionWithCost(
   vocabulary: NameVocabulary,
 ): CostedSpellingCorrection | null {
   const normalized = normalizeSurfaceText(query);
-  const corrections: QueryWordCorrection[] = [];
-  let largestCost = 0;
-  let corrected = '';
-  let cursor = 0;
+  const candidates = spellingCandidates(normalized, vocabulary);
+  return assembleCorrection(
+    normalized,
+    candidates,
+    candidates.map(({ word }) => correctWord(word, vocabulary)),
+  );
+}
+
+/** Optional platform port: undefined means use the same TypeScript kernel. */
+export interface WordCorrectionAccelerator {
+  correctWords(
+    vocabulary: NameVocabulary,
+    words: readonly string[],
+  ): Promise<readonly (WordCorrection | null)[] | undefined>;
+}
+
+interface SpellingCandidate {
+  readonly word: string;
+  readonly index: number;
+}
+
+function spellingCandidates(normalized: string, vocabulary: NameVocabulary): SpellingCandidate[] {
+  const candidates: SpellingCandidate[] = [];
   for (const match of normalized.matchAll(LETTER_WORD)) {
     const word = match[0];
     const before = normalized[match.index - 1];
     const after = normalized[match.index + word.length];
-    // «b12», «4-5» and similar tokens are codes and numbers, not names.
+    // Codes, short Latin terms, qualifiers and already known prefixes never need the kernel.
     if (/[0-9]/u.test(`${before ?? ''}${after ?? ''}`)) continue;
-    // A short Latin word is a term, a code or a stray word of pasted code («alert», «script»), not a
-    // slip of a name: one edit away from a rare Latin name («Apert») it would find nonsense.
-    if (SHORT_LATIN_WORD.test(word)) continue;
-    // «инструкция», «официальная» name the kind of answer wanted; an ordinary word, not a slip
-    // («инструкция» is two edits from «деструкция»).
-    if (isLookupMetaToken(word)) continue;
-    const found = correctWord(word, vocabulary);
+    if (SHORT_LATIN_WORD.test(word) || isLookupMetaToken(word)) continue;
+    if (maxTypoCost(word.length) === 0 || vocabularyHasPrefix(vocabulary, word)) continue;
+    candidates.push({ word, index: match.index });
+  }
+  return candidates;
+}
+
+function assembleCorrection(
+  normalized: string,
+  candidates: readonly SpellingCandidate[],
+  results: readonly (WordCorrection | null)[],
+): CostedSpellingCorrection | null {
+  const corrections: QueryWordCorrection[] = [];
+  let largestCost = 0;
+  let corrected = '';
+  let cursor = 0;
+  for (const [i, match] of candidates.entries()) {
+    const { word } = match;
+    const found = results[i];
     if (!found) continue;
     corrected += normalized.slice(cursor, match.index) + found.corrected;
     cursor = match.index + word.length;
@@ -182,6 +216,29 @@ export function spellingCorrectionWithCost(
   };
 }
 
+/** Only the expensive word walk crosses the optional native boundary. */
+export async function spellingCorrectionAccelerated(
+  query: string,
+  vocabulary: NameVocabulary,
+  accelerator: WordCorrectionAccelerator | undefined,
+): Promise<CostedSpellingCorrection | null> {
+  if (!accelerator) return spellingCorrectionWithCost(query, vocabulary);
+  const normalized = normalizeSurfaceText(query);
+  const candidates = spellingCandidates(normalized, vocabulary);
+  if (!candidates.length) return null;
+  const results = await accelerator.correctWords(
+    vocabulary,
+    candidates.map(({ word }) => word),
+  );
+  return assembleCorrection(
+    normalized,
+    candidates,
+    results?.length === candidates.length
+      ? results
+      : candidates.map(({ word }) => correctWord(word, vocabulary)),
+  );
+}
+
 /**
  * The correction to show when the typed query found drugs only through the medication spelling
  * branch («обакавир» → «Абакавир»): the spelling correction of the query, when each corrected word
@@ -193,15 +250,38 @@ export function drugSpellingCorrection(
   query: string,
   vocabulary: NameVocabulary,
 ): QueryCorrection | null {
+  const spelledNames = medicationSpelledNames(response);
+  if (spelledNames.length === 0) return null;
+  const correction = spellingCorrection(query, vocabulary);
+  if (!correction) return null;
+  return matchesSpelledNames(correction, spelledNames);
+}
+
+export async function drugSpellingCorrectionAccelerated(
+  response: SearchResponse,
+  query: string,
+  loadVocabulary: () => Promise<NameVocabulary>,
+  accelerator: WordCorrectionAccelerator | undefined,
+): Promise<QueryCorrection | null> {
+  const spelledNames = medicationSpelledNames(response);
+  if (!spelledNames.length) return null;
+  const result = await spellingCorrectionAccelerated(query, await loadVocabulary(), accelerator);
+  return result ? matchesSpelledNames(result.correction, spelledNames) : null;
+}
+
+function medicationSpelledNames(response: SearchResponse): string[] {
   const prefix = `${MEDICATION_SPELLING_LABEL}: `;
-  const spelledNames = response.groups
+  return response.groups
     .slice(0, CHECKED_GROUPS)
     .flatMap((group) => group.results.flatMap((result) => result.matchedBranches))
     .filter((branch) => branch.startsWith(prefix))
     .flatMap((branch) => normalizeSurfaceText(branch.slice(prefix.length)).split(/[^0-9a-zа-я]+/u));
-  if (spelledNames.length === 0) return null;
-  const correction = spellingCorrection(query, vocabulary);
-  if (!correction) return null;
+}
+
+function matchesSpelledNames(
+  correction: QueryCorrection,
+  spelledNames: readonly string[],
+): QueryCorrection | null {
   return correction.corrections.every((item) =>
     spelledNames.some((name) => name.startsWith(item.corrected)),
   )

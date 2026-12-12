@@ -10,7 +10,7 @@ import { RELEASE_VERSION } from '../../../../release';
  * Saved results (`search-result-cache.ts`) are keyed by it, so a copy made before an install, a
  * removal, a core update or a change of the semantic model is never shown again.
  *
- * `app:<build>|core:<version>|modules:<count>.<digest>|semantic:<on|off>`
+ * `app:<build>|search:<revision>|core:<version>|modules:<count>.<digest>|semantic:<on|off>`
  *
  * - The module part is read from the installed-module registry when a core is built, and published
  *   with that core ({@link publishCoreDataVersion}): a registry that changed but whose core has not
@@ -121,5 +121,5 @@ function semanticModelInstalled(): Promise<boolean> {
 export async function searchDataVersion(): Promise<string> {
   const installed = coreDataVersion ?? readInstalledDataVersion();
   const semantic = (await semanticModelInstalled()) ? 'on' : 'off';
-  return `app:${RELEASE_VERSION}|${installed}|semantic:${semantic}`;
+  return `app:${RELEASE_VERSION}|search:2|${installed}|semantic:${semantic}`;
 }

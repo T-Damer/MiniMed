@@ -9,7 +9,9 @@
     "./form-fill": "./src/form-fill/index.ts",
     "./mappers": "./src/mappers.ts",
     "./query-document-index": "./src/query-document-index.ts",
-    "./prepared-name-index": "./src/prepared-name-index.ts"
+    "./prepared-name-index": "./src/prepared-name-index.ts",
+    "./name-variant-fallback": "./src/name-variant-fallback.ts",
+    "./document-siblings": "./src/document-siblings.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

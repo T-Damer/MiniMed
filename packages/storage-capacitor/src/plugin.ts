@@ -63,9 +63,11 @@ export interface NativeVectorSearchResult {
 }
 
 export interface NativeCoreDownloadPlugin {
-  hasCorePack(options: {
-    readonly expectedSha256: string;
-  }): Promise<{ readonly installed: boolean; readonly databasePath?: string }>;
+  hasCorePack(options: { readonly expectedSha256: string }): Promise<{
+    readonly installed: boolean;
+    readonly bundled?: boolean;
+    readonly databasePath?: string;
+  }>;
   prepareNativeDownload(options: {
     readonly id: string;
   }): Promise<{ readonly destination: string; readonly filePath: string }>;
@@ -101,6 +103,11 @@ export interface LocalMedDatabasePlugin {
   openModuleFile?(options: OpenModuleFileOptions): Promise<NativeDatabaseHealth>;
   hasModuleFile?(options: OpenModuleFileOptions): Promise<{ readonly installed: boolean }>;
   deleteModuleFile?(options: { readonly databaseName: string }): Promise<void>;
+  openModuleSearchRouter?(): Promise<{ readonly covered: readonly string[] }>;
+  routeModuleSearch?(options: {
+    readonly match: string;
+    readonly fragmentMatch: string;
+  }): Promise<{ readonly matches: readonly string[] }>;
   query(options: NativeQueryOptions): Promise<NativeQueryResult>;
   searchVectors(options: NativeVectorSearchOptions): Promise<NativeVectorSearchResult>;
   close(options?: { readonly databaseName?: string }): Promise<void>;

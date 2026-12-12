@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build, verify, sign, and publish the MiniMed Android prerelease locally (saves GitHub Actions quota).
 # Usage:
-#   bun run release:android:local [--skip-tests] [--dry-run] [--keep-output]
+#   bun run release:android:local [--skip-tests] [--dry-run] [--keep-output] [--full]
 # Requires android-release.local.env (see android-release.local.env.example) and an authenticated `gh` CLI.
 
 set -euo pipefail
@@ -13,14 +13,16 @@ PRERELEASE_CERT_SHA256="7749bab3dbe763d9a3c2092ded6e2700f48c3dd86dc9ba780394c1d3
 SKIP_TESTS=0
 DRY_RUN=0
 KEEP_OUTPUT=0
+COMPACT=true
 
 for arg in "$@"; do
   case "$arg" in
+    --full) COMPACT=false ;;
     --skip-tests) SKIP_TESTS=1 ;;
     --dry-run) DRY_RUN=1 ;;
     --keep-output) KEEP_OUTPUT=1 ;;
     -h|--help)
-      echo "Usage: $0 [--skip-tests] [--dry-run] [--keep-output]"
+      echo "Usage: $0 [--skip-tests] [--dry-run] [--keep-output] [--full]"
       exit 0
       ;;
     *)
@@ -37,9 +39,13 @@ if [ -f "$ENV_FILE" ]; then
 fi
 
 TEMP_KEYSTORE=""
+SEARCH_ASSETS=""
 cleanup() {
   if [ -n "$TEMP_KEYSTORE" ] && [ -f "$TEMP_KEYSTORE" ]; then
     rm -f "$TEMP_KEYSTORE"
+  fi
+  if [ -n "$SEARCH_ASSETS" ]; then
+    rm -rf "$SEARCH_ASSETS"
   fi
   if [ "$KEEP_OUTPUT" -eq 0 ] && [ "$DRY_RUN" -eq 0 ] && [ -d "$ROOT/release-output" ]; then
     rm -rf "$ROOT/release-output"
@@ -113,14 +119,23 @@ if [ "$SKIP_TESTS" -eq 0 ]; then
   env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run test
 fi
 
+SEARCH_ASSETS="$(mktemp -d "${TMPDIR:-/tmp}/minimed-search-assets.XXXXXX")"
+env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" python3 scripts/stage-android-search-assets.py \
+  output/module-search-routing.db "$SEARCH_ASSETS"
 env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" python3 scripts/check-kr-brief-coverage.py --require-selection
 env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run build:app
-env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run native:sync:android
+if [ "$COMPACT" = true ]; then
+  env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run --cwd apps/app cap:sync:compact
+else
+  env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" bun run native:sync:android
+fi
 
 echo "==> Assembling signed APK..."
 (
   cd "$ROOT/apps/app/android"
   ./gradlew --no-daemon assembleRelease \
+    -PminimedCompactAssets="$COMPACT" \
+    -PminimedSearchAssetsDir="$SEARCH_ASSETS" \
     -Porg.gradle.java.installations.paths="${JAVA_HOME}"
 )
 
@@ -153,14 +168,24 @@ unzip_apk() {
 }
 
 unzip_apk -l "$apk" > release-output/APK-CONTENTS.txt
-bun scripts/fetch-query-model.ts --check-apk "$apk"
+if [ "$COMPACT" = true ]; then
+  python3 scripts/check-compact-apk.py "$apk"
+else
+  bun scripts/fetch-query-model.ts --check-apk "$apk"
+fi
 python3 scripts/check-apk-name-index.py "$apk"
 
 embedded_path="$(awk '$(NF) ~ /(^|\/)core\.db$/ { print $NF; exit }' release-output/APK-CONTENTS.txt)"
 if [ -n "$embedded_path" ]; then
-  echo "APK must download core.db at first launch (found embedded $embedded_path)." >&2
+  echo "APK must ship the compressed core only (found raw $embedded_path)." >&2
   exit 1
 fi
+for asset in core.db.gzip module-search-routing.db.gzip module-search-routing.db.sha256; do
+  if ! grep -q " assets/minimed-search/${asset}$" release-output/APK-CONTENTS.txt; then
+    echo "APK is missing an offline search asset: $asset" >&2
+    exit 1
+  fi
+done
 
 "$BUILD_TOOLS_DIR/aapt" dump badging "$apk" > release-output/APK-BADGING.txt
 if grep -qx 'application-debuggable' release-output/APK-BADGING.txt; then
@@ -181,6 +206,7 @@ RELEASE_TAG="$RELEASE_TAG" \
 CORE_DATABASE_NAME="$CORE_DATABASE_NAME" \
 GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
 SOURCE_SHA="$SOURCE_SHA" \
+SEARCH_ASSETS="$SEARCH_ASSETS" \
 APK_FILE="$apk" \
 python3 - <<'PY'
 import hashlib, json, os, sqlite3
@@ -218,6 +244,10 @@ import gzip
 from zipfile import ZipFile
 content = Path('apps/app/public/content')
 with ZipFile(apk) as archive:
+    staged_search = Path(os.environ['SEARCH_ASSETS']) / 'minimed-search'
+    for asset in ('core.db.gzip', 'module-search-routing.db.gzip', 'module-search-routing.db.sha256'):
+        with (staged_search / asset).open('rb') as expected, archive.open(f'assets/minimed-search/{asset}') as actual:
+            assert hashlib.file_digest(actual, 'sha256').digest() == hashlib.file_digest(expected, 'sha256').digest(), asset
     for name in ('kr-briefings', 'drug-codebook'):
         filename = f'{name}.json.gz'
         expected = (content / filename).read_bytes()

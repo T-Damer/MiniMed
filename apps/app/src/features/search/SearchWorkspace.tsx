@@ -116,7 +116,10 @@ import {
 import { DrugClassCard } from '@/features/search/DrugClassCard';
 import { DrugClassSafetyCard } from '@/features/search/DrugClassSafetyCard';
 import { DrugSituationCard } from '@/features/search/DrugSituationCard';
-import { readDiscoveryClinicalTitles } from '@/features/search/discovery-clinical-titles';
+import {
+  clinicalSectionTarget,
+  readDiscoveryClinicalTitles,
+} from '@/features/search/discovery-clinical-titles';
 import { parseDrugClassSafetyQuery } from '@/features/search/drug-class-safety-query';
 import { parseDrugSituationQuery } from '@/features/search/drug-situation-query';
 import { icdParentCode, searchTitleForDocument } from '@/features/search/icd-result-title';
@@ -2031,7 +2034,8 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       };
       const scope = props.scope;
       if (
-        startedWithDiscovery &&
+        (startedWithDiscovery || (!aspect && !Object.keys(props.filters ?? {}).length)) &&
+        !everywhere &&
         (scope === 'all' || scope === 'guidelines' || scope === 'diagnosis') &&
         !specialty
       ) {
@@ -2095,46 +2099,79 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       };
       if (quickShown) setRefinePending(true);
 
-      const preferred =
-        !refreshOfShown &&
-        !quickShown &&
+      const catalog = loadedModuleCatalog() ?? (aspect ? await loadModuleCatalog() : undefined);
+      if (!isCurrent()) return;
+      const target =
+        aspect &&
+        catalog &&
         !everywhere &&
         !specialty &&
-        !startedWithDiscovery &&
-        core instanceof ScopedMedicalCore
-          ? props.scope === 'all'
-            ? inferSearchScope(classifyMedicalQueryIntent(trimmed))
-            : props.scope === 'diagnosis'
-              ? aspect?.isCalculatorRequest
-                ? 'calculators'
-                : 'guidelines'
-              : undefined
+        (scope === 'all' || scope === 'guidelines' || scope === 'diagnosis') &&
+        !request.filters.documentIds?.length &&
+        !request.filters.sectionTypes?.length
+          ? clinicalSectionTarget(catalog, aspect)
           : undefined;
-      if (preferred && core instanceof ScopedMedicalCore) {
-        const scoped = core.forScope(preferred);
-        let first = await scoped.search({ ...request, mode: 'lexical', quick: true });
+      if (target) {
+        const focused = await core.search({
+          ...request,
+          query: target.query,
+          mode: 'lexical',
+          filters: {
+            ...request.filters,
+            documentIds: target.documentIds,
+            sectionTypes: [target.section],
+          },
+        });
         if (!isCurrent()) return;
-        if (first.ok && first.value.partial && scopedSearchFoundNothing(first.value)) {
-          // The full scoped pass includes local spelling correction and aliases.
-          first = await scoped.search({ ...request, mode: 'lexical' });
-          if (!isCurrent()) return;
-        }
-        if (first.ok) showEarly(first.value);
+        if (
+          focused.ok &&
+          focused.value.groups.some(
+            (group) =>
+              target.documentIds.includes(group.documentId) &&
+              group.results.some((hit) => hit.sectionType === target.section),
+          )
+        )
+          result = focused;
       }
+      if (!result) {
+        const preferred =
+          !refreshOfShown &&
+          !quickShown &&
+          !everywhere &&
+          !specialty &&
+          !startedWithDiscovery &&
+          core instanceof ScopedMedicalCore
+            ? props.scope === 'all'
+              ? inferSearchScope(classifyMedicalQueryIntent(trimmed))
+              : props.scope === 'diagnosis'
+                ? aspect?.isCalculatorRequest
+                  ? 'calculators'
+                  : 'guidelines'
+                : undefined
+            : undefined;
+        if (preferred && core instanceof ScopedMedicalCore) {
+          const scoped = core.forScope(preferred);
+          const first = await scoped.search({ ...request, mode: 'lexical', quick: true });
+          if (!isCurrent()) return;
+          if (first.ok) showEarly(first.value);
+        }
 
-      // Discovery and cached partial answers keep the top rows while the full library is ranked.
-      result = await core.search(
-        quickShown ? { ...request, mode: 'lexical' } : { ...request, mode: 'lexical', quick: true },
-      );
-      if (result.ok && result.value.partial) {
-        if (!isCurrent()) return;
-        showEarly(result.value);
-        setSearchProgressText(
-          result.value.groups.length > 0
-            ? `Найдено ${result.value.groups.length} · проверяем остальные…`
-            : `Проверяем полные тексты…`,
+        // Discovery and cached partial answers keep the top rows while the full library is ranked.
+        result = await core.search(
+          quickShown
+            ? { ...request, mode: 'lexical' }
+            : { ...request, mode: 'lexical', quick: true },
         );
-        result = await core.search({ ...request, mode: 'lexical' });
+        if (result.ok && result.value.partial) {
+          if (!isCurrent()) return;
+          showEarly(result.value);
+          setSearchProgressText(
+            result.value.groups.length > 0
+              ? `Найдено ${result.value.groups.length} · проверяем остальные…`
+              : `Проверяем полные тексты…`,
+          );
+          result = await core.search({ ...request, mode: 'lexical' });
+        }
       }
       // When a clinician searches «<drug> <clinical situation>» (e.g. «Диазепам судорожный
       // припадок») and the strict multi-word query misses the drug itself, merge the drug's own
@@ -2147,13 +2184,24 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             (group.targetDocumentId ? drugIds.has(group.targetDocumentId) : false),
         );
         if (!hasDrug) {
-          const drugResult = await core.search({
+          const lookup = {
             ...request,
             query: drugSituation.drugLabel,
-            analysisMode: 'lookup',
-            mode: 'lexical',
+            analysisMode: 'lookup' as const,
+            mode: 'lexical' as const,
             limit: 6,
-          });
+          };
+          const allowedDocumentIds = lookup.filters.documentIds;
+          const documentIds = [...drugIds].filter(
+            (id) => !allowedDocumentIds?.length || allowedDocumentIds.includes(id),
+          );
+          let drugResult = documentIds.length
+            ? await core.search({ ...lookup, filters: { ...lookup.filters, documentIds } })
+            : undefined;
+          if (!isCurrent()) return;
+          if (!drugResult?.ok || !drugResult.value.groups.length) {
+            drugResult = await core.search(lookup);
+          }
           if (drugResult.ok && drugResult.value.groups.length > 0 && isCurrent()) {
             const seenIds = new Set(drugResult.value.groups.map((group) => group.documentId));
             result = {

@@ -485,8 +485,12 @@ describe('MedicalCore', () => {
   });
 
   it('offers medicine spelling alternatives only for words absent from the searched sources', async () => {
-    const core = createInMemoryMedicalCore(
-      ContentPackSeedSchema.parse({
+    const store = new InMemoryMedicalStore();
+    const searches = vi.spyOn(store, 'search');
+    const core = createMedicalCore({
+      store,
+      platform: 'test',
+      seed: ContentPackSeedSchema.parse({
         manifest: {
           id: 'test.spelling-evidence',
           version: '1.0.0',
@@ -517,7 +521,7 @@ describe('MedicalCore', () => {
           },
         ],
       }),
-    );
+    });
     cores.push(core);
 
     const symptom = await core.search({ query: 'дизурия', analysisMode: 'lookup', limit: 5 });
@@ -527,11 +531,19 @@ describe('MedicalCore', () => {
     expect(symptom.value.groups.map((group) => group.documentId)).not.toContain('med.desogestrel');
     expect(symptom.value.analysis.warnings.join(' ')).not.toContain('опечатка');
 
+    searches.mockClear();
     const typo = await core.search({ query: 'дезерея', analysisMode: 'lookup', limit: 5 });
     expect(typo.ok).toBe(true);
     if (!typo.ok) return;
     expect(typo.value.groups[0]?.documentId).toBe('med.desogestrel');
     expect(typo.value.analysis.warnings.join(' ')).toContain('опечатка');
+    const alternative = typo.value.diagnostics.branches.find(({ id }) =>
+      id.startsWith('medication-spelling-'),
+    );
+    expect(alternative).toBeDefined();
+    expect(
+      searches.mock.calls.filter(([request]) => request.ftsQuery === alternative?.ftsQuery),
+    ).toEqual([[expect.objectContaining({ filters: { documentIds: ['med.desogestrel'] } })]]);
   });
 
   it('does not treat an inflected component of a vaccine name as a medicine', async () => {
@@ -777,7 +789,7 @@ describe('MedicalCore', () => {
       );
       expect(response.value.diagnostics.candidateCount).toBeGreaterThanOrEqual(2);
       expect(getChunksByDocument).not.toHaveBeenCalled();
-      expect(getChunksBySection).toHaveBeenCalledWith('exact.d32.definition');
+      expect(getChunksBySection).toHaveBeenCalledWith('exact.d32.definition', 'exact.d32');
     },
   );
 

@@ -127,6 +127,10 @@ describe('Android core first launch', () => {
     await createNativeStore({ requestDownload, onProgress });
     expect(requestDownload).toHaveBeenCalledOnce();
     expect(LocalMedDatabase.installDownloadedCore).toHaveBeenCalledOnce();
+    vi.mocked(LocalMedDatabase.hasCorePack).mockResolvedValue({ installed: false, bundled: true });
+    await createNativeStore({ requestDownload, onProgress });
+    expect(requestDownload).toHaveBeenCalledOnce();
+    expect(downloadFileWithRetry).toHaveBeenCalledOnce();
     vi.mocked(LocalMedDatabase.hasCorePack).mockResolvedValue({ installed: false });
     vi.mocked(hasRetainedFileDownload).mockResolvedValue(true);
     vi.mocked(LocalMedDatabase.installDownloadedCore).mockRejectedValue(

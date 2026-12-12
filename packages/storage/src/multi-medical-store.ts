@@ -51,6 +51,8 @@ export interface MedicalStoreMount {
   readonly enabled?: boolean;
   readonly searchWeight?: number;
   readonly acceptsSeed?: boolean;
+  /** Verified identity of the decoded module index. */
+  readonly indexSha256?: string;
   /** Isolated source-reference capability; never exposed as a whole source document. */
   readonly definitionReference?: { readonly editionId: string; readonly entries: number };
 }
@@ -66,7 +68,11 @@ export interface MedicalStoreMountStatus {
 interface InternalMount extends MedicalStoreMountStatus {
   readonly store: MedicalStore;
   readonly acceptsSeed: boolean;
+  readonly indexSha256?: string;
 }
+
+/** Returns covered packs the expression cannot match. Uncovered packs always stay eligible. */
+export type ModuleSearchRouter = (ftsQuery: string) => Promise<ReadonlySet<string> | undefined>;
 
 function toInternalMount(mount: MedicalStoreMount): InternalMount {
   if (!mount.moduleId.trim()) throw new Error('Medical-store module ID cannot be blank.');
@@ -81,6 +87,7 @@ function toInternalMount(mount: MedicalStoreMount): InternalMount {
     enabled: mount.enabled ?? true,
     searchWeight,
     acceptsSeed: mount.acceptsSeed ?? false,
+    ...(mount.indexSha256 ? { indexSha256: mount.indexSha256 } : {}),
     ...(mount.definitionReference ? { definitionReference: mount.definitionReference } : {}),
   };
 }
@@ -129,7 +136,10 @@ export class MultiMedicalStore implements MedicalStore {
       }
     | undefined;
 
-  public constructor(mounts: readonly MedicalStoreMount[]) {
+  public constructor(
+    mounts: readonly MedicalStoreMount[],
+    private readonly routeModuleSearch?: ModuleSearchRouter,
+  ) {
     if (mounts.length === 0) throw new Error('MultiMedicalStore requires at least one mount.');
     for (const mount of mounts) {
       const normalized = toInternalMount(mount);
@@ -340,7 +350,11 @@ export class MultiMedicalStore implements MedicalStore {
     return this.documentOwner(documentId)?.getSectionsByDocument(documentId) ?? [];
   }
 
-  public async getSection(id: string): Promise<SectionRecord | null> {
+  public async getSection(id: string, documentId?: string): Promise<SectionRecord | null> {
+    if (documentId !== undefined) {
+      this.assertInitialized();
+      return this.documentOwner(documentId)?.getSection(id, documentId) ?? null;
+    }
     return this.firstMatch((store) => store.getSection(id));
   }
 
@@ -349,16 +363,35 @@ export class MultiMedicalStore implements MedicalStore {
     return this.documentOwner(documentId)?.getChunksByDocument(documentId) ?? [];
   }
 
-  public async getChunksBySection(sectionId: string): Promise<readonly ChunkRecord[]> {
+  public async getChunksBySection(
+    sectionId: string,
+    documentId?: string,
+  ): Promise<readonly ChunkRecord[]> {
+    if (documentId !== undefined) {
+      this.assertInitialized();
+      return this.documentOwner(documentId)?.getChunksBySection(sectionId, documentId) ?? [];
+    }
     const mount = await this.findMount((store) => store.getSection(sectionId));
     return mount ? mount.store.getChunksBySection(sectionId) : [];
   }
 
-  public async getChunk(id: string): Promise<ChunkRecord | null> {
+  public async getChunk(id: string, documentId?: string): Promise<ChunkRecord | null> {
+    if (documentId !== undefined) {
+      this.assertInitialized();
+      return this.documentOwner(documentId)?.getChunk(id, documentId) ?? null;
+    }
     return this.firstMatch((store) => store.getChunk(id));
   }
 
-  public async getChunkWindow(chunkId: string, radius: number): Promise<readonly ChunkRecord[]> {
+  public async getChunkWindow(
+    chunkId: string,
+    radius: number,
+    documentId?: string,
+  ): Promise<readonly ChunkRecord[]> {
+    if (documentId !== undefined) {
+      this.assertInitialized();
+      return this.documentOwner(documentId)?.getChunkWindow(chunkId, radius, documentId) ?? [];
+    }
     const mount = await this.findMount((store) => store.getChunk(chunkId));
     return mount ? mount.store.getChunkWindow(chunkId, radius) : [];
   }
@@ -419,14 +452,35 @@ export class MultiMedicalStore implements MedicalStore {
   public async search(request: LexicalSearchRequest): Promise<readonly LexicalHit[]> {
     this.assertInitialized();
     const active = this.activeMounts();
+    const idsByMount = new Map<InternalMount, string[]>();
+    const documentIds = request.filters.documentIds;
+    if (documentIds?.length) {
+      for (const id of new Set(documentIds)) {
+        const owner = this.documentOwners.get(id);
+        if (!owner) continue;
+        const ids = idsByMount.get(owner);
+        if (ids) ids.push(id);
+        else idsByMount.set(owner, [id]);
+      }
+    }
+    let mounts = documentIds?.length ? active.filter((mount) => idsByMount.has(mount)) : active;
+    if (this.routeModuleSearch && mounts.length > 1) {
+      const excluded = await this.routeModuleSearch(request.ftsQuery);
+      if (excluded?.size) {
+        mounts = mounts.filter((mount) => !mount.indexSha256 || !excluded.has(mount.indexSha256));
+      }
+    }
     if (request.compactDocumentMetadata && active.length > 1) {
-      return this.searchCompact(active, request);
+      return this.searchCompact(mounts, request, idsByMount);
     }
     const resultSets = await Promise.all(
-      active.map(async (mount) => ({
-        mount,
-        hits: await mount.store.search(request),
-      })),
+      mounts.map(async (mount) => {
+        const ids = idsByMount.get(mount);
+        const scoped = ids
+          ? { ...request, filters: { ...request.filters, documentIds: ids } }
+          : request;
+        return { mount, hits: await mount.store.search(scoped) };
+      }),
     );
     const fused = new Map<string, LexicalHit>();
     for (const { mount, hits } of resultSets) {
@@ -447,19 +501,8 @@ export class MultiMedicalStore implements MedicalStore {
   private async searchCompact(
     mounts: readonly InternalMount[],
     request: LexicalSearchRequest,
+    idsByMount: ReadonlyMap<InternalMount, string[]>,
   ): Promise<readonly LexicalHit[]> {
-    const documentIds = request.filters.documentIds;
-    const idsByMount = new Map<InternalMount, string[]>();
-    if (documentIds?.length) {
-      for (const id of documentIds) {
-        const owner = this.documentOwners.get(id);
-        if (!owner) continue;
-        const ids = idsByMount.get(owner);
-        if (ids) ids.push(id);
-        else idsByMount.set(owner, [id]);
-      }
-      mounts = mounts.filter((mount) => idsByMount.has(mount));
-    }
     // Scan already-warm stores first so they answer before LRU eviction can displace them.
     if (mounts.length > 1) {
       const warm: InternalMount[] = [];
@@ -471,6 +514,15 @@ export class MultiMedicalStore implements MedicalStore {
       if (warm.length > 0 && cold.length > 0) mounts = [...warm, ...cold];
     }
     const fuse = new Map<string, { mount: InternalMount; match: LexicalMatch; hit?: LexicalHit }>();
+    // Warm mounts can precede heavier cold ones. Each unseen pack contributes at
+    // most its first reciprocal rank, and stable sorting keeps earlier ties.
+    const remainingBest = new Float64Array(mounts.length + 1);
+    for (let i = mounts.length - 1; i >= 0; i--) {
+      remainingBest[i] = Math.max(
+        remainingBest[i + 1] ?? 0,
+        (mounts[i]?.searchWeight ?? 0) / (DEFAULT_RRF_K + 1),
+      );
+    }
     // Keep simultaneous replies small while allowing up to 4 large OPFS packs in parallel so
     // multi-core phones do not serialize 30+ large drug packs one by one.
     for (let start = 0; start < mounts.length; ) {
@@ -529,6 +581,14 @@ export class MultiMedicalStore implements MedicalStore {
             });
           }
         }
+      }
+      if (start < mounts.length && fuse.size >= request.limit) {
+        const ceiling = remainingBest[start] ?? 0;
+        let guaranteed = 0;
+        for (const { match } of fuse.values()) {
+          if (match.rank >= ceiling && ++guaranteed >= request.limit) break;
+        }
+        if (guaranteed >= request.limit) break;
       }
     }
     const chosen = [...fuse.values()]

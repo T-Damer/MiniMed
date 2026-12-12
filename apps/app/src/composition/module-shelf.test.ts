@@ -587,4 +587,34 @@ describe('ModuleShelf', () => {
     ]);
     await store.close();
   });
+
+  it('keeps a shard open between search batches and resumes hibernation when the search settles', async () => {
+    vi.useFakeTimers();
+    const { worker, requests } = fakeWorker();
+    const shelf = new ModuleShelf({
+      shardCount: 1,
+      createWorker: () => worker,
+      hibernateAfterMs: 50,
+    });
+    try {
+      const store = await shelf.open('a', 10, { cacheSizeKiB: -128 });
+      await expect(
+        shelf.duringSearch(async () => {
+          await store.getChunk('c1');
+          await vi.advanceTimersByTimeAsync(60);
+          expect(shelf.hibernateIdleShards()).toBe(0);
+          expect(worker.terminated).toBe(false);
+          await store.getChunk('c2');
+          throw new Error('interrupted search');
+        }),
+      ).rejects.toThrow('interrupted search');
+      expect(requests.filter(({ type }) => type === 'open')).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(worker.terminated).toBe(true);
+      await store.close();
+    } finally {
+      shelf.dispose();
+      vi.useRealTimers();
+    }
+  });
 });

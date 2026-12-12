@@ -20,6 +20,9 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}" CACHE STRING "" FORCE)
 # --------------------------------------------------------------------------
 
 if(DEFINED ANDROID_ABI)
+    # NDK r27 needs explicit ELF alignment for Android 16 KiB memory pages.
+    # Apply it before adding llama.cpp so its shared libraries are aligned too.
+    add_link_options("-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
     message(STATUS "Detected Android ABI: ${ANDROID_ABI}")
     if(ANDROID_ABI STREQUAL "arm64-v8a")
         set(GGML_SYSTEM_ARCH "ARM")

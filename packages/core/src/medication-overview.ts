@@ -113,7 +113,7 @@ export async function readOverviewHit(
     if (!document) continue;
     const section = pickOverviewSection(await store.getSectionsByDocument(documentId));
     if (!section) continue;
-    const chunk = (await store.getChunksBySection(section.id)).find(
+    const chunk = (await store.getChunksBySection(section.id, documentId)).find(
       (candidate) => candidate.originalText.trim().length > 0,
     );
     if (chunk) return { chunk, section, document, rank: 1 };

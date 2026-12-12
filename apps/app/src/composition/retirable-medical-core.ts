@@ -22,6 +22,7 @@ import type {
   SearchResult,
 } from '@localmed/contracts';
 import { ok } from '@localmed/contracts';
+import { keepModuleShelfDuringSearch } from '@/composition/module-shelf';
 
 /** Upper bound for waiting on requests that still run on a core which has been replaced. */
 const DEFAULT_DRAIN_TIMEOUT_MS = 20_000;
@@ -105,7 +106,7 @@ export class RetirableMedicalCore implements MedicalCore {
   }
 
   public search(request: SearchRequest): Promise<Result<SearchResponse, LocalMedError>> {
-    return this.route((core) => core.search(request));
+    return this.route((core) => keepModuleShelfDuringSearch(() => core.search(request)));
   }
 
   public warmUp(): Promise<void> {

@@ -2134,6 +2134,7 @@ async function mountStoredModule(
       store,
       enabled: true,
       searchWeight: 1,
+      ...(stored.indexSha256 ? { indexSha256: stored.indexSha256 } : {}),
       ...(stored.definitionReference ? { definitionReference: stored.definitionReference } : {}),
     };
   } catch (cause) {

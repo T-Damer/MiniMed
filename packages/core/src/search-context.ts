@@ -1,8 +1,7 @@
 import type { ChunkContext, LocalMedError } from '@localmed/contracts';
+import { fullDocumentCandidateIds, summaryDocumentId } from '@localmed/core/document-siblings';
 import type { ChunkRecord, SectionRecord } from '@localmed/domain';
 import type { MedicalStore } from '@localmed/storage';
-
-import { resolveReadableDocumentId, summaryDocumentId } from './document-siblings';
 
 export interface SearchResultContextHint {
   readonly chunkId: string;
@@ -57,7 +56,7 @@ async function findChunkInDocument(
   documentId: string,
   hint: SearchResultContextHint,
 ): Promise<ChunkRecord | null> {
-  const direct = await store.getChunk(hint.chunkId);
+  const direct = await store.getChunk(hint.chunkId, documentId);
   if (direct) {
     const document = await store.getDocument(documentId);
     if (document && direct.documentVersionId === document.version.id) return direct;
@@ -73,42 +72,10 @@ async function findChunkInDocument(
         : [];
 
   for (const section of orderedSections) {
-    const chunks = await store.getChunksBySection(section.id);
+    const chunks = await store.getChunksBySection(section.id, documentId);
     const matched = chunks.find((chunk) => chunkMatchesHint(chunk, hint));
     if (matched) return matched;
     if (chunks[0]) return chunks[0];
-  }
-
-  return null;
-}
-
-export async function resolveSearchResultChunkId(
-  store: MedicalStore,
-  hint: SearchResultContextHint,
-): Promise<string | null> {
-  const existing = await store.getChunk(hint.chunkId);
-  if (existing) return hint.chunkId;
-
-  const documents = await (store.listDocumentIdentities?.() ?? store.listDocuments());
-  const availableIds = new Set(documents.map((document) => document.id));
-  const candidateDocumentIds = [
-    resolveReadableDocumentId(hint.documentId, availableIds),
-    hint.documentId,
-    summaryDocumentId(hint.documentId),
-  ].filter(
-    (documentId, index, values) =>
-      values.indexOf(documentId) === index && availableIds.has(documentId),
-  );
-
-  for (const documentId of candidateDocumentIds) {
-    const chunk = await findChunkInDocument(store, documentId, hint);
-    if (chunk) return chunk.id;
-  }
-
-  const section = await store.getSection(hint.sectionId);
-  if (section) {
-    const chunks = await store.getChunksBySection(section.id);
-    if (chunks[0]) return chunks[0].id;
   }
 
   return null;
@@ -122,7 +89,11 @@ export function searchResultContextFallbackMessage(
   return `Источник «${hint.sectionPath.at(-1) ?? hint.title}» пока недоступен в локальной базе. Откройте полный документ или обновите поиск.`;
 }
 
-export type BuildChunkContext = (chunkId: string, radius: number) => Promise<ChunkContext | null>;
+type BuildChunkContext = (
+  chunk: ChunkRecord,
+  radius: number,
+  documentId?: string,
+) => Promise<ChunkContext | null>;
 
 export async function resolveSearchResultContext(
   store: MedicalStore,
@@ -130,7 +101,27 @@ export async function resolveSearchResultContext(
   radius: number,
   buildChunkContext: BuildChunkContext,
 ): Promise<ChunkContext | null> {
-  const resolvedChunkId = await resolveSearchResultChunkId(store, hint);
-  if (!resolvedChunkId) return null;
-  return buildChunkContext(resolvedChunkId, radius);
+  const existing = await store.getChunk(hint.chunkId, hint.documentId);
+  if (existing) return buildChunkContext(existing, radius, hint.documentId);
+
+  // The original pack can disappear between search and opening an excerpt. Try its currently
+  // installed full-text sibling, then the original id and its summary.
+  let fullDocumentId: string | undefined;
+  for (const id of fullDocumentCandidateIds(hint.documentId)) {
+    if (await store.getDocument(id)) {
+      fullDocumentId = id;
+      break;
+    }
+  }
+  for (const id of new Set([fullDocumentId, hint.documentId, summaryDocumentId(hint.documentId)])) {
+    if (!id) continue;
+    const chunk = await findChunkInDocument(store, id, hint);
+    if (chunk) return buildChunkContext(chunk, radius, id);
+  }
+
+  // Legacy or restored hits can point to a section whose document id is no longer in the catalog.
+  const section = await store.getSection(hint.sectionId);
+  if (!section) return null;
+  const [chunk] = await store.getChunksBySection(section.id);
+  return chunk ? buildChunkContext(chunk, radius) : null;
 }

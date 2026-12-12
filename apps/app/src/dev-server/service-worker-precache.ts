@@ -63,6 +63,8 @@ export const BOOT_CONTENT_FILES: readonly string[] = [
 const SKIPPED = /^(?:sw\.js|build-manifest\.json|diary\/|content\/|tessdata\/)/u;
 // Code and runtime for features that need a downloaded model or are heavy: kept after first use.
 const OPTIONAL_DIRECTORIES = /^(?:pdfjs|cornerstone-codecs|excalidraw|tools)\//u;
+const CLINICAL_FILES = ['content/kr-briefings.json.gz', 'content/drug-codebook.json.gz'];
+const CLINICAL_DIRECTORIES = ['kr-briefings', 'kr-algorithms'];
 const OPTIONAL_ASSETS = /^assets\/(?:ort-|tesseract-core)/u;
 
 /**
@@ -72,6 +74,12 @@ const OPTIONAL_ASSETS = /^assets\/(?:ort-|tesseract-core)/u;
 export function classifyBuildFile(file: BuildFile, shell?: JobShell | undefined): BuildFileRole {
   const { path } = file;
   if (BOOT_CONTENT_FILES.includes(path)) return shell?.noSearch ? 'skip' : 'precache';
+  if (
+    CLINICAL_FILES.includes(path) ||
+    /^content\/(?:kr-briefings\/\d+(?:_\d+)?\.json|kr-algorithms\/[a-f0-9]{64}\.webp)$/u.test(path)
+  ) {
+    return shell?.noSearch ? 'skip' : 'optional';
+  }
   if (SKIPPED.test(path) || path.split('/').some((part) => part.startsWith('.'))) return 'skip';
   if (OPTIONAL_DIRECTORIES.test(path) || OPTIONAL_ASSETS.test(path)) return 'optional';
   if (path.startsWith('assets/')) {
@@ -125,7 +133,10 @@ export function createServiceWorkerBuild(
     hash.update(`\n${path}\0${path.startsWith('assets/') ? '' : digestOf(path)}`);
   }
   for (const path of app) hash.update(`\nApp ${path}\0`);
-  for (const path of optional) hash.update(`\n${path}\0`);
+  for (const path of optional) {
+    hash.update(`\n${path}\0`);
+    if (path.startsWith('content/') && !path.endsWith('.webp')) hash.update(digestOf(path));
+  }
   const prefixes = [...optionalPrefixes].sort();
   for (const prefix of prefixes) hash.update(`\n${prefix}\0`);
   return {
@@ -153,12 +164,15 @@ function listBuildFiles(root: string): BuildFile[] {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const absolute = join(directory, entry.name);
       if (entry.isDirectory()) {
-        // Content packs and modules are never part of the shell, only the files directly in
-        // `content/` can be (BOOT_CONTENT_FILES); the module trees are not walked.
+        // Only visit boot files and the small set of supported clinical companions.
         if (relative(root, absolute) === 'content') {
-          for (const name of BOOT_CONTENT_FILES) {
+          for (const name of [...BOOT_CONTENT_FILES, ...CLINICAL_FILES]) {
             const file = join(root, name);
             if (existsSync(file)) files.push({ path: name, bytes: statSync(file).size });
+          }
+          for (const name of CLINICAL_DIRECTORIES) {
+            const directory = join(absolute, name);
+            if (existsSync(directory)) walk(directory);
           }
           continue;
         }

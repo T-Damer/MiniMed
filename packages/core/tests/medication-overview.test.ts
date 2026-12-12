@@ -1,7 +1,7 @@
 import { ContentPackSeedSchema } from '@localmed/contracts';
 import { normalizeForIndex } from '@localmed/search-lexical';
-import { InMemoryMedicalStore } from '@localmed/storage';
-import { afterEach, describe, expect, it } from 'vitest';
+import { InMemoryMedicalStore, MultiMedicalStore } from '@localmed/storage';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createMedicalCore } from '../src/create-medical-core';
 import { pickOverviewSection } from '../src/medication-overview';
@@ -151,9 +151,34 @@ const lookup = (query: string) =>
 
 describe('drug overview line', () => {
   it('puts the pharmacological action of the linked product record ahead of the identity line', async () => {
-    const response = await lookup('амоксициллин');
-    expect(response.ok).toBe(true);
-    if (!response.ok) return;
+    const pointers = new InMemoryMedicalStore();
+    const products = new InMemoryMedicalStore();
+    await pointers.initialize({
+      ...SEED,
+      manifest: { ...SEED.manifest, id: 'test.overview.pointers' },
+      documents: SEED.documents.filter(({ id }) => id.startsWith('pointer.')),
+    });
+    await products.initialize({
+      ...SEED,
+      manifest: { ...SEED.manifest, id: 'test.overview.products' },
+      documents: SEED.documents.filter(({ id }) => id.startsWith('allmed.')),
+    });
+    const unrelatedSectionRead = vi.spyOn(pointers, 'getSection');
+    const core = createMedicalCore({
+      store: new MultiMedicalStore([
+        { moduleId: 'pointers', store: pointers, required: true },
+        { moduleId: 'products', store: products },
+      ]),
+      platform: 'test',
+    });
+    cores.push(core);
+    const response = await core.search({
+      query: 'амоксициллин',
+      mode: 'lexical',
+      analysisMode: 'lookup',
+      limit: 10,
+    });
+    if (!response.ok) throw new Error(response.error.message);
     const pointer = response.value.groups.find(
       (group) => group.documentId === 'pointer.amoxicillin',
     );
@@ -161,6 +186,7 @@ describe('drug overview line', () => {
     expect(first?.documentId).toBe('allmed.amoxicillin');
     expect(first?.sectionPath).toEqual(['Фармакологическое действие']);
     expect(first?.snippet).toContain('Антибактериальное широкого спектра');
+    expect(unrelatedSectionRead).not.toHaveBeenCalled();
     // The identity line stays available behind the overview.
     expect(
       pointer?.results.some((result) => result.snippet.includes('Стандартизированное МНН')),

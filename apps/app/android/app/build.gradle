@@ -11,6 +11,17 @@ if (storageSmoke && gradle.startParameter.taskNames.any { it.toLowerCase().conta
 
 def releaseMetadata = new JsonSlurper().parse(file('../../../../release.json'))
 
+// Filter only the packaged copy. Capacitor and the PWA share the same web build.
+def compactAssets = providers.gradleProperty('minimedCompactAssets').orNull == 'true'
+def compactExclusions = []
+if (compactAssets) {
+    compactExclusions.addAll(['kd1-query-encoder', 'skin'])
+    def catalog = file('../../src/features/modules/catalog.preview.json').getText('UTF-8')
+    fileTree('src/main/assets/public/content/modules').matching { include '*.db', '*.db.gz' }.each { pack ->
+        if (!catalog.contains(pack.name)) compactExclusions.add(pack.name)
+    }
+}
+
 android {
     namespace = "dev.localmed.search"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -26,8 +37,8 @@ android {
         versionName ((findProperty('localmedVersionName') ?: releaseMetadata.version).toString())
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
-            // Keep small shipped companions; core and large optional editions are downloaded.
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:core.db:medications.db:mkb.db:ambulatory.db:minimed-kb.db.gz'
+            // Keep small shipped companions and the separately staged, compressed Android core.
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:core.db:medications.db:mkb.db:ambulatory.db:minimed-kb.db.gz' + compactExclusions.collect { ':' + it }.join('')
         }
         ndk {
             abiFilters(storageSmoke ? 'x86_64' : 'arm64-v8a')
@@ -40,6 +51,17 @@ android {
                 }
             }
         }
+    }
+    def searchAssets = providers.gradleProperty('minimedSearchAssetsDir').orNull
+    if (searchAssets) {
+        def assetsDir = file(searchAssets)
+        // AAPT automatically expands files with the .gz suffix and removes that suffix.
+        for (def name : ['core.db.gzip', 'module-search-routing.db.gzip', 'module-search-routing.db.sha256']) {
+            if (!new File(assetsDir, "minimed-search/${name}").isFile()) {
+                throw new GradleException("Missing staged Android search asset: ${name}")
+            }
+        }
+        sourceSets.main.assets.srcDir(assetsDir)
     }
     // Prereleases are release builds signed with one persistent key for updates within the same
     // applicationId. Without these variables, local debug builds use the default debug keystore.
@@ -70,6 +92,17 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+    if (!storageSmoke && providers.gradleProperty('minimedScriptC').orNull == 'true') {
+        def scriptc = file('../../../../.local/scriptc/android')
+        def scriptcJni = new File(scriptc, 'jniLibs')
+        def scriptcAssets = new File(scriptc, 'assets')
+        if (!new File(scriptcJni, 'arm64-v8a/libminimed-spelling.so').isFile() ||
+            !new File(scriptcAssets, 'licenses/scriptc/LICENSE').isFile()) {
+            throw new GradleException('Run scripts/prepare-scriptc-android.sh before enabling ScriptC.')
+        }
+        sourceSets.main.jniLibs.srcDir(scriptcJni)
+        sourceSets.main.assets.srcDir(scriptcAssets)
+    }
     packagingOptions {
         jniLibs {
             useLegacyPackaging true
@@ -79,7 +112,7 @@ android {
         // The bundled meaning-search model (scripts/fetch-query-model.ts, 119 MB of int8 weights)
         // is stored as it is: quantised weights barely compress, and the WebView streams the file
         // straight from the APK instead of inflating it on every cold read. JSON stays compressed.
-        noCompress 'onnx'
+        noCompress 'onnx', 'gzip'
     }
     if (!storageSmoke) {
         externalNativeBuild {

@@ -1,4 +1,4 @@
-import { classifyMedicalQueryIntent } from '@localmed/search-lexical';
+import { classifyMedicalQueryIntent, levenshteinDistance } from '@localmed/search-lexical';
 import { parseDrugClassSafetyQuery } from '@/features/search/drug-class-safety-query';
 
 export type ClinicalAspectKind =
@@ -201,6 +201,11 @@ function normalizeRussianClinicalWord(word: string, prepositional: boolean): str
 
 function expandClinicalTopic(topic: string, prepositional: boolean): string {
   if (!topic) return topic;
+  // A disease name in the genitive keeps its eponym («болезни Лайма»).
+  const [noun, ...name] = topic.split(/\s+/u);
+  if (noun && name.length && levenshteinDistance(noun.toLowerCase(), 'болезни', 1) <= 1) {
+    return ['болезнь', ...name].join(' ');
+  }
   const fullKey = topic.toLocaleLowerCase('ru').replaceAll('ё', 'е');
   const fullDirect = CLINICAL_TOPIC_SYNONYMS[fullKey];
   if (fullDirect) return fullDirect;
@@ -227,7 +232,19 @@ export function parseClinicalAspectQuery(query: string): ParsedClinicalAspectQue
   if (wordCount < 2) return undefined;
   if (parseDrugClassSafetyQuery(trimmed)) return undefined;
 
-  const matchedRule = ASPECT_RULES.find((rule) => rule.pattern.test(trimmed));
+  let parsedText = trimmed;
+  let matchedRule = ASPECT_RULES.find((rule) => rule.pattern.test(trimmed));
+  if (!matchedRule) {
+    const first = trimmed.split(/\s+/u, 1)[0]?.toLowerCase();
+    if (!first || first.length < 6) return undefined;
+    // Keep the prefix distinct: «течение» and «лечение» ask different questions.
+    const aspect = ['лечение', 'диагностика', 'профилактика', 'симптомы', 'классификация'].find(
+      (word) => word.startsWith(first.slice(0, 2)) && levenshteinDistance(first, word, 1) === 1,
+    );
+    if (!aspect) return undefined;
+    parsedText = aspect + trimmed.slice(first.length);
+    matchedRule = ASPECT_RULES.find((rule) => rule.pattern.test(parsedText));
+  }
   if (!matchedRule) return undefined;
 
   const audience: ClinicalAspectAudience | undefined = CHILD_AUDIENCE_RE.test(trimmed)
@@ -238,7 +255,7 @@ export function parseClinicalAspectQuery(query: string): ParsedClinicalAspectQue
   const audienceLabel =
     audience === 'children' ? 'Дети' : audience === 'adults' ? 'Взрослые' : undefined;
 
-  const stripped = trimmed.replace(matchedRule.stripPattern, ' ');
+  const stripped = parsedText.replace(matchedRule.stripPattern, ' ');
   const prepositional = PREPOSITIONAL_PREFIX_RE.test(stripped);
   const topic = cleanTopic(stripped);
   if (!topic) return undefined;

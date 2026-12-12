@@ -16,8 +16,10 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedInputStream;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,13 +43,19 @@ public final class LocalMedDatabasePlugin extends Plugin {
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final Pattern SAFE_FILE_NAME = Pattern.compile("[A-Za-z0-9._-]{1,120}");
     private static final Pattern READ_QUERY = Pattern.compile("^(SELECT|WITH)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ROUTED_CHECKSUM = Pattern.compile("sha256:[a-f0-9]{64}");
 
     private static final String DEFAULT_DATABASE_NAME = "core.db";
+    private static final String BUNDLED_CORE = "minimed-search/core.db.gzip";
+    private static final String BUNDLED_ROUTER = "minimed-search/module-search-routing.db";
 
     private final Object databaseLock = new Object();
     private final Map<String, SQLiteDatabase> databases = new ConcurrentHashMap<>();
     private final Map<String, Object> databaseLocks = new ConcurrentHashMap<>();
     private SQLiteDatabase database;
+    // Owned by openExecutor, independently of the core's lifecycle during module refreshes.
+    private SQLiteDatabase moduleSearchRouter;
+    private boolean positionalRouter;
     private final java.util.concurrent.ExecutorService openExecutor = Executors.newSingleThreadExecutor();
 
     private String resolveDatabaseName(PluginCall call) {
@@ -71,13 +79,116 @@ public final class LocalMedDatabasePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("databasePath", new File(directory, "core.db").getAbsolutePath());
         try {
-        result.put("installed", checksum != null &&
-            new File(directory, "core.db").isFile() &&
-            checksum.equals(readMarker(new File(directory, "core.db.sha256"))));
-        call.resolve(result);
+            boolean installed = checksum != null &&
+                new File(directory, "core.db").isFile() &&
+                checksum.equals(readMarker(new File(directory, "core.db.sha256")));
+            result.put("installed", installed);
+            if (!installed) {
+                try (InputStream asset = getContext().getAssets().open(BUNDLED_CORE)) {
+                    result.put("bundled", true);
+                } catch (FileNotFoundException absent) {
+                    result.put("bundled", false);
+                }
+            }
+            call.resolve(result);
         } catch (IOException error) {
             call.reject("Unable to inspect core database: " + safeMessage(error));
         }
+    }
+
+    @PluginMethod
+    public void openModuleSearchRouter(PluginCall call) {
+        openExecutor.execute(() -> {
+            try {
+                if (moduleSearchRouter == null) {
+                    String checksum;
+                    try (DataInputStream source = new DataInputStream(
+                        getContext().getAssets().open(BUNDLED_ROUTER + ".sha256"))) {
+                        byte[] markerBytes = new byte[65];
+                        source.readFully(markerBytes);
+                        checksum = new String(markerBytes, StandardCharsets.US_ASCII).trim();
+                    }
+                    if (!checksum.matches("[a-f0-9]{64}")) throw new IOException("Invalid routing identity.");
+                    File directory = new File(getContext().getFilesDir(), "localmed/content");
+                    ensureDirectory(directory);
+                    File target = new File(directory, "module-search-routing.db");
+                    File marker = new File(directory, target.getName() + ".sha256");
+                    boolean copied = installAssetIfNeeded(BUNDLED_ROUTER + ".gzip", target, marker, checksum);
+                    if (!copied && !checksum.equals(sha256(target))) {
+                        deleteIfExists(marker);
+                        throw new IOException("Installed router checksum mismatch.");
+                    }
+                    moduleSearchRouter = NativePackDatabase.openReadOnly(target);
+                    try (Cursor version = moduleSearchRouter.rawQuery("PRAGMA user_version", null)) {
+                        if (!version.moveToFirst() || (version.getInt(0) != 1 && version.getInt(0) != 2)) {
+                            throw new IOException("Unsupported module routing schema.");
+                        }
+                        positionalRouter = version.getInt(0) == 2;
+                    }
+                }
+                JSObject result = new JSObject();
+                result.put("covered", moduleSearchChecksums("SELECT sha256 FROM pack", null));
+                call.resolve(result);
+            } catch (Exception | LinkageError error) {
+                closeModuleSearchRouter();
+                call.reject("Packaged module search router unavailable.");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void routeModuleSearch(PluginCall call) {
+        String match = call.getString("match");
+        String fragmentMatch = call.getString("fragmentMatch");
+        if (match == null || match.isEmpty() || match.length() > 8192 ||
+                (fragmentMatch != null && fragmentMatch.length() > 8192)) {
+            call.reject("Invalid module search expression.");
+            return;
+        }
+        openExecutor.execute(() -> {
+            try {
+                if (moduleSearchRouter == null) throw new IOException("Router is closed.");
+                JSObject result = new JSObject();
+                // A v2 row preserves the original FTS position and column. Only return
+                // module identities across the bridge, even for very frequent terms.
+                if (positionalRouter) {
+                    if (fragmentMatch == null || fragmentMatch.isEmpty()) {
+                        throw new IOException("Missing fragment expression.");
+                    }
+                    result.put("matches", moduleSearchChecksums(
+                        "SELECT sha256 FROM pack WHERE id IN " +
+                        "(SELECT DISTINCT rowid >> 32 FROM fragments WHERE fragments MATCH ?)",
+                        new String[] {fragmentMatch}));
+                } else {
+                    result.put("matches", moduleSearchChecksums(
+                        "SELECT pack.sha256 FROM vocabulary JOIN pack ON pack.id = vocabulary.rowid " +
+                            "WHERE vocabulary MATCH ?", new String[] {match}));
+                }
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Packaged module search routing failed.");
+            }
+        });
+    }
+
+    private JSArray moduleSearchChecksums(String sql, String[] args) {
+        JSArray result = new JSArray();
+        try (Cursor cursor = moduleSearchRouter.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                String checksum = cursor.getString(0);
+                if (!ROUTED_CHECKSUM.matcher(checksum).matches()) {
+                    throw new IllegalStateException("Invalid module routing checksum.");
+                }
+                result.put(checksum);
+            }
+        }
+        return result;
+    }
+
+    private void closeModuleSearchRouter() {
+        if (moduleSearchRouter == null) return;
+        moduleSearchRouter.close();
+        moduleSearchRouter = null;
     }
 
     /** Only app-owned opaque IDs are accepted; never accept a caller-controlled file path. */
@@ -209,7 +320,7 @@ public final class LocalMedDatabasePlugin extends Plugin {
                     boolean copied = installAssetIfNeeded(assetPath, target, checksumMarker, expectedSha256);
                     String identity = validationIdentity(target, expectedSha256, sqliteVersion);
                     boolean verified = identity.equals(readMarker(validationMarker));
-                    if (!verified && !expectedSha256.equals(sha256(target))) {
+                    if (!copied && !verified && !expectedSha256.equals(sha256(target))) {
                         throw new PackValidationException("Installed database checksum mismatch.");
                     }
                     timings.put(phase + "Ms", SystemClock.elapsedRealtime() - phaseStarted);
@@ -287,6 +398,7 @@ public final class LocalMedDatabasePlugin extends Plugin {
     protected void handleOnDestroy() {
         openExecutor.execute(() -> {
             synchronized (databaseLock) { closeDatabase(); }
+            closeModuleSearchRouter();
         });
         openExecutor.shutdown();
     }
@@ -577,7 +689,9 @@ public final class LocalMedDatabasePlugin extends Plugin {
         recoverInterruptedInstall(target, backup, checksumMarker, expectedSha256);
         String installedChecksum = readMarker(checksumMarker);
         if (target.isFile() && expectedSha256.equals(installedChecksum)) return false;
-        try (InputStream source = getContext().getAssets().open(assetPath)) {
+        try (InputStream transfer = getContext().getAssets().open(assetPath);
+             InputStream source = VerifiedPackFiles.openTransfer(transfer,
+                 assetPath.endsWith(".gzip") ? "gzip" : "none")) {
             VerifiedPackFiles.install(source, target, checksumMarker, validationMarker(target), expectedSha256);
         }
         return true;
@@ -724,8 +838,8 @@ public final class LocalMedDatabasePlugin extends Plugin {
     }
 
     private static boolean isSafeAssetPath(String assetPath) {
-        return assetPath != null && assetPath.startsWith("public/content/")
-            && !assetPath.contains("..") && !assetPath.contains("\\") && assetPath.length() <= 240;
+        return BUNDLED_CORE.equals(assetPath) || (assetPath != null && assetPath.startsWith("public/content/")
+            && !assetPath.contains("..") && !assetPath.contains("\\") && assetPath.length() <= 240);
     }
 
     private static boolean isReadOnlyQuery(String sql) {

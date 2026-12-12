@@ -1,9 +1,13 @@
 import type { ContentModuleCatalog, MedicalDocumentSummary } from '@localmed/contracts';
-import { searchSubjectText } from '@localmed/search-lexical';
+import { levenshteinDistance, searchSubjectText } from '@localmed/search-lexical';
 
 import { readInstalledModuleDocument } from '@/composition/create-browser-core';
 import { prioritizeInstalledModuleRead } from '@/features/modules/browser-module-runtime';
 import { loadModuleCatalog } from '@/features/modules/module-catalog-state';
+import type {
+  ClinicalAspectAudience,
+  ParsedClinicalAspectQuery,
+} from '@/features/search/clinical-aspect-query';
 
 const AUDIENCE_SUFFIX = / у (детей|взрослых)$/u;
 const CLINICAL_TITLE_LIMIT = 4;
@@ -40,7 +44,10 @@ export async function readDiscoveryClinicalTitles(
 ): Promise<readonly MedicalDocumentSummary[]> {
   const catalog = await loadModuleCatalog();
   if (!isCurrent()) return [];
-  const candidates = clinicalTitleCandidates(catalog, query);
+  const candidates = clinicalTitleCandidates(
+    catalog,
+    clinicalTopicTarget(catalog, query)?.query ?? query,
+  );
   if (candidates.length === 0) return [];
   return prioritizeInstalledModuleRead(async () => {
     const results = await Promise.all(
@@ -57,4 +64,48 @@ export async function readDiscoveryClinicalTitles(
       ...new Map(results.flatMap((result) => (result ? [[result.id, result]] : []))).values(),
     ];
   });
+}
+
+/** Only an unambiguous topic can replace a full-library aspect scan. */
+export function clinicalSectionTarget(
+  catalog: ContentModuleCatalog,
+  aspect: ParsedClinicalAspectQuery,
+) {
+  const section = aspect.preferredSectionType;
+  if (!section || aspect.aspect === 'antibiotics') return undefined;
+  const topic = clinicalTopicTarget(catalog, aspect.searchQuery, aspect.audience);
+  return topic ? { ...topic, section } : undefined;
+}
+
+export function clinicalTopicTarget(
+  catalog: ContentModuleCatalog,
+  words: string,
+  population?: ClinicalAspectAudience,
+) {
+  const topic = searchSubjectText(words);
+  const audience = population === 'children' ? 'дети' : 'взрослые';
+  const matches = new Map<string, string[]>();
+  for (const module of catalog.modules) {
+    if (module.kind !== 'clinical') continue;
+    if (
+      population &&
+      module.populations.length &&
+      !module.populations.some((value) => value.toLowerCase() === audience)
+    )
+      continue;
+    const title = searchSubjectText(module.title).replace(AUDIENCE_SUFFIX, '');
+    if (topic !== title && (topic.length < 7 || levenshteinDistance(topic, title, 1) > 1)) continue;
+    const ids = module.documents
+      .filter((doc) => doc.status === 'active')
+      .map((doc) => doc.documentId);
+    if (ids.length) matches.set(title, [...(matches.get(title) ?? []), ...ids]);
+  }
+  const query = matches.has(topic)
+    ? topic
+    : matches.size === 1
+      ? matches.keys().next().value
+      : undefined;
+  if (!query) return undefined;
+  const documentIds = matches.get(query);
+  return documentIds?.length ? { query, documentIds } : undefined;
 }

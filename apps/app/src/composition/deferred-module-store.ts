@@ -1,4 +1,4 @@
-import type { EmbeddingProfile, SearchFilters } from '@localmed/contracts';
+import type { CoreIdentityHit, EmbeddingProfile, SearchFilters } from '@localmed/contracts';
 import type { DocumentIdentity, MedicalStore, StorageHealth } from '@localmed/storage';
 
 import type { ShelfFacts, ShelfFactsStore } from '@/composition/module-shelf-facts';
@@ -419,6 +419,26 @@ export function createDeferredModuleStore(options: DeferredModuleStoreOptions): 
             activeBudgetedEntries.delete(budgetEntry);
             wakeAllBudgetWaiters();
           }
+        };
+      }
+      if (property === 'lookupCoreIdentities') {
+        return async (query: string): Promise<readonly CoreIdentityHit[]> => {
+          const listing = 'listCoreIdentityNames';
+          const known = kept.listings[listing];
+          if (!closed && Array.isArray(known) && known.length === 0) return [];
+          return withRealStore(async (store) => {
+            if (store.listCoreIdentityNames && kept.listings[listing] === undefined) {
+              const names = pendingListings.get(listing) ?? store.listCoreIdentityNames();
+              kept.listings[listing] = await names;
+              remember();
+            }
+            const names = kept.listings[listing];
+            if (Array.isArray(names) && names.length === 0) return [];
+            if (!store.lookupCoreIdentities) {
+              throw new Error('The module store has no method lookupCoreIdentities.');
+            }
+            return store.lookupCoreIdentities(query);
+          });
         };
       }
       if (isKeptListing(property)) {

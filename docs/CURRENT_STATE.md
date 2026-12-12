@@ -2,6 +2,8 @@
 
 > Updated: 12 December 2026
 > Release version: `0.6.176` (public prerelease toward `1.0`)
+
+**Android 0.6.176** bundles the compressed core and module routing index in the compact APK. SQLite candidate routing and typo correction are included. Experimental ScriptC remains disabled by default.
 > Next planned step: the WebView (Capacitor) app is the product again and the native port is frozen
 > (user decision, 2026-10-01, after [native-vs-webview-2026-10-01](research/native-vs-webview-2026-10-01.md);
 > the HyperOS 60 Hz cap was per package, not WebView). Ordered work: smooth first boot (W1), the

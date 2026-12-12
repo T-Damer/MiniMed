@@ -75,6 +75,7 @@ class FakeNativePlugin implements LocalMedDatabasePlugin {
   closed = false;
   /** What `sqlite_master` reports for `chunks_fts`: a stored-column table unless a test says otherwise. */
   ftsDefinition = 'CREATE VIRTUAL TABLE chunks_fts USING fts5(chunk_id UNINDEXED)';
+  documentSpan: NativeSqlRow = { lowest: 11, highest: 27 };
 
   async openPack() {
     this.openCount += 1;
@@ -96,6 +97,7 @@ class FakeNativePlugin implements LocalMedDatabasePlugin {
     this.calls.push(options);
 
     if (options.sql.includes("name = 'chunks_fts'")) return { rows: [{ sql: this.ftsDefinition }] };
+    if (options.sql.includes('min(c.rowid)')) return { rows: [this.documentSpan] };
     if (options.sql.includes('current_version_id FROM documents')) {
       const row = fixtureRow();
       return { rows: [{ id: row.id, current_version_id: row.version_id }] };
@@ -398,7 +400,19 @@ describe('CapacitorMedicalStore', () => {
     });
     const sql = plugin.calls.at(-2)?.sql ?? '';
     expect(sql).toContain('CROSS JOIN chunks c ON c.rowid = chunks_fts.rowid');
-    expect(sql).toContain('dv.document_id IN (?, ?)');
+    expect(sql).toContain('chunks_fts.rowid BETWEEN ? AND ?');
+    expect(sql).toContain('dv.document_id IN (SELECT value FROM json_each(?))');
+    expect(JSON.parse(plugin.calls[1]?.argsJson ?? '[]')).toEqual(['["a","b"]']);
+    expect(JSON.parse(plugin.calls.at(-2)?.argsJson ?? '[]')).toEqual([
+      '"тахипноэ"*',
+      11,
+      27,
+      '["a","b"]',
+      'diagnostics',
+      12,
+      3,
+      3,
+    ]);
     expect(sql).not.toContain('chunks_fts.document_id');
     expect(sql).not.toContain('chunks_fts.chunk_id AS');
     // Stored-column packs keep the direct column reads (their FTS rowids are not chunk rowids).
@@ -412,6 +426,25 @@ describe('CapacitorMedicalStore', () => {
       limit: 3,
     });
     expect(legacyPlugin.calls.at(-2)?.sql).toContain('d.id = chunks_fts.document_id');
+  });
+
+  it('skips FTS ranking in a pack that has none of the requested documents', async () => {
+    const plugin = new FakeNativePlugin();
+    plugin.ftsDefinition =
+      'CREATE VIRTUAL TABLE chunks_fts USING fts5(content = chunks_fts_source)';
+    plugin.documentSpan = { lowest: null, highest: null };
+    const store = createStore(plugin);
+    await store.initialize();
+    expect(
+      await store.search({
+        ftsQuery: '"тахипноэ"*',
+        terms: ['тахипноэ'],
+        filters: { documentIds: ['missing'] },
+        limit: 3,
+      }),
+    ).toEqual([]);
+    expect(plugin.calls).toHaveLength(2);
+    expect(plugin.calls[1]?.sql).toContain('min(c.rowid)');
   });
 
   it('pushes specialty and age-group filters into native SQL and vector search', async () => {
