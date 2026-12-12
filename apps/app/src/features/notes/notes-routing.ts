@@ -22,6 +22,7 @@ export type NotesRoute =
    */
   | {
       readonly kind: 'diaries';
+      readonly section?: 'chat' | 'tools';
       readonly patientId?: string;
       readonly view?: 'screen' | 'day' | 'charts' | 'task' | 'monitoring' | 'plan' | 'plan-draft';
       readonly day?: string;
@@ -61,7 +62,7 @@ export type NotesRoute =
     }
   | { readonly kind: 'templates'; readonly create?: boolean }
   /** CBT diaries and homework (CBT1): the catalog, one sheet (built-in `cbt-…` or a file id). */
-  | { readonly kind: 'worksheets' }
+  | { readonly kind: 'worksheets'; readonly materials?: boolean }
   | { readonly kind: 'worksheet'; readonly id: string; readonly edit?: boolean }
   | { readonly kind: 'template'; documentId: string }
   | { readonly kind: 'card'; readonly cardId: string }
@@ -128,6 +129,8 @@ export function readNotesRoute(
   if (parts[1] === 'saved') return { kind: 'saved' };
   if (parts[1] === 'diaries') {
     const patientId = parts[2];
+    if ((patientId === 'chat' || patientId === 'tools') && parts.length === 3)
+      return { kind: 'diaries', section: patientId };
     if (patientId === 'new' && parts.length === 3) return { kind: 'diaries', patientId };
     // «Обзор сервиса» of the service owner (dashboard/ServiceOverviewPage.tsx).
     if (patientId === 'service' && parts.length === 3) return { kind: 'diaries', patientId };
@@ -202,7 +205,10 @@ export function readNotesRoute(
     };
   }
   if (parts[1] === 'worksheets') {
-    if (parts.length === 2 || !parts[2]) return { kind: 'worksheets' };
+    if (parts.length === 2 || !parts[2])
+      return new URLSearchParams(query).get('materials') === '1'
+        ? { kind: 'worksheets', materials: true }
+        : { kind: 'worksheets' };
     let id: string;
     try {
       id = decodeURIComponent(parts[2]);

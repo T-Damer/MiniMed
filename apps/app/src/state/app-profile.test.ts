@@ -30,7 +30,7 @@ describe('app profiles', () => {
   it('turns on from the address, is remembered, and turns off', () => {
     expect(activeProfile('')).toBeUndefined();
     resetProfileCache();
-    expect(activeProfile('?profile=diaries')?.home).toBe('#/notes/diaries');
+    expect(activeProfile('?profile=diaries')?.home).toBe('#/notes/diaries/chat');
     resetProfileCache();
     expect(activeProfile('')?.id).toBe('diaries');
     resetProfileCache();
@@ -84,16 +84,20 @@ describe('app profiles', () => {
     expect(profileHidesNavigation(profile)).toBe(false);
     expect(profileHidesNavigation(undefined)).toBe(false);
     expect(profile?.navigation.map((item) => [item.id, item.label, item.hash])).toEqual([
+      ['search', 'Чат', '#/notes/diaries/chat'],
       ['notes', 'Пациенты', '#/notes/diaries'],
-      ['assessments', 'Библиотека', '#/assessments/mine'],
+      ['assessments', 'Инструменты', '#/notes/diaries/tools'],
       ['settings', 'Настройки', '#/settings'],
     ]);
     for (const item of profile?.navigation ?? [])
       expect(profileAllows(item.hash, profile)).toBe(true);
   });
 
-  it('opens the CBT worksheets under «Библиотека» and marks that tab', () => {
+  it('opens the CBT worksheets under «Инструменты» and marks that tab', () => {
     const profile = activeProfile('?profile=diaries');
+    expect(profileTabFor('#/notes/diaries/chat', profile)).toBe('search');
+    expect(profileTabFor('#/notes/diaries/tools', profile)).toBe('assessments');
+    expect(profileTabFor('#/calculators/bmi', profile)).toBe('assessments');
     expect(profileAllows('#/notes/worksheets/cbt-thought-record', profile)).toBe(true);
     expect(profileTabFor('#/notes/worksheets', profile)).toBe('assessments');
     expect(profileTabFor('#/notes/worksheets/own-1/edit?x=1', profile)).toBe('assessments');

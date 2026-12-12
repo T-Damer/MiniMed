@@ -27,6 +27,12 @@ function normalizedPhrase(message: string): string {
     : lower;
 }
 
+export function companionMaterialIntent(message: string): boolean {
+  return /^(?:(?:покажи|открой|где) )?(?:мои? |моя )?(?:памятк[иуа]|материалы?)$|^что почитать$/u.test(
+    normalizedPhrase(message),
+  );
+}
+
 // Whole direct requests only. A cue offers the safety sheet; it never diagnoses or sends an alert.
 export function companionHelpIntent(message: string): boolean {
   switch (normalizedPhrase(message)) {

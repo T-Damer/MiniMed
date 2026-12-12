@@ -23,6 +23,7 @@ import { loadBuiltInWorksheets } from '@/features/worksheets/built-in-worksheets
 import { matchesFuzzyQuery } from '@/state/fuzzy-text';
 import { USER_LIBRARY_EVENT } from '@/state/user-library';
 import {
+  createUserWorksheetDraft,
   type UserWorksheet,
   WORKSHEET_GROUP_LABEL,
   WORKSHEET_GROUPS,
@@ -77,10 +78,12 @@ function WorksheetRow(props: {
  * printing, «Сохранить свою версию».
  */
 export function WorksheetsCatalog(props: {
+  readonly materials?: boolean;
   readonly onBack: () => void;
   readonly onOpen: (id: string) => void;
   readonly onEdit: (fileId: string) => void;
 }): JSX.Element {
+  const title = () => (props.materials ? 'Материалы для пациентов' : 'Дневники и задания');
   const [search, setSearch] = createSignal('');
   const settledQuery = createDebouncedValue(search, 150);
   const [builtIns] = createResource(loadBuiltInWorksheets);
@@ -101,6 +104,7 @@ export function WorksheetsCatalog(props: {
   onCleanup(() => window.removeEventListener(USER_LIBRARY_EVENT, refresh));
 
   const matches = (worksheet: UserWorksheet): boolean => {
+    if (props.materials && worksheet.layout !== 'material') return false;
     const query = settledQuery().trim();
     return (
       !query ||
@@ -126,7 +130,24 @@ export function WorksheetsCatalog(props: {
 
   const createOwn = async (): Promise<void> => {
     try {
-      const created = await createUserWorksheet();
+      const created = await createUserWorksheet(
+        props.materials
+          ? {
+              ...createUserWorksheetDraft(),
+              title: 'Новая памятка',
+              group: 'education',
+              layout: 'material',
+              fields: [],
+              sections: [
+                {
+                  id: 's1',
+                  title: 'Что важно знать',
+                  text: 'Запишите здесь рекомендации для пациента.',
+                },
+              ],
+            }
+          : undefined,
+      );
       props.onEdit(created.file.id);
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Не удалось создать дневник.');
@@ -136,7 +157,7 @@ export function WorksheetsCatalog(props: {
   const headerActions = createMemo<readonly HeaderAction[]>(() => [
     {
       id: 'create',
-      label: 'Создать свой дневник',
+      label: props.materials ? 'Написать памятку' : 'Создать свой дневник',
       icon: 'plus',
       priority: 2,
       onSelect: () => void createOwn(),
@@ -145,16 +166,16 @@ export function WorksheetsCatalog(props: {
   ]);
 
   return (
-    <main class="worksheets-catalog" aria-label="Дневники и задания">
+    <main class="worksheets-catalog" aria-label={title()}>
       <Page
         hero={PAGE_HEROES.library}
         navigation={<NavBack aria-label="Назад" onClick={props.onBack} />}
-        title={<Heading depth={1}>Дневники и задания</Heading>}
+        title={<Heading depth={1}>{title()}</Heading>}
         headerSearch={{
           value: search(),
           onInput: setSearch,
-          placeholder: 'Дневники и задания',
-          ariaLabel: 'Найти дневник или задание',
+          placeholder: title(),
+          ariaLabel: props.materials ? 'Найти материал' : 'Найти дневник или задание',
         }}
         headerActions={headerActions()}
         helpTitle="Как давать задание"

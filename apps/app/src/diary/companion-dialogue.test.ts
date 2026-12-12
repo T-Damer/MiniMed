@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { companionPresetId } from '@/diary/companion-avatar';
 import {
   companionHelpIntent,
+  companionMaterialIntent,
   companionPassiveShiftPrompt,
   companionReply,
 } from '@/diary/companion-dialogue';
@@ -9,6 +10,11 @@ import { analyzePassiveTelemetry } from '@/features/diary/telemetry/baseline';
 import { generateDemoPassiveTelemetry } from '@/features/diary/telemetry/demo-telemetry';
 
 describe('offline companion replies', () => {
+  it('offers assigned reading only on a direct request', () => {
+    expect(companionMaterialIntent('Покажи мои памятки!')).toBe(true);
+    expect(companionMaterialIntent('Что почитать?')).toBe(true);
+    expect(companionMaterialIntent('Я прочитала памятку')).toBe(false);
+  });
   it('recognizes complete conversational acts without classifying patient narratives', () => {
     expect(companionReply('Спасибо!', 0)).toContain('Пожалуйста');
     expect(companionReply('Не знаю…', 0)).toContain('парой слов');

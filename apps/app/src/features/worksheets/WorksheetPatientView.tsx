@@ -1,7 +1,7 @@
 import { For, type JSX, Match, Show, Switch } from 'solid-js';
 import { toast } from 'solid-sonner';
-
 import { PATIENT_MEMO } from '@/features/worksheets/assignment-memo';
+import { MaterialPicture } from '@/features/worksheets/MaterialPicture';
 import {
   activeWorksheetFields,
   type UserWorksheet,
@@ -126,6 +126,9 @@ export function WorksheetPatientView(props: {
   const idOf = (field: WorksheetField): string => `worksheet-preview-${field.id}`;
   return (
     <article class="worksheet-patient" aria-label="Как увидит пациент">
+      <Show when={props.worksheet.layout === 'material'}>
+        <MaterialPicture id={props.worksheet.id} />
+      </Show>
       <h3 class="worksheet-patient__title">{props.worksheet.title}</h3>
       <div class="worksheet-patient__why">
         <span class="worksheet-patient__why-title">{PATIENT_MEMO.whyTitle}</span>

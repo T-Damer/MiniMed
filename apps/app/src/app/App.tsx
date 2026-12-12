@@ -79,6 +79,7 @@ import {
 import { showIosInstallHint } from '@/state/ios-install-hint';
 import { restoreLastPage, trackLastPage } from '@/state/last-page';
 import { getMemoryPolicy } from '@/state/memory-budget';
+import { motionRate } from '@/state/motion';
 import { installExternalLinkInterceptor } from '@/state/native-system-ui';
 import {
   ROUTE_WINDOW_REQUEST_EVENT,
@@ -278,6 +279,17 @@ export function App(): JSX.Element {
     }
     // A narrowed app's tab opens the address the profile declares for it.
     const profileTab = activeProfile()?.navigation.find((item) => item.id === next);
+    if (!options?.fromSwipe && dockView() === next) {
+      const home =
+        profileTab?.hash ??
+        (!expandedNavigation() && next === 'notes' ? USER_LIBRARY_CATALOG_HASH : `#/${next}`);
+      if (currentHash().split('?')[0] === home || (!currentHash() && home === '#/search')) {
+        window.scrollTo({ top: 0, behavior: motionRate() === 0 ? 'instant' : 'smooth' });
+      } else {
+        visitRoute(home, '', 'replace');
+      }
+      return;
+    }
     if (profileTab) {
       visitRoute(profileTab.hash);
       return;
@@ -402,8 +414,8 @@ export function App(): JSX.Element {
         lastPersonalHash = hash;
       }
     };
-    refresh();
     window.addEventListener('hashchange', refresh);
+    refresh();
     onCleanup(() => window.removeEventListener('hashchange', refresh));
   });
   const floatingWindows = createFloatingWindows();
@@ -978,7 +990,14 @@ export function App(): JSX.Element {
             />
           </button>
         </Show>
-        <Show when={!embeddedFloatingWindow && !floatingWindows.fullscreenWindowId()}>
+        {/* The assistant has a persistent shortcut to the top beside its input. */}
+        <Show
+          when={
+            !embeddedFloatingWindow &&
+            !floatingWindows.fullscreenWindowId() &&
+            currentHash().split('?')[0] !== '#/notes/diaries/chat'
+          }
+        >
           <ScrollTop
             scroller={() => (navigation.documentReadActive() ? fullscreenReader() : null)}
             showAfterScreens={navigation.view() === 'news' ? 0.35 : undefined}

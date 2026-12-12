@@ -8,6 +8,15 @@ Existing sign-in and pairing stay independent. The doctor refresh reads alerts a
 skips record fetches for caught-up live replicas and refreshes metadata even when records are unchanged.
 The server reads independent summary fields concurrently.
 
+**Signum workspace.** The doctor profile opens a local guided assistant. It filters the same active
+diaries as Patients, keeps the last eight questions and draft in session memory, and recalculates
+answers from the current workspace. No questions go to an external model or analytics service.
+Tools links to questionnaires, calculators, appearance and patient handouts. Handouts can be shared
+as patient-facing text or assigned through the existing plan editor. The patient companion can
+reopen assigned reading on request. The owner-only service overview uses existing server aggregates
+to show the share of physician accounts with at least one diary. Retapping a tab returns to its
+root, or scrolls that root to the top in both profiles.
+
 **0.6.181 (2026-12-12).** ATC navigation and full codes in the medication list use the bundled
 comparison index for installed substances, falling back to the catalog if coverage is incomplete.
 Catalog metadata reads pause between batches when the view has no subscribers. The main dock

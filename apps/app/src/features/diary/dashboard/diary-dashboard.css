@@ -2432,3 +2432,13 @@
   padding-block: 0.6rem;
   cursor: pointer;
 }
+
+.diary-dash__garden--assistant {
+  opacity: 1;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--theme-surface-raised) 85%, var(--theme-accent)),
+    var(--theme-surface-raised) 60%,
+    color-mix(in srgb, var(--theme-surface-raised) 90%, var(--theme-accent))
+  );
+}

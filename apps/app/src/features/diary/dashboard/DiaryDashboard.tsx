@@ -39,6 +39,7 @@ import { privacyAcceptanceNeeded } from '@/features/diary/consent/service-privac
 import { CuratorStack } from '@/features/diary/dashboard/CuratorStack';
 import { DiaryPatientPage } from '@/features/diary/dashboard/DiaryPatientPage';
 import { DictatedPlanPage } from '@/features/diary/dashboard/DictatedPlanPage';
+import { DoctorAssistant, DoctorTools } from '@/features/diary/dashboard/DoctorAssistant';
 import { DoctorSignIn } from '@/features/diary/dashboard/DoctorSignIn';
 import { DEMO_LABEL_PREFIX, hasDemoSet } from '@/features/diary/dashboard/demo-patients';
 import { adherence } from '@/features/diary/dashboard/diary-insights';
@@ -84,6 +85,7 @@ import {
   matchesQuery,
   type PatientFilter,
   patientCounters,
+  relative,
 } from '@/features/diary/dashboard/patient-list';
 import {
   lastPatientEntry,
@@ -118,19 +120,6 @@ function readOrder(): PatientOrder {
     console.warn('Порядок списка не прочитан', cause);
     return 'patient';
   }
-}
-
-function relative(iso: string | null): string {
-  if (!iso) return 'записей ещё нет';
-  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
-  if (minutes < 2) return 'только что';
-  if (minutes < 60) return `${minutes} мин назад`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} ${pluralize(hours, 'час', 'часа', 'часов')} назад`;
-  return new Date(iso).toLocaleDateString('ru-RU', {
-    day: 'numeric',
-    month: 'short',
-  });
 }
 
 function percent(share: number | undefined): string {
@@ -220,6 +209,7 @@ function PatientRow(props: {
  */
 const QuickPlan = lazy(() => import('@/features/diary/QuickPlan'));
 export function DiaryDashboard(props: {
+  readonly section?: 'chat' | 'tools' | undefined;
   readonly patientId: string | undefined;
   /** The patient view to edit, one day as the patient saw it, or the patient's charts. */
   readonly view?:
@@ -359,6 +349,7 @@ export function DiaryDashboard(props: {
       {
         id: 'new',
         label: 'Новый пациент',
+        menuOnly: props.section === 'chat',
         icon: 'plus',
         priority: 1,
         onSelect: () => openPatient(NEW_PATIENT_ROUTE),
@@ -689,8 +680,14 @@ export function DiaryDashboard(props: {
       aria-label="Дневники пациентов"
     >
       <Show when={session() && !props.patientId}>
-        <div class="diary-dash__garden" aria-hidden="true">
-          <SignInGarden />
+        <div
+          class="diary-dash__garden"
+          classList={{ 'diary-dash__garden--assistant': props.section === 'chat' }}
+          aria-hidden="true"
+        >
+          <Show when={props.section !== 'chat'}>
+            <SignInGarden />
+          </Show>
         </div>
       </Show>
       <Show when={session()}>
@@ -927,12 +924,16 @@ export function DiaryDashboard(props: {
                   width="40"
                   height="40"
                 />
-                Сигнум
+                {props.section === 'tools'
+                  ? 'Инструменты'
+                  : props.section === 'chat'
+                    ? 'Сигнум'
+                    : 'Пациенты'}
               </Heading>
             }
-            description={session() ? sessionGreetingLine() : undefined}
+            description={session() && !props.section ? sessionGreetingLine() : undefined}
             room={
-              session() && ordered().active.length > 0 ? (
+              !props.section && session() && ordered().active.length > 0 ? (
                 <HeaderCounters counters={counters()} active={filter()} onToggle={toggleFilter} />
               ) : undefined
             }
@@ -1010,7 +1011,7 @@ export function DiaryDashboard(props: {
                 )}
               </Show>
               {/* The doctor keeps the diaries one tap away too: an app, not a site (owner 2026-11-03). */}
-              <Show when={activeProfile()}>
+              <Show when={activeProfile() && !props.section}>
                 <InstallCard
                   title="Установите «Сигнум» как приложение"
                   text="Откроется одним нажатием, как программа, работает без сети и сообщит о срочной отметке."
@@ -1022,112 +1023,140 @@ export function DiaryDashboard(props: {
                   {error() || doctorLoadError()}
                 </p>
               </Show>
-              {/* Alerts show as «!» on their rows and in full on the patient's page (owner 2026-10-30). */}
-              <Show
-                when={workspace()?.isLoaded() || version() > 0}
-                fallback={
-                  <PatientRowsSkeleton label="Загружаем дневники" testId="patient-list-skeleton" />
-                }
-              >
-                {/* «Создать пациента» stays above the list, however long (owner 2026-11-05). */}
-                <NewPatientShelf
-                  drafts={newPatientDrafts()}
-                  onCreate={() => openPatient(NEW_PATIENT_ROUTE)}
-                  onOpen={openDraft}
-                  onDiscard={(id) => {
-                    const current = session();
-                    if (current) discardNewPatientDraft(current, id);
-                  }}
+              <Show when={props.section === 'tools'}>
+                <DoctorTools
+                  admin={isAdmin()}
+                  onOverview={() => openPatient(SERVICE_OVERVIEW_ROUTE)}
                 />
+              </Show>
+              <Show when={props.section !== 'tools'}>
+                {/* Alerts show as «!» on their rows and in full on the patient's page (owner 2026-10-30). */}
                 <Show
-                  when={patients().length}
+                  when={workspace()?.isLoaded() || version() > 0}
                   fallback={
-                    <EmptyState
-                      glyph="users"
-                      title="Первый пациент — пара минут"
-                      text="Соберите экран дневника и покажите пациенту QR-код."
-                      data-testid="diary-empty"
-                      actions={
-                        <Show when={workspace()}>
-                          {(diaries) => (
-                            <Button disabled={Boolean(demo())} onClick={() => addDemo(diaries())}>
-                              Посмотреть на демо
-                            </Button>
-                          )}
-                        </Show>
-                      }
+                    <PatientRowsSkeleton
+                      label="Загружаем дневники"
+                      testId="patient-list-skeleton"
                     />
                   }
                 >
-                  <PatientListTools
-                    query={query()}
-                    onQuery={typeQuery}
-                    placeholder={`Поиск среди ${ordered().active.length} ${pluralize(ordered().active.length, 'пациента', 'пациентов', 'пациентов')}`}
-                    order={order()}
-                    onOrder={chooseOrder}
-                  />
-                  <ul
-                    class="diary-dash-list"
-                    ref={(element) => {
-                      listElement = element;
-                    }}
-                  >
-                    <For each={activeIds()}>{(id) => row(id)}</For>
-                  </ul>
                   <Show
-                    when={
-                      filtering() && listed().active.length === 0 && listed().archived.length === 0
+                    when={!props.section}
+                    fallback={
+                      <DoctorAssistant
+                        session={_signedIn()}
+                        patients={ordered().active}
+                        onOpen={openPatient}
+                        onCreate={() => openPatient(NEW_PATIENT_ROUTE)}
+                      />
                     }
                   >
-                    <div role="status">
-                      <EmptyState
-                        class="diary-dash__nothing"
-                        glyph="search"
-                        title="Никого не нашли"
-                        text={
-                          appliedQuery().trim()
-                            ? 'Проверьте, как записано имя: ищем по каждому слову.'
-                            : 'Под этот фильтр сейчас никто не подходит.'
-                        }
-                        actions={
-                          <Button
-                            variant="secondary"
-                            icon={<AppGlyph name="users" class="diary-dash__glyph" />}
-                            onClick={clearFilters}
-                          >
-                            Показать всех
-                          </Button>
-                        }
-                      />
-                    </div>
-                  </Show>
-                  <Show when={listed().archived.length}>
-                    <button
-                      type="button"
-                      class="diary-dash__archive-toggle"
-                      aria-expanded={showArchive()}
-                      onClick={() => setShowArchive(!showArchive())}
+                    {/* «Создать пациента» stays above the list, however long (owner 2026-11-05). */}
+                    <NewPatientShelf
+                      drafts={newPatientDrafts()}
+                      onCreate={() => openPatient(NEW_PATIENT_ROUTE)}
+                      onOpen={openDraft}
+                      onDiscard={(id) => {
+                        const current = session();
+                        if (current) discardNewPatientDraft(current, id);
+                      }}
+                    />
+                    <Show
+                      when={patients().length}
+                      fallback={
+                        <EmptyState
+                          glyph="users"
+                          title="Первый пациент — пара минут"
+                          text="Соберите экран дневника и покажите пациенту QR-код."
+                          data-testid="diary-empty"
+                          actions={
+                            <Show when={workspace()}>
+                              {(diaries) => (
+                                <Button
+                                  disabled={Boolean(demo())}
+                                  onClick={() => addDemo(diaries())}
+                                >
+                                  Посмотреть на демо
+                                </Button>
+                              )}
+                            </Show>
+                          }
+                        />
+                      }
                     >
-                      <AppGlyph name="archive" class="diary-dash__glyph" />
-                      Архив · {listed().archived.length}
-                      <AppGlyph
-                        name={showArchive() ? 'caret-up' : 'caret-down'}
-                        class="diary-dash__glyph"
+                      <PatientListTools
+                        query={query()}
+                        onQuery={typeQuery}
+                        placeholder={`Поиск среди ${ordered().active.length} ${pluralize(ordered().active.length, 'пациента', 'пациентов', 'пациентов')}`}
+                        order={order()}
+                        onOrder={chooseOrder}
                       />
-                    </button>
-                    <Show when={showArchive()}>
-                      <ul class="diary-dash-list diary-dash-list--archive">
-                        <For each={archivedIds()}>{(id) => row(id)}</For>
+                      <ul
+                        class="diary-dash-list"
+                        ref={(element) => {
+                          listElement = element;
+                        }}
+                      >
+                        <For each={activeIds()}>{(id) => row(id)}</For>
                       </ul>
-                      <Show when={deletable().length}>
-                        <Button
-                          variant="quiet"
-                          class="diary-dash__archive-clear"
-                          icon={<AppGlyph name="trash" />}
-                          onClick={() => setDeleting(deletable())}
+                      <Show
+                        when={
+                          filtering() &&
+                          listed().active.length === 0 &&
+                          listed().archived.length === 0
+                        }
+                      >
+                        <div role="status">
+                          <EmptyState
+                            class="diary-dash__nothing"
+                            glyph="search"
+                            title="Никого не нашли"
+                            text={
+                              appliedQuery().trim()
+                                ? 'Проверьте, как записано имя: ищем по каждому слову.'
+                                : 'Под этот фильтр сейчас никто не подходит.'
+                            }
+                            actions={
+                              <Button
+                                variant="secondary"
+                                icon={<AppGlyph name="users" class="diary-dash__glyph" />}
+                                onClick={clearFilters}
+                              >
+                                Показать всех
+                              </Button>
+                            }
+                          />
+                        </div>
+                      </Show>
+                      <Show when={listed().archived.length}>
+                        <button
+                          type="button"
+                          class="diary-dash__archive-toggle"
+                          aria-expanded={showArchive()}
+                          onClick={() => setShowArchive(!showArchive())}
                         >
-                          {deletable().length === 1 ? 'Удалить' : 'Удалить все'}
-                        </Button>
+                          <AppGlyph name="archive" class="diary-dash__glyph" />
+                          Архив · {listed().archived.length}
+                          <AppGlyph
+                            name={showArchive() ? 'caret-up' : 'caret-down'}
+                            class="diary-dash__glyph"
+                          />
+                        </button>
+                        <Show when={showArchive()}>
+                          <ul class="diary-dash-list diary-dash-list--archive">
+                            <For each={archivedIds()}>{(id) => row(id)}</For>
+                          </ul>
+                          <Show when={deletable().length}>
+                            <Button
+                              variant="quiet"
+                              class="diary-dash__archive-clear"
+                              icon={<AppGlyph name="trash" />}
+                              onClick={() => setDeleting(deletable())}
+                            >
+                              {deletable().length === 1 ? 'Удалить' : 'Удалить все'}
+                            </Button>
+                          </Show>
+                        </Show>
                       </Show>
                     </Show>
                   </Show>

@@ -1504,6 +1504,7 @@ export function NotesView(props: {
         {(current) => (
           <Suspense fallback={<PageSkeleton fallbackHash={notesPath()} />}>
             <DiaryDashboard
+              section={current().section}
               patientId={current().patientId}
               view={current().view}
               day={current().day}
@@ -1764,6 +1765,10 @@ export function NotesView(props: {
       <Show when={props.active && route().kind === 'worksheets'}>
         <Suspense fallback={<PageSkeleton fallbackHash={worksheetsParentHash()} />}>
           <WorksheetsCatalog
+            materials={(() => {
+              const current = route();
+              return current.kind === 'worksheets' && current.materials === true;
+            })()}
             onBack={() => navigateBack(worksheetsParentHash())}
             onOpen={(id) => navigate(notesWorksheetPath(id))}
             onEdit={(fileId) => navigate(notesWorksheetPath(fileId, true))}

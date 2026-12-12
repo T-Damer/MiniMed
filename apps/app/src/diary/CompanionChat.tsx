@@ -29,6 +29,7 @@ import { COMPANION_PHOTO_TYPES, createCompanionAttachments } from '@/diary/compa
 import { companionPresetId } from '@/diary/companion-avatar';
 import {
   companionHelpIntent,
+  companionMaterialIntent,
   companionPassiveShiftPrompt,
   companionReply,
 } from '@/diary/companion-dialogue';
@@ -268,7 +269,15 @@ interface Message {
   readonly at: string;
   readonly spoken?: SpokenTracker;
   readonly blocks?: readonly ChatText[] | undefined;
-  readonly kind?: 'intro' | 'welcome' | 'night' | 'night-draft' | 'action' | 'guide' | 'direct';
+  readonly kind?:
+    | 'intro'
+    | 'welcome'
+    | 'night'
+    | 'night-draft'
+    | 'action'
+    | 'guide'
+    | 'materials'
+    | 'direct';
   readonly planKey?: string;
   readonly result?: CompanionResult;
   readonly help?: boolean;
@@ -660,6 +669,9 @@ export function CompanionChat(props: {
     composer.focus();
     composer.setSelectionRange(selectionStart + emoji.length, selectionStart + emoji.length);
   };
+  const materials = createMemo(() =>
+    props.plan.assignments.filter((task) => task.assignment.worksheet.layout === 'material'),
+  );
   const send = () => {
     const source = input().trim();
     const photos = attachments.draft();
@@ -700,7 +712,15 @@ export function CompanionChat(props: {
       ...(source && !photos.length
         ? [
             {
-              ...speak(companionReply(formatted.text, turn), undefined, at),
+              ...(companionMaterialIntent(formatted.text)
+                ? speak(
+                    materials().length
+                      ? 'Памятки из вашего плана'
+                      : 'На этот день в плане нет памяток.',
+                    'materials',
+                    at,
+                  )
+                : speak(companionReply(formatted.text, turn), undefined, at)),
               help: companionHelpIntent(formatted.text),
             },
           ]
@@ -934,6 +954,17 @@ export function CompanionChat(props: {
               }
               actions={
                 <>
+                  <Show when={live() && message.kind === 'materials'}>
+                    <For each={materials()}>
+                      {(task) => (
+                        <CompanionMessageAction
+                          label={task.assignment.worksheet.title}
+                          icon="book-open"
+                          run={() => props.onAssignment(task)}
+                        />
+                      )}
+                    </For>
+                  </Show>
                   <Show
                     when={live() && message.planKey === welcomeKey() && message.kind === 'welcome'}
                   >

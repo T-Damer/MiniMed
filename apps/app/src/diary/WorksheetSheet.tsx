@@ -1,5 +1,4 @@
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
-
 import { DateField } from '@/components/DateField';
 import { TimeField as UiTimeField } from '@/components/TimeField';
 import {
@@ -12,6 +11,7 @@ import {
 } from '@/diary/care-sheets';
 import { DiarySheet, GrowingText } from '@/diary/DiarySheet';
 import { LocalVoiceClips } from '@/diary/LocalVoiceClips';
+import { MaterialPicture } from '@/features/worksheets/MaterialPicture';
 import '@/diary/worksheet-fill.css';
 import { createSpokenTracker } from '@/diary/spoken';
 import { seenNote, VoiceNote } from '@/diary/VoiceNote';
@@ -336,6 +336,9 @@ export function WorksheetSheet(props: {
         </Show>
       </section>
 
+      <Show when={worksheet().layout === 'material'}>
+        <MaterialPicture id={worksheet().id} />
+      </Show>
       <Show when={worksheet().layout === 'material' || worksheet().sections.length > 0}>
         <details class="worksheet-fill__material" open={worksheet().layout === 'material'}>
           <summary class="worksheet-fill__material-summary">

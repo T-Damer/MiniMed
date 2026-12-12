@@ -26,6 +26,8 @@ import {
   WORKSHEET_LAYOUT_LABEL,
   worksheetDoctorNote,
   worksheetHasExtendedFields,
+  worksheetPatientCare,
+  worksheetPatientNote,
 } from '@/state/user-worksheet-format';
 import {
   deleteUserWorksheet,
@@ -35,7 +37,16 @@ import {
 } from '@/state/user-worksheets';
 
 import '@/features/worksheets/worksheets.css';
-import { worksheetHelpSources } from './worksheet-sources';
+import { worksheetHelpSources } from '@/features/worksheets/worksheet-sources';
+
+function PatientPreview(props: { worksheet: UserWorksheet }) {
+  return (
+    <section class="worksheet-page__panel worksheet-page__panel--patient">
+      <h2 class="worksheet-page__panel-title">Как увидит пациент</h2>
+      <WorksheetPatientView worksheet={props.worksheet} />
+    </section>
+  );
+}
 
 interface LoadedWorksheet {
   readonly worksheet: UserWorksheet;
@@ -96,6 +107,28 @@ export function WorksheetPage(props: {
     }
   };
 
+  const shareMaterial = async () => {
+    const sheet = worksheet();
+    if (sheet?.layout !== 'material') return;
+    const text = [
+      sheet.title,
+      worksheetPatientNote(sheet),
+      ...sheet.sections.map((section) => section.title + '\n' + section.text),
+      worksheetPatientCare(sheet),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    try {
+      if (navigator.share) await navigator.share({ title: sheet.title, text });
+      else {
+        await navigator.clipboard.writeText(text);
+        toast.success('Памятка скопирована.', { duration: 1800 });
+      }
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError'))
+        toast.error('Не удалось отправить памятку.');
+    }
+  };
   const print = (): void => {
     const current = worksheet();
     if (!current) return;
@@ -131,6 +164,17 @@ export function WorksheetPage(props: {
   const headerActions = createMemo<readonly HeaderAction[]>(() => {
     const fileId = loaded()?.fileId;
     return [
+      ...(worksheet()?.layout === 'material'
+        ? [
+            {
+              id: 'share',
+              label: 'Поделиться',
+              icon: 'share',
+              priority: 1,
+              onSelect: () => void shareMaterial(),
+            } satisfies HeaderAction,
+          ]
+        : []),
       ...(fileId
         ? [
             {
@@ -244,6 +288,9 @@ export function WorksheetPage(props: {
             </div>
           </Show>
 
+          <Show when={current().layout === 'material'}>
+            <PatientPreview worksheet={current()} />
+          </Show>
           <section class="worksheet-page__panel" aria-label="Для врача">
             <h2 class="worksheet-page__panel-title">Для врача</h2>
             <Paragraphs text={worksheetDoctorNote(current())} class="worksheet-page__text" />
@@ -261,10 +308,9 @@ export function WorksheetPage(props: {
             </Show>
           </section>
 
-          <section class="worksheet-page__panel worksheet-page__panel--patient">
-            <h2 class="worksheet-page__panel-title">Как увидит пациент</h2>
-            <WorksheetPatientView worksheet={current()} />
-          </section>
+          <Show when={current().layout !== 'material'}>
+            <PatientPreview worksheet={current()} />
+          </Show>
 
           <section class="worksheet-page__panel" aria-label="Как дать задание">
             <h2 class="worksheet-page__panel-title">Как дать задание</h2>

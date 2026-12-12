@@ -40,6 +40,14 @@ export function overviewTiles(stats: DiaryAdminStats): readonly OverviewTile[] {
       tone: 'accent',
     },
     {
+      id: 'activation',
+      value: shareLabel(doctors.withPatients, doctors.total),
+      label: 'врачей с дневниками',
+      hint: `${doctors.withPatients} из ${doctors.total}`,
+      icon: 'users',
+      tone: 'accent',
+    },
+    {
       id: 'patients',
       value: String(patients.total),
       label: pluralize(patients.total, 'дневник', 'дневника', 'дневников'),

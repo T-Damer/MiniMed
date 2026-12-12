@@ -1,3 +1,4 @@
+import { pluralize } from '@/diary/diary-format';
 import type { DoctorPatient } from '@/features/diary/connected/doctor-workspace';
 import { lastPatientEntry } from '@/features/diary/dashboard/patient-order';
 
@@ -5,6 +6,19 @@ import { lastPatientEntry } from '@/features/diary/dashboard/patient-order';
  * The list's search, the counters in the header and the colleague marks (owner 2026-11-03). Pure:
  * the dashboard only renders them.
  */
+
+export function relative(iso: string | null): string {
+  if (!iso) return 'записей ещё нет';
+  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  if (minutes < 2) return 'только что';
+  if (minutes < 60) return `${minutes} мин назад`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} ${pluralize(hours, 'час', 'часа', 'часов')} назад`;
+  return new Date(iso).toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
 
 /** The header counters; each one also filters the list. */
 export type PatientFilter = 'urgent' | 'today' | 'silent';

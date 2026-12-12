@@ -112,7 +112,7 @@
 }
 
 .worksheet-page__kind {
-  color: var(--theme-text-muted);
+  color: inherit;
 }
 
 .worksheet-page__draft {

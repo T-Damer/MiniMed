@@ -4,6 +4,7 @@ import type { DiaryReplica } from '@/features/diary/connected/diary-replica';
 import { EMPTY_REPLICA } from '@/features/diary/connected/diary-replica';
 import type { DoctorPatient } from '@/features/diary/connected/doctor-workspace';
 import { curatorHue, curatorInitials } from '@/features/diary/dashboard/curators';
+import { doctorAnswer } from '@/features/diary/dashboard/doctor-assistant';
 import {
   ALL_GREETINGS,
   dayPart,
@@ -65,6 +66,21 @@ function patient(
 }
 
 describe('the patient list', () => {
+  it('keeps the assistant report and the linked patient groups consistent', () => {
+    const bear = patient({ openAlerts: 1, entries: [['e', NOW.toISOString()]] });
+    const owl = patient({
+      label: 'Сова',
+      entries: [['edit', NOW.toISOString()]],
+      authors: [['edit', 'd:me']],
+    });
+    const answer = (text: string) => doctorAnswer(text, [bear, owl], NOW);
+    expect(answer('Сводка').counts).toEqual({ total: 2, today: 1, urgent: 1, silent: 1 });
+    expect(answer('Кто писал сегодня?').patients).toEqual([bear]);
+    expect(answer('Срочные').patients).toEqual([bear]);
+    expect(answer('Кто давно не писал?').patients).toEqual([owl]);
+    expect(answer('сОв').patients).toEqual([owl]);
+    expect(doctorAnswer('Сводка', [], NOW).link?.label).toBe('Добавить пациента');
+  });
   it('searches by every typed word, ignoring case and «ё»', () => {
     const bear = patient({ label: 'Демо · Медведь' });
     expect(normalizeSearch('  Ёжик  ПЕТРОВ ')).toBe('ежик петров');

@@ -80,8 +80,6 @@ export function AssessmentSpecialtyIndexPage(props: {
   readonly onHome: () => void;
   readonly onOpenSpecialty: (specialtyId: string) => void;
   readonly onOpenUserQuestionnaires: () => void;
-  /** A profile's «Библиотека» also leads to the CBT diaries and homework (CBT1). */
-  readonly onOpenWorksheets?: (() => void) | undefined;
   readonly onCreateUserQuestionnaire: () => void;
   readonly onOpenUserQuestionnaire: (fileId: string) => void;
   readonly onOpenBuiltInScale: (card: BuiltInScaleCard) => void;
@@ -184,9 +182,7 @@ export function AssessmentSpecialtyIndexPage(props: {
           <Heading depth={1}>
             {props.mineOnly
               ? props.builtInScales
-                ? props.onOpenWorksheets
-                  ? 'Библиотека'
-                  : 'Опросники'
+                ? 'Опросники'
                 : 'Мои опросники'
               : 'Тесты и опросники'}
           </Heading>
@@ -196,9 +192,7 @@ export function AssessmentSpecialtyIndexPage(props: {
           onInput: props.onQuery,
           placeholder: props.mineOnly
             ? props.builtInScales
-              ? props.onOpenWorksheets
-                ? 'Библиотека'
-                : 'Опросники'
+              ? 'Найти опросник'
               : 'Мои опросники'
             : 'Тесты и опросники',
           ariaLabel: props.mineOnly ? 'Найти опросник' : 'Найти тест',
@@ -307,35 +301,28 @@ export function AssessmentSpecialtyIndexPage(props: {
       </Show>
 
       <Show when={props.mineOnly}>
-        <section
-          class="assessment-user-questionnaires"
-          data-testid="assessment-user-questionnaires"
+        <OverlayDialog
+          open={importOpen()}
+          title="Импорт опросника"
+          class="assessment-import-dialog"
+          bodyClass="assessment-import-dialog__body"
+          onClose={() => setImportOpen(false)}
         >
-          <Show when={props.builtInScales}>
-            <h2 class="assessment-user-questionnaires__heading">Мои опросники</h2>
-          </Show>
-          <OverlayDialog
-            open={importOpen()}
-            title="Импорт опросника"
-            class="assessment-import-dialog"
-            bodyClass="assessment-import-dialog__body"
-            onClose={() => setImportOpen(false)}
-          >
-            <FileDropZone
-              accept=".json,.minimed-questionnaire,application/vnd.minimed.questionnaire+json,application/json"
-              title="Файл опросника MiniMed"
-              onFile={(file) => {
-                // Navigate, then close: the dialog is a history layer (see history-layer.ts).
-                void props.onImportUserQuestionnaire(file).finally(() => setImportOpen(false));
-              }}
-            />
-            <div class="assessment-import-dialog__format">
-              <p class="assessment-import-dialog__text">
-                Подходит файл, который вы или коллега выгрузили кнопкой «Экспорт» у своего
-                опросника. Это JSON-файл: название, для кого опросник, разделы, вопросы с вариантами
-                ответов, баллы и диапазоны результата.
-              </p>
-              <pre class="assessment-import-dialog__example">{`{
+          <FileDropZone
+            accept=".json,.minimed-questionnaire,application/vnd.minimed.questionnaire+json,application/json"
+            title="Файл опросника MiniMed"
+            onFile={(file) => {
+              // Navigate, then close: the dialog is a history layer (see history-layer.ts).
+              void props.onImportUserQuestionnaire(file).finally(() => setImportOpen(false));
+            }}
+          />
+          <div class="assessment-import-dialog__format">
+            <p class="assessment-import-dialog__text">
+              Подходит файл, который вы или коллега выгрузили кнопкой «Экспорт» у своего опросника.
+              Это JSON-файл: название, для кого опросник, разделы, вопросы с вариантами ответов,
+              баллы и диапазоны результата.
+            </p>
+            <pre class="assessment-import-dialog__example">{`{
   "format": "minimed-questionnaire",
   "version": 2,
   "title": "Мой опросник",
@@ -348,18 +335,34 @@ export function AssessmentSpecialtyIndexPage(props: {
       ] }
   ]
 }`}</pre>
-              <p class="assessment-import-dialog__text">
-                Импортированный опросник появится в списке и откроется для правки. Если в файле не
-                указано, для кого он, выберите возраст пациентов — без этого опросник не откроется.
-              </p>
-            </div>
-          </OverlayDialog>
+            <p class="assessment-import-dialog__text">
+              Импортированный опросник появится в списке и откроется для правки. Если в файле не
+              указано, для кого он, выберите возраст пациентов — без этого опросник не откроется.
+            </p>
+          </div>
+        </OverlayDialog>
+      </Show>
+      <Show
+        when={
+          props.mineOnly && (!props.builtInScales?.length || visibleUserQuestionnaires().length > 0)
+        }
+      >
+        <section
+          class="assessment-user-questionnaires"
+          data-testid="assessment-user-questionnaires"
+        >
+          <Show when={props.builtInScales}>
+            <h2 class="assessment-user-questionnaires__heading">Мои опросники</h2>
+          </Show>
+
           <Show when={visibleUserQuestionnaires().length === 0}>
             <p class="assessment-user-questionnaires__empty" role="status">
               {props.userQuestionnaires.length > 0 && !hasQuery()
                 ? 'Для выбранного возраста своих опросников нет. Выберите «Все», чтобы увидеть остальные.'
                 : hasQuery()
-                  ? 'По этому запросу своих опросников не найдено.'
+                  ? props.builtInScales
+                    ? 'Опросников не найдено. Измените запрос или фильтр возраста.'
+                    : 'По этому запросу своих опросников не найдено.'
                   : 'Своих опросников пока нет. Создайте первый кнопкой «+» или импортируйте файл.'}
             </p>
           </Show>
@@ -456,19 +459,6 @@ export function AssessmentSpecialtyIndexPage(props: {
             </For>
           </div>
         </section>
-      </Show>
-
-      <Show when={props.mineOnly && props.onOpenWorksheets && !hasQuery()}>
-        <button
-          type="button"
-          class="assessment-user-entry paper-card"
-          data-testid="assessment-worksheets-entry"
-          onClick={() => props.onOpenWorksheets?.()}
-        >
-          <AppGlyph name="note-pencil" class="assessment-user-entry__icon" />
-          <span class="assessment-user-entry__title">Дневники и задания</span>
-          <AppGlyph name="caret-right" class="assessment-user-entry__caret" />
-        </button>
       </Show>
 
       <Show when={props.mineOnly && props.builtInScales && props.builtInScales.length > 0}>

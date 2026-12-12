@@ -48,6 +48,7 @@ describe('service overview helpers', () => {
     const byId = Object.fromEntries(tiles.map((tile) => [tile.id, tile]));
     expect(tiles.map((tile) => tile.id)).toEqual([
       'doctors',
+      'activation',
       'patients',
       'phones',
       'carers',
@@ -58,6 +59,7 @@ describe('service overview helpers', () => {
       'alerts',
       'withdrawn',
     ]);
+    expect(byId['activation']).toMatchObject({ value: '57 %', hint: '12 из 21' });
     expect(byId['doctors']).toMatchObject({ value: '21', label: 'врач' });
     expect(byId['patients']).toMatchObject({ value: '40', label: 'дневников' });
     expect(byId['phones']?.hint).toBe('75 %');

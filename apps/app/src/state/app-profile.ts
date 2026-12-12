@@ -19,7 +19,7 @@ export interface AppProfileNavItem extends RootViewItem {
   readonly hash: string;
   /**
    * Other address prefixes that belong to this tab although their view is another one (the CBT
-   * worksheets live under «notes» but are reached from «Библиотека»).
+   * worksheets live under «notes» but are reached from «Инструменты»).
    */
   readonly also?: readonly string[];
 }
@@ -65,26 +65,37 @@ export function builtInScaleRoute(scale: Pick<DiaryQuestionnaireOption, 'bank' |
 export const APP_PROFILES: readonly AppProfile[] = [
   {
     id: 'diaries',
-    home: '#/notes/diaries',
+    home: '#/notes/diaries/chat',
     routes: [
       '#/notes/diaries',
       '#/settings',
+      '#/calculators',
       '#/assessments/mine',
-      // CBT diaries and homework (CBT1), reached from the «Библиотека» tab.
+      // CBT diaries and homework (CBT1), reached from the «Инструменты» tab.
       '#/notes/worksheets',
       ...DIARY_QUESTIONNAIRES.map(builtInScaleRoute),
     ],
     builtInScales: DIARY_QUESTIONNAIRES,
     navigation: [
+      {
+        id: 'search',
+        label: 'Чат',
+        icon: 'chat',
+        hash: '#/notes/diaries/chat',
+        also: ['#/notes/diaries/chat'],
+      },
       { id: 'notes', label: 'Пациенты', icon: 'users', hash: '#/notes/diaries' },
-      // Every questionnaire a diary can carry (the built-in scales and the doctor's own, with the
-      // editor and the run pages below the list) and the CBT diaries and homework (CBT1).
       {
         id: 'assessments',
-        label: 'Библиотека',
-        icon: 'book-open',
-        hash: '#/assessments/mine',
-        also: ['#/notes/worksheets'],
+        label: 'Инструменты',
+        icon: 'squares-four',
+        hash: '#/notes/diaries/tools',
+        also: [
+          '#/notes/diaries/tools',
+          '#/notes/worksheets',
+          '#/calculators',
+          '#/notes/diaries/service',
+        ],
       },
       { id: 'settings', label: 'Настройки', icon: 'system', hash: '#/settings' },
     ],
