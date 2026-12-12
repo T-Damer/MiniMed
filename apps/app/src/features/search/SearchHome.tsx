@@ -1205,15 +1205,22 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
   /** Scroll offsets of the bar's two stages (measured with the row, on resize). */
   let fieldUnderAt = Number.POSITIVE_INFINITY;
   let fieldAwayAt = Number.POSITIVE_INFINITY;
+  const applySearchScroll = (): void => {
+    const scrolled = window.scrollY;
+    setHasSearchScroll(scrolled > 1);
+    setFieldUnder(scrolled > fieldUnderAt);
+    setFieldAway(scrolled > fieldAwayAt);
+  };
   const updateSearchScroll = (): void => {
     if (!props.active || document.hidden || searchScrollFrame !== undefined) return;
+    if (document.documentElement.classList.contains('using-root-view-transition')) {
+      applySearchScroll();
+      return;
+    }
     searchScrollFrame = requestAnimationFrame(() => {
       searchScrollFrame = undefined;
       if (!props.active || document.hidden) return;
-      const scrolled = window.scrollY;
-      setHasSearchScroll(scrolled > 1);
-      setFieldUnder(scrolled > fieldUnderAt);
-      setFieldAway(scrolled > fieldAwayAt);
+      applySearchScroll();
     });
   };
 
@@ -1247,7 +1254,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       setLength(row, '--search-bar-sides-end', reachRow + rem * 1.5);
       fieldUnderAt = reachRow;
       fieldAwayAt = Math.max(0, inputBottom - (stuckTop + rowBox.height) + rem * 2);
-      updateSearchScroll();
+      applySearchScroll();
     };
     const scheduleMeasure = (): void => {
       if (!props.active || document.hidden || frame !== undefined) return;

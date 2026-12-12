@@ -8,7 +8,6 @@ import {
   floatingWindowView,
   herbalBookOrigin,
   mainBottomNavItems,
-  mainBottomNavView,
   ROOT_VIEWS,
   rootViewRestoresRoute,
   viewFromLocation,
@@ -135,31 +134,17 @@ describe('filesTabHash', () => {
 });
 
 describe('main BottomNav', () => {
-  it('replaces Settings with the windows action when enabled and shows Settings on the Settings screen', () => {
+  it('keeps Signum in the last slot without changing the root routes', () => {
     for (const items of [ROOT_VIEWS, COMPACT_ROOT_VIEWS]) {
-      expect(
-        mainBottomNavItems(items, { view: 'search', showWindows: true }).map((item) => item.id),
-      ).toEqual(items.map((item) => (item.id === 'settings' ? 'windows' : item.id)));
-      expect(
-        mainBottomNavItems(items, { view: 'settings', showWindows: true }).map((item) => item.id),
-      ).toEqual(items.map((item) => item.id));
-      expect(
-        mainBottomNavItems(items, { view: 'search', showWindows: false }).map((item) => item.id),
-      ).toEqual(items.filter((item) => item.id !== 'settings').map((item) => item.id));
-      expect(
-        mainBottomNavItems(items, { view: 'settings', showWindows: false }).map((item) => item.id),
-      ).toEqual(items.map((item) => item.id));
+      const dock = mainBottomNavItems(items);
+      expect(dock.slice(0, -1)).toEqual(items.slice(0, -1));
+      expect(dock.at(-1)).toEqual({ id: 'signum', label: 'Signum', icon: 'users' });
       expect(items.at(-1)?.id).toBe('settings');
     }
   });
 
-  it('highlights windows when reading if enabled, Settings on settings, and restores the originating tab afterward', () => {
-    expect(mainBottomNavView('settings', false, true)).toBe('settings');
-    expect(mainBottomNavView('settings', true, true)).toBe('settings');
+  it('still opens readers in the knowledge base when floated', () => {
     for (const view of ['search', 'modules', 'notes'] as const) {
-      expect(mainBottomNavView(view, true, true)).toBe('windows');
-      expect(mainBottomNavView(view, true, false)).toBe(view);
-      expect(mainBottomNavView(view, false, true)).toBe(view);
       expect(floatingWindowView(view, true)).toBe('modules');
       expect(floatingWindowView(view, false)).toBe(view);
     }

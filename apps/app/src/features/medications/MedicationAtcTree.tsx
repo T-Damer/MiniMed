@@ -1,10 +1,20 @@
-import { createMemo, createSignal, For, type JSX, onMount, Show } from 'solid-js';
-
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import { AppBreadcrumbs } from '@/components/AppBreadcrumbs';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { DownloadProgressMark } from '@/components/DownloadProgressMark';
 import { LayoutVirtualizedGrid } from '@/components/LayoutVirtualizedGrid';
+import { loadComparisonIndex } from '@/features/drug-comparison/comparison-load';
+import { atcNode, indexedAtcSubstances } from '@/features/medications/atc-directory';
 import {
   atcDownloadAllLabel,
   atcGroupActionLabel,
@@ -85,10 +95,11 @@ function SubstanceCard(props: { readonly entry: AtcTreeEntry }): JSX.Element {
  * so every level is a link and the browser's back button climbs the tree.
  */
 export function MedicationAtcTree(props: {
+  readonly onIndexUnavailable: () => void;
   readonly substances: readonly AtcSubstance[];
   /** The catalog is still being read. */
   readonly loading: boolean;
-  /** The open node (levels 1-4 or `none`); null for the list of groups. */
+  /** The open node (levels 1-5 or `none`); null for the list of groups. */
   readonly code: string | null;
   readonly onContentChanged: () => Promise<void>;
 }): JSX.Element {
@@ -106,9 +117,55 @@ export function MedicationAtcTree(props: {
       });
   });
 
-  const tree = createMemo(() => catalogTree(props.substances, names()));
+  // Download progress changes often. Rebuild only when installed packs actually change.
+  const installed = createMemo(
+    () => {
+      const state = download.state();
+      return state?.modules.filter(
+        (module) =>
+          state.installedIds.has(module.id) &&
+          !module.id.startsWith('minimed.medications.instructions.'),
+      );
+    },
+    undefined,
+    {
+      equals: (a, b) =>
+        a === b || (!!a && !!b && a.length === b.length && a.every((item, i) => item === b[i])),
+    },
+  );
+  const [indexed, setIndexed] = createSignal<readonly AtcSubstance[] | null>();
+  createEffect(() => {
+    const modules = installed();
+    if (!modules) {
+      if (download.failed()) setIndexed(null);
+      return;
+    }
+    if (!modules.length) {
+      setIndexed([]);
+      return;
+    }
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    setIndexed(undefined);
+    void loadComparisonIndex()
+      .then((index) => {
+        if (!cancelled) setIndexed(indexedAtcSubstances(modules, index));
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        console.warn('Не удалось открыть индекс АТХ.', cause);
+        setIndexed(null);
+      });
+  });
+  createEffect(() => {
+    if (indexed() === null) props.onIndexUnavailable();
+  });
+  const loading = () => indexed() === undefined || (indexed() === null && props.loading);
+  const tree = createMemo(() => catalogTree(indexed() ?? props.substances, names()));
   const groups = createMemo(() => atcLevelOneGroups(names()));
-  const node = () => (props.code ? tree().nodes.get(props.code) : undefined);
+  const node = () => (props.code ? atcNode(tree(), props.code) : undefined);
 
   const crumbs = () => {
     const codes = props.code ? atcCrumbCodes(props.code) : [];
@@ -170,7 +227,7 @@ export function MedicationAtcTree(props: {
       const counts = rowProps.node ? nodeMeta(rowProps.node) : null;
       // The synthetic «без кода» group has no package of its own: its counts are the whole truth.
       if (rowProps.moduleId === null) return counts ?? '';
-      return atcGroupRowMeta(packageOf(rowProps.moduleId), counts, props.loading);
+      return atcGroupRowMeta(packageOf(rowProps.moduleId), counts, loading());
     };
     const body = (
       <>
@@ -194,11 +251,11 @@ export function MedicationAtcTree(props: {
   const missingAny = () => (download.state()?.plan.pending.length ?? 0) > 0;
 
   return (
-    <section class="atc-tree" aria-label="Препараты по группам АТХ" aria-busy={props.loading}>
+    <section class="atc-tree" aria-label="Препараты по группам АТХ" aria-busy={loading()}>
       <AppBreadcrumbs items={crumbs()} onNavigate={(href) => visitRoute(href)} />
       <Show when={props.code ?? 'root'} keyed>
         <div class="atc-tree__panel">
-          <Show when={props.loading && (!props.code || node())}>
+          <Show when={loading() && (!props.code || node())}>
             <p class="atc-tree__loading" role="status">
               Читаем локальную базу…
             </p>
@@ -207,7 +264,7 @@ export function MedicationAtcTree(props: {
             when={props.code}
             fallback={
               <>
-                <Show when={missingAny() && !props.loading}>
+                <Show when={missingAny() && !loading()}>
                   <Button
                     class="atc-tree__all"
                     variant="primary"
@@ -257,7 +314,7 @@ export function MedicationAtcTree(props: {
                 fallback={
                   <div class="atc-tree__empty paper-card" role="status">
                     <p class="atc-tree__empty-text">
-                      {props.loading
+                      {loading()
                         ? 'Читаем локальную базу…'
                         : packageOf(atcGroupModuleId(code())).status === 'installed'
                           ? `В скачанных препаратах нет веществ группы ${code()}.`

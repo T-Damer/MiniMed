@@ -148,6 +148,20 @@ function HubCount(props: {
 }
 
 /** Builds the modal sheet definition (title + pinnable items) for each grouped card on the Home screen. */
+const SIGNUM_SHEET: HomeHubGroupSheet = {
+  id: 'patients',
+  title: 'Signum',
+  items: [
+    {
+      id: 'quick-plan',
+      icon: 'list-checks',
+      title: 'Назначить без наблюдения',
+      description: 'Шаблоны, ссылка и QR-код для семьи',
+    },
+    ...PATIENT_HUB_ACTIONS,
+  ],
+};
+
 export function buildHomeHubGroupSheet(
   groupId: HomeHubGroupId,
   options: {
@@ -160,19 +174,7 @@ export function buildHomeHubGroupSheet(
 ): HomeHubGroupSheet {
   switch (groupId) {
     case 'patients':
-      return {
-        id: 'patients',
-        title: 'Signum',
-        items: [
-          {
-            id: 'quick-plan',
-            icon: 'list-checks',
-            title: 'Назначить без наблюдения',
-            description: 'Шаблоны, ссылка и QR-код для семьи',
-          },
-          ...PATIENT_HUB_ACTIONS,
-        ],
-      };
+      return SIGNUM_SHEET;
     case 'assessments':
       return {
         id: 'assessments',
@@ -389,9 +391,6 @@ export function SearchHomeHub(props: {
   readonly onOpenImaging: () => void;
   readonly onStartConversation: () => void;
 }): JSX.Element {
-  const [narcology, setNarcology] = createSignal(false);
-  const [guideOpen, setGuideOpen] = createSignal(false);
-  const [quick, setQuick] = createSignal(false);
   const [knowledgeOpen, setKnowledgeOpen] = createSignal(false);
   const [activeGroup, setActiveGroup] = createSignal<HomeHubGroupId | null>(null);
   // Keeps the dialog title and items stable while OverlayDialog plays its exit animation.
@@ -401,30 +400,6 @@ export function SearchHomeHub(props: {
       setDisplayedGroup(groupId);
       setActiveGroup(groupId);
     });
-  };
-
-  const activateSheetItem = (item: HomeHubSheetItem): void => {
-    if (item.id === 'narcology') {
-      setNarcology(true);
-      return;
-    }
-    if (item.id === 'pediatric-guide') {
-      setGuideOpen(true);
-      return;
-    }
-    if (item.id === 'quick-plan') {
-      setQuick(true);
-      return;
-    }
-    setActiveGroup(null);
-    if (item.href) {
-      window.location.hash = item.href;
-      return;
-    }
-    if (item.run) {
-      const action = item.run;
-      afterLayersClosed(() => action());
-    }
   };
 
   const displayedSheet = (): HomeHubGroupSheet =>
@@ -670,82 +645,133 @@ export function SearchHomeHub(props: {
         />
       </OverlayDialog>
 
-      <OverlayDialog
+      <HomeHubGroupDialog
         open={activeGroup() !== null}
-        title={displayedSheet().title}
-        class="search-home-hub-dialog"
         onClose={() => setActiveGroup(null)}
-      >
-        <OverlayDialog
-          open={narcology()}
-          title="Наркология"
-          class="narco-dialog"
-          onClose={() => setNarcology(false)}
-        >
-          <Show when={narcology()}>
-            <NarcologyGuide />
-          </Show>
-        </OverlayDialog>
-        <OverlayDialog
-          open={guideOpen()}
-          title="Детская психофармакология"
-          class="pediatric-guide-dialog"
-          onClose={() => setGuideOpen(false)}
-        >
-          <Show when={guideOpen()}>
-            <PediatricGuide />
-          </Show>
-        </OverlayDialog>
-        <Show when={displayedGroup() === 'patients'}>
-          <OverlayDialog open={quick()} title="Назначить" onClose={() => setQuick(false)}>
-            <Show when={quick()}>
-              <QuickPlan
-                core={props.core}
-                pediatric={props.specialtyProfiles.includes(
-                  'minimed.clinical.pediatrics-general.ru',
-                )}
-              />
-            </Show>
-          </OverlayDialog>
-        </Show>
-        <p class="search-home-hub-sheet__hint">
-          Отметьте звёздочкой, чтобы закрепить в быстрой строке на главной.
-        </p>
-        <ul class="search-home-hub-sheet__list" data-testid="home-hub-group-sheet-list">
-          <For each={displayedSheet().items}>
-            {(item) => (
-              <li class="search-home-hub-sheet__item">
-                <button
-                  type="button"
-                  class="search-home-hub-sheet__row"
-                  data-testid={`home-hub-sheet-item-${item.id}`}
-                  onClick={() => activateSheetItem(item)}
-                >
-                  <span
-                    class={`search-home-hub-sheet__icon-frame search-home-hub__icon-frame--${item.tone ?? HOME_HUB_CARD_TONE[displayedGroup()]}`}
-                    aria-hidden="true"
-                  >
-                    <AppGlyph name={item.icon} class="search-home-hub-sheet__icon" />
-                  </span>
-                  <span class="search-home-hub-sheet__copy">
-                    <span class="search-home-hub-sheet__title">{item.title}</span>
-                    <span class="search-home-hub-sheet__desc">{item.description}</span>
-                  </span>
-                  <AppGlyph name="caret-right" class="search-home-hub-sheet__caret" />
-                </button>
-                <Show when={item.toolId}>
-                  {(toolId) => (
-                    <ItemFavoriteButton
-                      item={toolItem(toolId(), item.title)}
-                      class="search-home-hub-sheet__star"
-                    />
-                  )}
-                </Show>
-              </li>
-            )}
-          </For>
-        </ul>
-      </OverlayDialog>
+        sheet={displayedSheet()}
+        core={props.core}
+        specialtyProfiles={props.specialtyProfiles}
+      />
     </section>
+  );
+}
+
+interface GroupDialogProps {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly core?: MedicalCore | undefined;
+  readonly specialtyProfiles: readonly string[];
+}
+
+export function SignumDialog(props: GroupDialogProps): JSX.Element {
+  return <HomeHubGroupDialog {...props} sheet={SIGNUM_SHEET} />;
+}
+
+function HomeHubGroupDialog(
+  props: GroupDialogProps & { readonly sheet: HomeHubGroupSheet },
+): JSX.Element {
+  const [narcology, setNarcology] = createSignal(false);
+  const [guideOpen, setGuideOpen] = createSignal(false);
+  const [quick, setQuick] = createSignal(false);
+
+  const activateSheetItem = (item: HomeHubSheetItem): void => {
+    if (item.id === 'narcology') {
+      setNarcology(true);
+      return;
+    }
+    if (item.id === 'pediatric-guide') {
+      setGuideOpen(true);
+      return;
+    }
+    if (item.id === 'quick-plan') {
+      setQuick(true);
+      return;
+    }
+    props.onClose();
+    if (item.href) {
+      window.location.hash = item.href;
+      return;
+    }
+    if (item.run) {
+      const action = item.run;
+      afterLayersClosed(() => action());
+    }
+  };
+
+  return (
+    <OverlayDialog
+      open={props.open}
+      title={props.sheet.title}
+      class="search-home-hub-dialog"
+      onClose={props.onClose}
+    >
+      <OverlayDialog
+        open={narcology()}
+        title="Наркология"
+        class="narco-dialog"
+        onClose={() => setNarcology(false)}
+      >
+        <Show when={narcology()}>
+          <NarcologyGuide />
+        </Show>
+      </OverlayDialog>
+      <OverlayDialog
+        open={guideOpen()}
+        title="Детская психофармакология"
+        class="pediatric-guide-dialog"
+        onClose={() => setGuideOpen(false)}
+      >
+        <Show when={guideOpen()}>
+          <PediatricGuide />
+        </Show>
+      </OverlayDialog>
+      <Show when={props.sheet.id === 'patients'}>
+        <OverlayDialog open={quick()} title="Назначить" onClose={() => setQuick(false)}>
+          <Show when={quick()}>
+            <QuickPlan
+              core={props.core}
+              pediatric={props.specialtyProfiles.includes('minimed.clinical.pediatrics-general.ru')}
+            />
+          </Show>
+        </OverlayDialog>
+      </Show>
+      <p class="search-home-hub-sheet__hint">
+        Отметьте звёздочкой, чтобы закрепить в быстрой строке на главной.
+      </p>
+      <ul class="search-home-hub-sheet__list" data-testid="home-hub-group-sheet-list">
+        <For each={props.sheet.items}>
+          {(item) => (
+            <li class="search-home-hub-sheet__item">
+              <button
+                type="button"
+                class="search-home-hub-sheet__row"
+                data-testid={`home-hub-sheet-item-${item.id}`}
+                onClick={() => activateSheetItem(item)}
+              >
+                <span
+                  class={`search-home-hub-sheet__icon-frame search-home-hub__icon-frame--${item.tone ?? HOME_HUB_CARD_TONE[props.sheet.id]}`}
+                  aria-hidden="true"
+                >
+                  <AppGlyph name={item.icon} class="search-home-hub-sheet__icon" />
+                </span>
+                <span class="search-home-hub-sheet__copy">
+                  <span class="search-home-hub-sheet__title">{item.title}</span>
+                  <span class="search-home-hub-sheet__desc">{item.description}</span>
+                </span>
+                <AppGlyph name="caret-right" class="search-home-hub-sheet__caret" />
+              </button>
+              <Show when={item.toolId}>
+                {(toolId) => (
+                  <ItemFavoriteButton
+                    item={toolItem(toolId(), item.title)}
+                    class="search-home-hub-sheet__star"
+                  />
+                )}
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+    </OverlayDialog>
   );
 }

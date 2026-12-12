@@ -27,7 +27,6 @@ import {
   floatingWindowView,
   herbalBookOrigin,
   mainBottomNavItems,
-  mainBottomNavView,
   ROOT_VIEWS,
   type RootView,
   type RootViewItem,
@@ -61,6 +60,7 @@ import { replaceRoute, visitRoute } from '@/state/app-back';
 import {
   getClinicalTabsEnabled,
   getFloatingWindowsEnabled,
+  getSpecialtyProfiles,
   getSplitNavigation,
   subscribeAppPreferences,
 } from '@/state/app-preferences';
@@ -167,6 +167,9 @@ const KnowledgeBaseView = lazy(loadKnowledgeBaseView);
 const NewsView = lazy(loadNewsView);
 const NotesView = lazy(loadNotesView);
 const SearchHome = lazy(loadSearchHome);
+const SignumDialog = lazy(() =>
+  import('@/features/search/SearchHomeHub').then((m) => ({ default: m.SignumDialog })),
+);
 const SettingsView = lazy(loadSettingsView);
 
 const rootViewLoaders: Readonly<Record<RootView, () => Promise<unknown>>> = {
@@ -249,18 +252,11 @@ export function App(): JSX.Element {
       : expandedNavigation()
         ? navigation.view()
         : compactRootView(navigation.view(), currentHash(), herbalOrigin());
+  const [signumOpen, setSignumOpen] = createSignal<boolean>();
   const navItems = createMemo(() =>
-    activeProfile()
-      ? rootNavItems()
-      : mainBottomNavItems(rootNavItems(), {
-          view: navView(),
-          showWindows: clinicalTabsEnabled(),
-        }),
+    activeProfile() ? rootNavItems() : mainBottomNavItems(rootNavItems()),
   );
-  const dockView = () =>
-    activeProfile()
-      ? navView()
-      : mainBottomNavView(navView(), navigation.documentReadActive(), clinicalTabsEnabled());
+  const dockView = (): BottomNavView => (signumOpen() ? 'signum' : navView());
   const swipeItems = createMemo(() =>
     activeProfile() ? rootNavItems() : rootNavItems().filter((item) => item.id !== 'settings'),
   );
@@ -550,7 +546,7 @@ export function App(): JSX.Element {
     view: dockView,
     items: navItems,
     navigate: (next: BottomNavView) => {
-      if (next === 'windows') toggleFloatingWindow();
+      if (next === 'signum') setSignumOpen(true);
       else navigateTab(next);
     },
     enabled: () => true,
@@ -863,6 +859,16 @@ export function App(): JSX.Element {
         </Suspense>
       </Show>
 
+      <Show when={signumOpen() !== undefined}>
+        <Suspense>
+          <SignumDialog
+            open={!!signumOpen()}
+            onClose={() => setSignumOpen(false)}
+            core={session.ready()?.core}
+            specialtyProfiles={signumOpen() ? getSpecialtyProfiles() : []}
+          />
+        </Suspense>
+      </Show>
       <Show
         when={
           shellReady() &&
@@ -915,7 +921,7 @@ export function App(): JSX.Element {
                 bubbleStyle={bottomNav.bubbleStyle}
                 bindNav={bottomNav.bindNav}
                 onPrefetch={(next) => {
-                  if (next !== 'windows') preloadRootView(next);
+                  if (next !== 'signum') preloadRootView(next);
                 }}
                 onPointerDown={bottomNav.handlePointerDown}
                 onPointerMove={bottomNav.handlePointerMove}

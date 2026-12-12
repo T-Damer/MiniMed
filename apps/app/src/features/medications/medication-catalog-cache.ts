@@ -16,6 +16,7 @@ export interface MedicationCatalogSnapshot extends MedicationCatalogData {
 type Loader = (
   signal: AbortSignal,
   publish: (products: readonly MedicationProduct[], substances: readonly AtcSubstance[]) => void,
+  waitForSubscriber: () => Promise<void>,
 ) => Promise<MedicationCatalogData>;
 
 const EMPTY: MedicationCatalogSnapshot = {
@@ -30,6 +31,7 @@ interface Entry {
   readonly version: string | MedicalCore;
   readonly controller: AbortController;
   readonly listeners: Set<(snapshot: MedicationCatalogSnapshot) => void>;
+  resume?: () => void;
   snapshot: MedicationCatalogSnapshot;
 }
 
@@ -92,8 +94,25 @@ export class MedicationCatalogCache {
         current.snapshot = snapshot;
         for (const notify of current.listeners) notify(snapshot);
       };
-      void load(current.controller.signal, (products, substances) =>
-        publish({ products, substances, loading: false, complete: false }),
+      const waitForSubscriber = async (): Promise<void> => {
+        const { signal } = current.controller;
+        while (!signal.aborted && current.listeners.size === 0) {
+          await new Promise<void>((resolve) => {
+            const resume = () => {
+              signal.removeEventListener('abort', resume);
+              delete current.resume;
+              resolve();
+            };
+            current.resume = resume;
+            signal.addEventListener('abort', resume, { once: true });
+          });
+        }
+      };
+      void load(
+        current.controller.signal,
+        (products, substances) =>
+          publish({ products, substances, loading: false, complete: false }),
+        waitForSubscriber,
       )
         .then((data) => publish({ ...data, loading: false, complete: true }))
         .catch((cause: unknown) =>
@@ -107,6 +126,7 @@ export class MedicationCatalogCache {
     }
     entry.core = core;
     entry.listeners.add(listener);
+    entry.resume?.();
     listener(entry.snapshot);
     return () => entry.listeners.delete(listener);
   }

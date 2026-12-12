@@ -37,7 +37,7 @@ describe('home hub grouped modal cards', () => {
     expect(source).toContain("openGroup('medications')");
     expect(source).toContain("openGroup('analog')");
     expect(source).toContain("openGroup('calendars')");
-    expect(source).toContain('Пациенты и формы');
+    expect(source).toContain('Signum');
     expect(source).not.toContain('home-hub-forms');
     expect(source).not.toContain('search-home-hub__chip');
     expect(source).not.toContain('home-profile-bar');

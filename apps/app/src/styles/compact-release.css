@@ -84,6 +84,11 @@
   background: transparent;
 }
 
+/* The portal may not be visible until the first intersection callback. */
+body:has(.app-view.active:not(.app-view--reader-underlay) .search-home) {
+  background: var(--page-hero-band);
+}
+
 /* The video lives behind the live page, so the same frame is exposed by the drawer. */
 .app-shell:has(.app-view.active:not(.app-view--reader-underlay) .search-home) {
   z-index: 1;
@@ -3681,6 +3686,14 @@ html.native-print-active #root {
 
 .search-home > .search-mode-tools.search-mode-tools--filled {
   background-color: var(--page-hero-band);
+}
+
+/* A restored position already has its final chrome. Only actual scrolling animates it. */
+.using-root-view-transition .search-mode-tools,
+.using-root-view-transition .search-mode-tools__bar,
+.using-root-view-transition .search-mode-tools__bar::after,
+.using-root-view-transition .search-mode-tools__cover {
+  transition: none;
 }
 
 /* The bars replace the status-bar blurs. Not merely transparent: iOS Safari stops tinting the

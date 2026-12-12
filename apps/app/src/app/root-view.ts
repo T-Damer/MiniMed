@@ -37,36 +37,14 @@ export interface NavItem<V extends string = string> {
 
 export type RootViewItem = NavItem<RootView>;
 
-/** Windows is an action in the dock, not a root route. */
-export type BottomNavView = RootView | 'windows';
+/** Signum opens a sheet over the current tab without losing its route or scroll position. */
+export type BottomNavView = RootView | 'signum';
 export type BottomNavItem = NavItem<BottomNavView>;
 
-const WINDOWS_ITEM: BottomNavItem = {
-  id: 'windows',
-  label: 'Многозадачность',
-  icon: 'browsers',
-};
+const SIGNUM_ITEM: BottomNavItem = { id: 'signum', label: 'Signum', icon: 'users' };
 
-export function mainBottomNavItems(
-  items: readonly RootViewItem[],
-  options?: {
-    readonly view?: RootView;
-    readonly showWindows?: boolean;
-  },
-): readonly BottomNavItem[] {
-  if (options?.view === 'settings') return items;
-  const showWindows = options?.showWindows ?? true;
-  if (!showWindows) return items.filter((item) => item.id !== 'settings');
-  return items.map((item) => (item.id === 'settings' ? WINDOWS_ITEM : item));
-}
-
-export function mainBottomNavView(
-  view: RootView,
-  reading: boolean,
-  hasWindowsItem = true,
-): BottomNavView {
-  if (view === 'settings') return 'settings';
-  return reading && hasWindowsItem ? 'windows' : view;
+export function mainBottomNavItems(items: readonly RootViewItem[]): readonly BottomNavItem[] {
+  return items.map((item) => (item.id === 'settings' ? SIGNUM_ITEM : item));
 }
 
 /** Readers keep their origin tab, but their actual route belongs to the knowledge base. */

@@ -1,7 +1,12 @@
 # Current state
 
 > Updated: 12 December 2026
-> Release version: `0.6.180` (public prerelease toward `1.0`)
+> Release version: `0.6.181` (public prerelease toward `1.0`)
+
+**0.6.181 (2026-12-12).** ATC navigation and full codes in the medication list use the bundled
+comparison index for installed substances, falling back to the catalog if coverage is incomplete.
+Catalog metadata reads pause between batches when the view has no subscribers. The main dock
+opens Signum over the current tab. Search paints the header background before fading in the poster.
 
 **0.6.180 (2026-12-12).** The reader shows a thin progress bar from the first loading frame and keeps placeholders in the body. Drug cards show pediatric psychopharmacology in «Дети». The age-filtered catalog remains available from the home screen.
 

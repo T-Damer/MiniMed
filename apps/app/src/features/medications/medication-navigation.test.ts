@@ -177,11 +177,11 @@ describe('opening the drugs of an ATC code', () => {
     expect(consumeMedicationCatalogQuery()).toBe('');
   });
 
-  it('opens the medication list filtered by a full code', () => {
+  it('opens the indexed leaves for a full code', () => {
     const location = stubNavigationWindow();
     openAtcGroup('J05AX13');
-    expect(location.hash).toBe('#/modules/documents/medications');
-    expect(consumeMedicationCatalogQuery()).toBe('J05AX13');
+    expect(location.hash).toBe('#/modules/documents/medications/atc/J05AX13');
+    expect(consumeMedicationCatalogQuery()).toBe('');
   });
 
   it('does nothing for a text that is no code', () => {

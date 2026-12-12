@@ -73,10 +73,10 @@ describe('medication-routing', () => {
         `#/modules/documents/medications/atc/${encodeURIComponent('С01В')}`,
       ),
     ).toEqual({ view: 'atc', code: 'C01B' });
-    // A substance code (level 5) and garbage fall back to the list of groups.
+    // A full code keeps its exact selection.
     expect(medicationCatalogViewFromHash(medicationAtcHash('N06BX03'))).toEqual({
       view: 'atc',
-      code: null,
+      code: 'N06BX03',
     });
     expect(medicationCatalogViewFromHash('#/modules/documents/medications/atc/%E0%A4%A')).toEqual({
       view: 'atc',
@@ -97,8 +97,8 @@ describe('where a level of the ATC ladder leads', () => {
     expect(atcGroupTarget('С01')).toEqual({ kind: 'tree', hash: medicationAtcHash('C01') });
   });
 
-  it('opens the medication list for a substance code', () => {
-    expect(atcGroupTarget('j05ax13')).toEqual({ kind: 'list', query: 'J05AX13' });
+  it('opens the indexed tree for a substance code', () => {
+    expect(atcGroupTarget('j05ax13')).toEqual({ kind: 'tree', hash: medicationAtcHash('J05AX13') });
   });
 
   it('leads nowhere for text that is no code', () => {

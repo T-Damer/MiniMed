@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import type { MedicalDocument } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { atcNode } from '@/features/medications/atc-directory';
 import {
   type AtcSubstance,
   atcGroupModuleId,
@@ -66,6 +67,18 @@ describe('buildAtcTree', () => {
       'N06BX03',
     ]);
     expect(tree.nodes.get('N06B')?.entries).toEqual([]);
+  });
+
+  it('selects matching leaves only and keeps the chemical subgroup as the parent', () => {
+    const exact = atcNode(tree, 'N06BX03');
+    expect(exact?.entries.map((entry) => entry.substance.documentId)).toEqual([
+      'esklp.mnn.d',
+      'esklp.mnn.a',
+    ]);
+    expect(exact?.substanceCount).toBe(2);
+    expect(atcParentCode('N06BX03')).toBe('N06BX');
+    expect(atcNode(tree, 'N06BX98')).toBeUndefined();
+    expect(atcNode(tree, 'N06BX')).toBe(tree.nodes.get('N06BX'));
   });
 
   it('puts the single substance before its combinations (level-5 code order)', () => {

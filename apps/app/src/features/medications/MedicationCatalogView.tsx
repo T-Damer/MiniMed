@@ -28,6 +28,7 @@ import {
 } from '@/features/medication-safety/pediatric-catalog-summary';
 import type { SafetyIndex } from '@/features/medication-safety/safety-index';
 import { loadSafetyIndex } from '@/features/medication-safety/safety-load';
+import { normalizeAtcCode } from '@/features/medications/atc-code';
 import { type AtcSubstance, atcSubstanceFromDocument } from '@/features/medications/atc-tree';
 import { compareDoseStrengths } from '@/features/medications/dose-strength';
 import {
@@ -241,6 +242,7 @@ function productDescription(product: MedicationProduct): string {
 async function loadProducts(
   core: MedicalCore,
   signal: AbortSignal,
+  waitForSubscriber: () => Promise<void>,
   onUpdate: (products: readonly MedicationProduct[], substances: readonly AtcSubstance[]) => void,
 ): Promise<{
   readonly products: readonly MedicationProduct[];
@@ -332,6 +334,7 @@ async function loadProducts(
     },
     {
       signal,
+      waitForSubscriber,
       ...(getSummary
         ? {
             read: async (id) => {
@@ -373,9 +376,11 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   const loading = () => attachingInstalled() || snapshot().loading;
   const catalogComplete = () => !attachingInstalled() && snapshot().complete;
   const [catalogVisible, setCatalogVisible] = createSignal(
-    isMedicationCatalogRoute(window.location.hash),
+    !document.hidden && isMedicationCatalogRoute(window.location.hash),
   );
-  const catalogPending = () => catalogVisible() && !catalogComplete();
+  const [atcFallback, setAtcFallback] = createSignal(false);
+  const needsProducts = () => catalogVisible() && (!usingTree() || atcFallback());
+  const catalogPending = () => needsProducts() && !catalogComplete();
   const error = () => snapshot().error;
   const [searchQuery, setSearchQuery] = createSignal(consumeMedicationCatalogQuery());
   const [legacyRegistration, setLegacyRegistration] = createSignal(
@@ -384,13 +389,25 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   const [viewState, setViewState] = createSignal(
     medicationCatalogViewFromHash(window.location.hash),
   );
+  const mode = createMemo<CatalogViewMode>(() => viewState().view);
+  const isListOrTableMode = (): boolean => mode() === 'list' || mode() === 'table';
+  const deferredSearchQuery = createDeferred(searchQuery, { timeoutMs: 120 });
+  const typedCode = createMemo(() => {
+    if (viewState().view !== 'list' || legacyRegistration()) return null;
+    const code = normalizeAtcCode(deferredSearchQuery());
+    return code?.level === 5 ? code.code : null;
+  });
+  const usingTree = () => viewState().view === 'atc' || !!typedCode();
   const [safetyIndex, setSafetyIndex] = createSignal<SafetyIndex | null>(null);
   const [pediatricFilter, setPediatricFilter] = createSignal<PediatricCatalogFilter>('all');
   const [tableLimit, setTableLimit] = createSignal(TABLE_PAGE_SIZE);
 
-  const mfgCountries = useMfgCountries(() => true);
+  const mfgCountries = useMfgCountries(
+    () => catalogVisible() && !usingTree() && isListOrTableMode(),
+  );
 
-  onMount(() => {
+  createEffect(() => {
+    if (!catalogVisible() || usingTree() || !isListOrTableMode() || safetyIndex()) return;
     void loadSafetyIndex()
       .then((index) => setSafetyIndex(index))
       .catch(() => {
@@ -404,7 +421,7 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   let attaching: Promise<void> | undefined;
 
   const connectCatalog = async (): Promise<void> => {
-    if (!mounted || !isMedicationCatalogRoute(window.location.hash)) return;
+    if (!mounted || !needsProducts() || !isMedicationCatalogRoute(window.location.hash)) return;
     const peeked = medicationCatalogCache.peek(props.core, version());
     const needsAttach =
       Boolean(props.onOpenInstalledCatalog) &&
@@ -425,7 +442,7 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
       // Allow Solid to flush reactive `props.core` updates published by `onOpenInstalledCatalog`.
       await Promise.resolve();
       setAttachingInstalled(false);
-      if (!mounted || !isMedicationCatalogRoute(window.location.hash)) return;
+      if (!mounted || !needsProducts() || !isMedicationCatalogRoute(window.location.hash)) return;
     }
     const core = props.core;
     if (subscribedCore === core) return;
@@ -433,17 +450,27 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     subscribedCore = core;
     unsubscribe = medicationCatalogCache.subscribe(
       core,
-      (signal, publish) => loadProducts(core, signal, publish),
+      (signal, publish, wait) => loadProducts(core, signal, wait, publish),
       setSnapshot,
       version(),
     );
   };
 
   const syncCatalogRoute = (): void => {
-    const visible = isMedicationCatalogRoute(window.location.hash);
+    const visible = !document.hidden && isMedicationCatalogRoute(window.location.hash);
     const returning = visible && !catalogVisible();
     setCatalogVisible(visible);
-    if (!visible) return;
+    if (visible) setViewState(medicationCatalogViewFromHash(window.location.hash));
+    if (visible) {
+      const requested = consumeMedicationCatalogQuery();
+      if (requested) setSearchQuery(requested);
+    }
+    if (!needsProducts()) {
+      unsubscribe?.();
+      unsubscribe = undefined;
+      subscribedCore = undefined;
+      return;
+    }
     if (
       returning &&
       (error() ||
@@ -455,13 +482,11 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
       subscribedCore = undefined;
     }
     setLegacyRegistration(legacyMedicationRegistrationFromHash(window.location.hash));
-    setViewState(medicationCatalogViewFromHash(window.location.hash));
-    const requested = consumeMedicationCatalogQuery();
-    if (requested) setSearchQuery(requested);
     void connectCatalog();
   };
 
   const refreshIfVisible = (): void => {
+    setAtcFallback(false);
     medicationCatalogCache.invalidate(props.core, version());
     subscribedCore = undefined;
     void connectCatalog();
@@ -469,8 +494,8 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
 
   createEffect(
     on(
-      () => props.core,
-      () => void connectCatalog(),
+      () => [props.core, typedCode()] as const,
+      () => syncCatalogRoute(),
       { defer: true },
     ),
   );
@@ -478,12 +503,14 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   onMount(() => {
     syncCatalogRoute();
     window.addEventListener('hashchange', syncCatalogRoute);
+    document.addEventListener('visibilitychange', syncCatalogRoute);
     window.addEventListener(CONTENT_CHANGED_EVENT, refreshIfVisible);
   });
   onCleanup(() => {
     mounted = false;
     unsubscribe?.();
     window.removeEventListener('hashchange', syncCatalogRoute);
+    document.removeEventListener('visibilitychange', syncCatalogRoute);
     window.removeEventListener(CONTENT_CHANGED_EVENT, refreshIfVisible);
   });
 
@@ -506,7 +533,6 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
     openMedicationProduct(product);
   });
 
-  const mode = createMemo<CatalogViewMode>(() => viewState().view);
   const atcCode = createMemo<string | null>(() => {
     const state = viewState();
     return state.view === 'atc' ? state.code : null;
@@ -532,16 +558,13 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
       product.tradeName,
     );
 
-  const isListOrTableMode = (): boolean => mode() === 'list' || mode() === 'table';
-
-  const deferredSearchQuery = createDeferred(searchQuery, { timeoutMs: 120 });
   const [rankedProducts, setRankedProducts] = createSignal<readonly MedicationProduct[]>(
     cachedMedicationCatalogRanking(products(), searchQuery()) ?? [],
   );
   createEffect(() => {
     const query = deferredSearchQuery();
     const rows = products();
-    if (!isListOrTableMode() || rows.length === 0) {
+    if (!catalogVisible() || usingTree() || !isListOrTableMode() || rows.length === 0) {
       setRankedProducts([]);
       return;
     }
@@ -581,6 +604,7 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   const needsDownload = () =>
     catalogComplete() && !loading() && !error() && products().length === 0 && !legacyRegistration();
   const notifyContentChanged = async (): Promise<void> => {
+    setAtcFallback(false);
     medicationCatalogCache.invalidate(props.core, version());
     subscribedCore = undefined;
     if (props.onContentChanged) {
@@ -601,7 +625,7 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
   };
 
   return (
-    <section class="medication-page" aria-busy={!catalogComplete()}>
+    <section class="medication-page" aria-busy={catalogPending()}>
       <Page
         hero={PAGE_HEROES.medications}
         class="medication-page-header"
@@ -622,7 +646,7 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
             : undefined
         }
         headerFilter={
-          isListOrTableMode()
+          isListOrTableMode() && !typedCode()
             ? {
                 title: 'Фильтр препаратов',
                 active: pediatricFilter() !== 'all',
@@ -705,18 +729,22 @@ export function MedicationCatalogView(props: MedicationCatalogViewProps): JSX.El
         </section>
       </Show>
 
-      <Show when={mode() === 'atc'}>
+      <Show when={usingTree()}>
         <section class="medication-catalog-section">
           <MedicationAtcTree
+            onIndexUnavailable={() => {
+              setAtcFallback(true);
+              void connectCatalog();
+            }}
             substances={substances()}
             loading={loading() || !catalogComplete()}
-            code={atcCode()}
+            code={atcCode() ?? typedCode()}
             onContentChanged={notifyContentChanged}
           />
         </section>
       </Show>
 
-      <Show when={isListOrTableMode()}>
+      <Show when={isListOrTableMode() && !typedCode()}>
         <section class="medication-catalog-section">
           <div class="module-collection-heading">
             <h2 class="module-collection-heading__title">Препараты</h2>

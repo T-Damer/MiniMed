@@ -18,6 +18,7 @@ export async function processMedicationSummariesInBatches(
   onBatch: (documents: readonly MedicalDocument[]) => void,
   options?: {
     readonly read?: (id: string) => Promise<MedicalDocumentSummary>;
+    readonly waitForSubscriber?: () => Promise<void>;
     readonly signal: AbortSignal;
   },
 ): Promise<void> {
@@ -25,6 +26,7 @@ export async function processMedicationSummariesInBatches(
   const signal = options?.signal;
   const batchSize = read ? METADATA_READ_BATCH_SIZE : READY_SUMMARY_BATCH_SIZE;
   for (let start = 0; start < summaries.length; start += batchSize) {
+    await options?.waitForSubscriber?.();
     if (signal?.aborted) return;
     const selected = summaries.slice(start, start + batchSize);
     const batch = read ? await Promise.all(selected.map((summary) => read(summary.id))) : selected;

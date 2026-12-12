@@ -21,9 +21,7 @@ export const ATC_NONE_CODE = 'none';
 /** `N06BX` → `['N', 'N06', 'N06B', 'N06BX']`: the way down to a node, for the breadcrumbs. */
 export function atcCrumbCodes(code: string): readonly string[] {
   if (code === ATC_NONE_CODE) return [code];
-  return atcPrefixes(code)
-    .filter((prefix) => prefix.level <= 4)
-    .map((prefix) => prefix.code);
+  return atcPrefixes(code).map((prefix) => prefix.code);
 }
 
 /** The group one level up; null for level 1 (the list of groups). */
@@ -41,7 +39,7 @@ export type MedicationCatalogView =
   | { readonly view: 'list' }
   | { readonly view: 'table' }
   | { readonly view: 'flashcards' }
-  /** The ATC tree; `code` is the open node (levels 1-4, or `none`), null for the list of groups. */
+  /** The ATC tree; `code` is the open node (levels 1-5, or `none`), null for the list of groups. */
   | { readonly view: 'atc'; readonly code: string | null };
 
 /** `#/modules/documents/medications/atc/N06B` → the ATC tree at `N06B`; `/table` → table; `/flashcards` → flashcards; anything else is the list. */
@@ -62,7 +60,7 @@ export function medicationCatalogViewFromHash(hash: string): MedicationCatalogVi
   const normalized = normalizeAtcCode(raw);
   return {
     view: 'atc',
-    code: normalized && normalized.level <= 4 ? normalized.code : null,
+    code: normalized?.code ?? null,
   };
 }
 
@@ -71,22 +69,12 @@ export function medicationAtcHash(code: string | null): string {
   return code ? `${MEDICATION_ATC_HASH}/${encodeURIComponent(code)}` : MEDICATION_ATC_HASH;
 }
 
-/**
- * Where a code of the ATC ladder leads (ATC5): a group (levels 1-4) opens the «По группам АТХ» tree at
- * that node, where its subgroups, its substances and the download of its package are; a full substance
- * code (level 5) opens the medication list filtered by the code, which finds a drug under its
- * registry, completed and agreed codes alike.
- */
-export type AtcGroupTarget =
-  | { readonly kind: 'tree'; readonly hash: string }
-  | { readonly kind: 'list'; readonly query: string };
-
-export function atcGroupTarget(code: string): AtcGroupTarget | null {
+/** Group and full substance codes both open the indexed tree. */
+export function atcGroupTarget(
+  code: string,
+): { readonly kind: 'tree'; readonly hash: string } | null {
   const normalized = normalizeAtcCode(code);
-  if (!normalized) return null;
-  return normalized.level <= 4
-    ? { kind: 'tree', hash: medicationAtcHash(normalized.code) }
-    : { kind: 'list', query: normalized.code };
+  return normalized ? { kind: 'tree', hash: medicationAtcHash(normalized.code) } : null;
 }
 
 export function legacyMedicationRegistrationFromHash(hash: string): string | null {

@@ -74,6 +74,38 @@ describe('medication catalog cache', () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it('pauses between reads without losing the cursor, and releases a paused load on invalidation', async () => {
+    const cache = new MedicationCatalogCache();
+    const active = core();
+    const reads: number[] = [];
+    const load = vi.fn(
+      async (signal: AbortSignal, _publish: unknown, wait: () => Promise<void>) => {
+        for (let i = 0; i < 3; i++) {
+          await wait();
+          if (signal.aborted) break;
+          reads.push(i);
+          await new Promise<void>((resolve) => setTimeout(resolve, 1));
+        }
+        return data;
+      },
+    );
+    const stop = cache.subscribe(active, load, () => {});
+    await Promise.resolve();
+    stop();
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    expect(reads).toEqual([0]);
+    const stopAgain = cache.subscribe(active, load, () => {});
+    await Promise.resolve();
+    await Promise.resolve();
+    stopAgain();
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    expect(reads).toEqual([0, 1]);
+    cache.invalidate(active);
+    await load.mock.results[0]?.value;
+    expect(reads).toEqual([0, 1]);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it('does not publish stale batches from a superseded core', async () => {
     const cache = new MedicationCatalogCache();
     const old = core();

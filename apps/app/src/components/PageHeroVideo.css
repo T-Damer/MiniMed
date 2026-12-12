@@ -10,21 +10,20 @@
   inset: 0;
   display: none;
   pointer-events: none;
-  background: #242d2d;
+  background: var(--page-hero-band);
 }
 
 .page-hero-video-layer--visible {
   display: block;
+}
+
+.page-hero-video-layer--visible .page-hero-video__poster {
   animation: page-hero-video-in var(--motion-base, 180ms) var(--motion-ease-out, ease-out) both;
 }
 
 @keyframes page-hero-video-in {
   from {
     opacity: 0;
-  }
-
-  to {
-    opacity: 1;
   }
 }
 

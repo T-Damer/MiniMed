@@ -191,12 +191,10 @@ export function openMedicationCatalogSearch(query: string): void {
   pushRoute(MEDICATION_CATALOG_HASH);
 }
 
-/** Opens the drugs of an ATC code: a group in the ATC tree, a substance code in the medication list. */
+/** Opens the drugs of an ATC code: groups and substances share the indexed tree. */
 export function openAtcGroup(code: string): void {
   const target = atcGroupTarget(code);
-  if (!target) return;
-  if (target.kind === 'tree') pushRoute(target.hash);
-  else openMedicationCatalogSearch(target.query);
+  if (target) pushRoute(target.hash);
 }
 
 /** The query a link asked the catalog to start with; read once when the catalog mounts. */
