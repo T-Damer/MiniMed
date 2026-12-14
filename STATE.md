@@ -30,6 +30,7 @@ Statuses: `[ ]` todo, `[~]` in progress (agent, time), `[x]` done (commit), `[!]
 
 | # | Status | Owner | Item |
 | --- | --- | --- | --- |
+| SIGP | [~] 19:38 | signum-paper | Signum sign-in artwork, pilot demo access and visible PWA updates. |
 | DICT1 | [x] 18:11 | dictionary | Keep the selected search definition open across first dictionary install. |
 | W1 | [x] claude 18:45 | claude-coordinator | boot: native splash (whole wallet, `drawable/splash_icon.xml`) waits for `window.MiniMedBoot.ready()` (≤4 s), fades onto the identical `#boot-surface` in index.html, which leaves once the first screen has rendered — no spinner/blank frames; core status stays inside search; start button lights up when the core is ready. Start-up graph 12.2 → 2.5 MB (FirstRunSetup and the 9.6 MB catalog lazy); Capacitor bridge logging off |
 | W2 | [x] claude 16:40 | claude-coordinator | AnimationManager (`src/state/motion.ts`): Settings → «Анимации» off/fast/normal/slow retimes every CSS/WAAPI animation, `motionMs()` for JS timings; OverlayDialog plays an exit (sheet slides down from where it was released, backdrop fades) before unmounting. Other rough transitions: as the user reports them |
@@ -109,6 +110,7 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
+| 2026-12-14 19:38 | signum-paper | Signum sign-in, demo and update notice | DoctorSignIn, SignInGarden, diary styles, web update flow, docs |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
