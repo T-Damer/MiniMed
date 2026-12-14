@@ -407,11 +407,15 @@ describe('service worker update', () => {
     await oldWorker.install();
     await oldWorker.activate();
 
+    const runtime = await caches.open('minimed-runtime-v1');
+    const receipt = url('__minimed-updated__');
+    expect(await runtime.match(receipt)).toBeUndefined();
     const newBuild = createBuild('b2');
     const newWorker = createWorker(newBuild, caches, oldWorker.network);
     publish(newWorker.network, newBuild, '-new');
     await newWorker.install();
 
+    expect(await runtime.match(receipt)).toBeUndefined();
     // Both caches exist; the running (old) worker still answers from its own build.
     expect([...caches.stores.keys()]).toContain('minimed-shell-a1');
     expect([...caches.stores.keys()]).toContain('minimed-shell-b2');
@@ -420,6 +424,7 @@ describe('service worker update', () => {
     expect(await old.response?.text()).toBe('index.html');
 
     await newWorker.activate();
+    expect(await (await runtime.match(receipt))?.text()).toBe('b2');
     expect([...caches.stores.keys()]).not.toContain('minimed-shell-a1');
     const current = await newWorker.fetch({ url: SCOPE, mode: 'navigate' });
     expect(await current.response?.text()).toBe('index.html-new');

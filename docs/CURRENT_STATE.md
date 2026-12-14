@@ -3,6 +3,12 @@
 > Updated: 14 December 2026
 > Release version: `0.6.183` (public prerelease toward `1.0`)
 
+**Signum and web updates (2026-12-14).** The sign-in and dashboard use fine paper grain,
+anchored leaves and rounded notebook icons. Login and registration offer the existing public
+demo in pilot mode. Creating a doctor account still requires an invitation. MiniMed and Signum
+show a persistent update action during use, including at sign-in. When an older shell is
+replaced, the first visible launch confirms activation once.
+
 **Dictionary first open (2026-12-14).** Search and the reader dictionary now own the selected
 article independently of result cards. Refreshing results during the first dictionary install
 keeps the same dialog and source target open as the new core connects.

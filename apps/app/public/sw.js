@@ -116,16 +116,21 @@ async function storeWholeApp(cache, previous) {
 }
 
 async function removeStaleCaches() {
+  let upgraded = false;
   for (const name of await caches.keys()) {
     const legacy = LEGACY_SHELL_PREFIXES.some((prefix) => name.startsWith(prefix));
-    if (legacy || (name.startsWith(SHELL_PREFIX) && name !== shellCacheName))
+    if (legacy || (name.startsWith(SHELL_PREFIX) && name !== shellCacheName)) {
+      upgraded ||= Boolean(await (await caches.open(name)).match(indexUrl));
       await caches.delete(name);
+    }
   }
   const runtime = await caches.open(RUNTIME_CACHE);
   for (const request of await runtime.keys()) {
     const url = request.url;
     if (!isShellUrl(url) && !isOptional(url)) await runtime.delete(request);
   }
+  // The next visible page consumes this once, even if activation happened with no tabs open.
+  if (upgraded) await runtime.put(absolute('__minimed-updated__'), new Response(BUILD.id));
 }
 
 self.addEventListener('install', (event) => {

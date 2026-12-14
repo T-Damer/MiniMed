@@ -11,6 +11,7 @@
 import { type Component, createSignal, type JSX, Show } from 'solid-js';
 import { Dynamic, render } from 'solid-js/web';
 
+import { AppNotifications } from '@/app/AppNotifications';
 import { firstScreenPainted, revealFromBootSurface } from '@/app/boot-surface';
 import { diariesAddress } from '@/app/diaries-address';
 import type { DoctorSession } from '@/features/diary/connected/doctor-account';
@@ -67,12 +68,15 @@ function DiariesStart(): JSX.Element {
     await open();
   };
   return (
-    <Show
-      when={loaded()}
-      fallback={<Show when={signIn}>{<SignInPage onSignedIn={signedIn} />}</Show>}
-    >
-      {(App) => <Dynamic component={App()} />}
-    </Show>
+    <>
+      <AppNotifications beforeSession={!loaded()} />
+      <Show
+        when={loaded()}
+        fallback={<Show when={signIn}>{<SignInPage onSignedIn={signedIn} />}</Show>}
+      >
+        {(App) => <Dynamic component={App()} />}
+      </Show>
+    </>
   );
 }
 

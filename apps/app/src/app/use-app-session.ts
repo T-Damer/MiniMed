@@ -2,6 +2,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import type { MedicalCore } from '@localmed/contracts';
 import { createEffect, createSignal, onCleanup, onMount, untrack } from 'solid-js';
 import { toast } from 'solid-sonner';
+import { showWebUpdate, UPDATE_TOAST_ID } from '@/app/AppNotifications';
 import { afterBootReveal } from '@/app/boot-surface';
 import { BULK_INSTALL_RECONNECT_GAP_MS } from '@/app/reconnect-pacer';
 import { countPublishedCatalogModules } from '@/app/root-view';
@@ -37,6 +38,7 @@ import {
   appUpdateVersionFromWorker,
   checkNativeApkUpdate,
   checkWebAppUpdate,
+  pendingWebUpdate,
 } from '@/state/app-update';
 import { notifyContentChanged } from '@/state/content-events';
 import { getMemoryPolicy, installMemoryBudgetWatch } from '@/state/memory-budget';
@@ -279,9 +281,8 @@ function createAppSession(updatePanelOpen: () => boolean) {
   // A new web build was installed in the background: say so once, quietly. On the web it applies
   // itself when the page is next hidden (state/app-update.ts), so the notice only offers «now»;
   // the APK build waits for «Обновить» here or in Settings.
-  const updateToastId = 'app-update-ready';
   createEffect(() => {
-    if (updatePanelOpen()) toast.dismiss(updateToastId);
+    if (updatePanelOpen()) toast.dismiss(UPDATE_TOAST_ID);
   });
   let announcedUpdateWorker: ServiceWorker | undefined;
   let activateAnnouncedUpdate: () => void = () => undefined;
@@ -292,17 +293,14 @@ function createAppSession(updatePanelOpen: () => boolean) {
     if (announcedUpdateWorker === worker) return;
     announcedUpdateWorker = worker;
     if (updatePanelOpen()) return;
-    const web = Capacitor.getPlatform() === 'web';
-    toast(web ? 'Новая версия готова' : 'Доступно обновление', {
-      id: updateToastId,
-      ...(web ? { description: 'Обновится сама, когда вы свернёте приложение.' } : {}),
-      // Without the bottom bar (a narrowed app profile) and without the web's own apply there is
-      // no lasting update badge: that notice stays until it is tapped.
-      duration: !web && profileHidesNavigation(activeProfile()) ? Number.POSITIVE_INFINITY : 12_000,
-      action: {
-        label: web ? 'Обновить сейчас' : 'Обновить',
-        onClick: () => activateAnnouncedUpdate(),
-      },
+    if (Capacitor.getPlatform() === 'web') {
+      showWebUpdate(() => activateAnnouncedUpdate());
+      return;
+    }
+    toast('Доступно обновление', {
+      id: UPDATE_TOAST_ID,
+      duration: profileHidesNavigation(activeProfile()) ? Number.POSITIVE_INFINITY : 12_000,
+      action: { label: 'Обновить', onClick: () => activateAnnouncedUpdate() },
     });
   };
 
@@ -692,6 +690,9 @@ function createAppSession(updatePanelOpen: () => boolean) {
     }
     window.addEventListener(PATIENT_NOTES_EVENT, refreshDueReminders);
     window.addEventListener(APP_UPDATE_READY_EVENT, handleAppUpdate);
+    // The update may have arrived while only the lightweight sign-in was mounted.
+    const pending = pendingWebUpdate();
+    if (pending) setAppUpdateWorker(pending);
     document.addEventListener('visibilitychange', refreshApkTask);
     refreshDueReminders();
     // Pending OCR of personal files resumes after the first screen: the ingest brings tesseract

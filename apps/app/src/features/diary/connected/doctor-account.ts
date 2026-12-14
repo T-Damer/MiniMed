@@ -350,7 +350,10 @@ export async function signInWithCode(input: {
     return session;
   } catch (cause) {
     if (cause instanceof DiaryApiError && cause.status === 403) {
-      throw new DiaryApiError(403, 'Код не подошёл.');
+      throw new DiaryApiError(
+        403,
+        code === readAccessCode(DEMO_ACCESS_CODE) ? 'Демо сейчас недоступно.' : 'Код не подошёл.',
+      );
     }
     throw cause;
   }

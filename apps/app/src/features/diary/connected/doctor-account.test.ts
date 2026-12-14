@@ -67,9 +67,9 @@ describe('a code that opens a new account', () => {
   });
 
   it('needs no consent for the public demo account', async () => {
-    await expect(
-      signInWithCode({ code: DEMO_ACCESS_CODE, rememberDevice: false }),
-    ).rejects.toBeInstanceOf(DiaryApiError);
+    await expect(signInWithCode({ code: DEMO_ACCESS_CODE, rememberDevice: false })).rejects.toThrow(
+      'Демо сейчас недоступно.',
+    );
     const sent = vi.mocked(diaryAuth.register).mock.calls[0]?.[1];
     expect(sent?.privacy).toBeUndefined();
   });

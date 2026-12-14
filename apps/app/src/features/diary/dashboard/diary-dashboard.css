@@ -44,6 +44,27 @@
   z-index: 1;
 }
 
+/* Warm paper in the Signum shell and in the embedded doctor's workspace. The
+   tile has a fine horizontal fibre and a slower wash, both fixed at paint. */
+:root[data-app-identity="diaries"]:not([data-theme-style="clean"]),
+:root:not([data-theme-style="clean"]) .diary-dash {
+  --desk: var(--folder-light);
+  --folder-light: color-mix(in srgb, var(--theme-surface-raised) 85%, #ebaf66);
+  --folder: color-mix(in srgb, var(--theme-surface) 78%, #d89752);
+  --route-desk-gradient:
+    linear-gradient(145deg, var(--folder-light), var(--folder)) 0 0 / 100% 100lvh no-repeat,
+    var(--folder);
+  --theme-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.19 .58' numOctaves='3' stitchTiles='stitch' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .19 0 0 0 0 .06 .108 .044 0 0 -.063'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  --theme-grain-layer: var(--theme-grain) 0 0 / 180px 180px repeat;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-app-identity="diaries"]:not([data-theme-style="clean"]),
+  :root:not([data-theme-style="clean"]) .diary-dash {
+    --theme-grain: none;
+  }
+}
+
 /* The sign-in garden, quieter, behind the list. */
 .diary-dash__garden {
   opacity: 0.55;
@@ -63,8 +84,7 @@
   width: 2.25rem;
   height: 2.25rem;
   margin-block: -0.5rem;
-  padding: 0.15rem;
-  border-radius: 0.6rem;
+  border-radius: 22%;
   /* A paper chip, so the green cover stands out on the dark band. */
   background: #f3ecd9;
   box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
@@ -83,7 +103,7 @@
   /* Centred while it fits; on a short window it starts at the top and the page scrolls. */
   align-items: safe center;
   justify-items: center;
-  padding: 1rem 1rem 2rem;
+  padding: 0.75rem clamp(0.25rem, 3vw, 1rem) 1.25rem;
 }
 
 /* The full app's way back, above the card; the diaries-only app has none. */
@@ -107,6 +127,10 @@
   pointer-events: none;
 }
 
+.diary-signin__stage {
+  background: var(--theme-grain-layer), var(--route-desk-gradient);
+}
+
 .diary-dash__garden {
   /* The page's own desk background, painted edge to edge so the narrower page panel leaves no
      seam, with a soft glow behind each vine. */
@@ -125,169 +149,55 @@
     var(--route-desk-gradient, var(--theme-surface));
 }
 
-/* Garden (SignInGarden). It grows, sways a few times and settles; loose leaves fall once (PERF6,
-   owner 2026-11-11 «телефон греется»): the endless sway re-laid the SVG out 128 times a second and,
-   under the sign-in card's backdrop blur, kept the GPU re-blurring every frame — 0.9 of a core on an
-   idle patient list (docs/research/perf-idle-2026-11.md). */
 .diary-garden {
-  --garden-young: color-mix(in srgb, var(--theme-accent) 55%, #9cc79a);
-  --garden-deep: var(--theme-accent);
-  --garden-warm: color-mix(in srgb, var(--theme-warning) 70%, #d9b45a);
-  --garden-stem: color-mix(in srgb, var(--theme-accent) 70%, var(--theme-text-muted));
   position: absolute;
   inset: 0;
+  color: var(--theme-accent);
+  opacity: 0.84;
 }
 
 .diary-garden__vine {
   position: absolute;
-  width: min(15rem, 34vw);
+  width: min(16rem, 30vw, 34vh);
   height: auto;
-  overflow: visible;
 }
 
 .diary-garden__vine--start {
-  bottom: -0.5rem;
-  left: -0.5rem;
+  bottom: 0;
+  left: 0;
 }
 
 .diary-garden__vine--end {
-  top: -0.5rem;
-  right: -0.5rem;
+  top: 0;
+  right: 0;
   transform: rotate(180deg);
 }
 
 .diary-garden__stem {
   fill: none;
-  stroke: var(--garden-stem);
-  stroke-width: 3;
+  stroke: currentColor;
+  stroke-width: 2;
   stroke-linecap: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: diary-garden-grow 1.4s var(--motion-ease-out, ease-out) 0.15s forwards;
-}
-
-@keyframes diary-garden-grow {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-/* A garden shown again is already grown: no new growth, only the sway. */
-.diary-garden__stem.diary-garden__stem--grown {
-  stroke-dashoffset: 0;
-  animation: none;
-}
-
-.diary-garden__leaf {
-  transform-box: view-box;
-  transform-origin: 0 0;
-  transform: scale(0);
-  animation:
-    diary-garden-unfold 0.5s var(--motion-ease-out, ease-out)
-    calc(0.35s + var(--leaf-index) * 0.12s) forwards,
-    diary-garden-sway 4.5s ease-in-out calc(1.6s + var(--leaf-index) * 0.3s) 2 alternate forwards;
-}
-
-@keyframes diary-garden-unfold {
-  to {
-    transform: scale(1);
-  }
-}
-
-.diary-garden__leaf.diary-garden__leaf--grown {
-  transform: scale(1);
-  animation: diary-garden-sway 4.5s ease-in-out calc(var(--leaf-index) * 0.3s) 2 alternate forwards;
-}
-
-@keyframes diary-garden-sway {
-  from {
-    transform: scale(1) rotate(-6deg);
-  }
-  to {
-    transform: scale(1) rotate(7deg);
-  }
-}
-
-.diary-garden__blade {
-  stroke: none;
 }
 
 .diary-garden__blade--young {
-  fill: var(--garden-young);
+  fill: color-mix(in srgb, currentColor 60%, #a4be91);
 }
 
 .diary-garden__blade--deep {
-  fill: var(--garden-deep);
+  fill: currentColor;
 }
 
 .diary-garden__blade--warm {
-  fill: var(--garden-warm);
+  fill: color-mix(in srgb, var(--theme-warning) 55%, #e1b56c);
 }
 
 .diary-garden__rib {
   fill: none;
-  stroke: color-mix(in srgb, white 55%, transparent);
-  stroke-width: 1;
+  stroke: var(--theme-surface-raised);
+  stroke-width: 0.9;
   stroke-linecap: round;
-}
-
-.diary-garden__drift {
-  position: absolute;
-  top: -3rem;
-  width: 1.6rem;
-  opacity: 0.4;
-  animation: diary-garden-fall 22s linear forwards;
-}
-
-.diary-garden__drift--lane-1 {
-  left: 18%;
-  animation-delay: -3s;
-}
-
-.diary-garden__drift--lane-2 {
-  left: 42%;
-  width: 1.2rem;
-  animation-duration: 27s;
-  animation-delay: -14s;
-}
-
-.diary-garden__drift--lane-3 {
-  left: 64%;
-  width: 1.9rem;
-  animation-duration: 25s;
-  animation-delay: -8s;
-}
-
-.diary-garden__drift--lane-4 {
-  left: 82%;
-  width: 1.3rem;
-  animation-duration: 30s;
-  animation-delay: -20s;
-}
-
-.diary-garden__drift--lane-5 {
-  left: 6%;
-  width: 1.1rem;
-  animation-duration: 26s;
-  animation-delay: -11s;
-}
-
-@keyframes diary-garden-fall {
-  0% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-  25% {
-    transform: translate(2.5rem, 25vh) rotate(80deg);
-  }
-  50% {
-    transform: translate(-1.5rem, 50vh) rotate(170deg);
-  }
-  75% {
-    transform: translate(2rem, 75vh) rotate(250deg);
-  }
-  100% {
-    transform: translate(0, calc(100vh + 4rem)) rotate(340deg);
-  }
+  opacity: 0.65;
 }
 
 .diary-signin__card {
@@ -295,13 +205,25 @@
   justify-items: center;
   gap: 0.35rem;
   width: min(100%, 25rem);
-  padding: 1.25rem 1.5rem 1.1rem;
+  padding: 1.25rem clamp(1.1rem, 5vw, 1.65rem);
   border: 1px solid var(--theme-border);
-  border-radius: 1.5rem;
-  /* No backdrop blur (PERF6): under a 92 % surface it barely showed, yet with the garden moving
-     behind it the GPU re-blurred the card every frame — half the idle cost of this screen. */
-  background: color-mix(in srgb, var(--theme-surface-raised) 94%, transparent);
-  box-shadow: 0 1.5rem 3rem rgb(0 0 0 / 14%);
+  border-radius: 0.85rem 1.6rem 1.6rem 0.85rem;
+  background:
+    var(--theme-grain-layer),
+    linear-gradient(
+      90deg,
+      transparent 0.5rem,
+      rgb(115 71 27 / 12%) 0.65rem,
+      rgb(255 255 255 / 22%) 0.75rem,
+      transparent 0.95rem
+    ),
+    var(--theme-surface-raised);
+  box-shadow:
+    0 3px 0 -1px var(--theme-surface-muted),
+    0 4px 0 -1px var(--theme-border),
+    0 7px 0 -2px var(--theme-surface-muted),
+    0 8px 0 -2px var(--theme-border),
+    0 1rem 2rem rgb(66 39 14 / 16%);
   animation: diary-signin-rise var(--motion-slow, 240ms) var(--motion-ease-out, ease-out);
 }
 
@@ -315,40 +237,13 @@
 .diary-signin__logo {
   width: 3.5rem;
   height: 3.5rem;
-  animation: diary-signin-bob 3.2s ease-in-out 3;
+  border-radius: 22%;
+  box-shadow: 0 2px 4px rgb(65 38 16 / 18%);
 }
 
 @keyframes diary-signin-bob {
   50% {
     transform: translateY(-0.25rem) rotate(-3deg);
-  }
-}
-
-.diary-signin__pulse {
-  width: 9rem;
-  height: 1.4rem;
-  overflow: visible;
-}
-
-.diary-signin__pulse-line {
-  fill: none;
-  stroke: var(--theme-danger);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: diary-signin-trace 2.4s linear 3 forwards;
-}
-
-@keyframes diary-signin-trace {
-  60% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 0;
   }
 }
 
@@ -362,7 +257,8 @@
   /* Flex, not grid: a folded field's negative margin takes its gap back. */
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  --field-gap: 0.6rem;
+  gap: var(--field-gap);
   width: 100%;
 }
 
@@ -401,7 +297,7 @@
 .diary-signin__reveal {
   display: grid;
   grid-template-rows: 0fr;
-  margin-top: -0.7rem;
+  margin-top: calc(-1 * var(--field-gap));
   visibility: hidden;
   opacity: 0;
   transition:
@@ -440,6 +336,7 @@
 }
 
 .diary-signin__title {
+  font-family: var(--font-serif);
   margin: 0;
   font-size: 1.45rem;
   line-height: 1.2;
@@ -514,8 +411,10 @@
     transform var(--motion-fast, 120ms) var(--motion-ease, ease);
 }
 
-.diary-signin__switch:hover {
-  background: var(--theme-accent-soft);
+@media (hover: hover) {
+  .diary-signin__switch:hover {
+    background: var(--theme-accent-soft);
+  }
 }
 
 .diary-signin__switch:active {
@@ -557,32 +456,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .diary-garden__stem,
-  .diary-garden__leaf,
-  .diary-garden__leaf.diary-garden__leaf--grown,
-  .diary-garden__drift,
   .diary-signin__card,
-  .diary-signin__logo,
-  .diary-signin__pulse-line,
   .diary-signin__headline,
   .diary-signin__key,
   .diary-signin__error,
   .diary-signin__submit--busy {
     animation: none;
-  }
-
-  .diary-signin__pulse-line,
-  .diary-garden__stem {
-    stroke-dashoffset: 0;
-  }
-
-  .diary-garden__leaf,
-  .diary-garden__leaf.diary-garden__leaf--grown {
-    transform: none;
-  }
-
-  .diary-garden__drift {
-    display: none;
   }
 }
 
@@ -2439,10 +2318,12 @@
 
 .diary-dash__garden--assistant {
   opacity: 1;
-  background: linear-gradient(
-    155deg,
-    color-mix(in srgb, var(--theme-surface-raised) 85%, var(--theme-accent)),
-    var(--theme-surface-raised) 60%,
-    color-mix(in srgb, var(--theme-surface-raised) 90%, var(--theme-accent))
-  );
+  background:
+    var(--theme-grain-layer),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--theme-surface-raised) 85%, var(--theme-accent)),
+      var(--theme-surface-raised) 60%,
+      color-mix(in srgb, var(--theme-surface-raised) 90%, var(--theme-accent))
+    );
 }

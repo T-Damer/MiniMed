@@ -195,8 +195,15 @@ export async function checkNativeApkUpdate(): Promise<AvailableApkUpdate | null>
   return selectLatestApkUpdate(payload.filter(isRecord));
 }
 
+let pendingWorker: ServiceWorker | undefined;
+
+export function pendingWebUpdate(): ServiceWorker | undefined {
+  return pendingWorker?.state === 'installed' ? pendingWorker : undefined;
+}
+
 function announceUpdate(worker: ServiceWorker): void {
   if (!navigator.serviceWorker.controller) return;
+  pendingWorker = worker;
   window.dispatchEvent(
     new CustomEvent<AppUpdateReadyDetail>(APP_UPDATE_READY_EVENT, { detail: { worker } }),
   );
@@ -259,17 +266,25 @@ export async function registerAppServiceWorker(): Promise<void> {
   // row stays for the meantime.
   const arrived = (worker: ServiceWorker): void => {
     if (!navigator.serviceWorker.controller) return;
-    announceUpdate(worker);
-    applyWhenQuiet(() => activateAppUpdate(worker));
+    let applying = false;
+    applyWhenQuiet(() => {
+      applying = true;
+      if (worker.state === 'installed') activateAppUpdate(worker);
+    });
+    if (!applying) announceUpdate(worker);
   };
   if (registration.waiting) arrived(registration.waiting);
-  registration.addEventListener('updatefound', () => {
+  let observed: ServiceWorker | null = null;
+  const observeInstalling = (): void => {
     const worker = registration.installing;
-    if (!worker) return;
+    if (!worker || observed === worker) return;
+    observed = worker;
     worker.addEventListener('statechange', () => {
       if (worker.state === 'installed') arrived(worker);
     });
-  });
+  };
+  registration.addEventListener('updatefound', observeInstalling);
+  observeInstalling();
   watchForAppUpdates(registration);
 }
 
@@ -291,6 +306,19 @@ export function cacheWholeApp(): void {
     .catch((cause: unknown) => {
       console.warn('Приложение не сохранено целиком: экраны догрузятся при открытии.', cause);
     });
+}
+
+/** The worker only records upgrades on activation. Cache.delete elects one visible client. */
+export async function takeAppUpdateNotice(): Promise<boolean> {
+  if (!navigator.serviceWorker?.controller || !('caches' in window)) return false;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const runtime = await caches.open('minimed-runtime-v1');
+    return await runtime.delete(new URL('__minimed-updated__', registration.scope).href);
+  } catch (cause) {
+    console.warn('Не удалось прочитать уведомление об обновлении.', cause);
+    return false;
+  }
 }
 
 export function activateAppUpdate(

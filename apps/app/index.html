@@ -97,6 +97,9 @@
         width: 190px;
         height: 190px;
       }
+      .boot-surface__icon--diaries {
+        border-radius: 22%;
+      }
       .boot-surface--leaving {
         animation: boot-surface-out 360ms cubic-bezier(0.32, 0.72, 0, 1) both;
       }
@@ -135,10 +138,9 @@
       (() => {
         const icon = document.querySelector('.boot-surface__icon');
         if (icon) {
-          icon.src =
-            document.documentElement.dataset.appIdentity === 'diaries'
-              ? './diaries/boot-icon.png'
-              : './boot-icon.png';
+          const diaries = document.documentElement.dataset.appIdentity === 'diaries';
+          icon.classList.toggle('boot-surface__icon--diaries', diaries);
+          icon.src = diaries ? './diaries/boot-icon.png' : './boot-icon.png';
         }
         const bridge = window.MiniMedBoot;
         if (!bridge || !icon) return;

@@ -11,7 +11,7 @@ import {
   Suspense,
 } from 'solid-js';
 import { Dynamic, Portal } from 'solid-js/web';
-import { Toaster, toast } from 'solid-sonner';
+import { toast } from 'solid-sonner';
 import { AppBottomNav } from '@/app/AppBottomNav';
 import { AppBottomTray } from '@/app/AppBottomTray';
 import { afterBootReveal, firstScreenPainted, revealFromBootSurface } from '@/app/boot-surface';
@@ -686,21 +686,6 @@ export function App(): JSX.Element {
         }}
         aria-hidden="true"
       />
-      <Portal>
-        <Toaster
-          class="app-notification-host"
-          position="top-center"
-          swipeDirections={['top', 'left', 'right']}
-          closeButton
-          duration={4200}
-          containerAriaLabel="Уведомления"
-          toastOptions={{
-            className: 'app-notification',
-            classNames: { actionButton: 'app-notification__action' },
-            closeButtonAriaLabel: 'Закрыть уведомление',
-          }}
-        />
-      </Portal>
       <Show when={!embeddedFloatingWindow}>
         <Show when={deferredHostsReady()}>
           <Suspense>
