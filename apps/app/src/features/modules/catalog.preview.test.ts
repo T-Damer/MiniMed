@@ -197,7 +197,7 @@ describe('catalog.preview.json', () => {
       (entry) => entry.id === 'minimed.medications.instructions.manufacturer-site.ru',
     );
     expect(module).toMatchObject({
-      version: 'manufacturer-2026.10.20',
+      version: 'manufacturer-2026.12.12',
       kind: 'medication',
       // Not `grls-instructions`: the sections feature maps that collection to the per-ATC groups.
       collection: 'manufacturer-instructions',
@@ -207,9 +207,8 @@ describe('catalog.preview.json', () => {
       tags: ['manufacturer-site', 'official-instruction', 'instructions'],
       dependencies: [{ moduleId: 'minimed.core.ru', required: true }],
       compatibility: { minAppVersion: '0.6.48', schemaVersion: 2 },
-      // 271 documents of the 277 manufacturer files (five match only ambiguously and one is a journal
-      // article); see docs/CURRENT_STATE.md «Manufacturer-site instruction module» and «OCR1».
-      previewDocumentCount: 271,
+      // All 271 earlier documents remain available alongside 118 new instructions.
+      previewDocumentCount: 389,
     });
     expect(module?.description).toContain('не файлы ГРЛС');
     expect(module?.artifacts).toHaveLength(1);
@@ -217,7 +216,7 @@ describe('catalog.preview.json', () => {
       kind: 'index',
       compression: 'zstd',
       url: expect.stringMatching(
-        /^https:\/\/github\.com\/T-Damer\/MiniMed\/releases\/download\/manufacturer-instructions-2026\.10\.20-[0-9a-f]{12}\/minimed\.medications\.instructions\.manufacturer-site\.ru\.db\.zst$/u,
+        /^https:\/\/github\.com\/T-Damer\/MiniMed\/releases\/download\/manufacturer-instructions-2026\.12\.12-[0-9a-f]{12}\/minimed\.medications\.instructions\.manufacturer-site\.ru\.db\.zst$/u,
       ),
     });
     expect(module?.sizes.downloadBytes).toBe(module?.artifacts[0]?.sizeBytes);

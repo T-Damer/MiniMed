@@ -58,6 +58,25 @@ def test_receipts_return_exact_bytes_and_do_not_modify_sources(tmp_path: Path) -
     assert before == (original.read_bytes(), prepared.read_bytes())
 
 
+def test_preview_approval_is_bound_to_exact_receipts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, prepared, manifest = registered(tmp_path)
+    name = Path(manifest.name)
+    with pytest.raises(ValueError, match="no publication approval"):
+        load_supplied_inputs(tmp_path, name, publication_state="experimental-preview")
+    monkeypatch.setattr(
+        "localmed_ingest.definition_supplied_inputs._PSYCHIATRY_PREVIEW_MANIFEST",
+        hashlib.sha256(manifest.read_bytes()).hexdigest(),
+    )
+    assert load_supplied_inputs(tmp_path, name, publication_state="experimental-preview")
+    with pytest.raises(ValueError, match="no publication approval"):
+        load_supplied_inputs(tmp_path, name, publication_state="stable")
+    prepared.write_bytes(prepared.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="byte count"):
+        load_supplied_inputs(tmp_path, name, publication_state="experimental-preview")
+
+
 @pytest.mark.parametrize("which", ["original", "prepared"])
 def test_replacement_after_registration_is_rejected(tmp_path: Path, which: str) -> None:
     original, prepared, manifest = registered(tmp_path)

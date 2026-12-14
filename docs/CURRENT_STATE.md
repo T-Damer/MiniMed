@@ -1,7 +1,17 @@
 # Current state
 
 > Updated: 14 December 2026
-> Release version: `0.6.182` (public prerelease toward `1.0`)
+> Release version: `0.6.183` (public prerelease toward `1.0`)
+
+**0.6.183.** Dictionary 2026.12.14 contains 38,604 entries. The exact registered manifest for
+4661.pdf is approved for experimental preview. All 52 excerpts resolve with their source page.
+The base inputs match the October 8 manifest. Core 0.6.183 recomposes the released 0.6.64
+corpus with migration 011 targeting this edition. All 20,002 documents and previous identity
+targets remain. The Android router also covers the three updated modules.
+
+Manufacturer instructions now cover 389 documents (+118), the EAEU sister registers 739 (+65).
+All existing document IDs remain. Interaction, medication safety, comparison and same-substance
+indexes use the new manufacturer snapshot. EAEU texts remain a separate source.
 
 **0.6.182.** MiniMed uses the paper folder with a recessed clover. Both Signum profiles use the
 paper notebook with a pen and snake seal. The Android adaptive monochrome layer uses the clover.
@@ -25,11 +35,10 @@ studied interactions. No pairs were inferred for oral GABA or multi-ingredient p
 The drug reader opens available interactions from the «Комбинации» grid button. The button in
 the target diagram opens only antiseizure–antipsychotic pairs and returns to the diagram on close.
 
-**Local psychiatry dictionary (2026-12-12).** The DEV edition adds 32 articles and fills 20 existing
+**Local psychiatry dictionary (2026-12-12, before 0.6.183).** The DEV edition adds 32 articles and fills 20 existing
 names while retaining their IDs, aliases and annotations. All 110 main headings in the supplied PDF
 now have dictionary definitions. The 58 existing definitions were retained. The local reader resolves
-all 52 additions first by canonical title and returns the reviewed text and page. The published
-dictionary and global search core are unchanged.
+all 52 additions first by canonical title and returns the reviewed text and page. Publication followed in 0.6.183.
 
 Run `python -m localmed_ingest.psychiatry_pdf --root data` with the ingestion environment and
 `data/raw/psychiatry/4661.pdf` in a fresh input tree. The [profile](../content/reference-authoring/psychiatry-4661.json)
@@ -44,7 +53,7 @@ check returned 377 of 405 previously unreachable groups to the queue, including 
 groups. The December 12 snapshot added 118 manufacturer documents and 65 EAEU register documents
 to separate local packs (389 and 739 documents). Of the manufacturer additions, 24 carry a registration
 number on the document or product page and 94 match a single name, form and holder combination.
-All 183 additions passed the build. The published modules are unchanged.
+All 183 additions passed the build. Both modules were subsequently updated in 0.6.183.
 
 **Signum pilot.** Hosted doctor registration requires a replaceable eight-character invitation.
 Existing sign-in and pairing stay independent. The doctor refresh reads alerts alongside summaries,

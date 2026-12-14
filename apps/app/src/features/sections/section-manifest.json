@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "provenance": {
     "catalogFile": "apps/app/src/features/modules/catalog.preview.json",
-    "catalogVersion": "kr-parse.2026.10.25",
-    "catalogSha256": "77e8d37ef4ac810a61fc92c4abfc7aafa1b5a7edbea77fae196757ceff9dd115",
+    "catalogVersion": "reference-2026.12.14",
+    "catalogSha256": "844f361ac8152f9979a632b62b36010918f4cb580cf0e4173336f9c43b488146",
     "relationsDirectory": "data/build/clinical-medication-relations",
     "relationsFileCount": 774,
-    "relationsDigest": "b4e5e0e9a0ec4cdc49921da5b8f693b5b6f20f63208e255f9402998c79dbc8cc",
+    "relationsDigest": "6a557ed91cb1a13de68639e7cbab53580f6b803c08456fbd0e65263d17897816",
     "generator": "scripts/build-section-manifest.ts"
   },
   "drugGroups": [

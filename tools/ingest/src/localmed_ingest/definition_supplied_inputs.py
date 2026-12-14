@@ -17,6 +17,9 @@ from .definition_reference_pack import MAX_INPUT_BYTES, Projection, obj, seq, te
 FORMAT = "minimed-supplied-reference-v1"
 MAX_SOURCE_BYTES = 512 * 1024 * 1024
 MAX_INPUTS = 32
+# Owner-approved preview, 2026-12-14. Binds 4661.pdf and both excerpt receipts
+# (32 articles + 20 completions). No other supplied inputs inherit this decision.
+_PSYCHIATRY_PREVIEW_MANIFEST = "d94b97a29e948fc1a6609e1027fd784e8e5f2ab3c394d134409ffd90a2dc8d3f"
 
 
 @dataclass(frozen=True)
@@ -66,13 +69,21 @@ def _verified_file(root: Path, receipt: dict[str, object], maximum: int) -> Path
     return path
 
 
-def load_supplied_inputs(root: Path, manifest: Path) -> tuple[SuppliedInput, ...]:
+def load_supplied_inputs(
+    root: Path, manifest: Path, *, publication_state: str = "local-dev"
+) -> tuple[SuppliedInput, ...]:
     """Validate all declared originals and V3 excerpts before returning immutable snapshots."""
     root = root.resolve(strict=True)
     path = _relative(root, manifest.as_posix())
     if path.stat().st_size > 65536:
         raise ValueError("Supplied-source manifest exceeds its budget")
-    config = obj(json.loads(path.read_bytes()))
+    manifest_bytes = path.read_bytes()
+    if publication_state != "local-dev" and (
+        publication_state != "experimental-preview"
+        or hashlib.sha256(manifest_bytes).hexdigest() != _PSYCHIATRY_PREVIEW_MANIFEST
+    ):
+        raise ValueError("Supplied manifest has no publication approval")
+    config = obj(json.loads(manifest_bytes))
     if (
         set(config) != {"format", "publicationState", "sources", "inputs"}
         or config["format"] != FORMAT

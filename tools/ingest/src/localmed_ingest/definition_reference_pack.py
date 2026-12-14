@@ -669,9 +669,9 @@ def build_definition_reference(
     completed = 0
     supplied_entries = supplied_definitions = supplied_abbreviations = 0
     if supplied_root is not None and supplied_manifest is not None:
-        if publication_state != "local-dev":
-            raise ValueError("Supplied PDFs are local-dev only")
-        for snapshot in load_supplied_inputs(supplied_root, supplied_manifest):
+        for snapshot in load_supplied_inputs(
+            supplied_root, supplied_manifest, publication_state=publication_state
+        ):
             if snapshot.sha256 in seen:
                 raise ValueError("Supplied input repeats an already selected snapshot")
             seen.add(snapshot.sha256)

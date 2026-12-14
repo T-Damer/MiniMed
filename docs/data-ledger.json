@@ -251,14 +251,14 @@
       "producer": "scripts/prepare-definition-reference.py",
       "consumers": [
         "apps/app/src/features/modules/local-definition-reference.ts (DEV)",
-        "scripts/build-core.mjs (identityDefinitions: 2026.10.08 .db.gz)",
+        "scripts/build-core.mjs (identityDefinitions: 2026.12.14 .db.gz)",
         "apps/app/e2e/core-identities-fixture.ts",
         "tools/benchmarks/src/run-sense-ranking.ts, run-core-coverage.ts"
       ],
-      "release": "definition-reference-2026.9.27, definition-reference-2026.9.30, definition-reference-2026.10.08 (catalog uses .db.zst; .db.gz kept)",
-      "bytes": 80758877,
-      "modified": "2026-10-08",
-      "rebuild": "2026.10.08: docs/CURRENT_STATE.md «Definitions dictionary 2026.10.08» (definition_candidate with tag candidate-2026.10.08, then prepare-definition-reference.py, then scripts/lib/zstd-module-archive.ts framing); or gh release download definition-reference-2026.10.08"
+      "release": "definition-reference-2026.9.27, definition-reference-2026.9.30, definition-reference-2026.10.08, definition-reference-2026.12.14 (catalog uses .db.zst; .db.gz kept)",
+      "bytes": 158097321,
+      "modified": "2026-12-14",
+      "rebuild": "gh release download definition-reference-2026.12.14. 2026.10.08: docs/CURRENT_STATE.md «Definitions dictionary 2026.10.08» (definition_candidate with tag candidate-2026.10.08, then prepare-definition-reference.py, then scripts/lib/zstd-module-archive.ts framing); or gh release download definition-reference-2026.10.08"
     },
     {
       "path": "data/build/grls-instruction-modules",
@@ -462,7 +462,7 @@
         "Offline rollback to 0.6.57 is output/release-core-0.6.57"
       ],
       "rebuild": "gh release download core-0.6.64",
-      "note": "Current core (CORE3): КР keywords/aliases/definitions/medication links from the published KR-PARSE modules, ЕСКЛП dosage repair (DOSE1).",
+      "note": "Rollback core (CORE3), superseded by core-0.6.183 on GitHub: КР keywords/aliases/definitions/medication links from the published KR-PARSE modules, ЕСКЛП dosage repair (DOSE1).",
       "bytes": 535047818,
       "modified": "2026-10-25",
       "release": "core-0.6.64"

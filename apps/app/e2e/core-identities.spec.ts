@@ -14,7 +14,7 @@ test.describe.configure({ mode: 'serial' });
 
 // The fixture is cut from the definition edition kept under data/.
 const MISSING_DATA = missingLocalData(
-  'data/build/definition-reference/2026.10.08/minimed.definition.reference.2026.10.08.db.gz',
+  'data/build/definition-reference/2026.12.14/minimed.definition.reference.2026.12.14.db.gz',
 );
 test.skip(MISSING_DATA !== undefined, MISSING_DATA);
 

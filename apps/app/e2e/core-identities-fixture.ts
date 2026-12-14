@@ -25,7 +25,7 @@ from localmed_ingest.sqlite_builder import write_sqlite_pack
 from localmed_ingest.models import ContentPack
 from copy import deepcopy
 root, directory = map(Path, sys.argv[1:])
-source = root / 'data/build/definition-reference/2026.10.08/minimed.definition.reference.2026.10.08.db.gz'
+source = root / 'data/build/definition-reference/2026.12.14/minimed.definition.reference.2026.12.14.db.gz'
 entries, blocks, sources, expected = [], [], [], []
 # Ranking signals: the first meaning is a rare traumatology one, the second the widely used one.
 senses = [
@@ -60,7 +60,7 @@ with _source_database(source) as db:
     take(db, rows, lambda _, index: senses[index])
 # The edition's real «Депрессия» senses (КР fracture pattern, mood disorder of the site), with the
 # ranking signals the build measured, when the uncompressed edition exists locally.
-candidate = root / 'data/build/definition-reference/2026.10.08/minimed.definition.reference.2026.10.08.db'
+candidate = root / 'data/build/definition-reference/2026.12.14/minimed.definition.reference.2026.12.14.db'
 if candidate.exists():
     with _source_database(candidate) as db:
         rows = db.execute("""SELECT e.id,e.canonical_name,e.entity_type,

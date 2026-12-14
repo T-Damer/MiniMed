@@ -4,11 +4,11 @@
 // verifies the decoded checksum, so a damaged or truncated archive never becomes an installed core.
 // The raw `MiniMed-*-core.db` asset of the same release stays published for older app builds.
 export const ANDROID_CORE_DOWNLOAD = {
-  url: 'https://github.com/T-Damer/MiniMed/releases/download/core-0.6.64/core.db.gz',
+  url: 'https://github.com/T-Damer/MiniMed/releases/download/core-0.6.183/core.db.gz',
   compression: 'gzip',
-  transferSha256: 'sha256:9e6570090bf3842872621e1261960be92e570e864bff92b10aa2f851e5f6ce2e',
-  transferSizeBytes: 77_454_008,
-  checksum: 'sha256:1e25041f97be5fd6fb2dd67013bb384a436362c5c32498fdda2a07983321229a',
+  transferSha256: 'sha256:79bd866f20960684eed3fecf4d3a763eeace8363e17268a2c180db2410bbb40e',
+  transferSizeBytes: 76_505_839,
+  checksum: 'sha256:aa8aa5c06e3044381ce2077d737f6373febf386c8edc476d847d6bda3194da47',
 } as const;
 
 /**

@@ -5,6 +5,15 @@ Wikipedia-exclusion wording in AGENTS.md, DEFINITION_REFERENCE_PLAN.md and histo
 CURRENT_STATE.md sections. Work remains in draft PR #180, stacked on #174. Research notes
 do not authorize a framework migration, automatic model download, merge or release.
 
+## Supplied excerpts (2026-12-14)
+
+The owner authorized experimental publication of the 32 articles and 20 completions from
+4661.pdf identified by the psychiatry profile and the exact registered manifest. Verify both
+prepared payloads and the original against their receipts. This decision covers those excerpts
+only. The full PDF stays private. Rights status and clinical review remain independent.
+The same release includes the 118 manufacturer and 65 sister-register additions of December 12,
+retaining their separate source classes and registration evidence.
+
 ## Names are not definitions
 
 Do not remove a medical concept or useful search name merely because it was first discovered
