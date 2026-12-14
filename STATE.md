@@ -30,6 +30,7 @@ Statuses: `[ ]` todo, `[~]` in progress (agent, time), `[x]` done (commit), `[!]
 
 | # | Status | Owner | Item |
 | --- | --- | --- | --- |
+| DICT1 | [~] 18:00 | dictionary | Keep the selected search definition open across first dictionary install. |
 | W1 | [x] claude 18:45 | claude-coordinator | boot: native splash (whole wallet, `drawable/splash_icon.xml`) waits for `window.MiniMedBoot.ready()` (≤4 s), fades onto the identical `#boot-surface` in index.html, which leaves once the first screen has rendered — no spinner/blank frames; core status stays inside search; start button lights up when the core is ready. Start-up graph 12.2 → 2.5 MB (FirstRunSetup and the 9.6 MB catalog lazy); Capacitor bridge logging off |
 | W2 | [x] claude 16:40 | claude-coordinator | AnimationManager (`src/state/motion.ts`): Settings → «Анимации» off/fast/normal/slow retimes every CSS/WAAPI animation, `motionMs()` for JS timings; OverlayDialog plays an exit (sheet slides down from where it was released, backdrop fades) before unmounting. Other rough transitions: as the user reports them |
 | W3 | [x] 21675e19 8710a9d3 8d043ead | claude-opus (W3) | owner 10-05 «PDF viewer — just re-use our viewer» done: one pdf.js viewer (`apps/app/src/features/pdf-viewer/`) in «Ваши документы» and note attachments (no other surface ships a PDF file); find on whole-page text with highlights, page strip, go-to-page, zoom (buttons/pinch/Ctrl+wheel/fit), resume per document, print / «Открыть в системе», dock follows the reader chrome; phone numbers (4× CPU, 150 pages) in `docs/CURRENT_STATE.md` «Shared PDF viewer». Drawing/annotation not done (notes editor is a modal Excalidraw scene) → B1 |
@@ -108,6 +109,7 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
+| 2026-12-14 18:00 | dictionary | Preserve the open definition while the core reconnects. | SearchWorkspace, CoreIdentityMatches, search tests, docs |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
