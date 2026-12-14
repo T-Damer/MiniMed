@@ -183,13 +183,8 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
     frame = 0;
     // A portal mounted by the first opening move may join one task later.
     if (!dragTargets.some((element) => element.matches('.search-history-panel--reveal'))) {
-      for (const element of Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '.search-history-panel--reveal, .search-history-drawer-backdrop--reveal',
-        ),
-      )) {
-        if (!dragTargets.includes(element)) dragTargets.push(element);
-      }
+      const panel = document.querySelector<HTMLElement>('.search-history-panel--reveal');
+      if (panel) dragTargets.push(panel);
     }
     // The value is non-inherited and scoped to the moving layers. Updating the root variable
     // invalidated style across the entire live page on every touch frame.
@@ -247,7 +242,7 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
       setDragging(true);
       dragTargets = Array.from(
         document.querySelectorAll<HTMLElement>(
-          '.app-shell, .app-bottom-dock, .search-history-panel--reveal, .search-history-drawer-backdrop--reveal',
+          '.app-shell, .app-bottom-dock, .search-history-panel--reveal',
         ),
       );
       paintDrag();

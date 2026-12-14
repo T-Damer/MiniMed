@@ -143,9 +143,7 @@ test.describe('patient diary: keeping it one tap away', () => {
     await context.close();
   });
 
-  test('when the install prompt is dismissed the warning opens the guide instead', async ({
-    browser,
-  }) => {
+  test('after dismissal the guide opens only on a second tap', async ({ browser }) => {
     const context = await browser.newContext({
       userAgent: ANDROID_CHROME,
       viewport: { width: 390, height: 844 },
@@ -160,7 +158,11 @@ test.describe('patient diary: keeping it one tap away', () => {
       });
       window.dispatchEvent(event);
     });
-    await page.getByRole('button', { name: ADD_TO_HOME }).click();
+    const warning = page.getByRole('button', { name: ADD_TO_HOME });
+    await warning.click();
+    await expect(warning).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await warning.click();
     const guide = page.getByRole('dialog', { name: ADD_TO_HOME });
     await expect(guide.locator('.install-guide__label')).toHaveCount(4);
     await context.close();

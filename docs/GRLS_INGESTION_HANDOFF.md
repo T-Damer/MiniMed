@@ -104,7 +104,7 @@ stops as soon as the site starts blocking.
 The resumed collector runs as the macOS launchd job `dev.localmed.grls-collect` with
 `caffeinate -i`. It survives a closed terminal. After a host restart, check
 `scripts/grls-collect-daily.sh status` and restart the daily loop if it is stopped. The supervisor
-uses the existing group queue, one worker, batches of up to 50 and 24-hour waits. Live results are in
+uses the existing group queue, one worker, batches of up to 50 and three-hour waits. Live results are in
 `data/build/grls-collect/window-progress.json`; `progress.json` updates coverage at window boundaries.
 
 For module version `grls-2026.12.11.kd1`, `grls-additions-registry` selected 266 PDFs from the state
@@ -121,72 +121,35 @@ musculoskeletal module keeps its previous mirror. Reports in
 `data/build/grls-instruction-modules-refresh-2026-12-11/reports` record document membership for
 `content:substance-fallback`.
 
-### Daily-batch loop (owner decision 2026-10-02: collect ГРЛС ourselves over time)
+### Three-hour collection loop (2026-12-12)
 
-The slow single-request run (10–20 s between requests) still hit an image CAPTCHA after 14 PDFs
-(05:41 UTC); only the `.aspx` search/card/file-list pages are limited (about 40–50 registrations per window),
-the `/InstrImg/` PDFs are static files whose GUID URLs cannot be derived
-([research/grls-mirrors-2026-10.md](research/grls-mirrors-2026-10.md)). So the collector now runs as a
-plain detached loop (`grls_daily.py`, command `grls-collect-daily`; no cron/launchd):
+Run `scripts/grls-collect-daily.sh start` from the main checkout. The macOS wrapper submits a
+single session job with `caffeinate`. Start it again after a reboot or logout. The `status`
+command prints progress and `stop` requests a clean shutdown through the STOP file.
+The append-only state ledger keeps successful downloads across restarts.
 
-1. wait until the first attempt time, then **probe with ONE registration**;
-2. probe passes → run a batch of at most 50 registrations (stops at the first CAPTCHA or after 5 consecutive
-   refusals); probe hits a CAPTCHA → nothing more that day;
-3. sleep 24 h, repeat. A CAPTCHA is never solved or worked around; no host, cookie or IP changes; one request at
-   a time, 10–20 s pauses, backoff base 300 s on 429/503, truthful `User-Agent`.
+Each window starts with one registration. A CAPTCHA or server refusal ends that probe.
+A normal reply allows up to 50 more registrations, one request at a time with 10–20 s pauses.
+The batch stops at the first CAPTCHA or five consecutive refusals. The next probe waits three
+hours from the last window end, longer when required by HTTP Retry-After. Restarting the loop
+reuses the last end time and server delay. Never solve or bypass a CAPTCHA. Manual
+`grls-collect` still honours the separate `BLOCKED-by-site` marker.
 
-Start (already running; first attempt 2026-10-03 05:45 UTC, 24 h after the CAPTCHA):
+Inspect `data/build/grls-collect/progress.json` for totals, coverage, recent windows,
+`currentWindow.progress` and `nextAttemptAt` (UTC). Window logs live next to it.
+Use `grls-url-ledger` to export known file URLs, checksums and receipt times.
 
-```
-cd tools/ingest && nohup uv run --frozen medbase-regulated-catalog grls-collect-daily \
-  --plan ../../data/build/grls-instructions-active-plan-02.10.2026.json \
-  --output-root ../../data/raw/grls-instructions-active \
-  --state ../../data/build/grls-instructions-active-state.jsonl \
-  --log-dir ../../data/build/grls-collect \
-  --catalog ../../data/raw/official-grls-registry/catalog-02.10.2026.json \
-  --batch-cap 50 --wait-hours 24 --first-attempt-at 2026-10-03T05:45:00Z \
-  >> ../../data/build/grls-collect/stdout-daily.log 2>&1 &
-caffeinate -i -w <pid> &
-```
+### Supplemental snapshots (2026-12-12)
 
-- Watch: `data/build/grls-collect/progress.json` (`status` running/waiting/stopped/finished, `nextAttemptAt`,
-  totals, last windows, `currentWindow.progress` while a batch runs), `daily-loop.log` (one line per window) and
-  the per-window `run-*.log` / `window-progress.json`.
-- Stop: `touch data/build/grls-collect/STOP` (the loop ends within 30 s, or after the current registration inside a
-  window; delete the file before a restart) or `kill -TERM <pid>`. The loop ignores the old `BLOCKED-by-site`
-  marker by owner decision; the manual `grls-collect` command still honours it.
-- Queue order (`--catalog`): registrations likely to succeed (transient failures and never-attempted) before
-  numbers the site did not find; inside each group essential drugs (ЖНВЛП, catalog `essentialDrug = Да`) first,
-  then active ingredients with the most active registrations, then registration number; `ФС-` skipped.
-  Current queue 8 325 registrations: 2 739 + 3 548 (likely, essential / other), 668 new, 1 370 not-found.
-- Ledger: success records now also hold `idReg`, `routingGuid` and all `instructionUrls`; failures that got past the
-  search keep `idReg`/`routingGuid` too. `grls-url-ledger` exports `data/build/grls-instruction-url-ledger.jsonl`
-  (8 935 registrations with exact PDF URL, checksum, fetch time, ETag/Last-Modified where recorded). `idReg` and
-  `routingGuid` could not be backfilled for earlier successes (never logged); a re-download of those needs the
-  `.aspx` lookup once, a re-download of a known URL needs only the static file.
-- Pace: unknown until the first windows complete. At ~85 s per registration a window of 50 takes ~70 min; at one
-  window per day the remaining 8 325 would take years, so the order above matters.
-
-### Restart after a reboot (2026-10-13)
-
-The loop is a plain detached process, so a reboot or logout ends it (it died with the reboot of 2026-10-05 10:16; nothing
-restarts it, and no LaunchAgent is installed on purpose). It is resumable: state is the append-only ledger and
-`progress.json` keeps the next attempt time. To start it again, from any checkout (the private data lives in the
-main checkout):
-
-```
-MINIMED_ROOT=/Users/d/Projects/Personal/MiniMed /Users/d/Projects/Personal/MiniMed/scripts/grls-collect-daily.sh start
-```
-
-`status` prints the pids, the loop status, next attempt and coverage; `stop` writes the `STOP` file. `start` refuses
-to run a second instance, starts the same command as above (`--queue groups --manifest …`, 50 per window, 24 h) in its
-own session with `caffeinate`, logs to `stdout-daily.log`, and passes the previous `nextAttemptAt` as
-`--first-attempt-at` when it is still in the future, so a restart never adds a window. After a longer gap it probes
-with one registration first. A CAPTCHA is never solved or worked around; do not run several instances.
-
-Group representatives now prefer an EAEU number (`ЛП-№(…)-(РГ-RU)`) over the older national formats: since 2026-10-04
-31 of 31 EAEU picks were found by the search against 3 of 16 older numbers. A loop started before that change picks it
-up after `stop` + `start` on a checkout that contains `grls_groups.py` from 2026-10-13 or later.
+Keep each new collection under `snapshots/YYYY-MM-DD` inside the manufacturer or EAEU raw root.
+Keep the previous manifests and original files intact. Generate each snapshot's manifest with
+the corresponding collector (`rebuild-manifest` for manufacturers, `manifest` for EAEU).
+Use `--snapshot 2026-12-12` consistently for `plan`, `registry` and `build` in
+`build_manufacturer_instruction_module.py` and `build_eaeu_sister_instruction_module.py`.
+The combined registry and module use the snapshot date for their version and build timestamp.
+The default plan still uses just the base manifest. The additive plan keeps existing accepted
+EAEU registration/kind pairs, deduplicates manufacturer documents by checksum and excludes
+ambiguous-only matches. Both sources retain their own provenance and stay separate from ГРЛС.
 
 ### Sister registers (Belarus, Kazakhstan; G2, 2026-10-13)
 
@@ -218,8 +181,10 @@ is no longer «every registration» but groups (`grls_groups.py`, pure and teste
   non-substance registrations form 4 383 groups (852 without INN).
 - A group is covered when any member holds an instruction PDF (a canonical EAEU item covers the registrations it
   requests). Each uncovered group gets ONE representative: a foreign holder (originator) first, else the earliest
-  registration date; registrations already failed twice are skipped, so a dead representative is replaced at the
-  next window. The catalog has no instruction-change date, so «latest instruction change» is not used.
+  registration date. Prefer a direct number lookup. If no direct candidate remains, try the trade name
+  for a legacy number or after two number-search misses. Only a unique result with the complete
+  registration number in a table cell can open a card. Record the search method and retire that
+  candidate after a definitive name-search miss. A CAPTCHA consumes no candidate.
 - Order: ЖНВЛП groups (any member `essentialDrug = Да`), then larger groups, INN-less tail last. Second pass
   (appended): groups where we hold only a листок-вкладыш get one EAEU registration revisited for the ОХЛП.
 - Every card visit now downloads ALL documents of the current edition (inside each instruction entry the newest
@@ -230,9 +195,7 @@ is no longer «every registration» but groups (`grls_groups.py`, pure and teste
   instructions, 5 ОХЛП, 465 unclassified (scans).
 - `progress.json` now has `coverage`: `groupsCovered/groupsTotal`, `essentialGroupsCovered/Total` (ЖНВЛП),
   `ohlpDocuments`, queue sizes (`queueFirstPass`, `queueSecondPass`, `essentialInQueue`), `unreachableGroups`
-  (only legacy-format numbers or twice-failed members) and `measuredAt`; totals survive a loop restart.
-- Restarting the loop (new code, same wait): stop with `STOP`, then start the same command with
-  `--queue groups --manifest data/build/grls-instruction-text-manifest.jsonl --first-attempt-at <nextAttemptAt>`.
+  (no eligible candidates), `tradeNameInQueue` and `measuredAt`. Totals survive a loop restart.
 
 State on 2026-10-04: groups 2 954/4 383 covered (67 %), ЖНВЛП groups 958/1 138 (84 %); first-pass queue 1 041
 groups (177 ЖНВЛП), second pass 854 leaflet-only groups, 388 groups unreachable. Pace stays ~14 registrations per

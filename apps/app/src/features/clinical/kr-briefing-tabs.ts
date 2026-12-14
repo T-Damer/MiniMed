@@ -4,6 +4,7 @@ import type {
   MedicalDocumentSummary,
 } from '@localmed/contracts';
 import type { AppGlyphName } from '@/components/AppGlyph';
+import { findAssessmentBySlug } from '@/features/assessments/assessment-catalog';
 import { normalizeIcd10Code } from '@/features/icd11/icd10-icd11-map';
 import { displayDocumentTitle } from '@/features/library/document-display';
 import {
@@ -12,6 +13,15 @@ import {
   sickLeaveForCode,
 } from '@/features/sick-leave/sick-leave-data';
 import { uniqueSickLeaveEntries } from '@/features/sick-leave/sick-leave-view';
+
+// Editorial links only. The PTSD appendices Г8 and Г9 describe other instruments.
+const relatedInterviews: Readonly<Record<string, readonly string[]>> = {
+  'kr.rf.753_1': ['scid-d'],
+};
+
+export function krRelatedInterviews(krId: string) {
+  return (relatedInterviews[krId] ?? []).flatMap((slug) => findAssessmentBySlug(slug) ?? []);
+}
 
 export type KrBriefingTabId =
   | 'icd'

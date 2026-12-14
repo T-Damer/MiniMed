@@ -33,6 +33,7 @@ import shutil
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any, cast
 
@@ -84,12 +85,30 @@ def document_id(sha256: str) -> str:
     return f"{DOCUMENT_ID_PREFIX}{sha256.removeprefix('sha256:')[:20]}{DOCUMENT_ID_SUFFIX}"
 
 
-def read_manifest_rows(path: Path = MANIFEST_PATH) -> list[dict[str, Any]]:
-    return [
+def read_manifest_rows(
+    path: Path = MANIFEST_PATH, *, snapshot: date | None = None
+) -> list[dict[str, Any]]:
+    rows = [
         cast(dict[str, Any], json.loads(line))
         for line in path.read_text(encoding="utf-8").splitlines()
         if line
     ]
+    for row in rows:
+        row.pop("_snapshot", None)
+    if snapshot is None:
+        return rows
+    folder = path.parent / "snapshots" / snapshot.isoformat()
+    if not folder.resolve().is_relative_to(path.parent.resolve()):
+        raise ValueError("Snapshot outside raw root.")
+    additions = read_manifest_rows(folder / path.name)
+    # An additive refresh must not change the source for a previously accepted slot.
+    occupied = {
+        (r["registrationNumber"], r["documentKind"]) for r in rows if r.get("accepted") is True
+    }
+    for item in additions:
+        if (item["registrationNumber"], item["documentKind"]) not in occupied:
+            rows.append({**item, "_snapshot": snapshot.isoformat()})
+    return rows
 
 
 @dataclass(frozen=True)
@@ -118,7 +137,9 @@ class PlannedDocument:
     @property
     def source_path(self) -> str:
         """Path under the raw root (`data/raw/eaeu-sister-registers`)."""
-        return f"files/{self.country}/{self.sha256}.{self.file_format}"
+        return (
+            f"{_source_prefix(self.primary)}files/{self.country}/{self.sha256}.{self.file_format}"
+        )
 
     @property
     def text_source_path(self) -> str:
@@ -140,6 +161,17 @@ class EaeuPlan:
     not_chosen: tuple[dict[str, Any], ...]
     rejected_rows: int
     rows: int
+    snapshot: date | None = None
+
+    @property
+    def pack(self) -> dict[str, object]:
+        return {
+            "id": MODULE_ID,
+            "version": f"eaeu-sister-{self.snapshot:%Y.%m.%d}" if self.snapshot else PACK_VERSION,
+            "schemaVersion": 2,
+            "title": MODULE_TITLE,
+            "builtAt": f"{self.snapshot.isoformat()}T00:00:00Z" if self.snapshot else BUILT_AT,
+        }
 
 
 def plan_documents(rows: Sequence[Mapping[str, Any]], raw_root: Path = RAW_ROOT) -> EaeuPlan:
@@ -192,11 +224,21 @@ def plan_documents(rows: Sequence[Mapping[str, Any]], raw_root: Path = RAW_ROOT)
         not_chosen=tuple(not_chosen),
         rejected_rows=len(rows) - len(accepted),
         rows=len(rows),
+        snapshot=max(
+            (date.fromisoformat(row["_snapshot"]) for row in rows if row.get("_snapshot")),
+            default=None,
+        ),
     )
+
+
+def _source_prefix(row: Mapping[str, object]) -> str:
+    snapshot = row.get("_snapshot")
+    return f"snapshots/{date.fromisoformat(str(snapshot)).isoformat()}/" if snapshot else ""
 
 
 def _resolve_format(row: Mapping[str, Any], raw_root: Path) -> str:
     """The stored file's type: the manifest does not record it, the file name does."""
+    raw_root = raw_root / _source_prefix(row)
     for suffix in ("pdf", "docx"):
         if (raw_root / "files" / str(row["country"]) / f"{row['sha256']}.{suffix}").is_file():
             return suffix
@@ -248,15 +290,9 @@ def registry_source(document: PlannedDocument) -> dict[str, Any]:
     }
 
 
-def registry_payload(documents: Sequence[PlannedDocument]) -> dict[str, Any]:
+def registry_payload(plan: EaeuPlan, documents: Sequence[PlannedDocument]) -> dict[str, Any]:
     return {
-        "pack": {
-            "id": MODULE_ID,
-            "version": PACK_VERSION,
-            "schemaVersion": 2,
-            "title": MODULE_TITLE,
-            "builtAt": BUILT_AT,
-        },
+        "pack": plan.pack,
         "sources": [registry_source(document) for document in documents],
     }
 
@@ -280,7 +316,10 @@ def write_registries(plan: EaeuPlan, workspace: Path, raw_root: Path = RAW_ROOT)
         if group:
             (workspace / name).write_text(
                 yaml.safe_dump(
-                    registry_payload(group), allow_unicode=True, sort_keys=False, width=1_000_000
+                    registry_payload(plan, group),
+                    allow_unicode=True,
+                    sort_keys=False,
+                    width=1_000_000,
                 ),
                 encoding="utf-8",
             )
@@ -335,7 +374,7 @@ def prepared_markdown_path(prepared_dirs: Sequence[Path], document: PlannedDocum
 
 
 def stage_module(
-    stage: Path, documents: Sequence[PlannedDocument], paths: Mapping[str, Path]
+    stage: Path, plan: EaeuPlan, documents: Sequence[PlannedDocument], paths: Mapping[str, Path]
 ) -> None:
     if stage.exists():
         shutil.rmtree(stage)
@@ -343,11 +382,7 @@ def stage_module(
     (stage / "manifest.yaml").write_text(
         yaml.safe_dump(
             {
-                "id": MODULE_ID,
-                "version": PACK_VERSION,
-                "schemaVersion": 2,
-                "title": MODULE_TITLE,
-                "builtAt": BUILT_AT,
+                **plan.pack,
                 "publicationState": "local-dev",
             },
             allow_unicode=True,
@@ -405,7 +440,7 @@ def build_module(out: Path, plan: EaeuPlan, prepared_dirs: Sequence[Path]) -> di
     build_report = None
     try:
         for _attempt in range(6):
-            stage_module(stage, kept, paths)
+            stage_module(stage, plan, kept, paths)
             try:
                 _pack, build_report = build_content_pack(
                     stage,
@@ -466,7 +501,7 @@ def module_report(
     }
     return {
         "moduleId": MODULE_ID,
-        "version": PACK_VERSION,
+        "version": plan.pack["version"],
         "sourceClass": SOURCE_CLASS,
         "manifestRows": plan.rows,
         "rejectedRows": plan.rejected_rows,

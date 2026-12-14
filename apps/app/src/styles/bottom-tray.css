@@ -411,8 +411,6 @@ html:has(.app-bottom-wing:not(.app-bottom-wing--empty))
 }
 
 html:has(.app-bottom-dock) .floating-window-controls:not(.floating-window-controls--no-nav) {
-  right: auto;
-  left: max(var(--safe-left, 0px), calc((100% - var(--bottom-dock-width)) / 2));
   bottom: calc(var(--bottom-nav-clearance, 4.75rem) + 0.25rem);
 }
 

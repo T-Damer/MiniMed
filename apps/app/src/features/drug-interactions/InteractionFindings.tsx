@@ -1,4 +1,8 @@
 import { createSignal, For, type JSX, Show } from 'solid-js';
+import { AppGlyph } from '@/components/AppGlyph';
+import { Button } from '@/components/Button';
+import { HelpSources } from '@/components/HelpSources';
+import { OverlayDialog } from '@/components/OverlayDialog';
 import {
   interactionBriefs,
   type interactionRules,
@@ -73,33 +77,44 @@ export function InteractionFindings(props: {
   );
 }
 
-import { HelpSources } from '@/components/HelpSources';
 import { BriefLinkedText } from '@/features/medications/codebook/BriefLinkedText';
 import '@/styles/drug-interactions.css';
 
 export function DrugInteractionReference(props: {
   readonly rules: typeof interactionRules;
+  readonly heading: string;
 }): JSX.Element {
-  const [expanded, setExpanded] = createSignal(false);
+  return (
+    <div class="drug-uni-modal" data-testid="drug-uni-modal-combinations">
+      <InteractionFindings
+        heading={props.heading}
+        testId="drug-reference-briefs"
+        findings={props.rules}
+        emergency
+      />
+      <HelpSources sources={sourcesForInteractions(props.rules)} />
+    </div>
+  );
+}
+
+export function DrugInteractionReferenceButton(props: {
+  readonly rules: typeof interactionRules;
+}): JSX.Element {
+  const [open, setOpen] = createSignal(false);
   return (
     <Show when={props.rules.length}>
-      <details
-        class="drug-uni-block drug-interactions__reference"
-        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      <Button
+        type="button"
+        class="drug-interactions__combinations"
+        icon={<AppGlyph name="flask" />}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
       >
-        <summary class="drug-interactions__summary">
-          Важные взаимодействия · {props.rules.length}
-        </summary>
-        <Show when={expanded()}>
-          <InteractionFindings
-            heading="Отдельные сочетания"
-            testId="drug-reference-briefs"
-            findings={props.rules}
-            emergency
-          />
-          <HelpSources sources={sourcesForInteractions(props.rules)} />
-        </Show>
-      </details>
+        Комбинации · {props.rules.length}
+      </Button>
+      <OverlayDialog open={open()} title="Комбинации" onClose={() => setOpen(false)}>
+        <DrugInteractionReference rules={props.rules} heading="Противосудорожные и антипсихотики" />
+      </OverlayDialog>
     </Show>
   );
 }

@@ -97,7 +97,7 @@ def obj(value: object) -> dict[str, object]:
 
 
 def seq(value: object, limit: int) -> list[object]:
-    if not isinstance(value, list) or len(value) > limit:
+    if not isinstance(value, list) or len(cast(list[object], value)) > limit:
         raise ValueError("Invalid or oversized collection")
     return cast(list[object], value)
 
@@ -163,7 +163,7 @@ def source_path(source: dict[str, object], value: object) -> str:
 class Source:
     id: str
     descriptor: dict[str, object]
-    chunks: dict[str, PackChunk] = field(default_factory=dict)
+    chunks: dict[str, PackChunk] = field(default_factory=dict[str, PackChunk])
 
 
 @dataclass
@@ -661,26 +661,37 @@ def build_definition_reference(
         seen.add(receipt)
         restored += add_name_inventory(projection, json.loads(payload), receipt)
         projection.receipts.append({"sha256": receipt, "bytes": len(payload)})
-    from .definition_supplied_inputs import load_supplied_inputs
+    from localmed_ingest.definition_name_completions import FORMAT, apply_name_completions
+    from localmed_ingest.definition_supplied_inputs import load_supplied_inputs
 
     if (supplied_root is None) != (supplied_manifest is None):
         raise ValueError("Supply both the source root and the source manifest")
+    completed = 0
     supplied_entries = supplied_definitions = supplied_abbreviations = 0
     if supplied_root is not None and supplied_manifest is not None:
+        if publication_state != "local-dev":
+            raise ValueError("Supplied PDFs are local-dev only")
         for snapshot in load_supplied_inputs(supplied_root, supplied_manifest):
             if snapshot.sha256 in seen:
                 raise ValueError("Supplied input repeats an already selected snapshot")
             seen.add(snapshot.sha256)
-            projection.add(json.loads(snapshot.payload), snapshot.sha256)
+            catalog = obj(json.loads(snapshot.payload))
             projection.receipts.append({"sha256": snapshot.sha256, "bytes": len(snapshot.payload)})
+            if "completionTargets" in catalog:
+                targets = catalog.pop("completionTargets")
+                completed += apply_name_completions(
+                    projection,
+                    {"format": FORMAT, "catalog": catalog, "targets": targets},
+                    snapshot.sha256,
+                )
+                continue
+            projection.add(catalog, snapshot.sha256)
             supplied_entries += snapshot.entries
             supplied_definitions += snapshot.definitions
             supplied_abbreviations += snapshot.abbreviations
-    from .definition_name_completions import apply_name_completions
 
     if len(completion_inputs) > 16:
         raise ValueError("Too many name completion inputs")
-    completed = 0
     for path in completion_inputs:
         actual = contained(input_root, path)
         if actual.stat().st_size > MAX_INPUT_BYTES:

@@ -297,6 +297,14 @@
   transition: transform var(--motion-base, 220ms) var(--motion-ease-out, ease-out);
 }
 
+.drug-flower__petal-label--qualitative {
+  font-size: 19px;
+}
+
+.drug-flower__petal-sub--qualitative {
+  font-size: 16px;
+}
+
 .drug-flower__hub-name {
   fill: var(--theme-text);
   font-size: 16px;

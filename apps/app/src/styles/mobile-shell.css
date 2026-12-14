@@ -464,6 +464,11 @@ body {
   min-height: 100dvh;
   padding: clamp(1.75rem, 5vw, 4rem) max(clamp(1rem, 5vw, 4.5rem), var(--safe-right))
     calc(2.25rem + var(--safe-bottom)) max(clamp(1rem, 5vw, 4.5rem), var(--safe-left));
+}
+
+/* Match the viewport's paper texture right through the standalone status area. */
+.page-surface,
+.app-shell__status-cap {
   background:
     var(--theme-grain-layer), linear-gradient(90deg, rgb(255 255 255 / 6%), transparent 17%),
     var(--route-desk-gradient);

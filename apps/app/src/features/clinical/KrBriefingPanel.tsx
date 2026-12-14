@@ -19,12 +19,14 @@ import {
 import { AppGlyph } from '@/components/AppGlyph';
 import { afterBodyScrollUnlocked } from '@/components/body-scroll-lock';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { openAssessment } from '@/features/assessments/assessment-links';
 import { KrDiagnosisDetails } from '@/features/clinical/KrDiagnosisDetails';
 import { KrSickLeaveDetails } from '@/features/clinical/KrSickLeaveDetails';
 import {
   type KrBriefingTabId,
   krBriefingTabs,
   krDrugLinks,
+  krRelatedInterviews,
   krSickLeaveResults,
 } from '@/features/clinical/kr-briefing-tabs';
 import type { KrSchemeDocumentSection } from '@/features/clinical/kr-scheme-resolve';
@@ -83,6 +85,7 @@ export function KrBriefingPanel(props: {
   const letter = peekSickLeaveData();
   const sickLeave = createMemo(() => krSickLeaveResults(props.briefing, letter));
   const tabs = createMemo(() => krBriefingTabs(props.briefing, sickLeave()));
+  const interviews = createMemo(() => krRelatedInterviews(props.briefing.krId));
   const modalTitle = () => {
     const tab = tabs().find((item) => item.id === activeTab());
     return tab?.title ?? tab?.label ?? '';
@@ -155,6 +158,24 @@ export function KrBriefingPanel(props: {
           </For>
         </nav>
       </Show>
+
+      <For each={interviews()}>
+        {(interview) => (
+          <button
+            type="button"
+            class="kr-brief__diagnosis kr-brief__diagnosis--link"
+            onClick={() => openAssessment(interview.slug)}
+          >
+            <AppGlyph name="list-checks" class="kr-brief__diagnosis-arrow" />
+            <span class="kr-brief__diagnosis-title">
+              <span class="kr-brief__mapping-label">Дополнительно в MiniMed</span>
+              <br />
+              {interview.title}
+            </span>
+            <AppGlyph name="caret-right" class="kr-brief__diagnosis-arrow" />
+          </button>
+        )}
+      </For>
 
       <OverlayDialog
         open={activeTab() !== null}

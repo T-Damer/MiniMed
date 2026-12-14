@@ -362,14 +362,21 @@ def _hidden_fields(page: str) -> dict[str, str]:
 
 
 def _routing_guid(page: str, registration_number: str) -> str:
+    expected = "".join(registration_number.split())
+    matches: set[str] = set()
     for match in re.finditer(
         r"""<tr\b[^>]*onclick=["']det\((?:&#39;|')([^'&]+)(?:&#39;|'),\s*0\);["'][^>]*>(.*?)</tr>""",
         page,
         re.IGNORECASE | re.DOTALL,
     ):
-        text = html.unescape(re.sub(r"<[^>]+>", " ", match.group(2)))
-        if registration_number in " ".join(text.split()):
-            return match.group(1)
+        for cell in re.findall(r"<td\b[^>]*>(.*?)</td>", match.group(2), re.I | re.S):
+            text = html.unescape(re.sub(r"<[^>]+>", "", cell))
+            if expected and "".join(text.split()) == expected:
+                matches.add(match.group(1))
+    if len(matches) == 1:
+        return matches.pop()
+    if matches:
+        raise ValueError(f"Ambiguous GRLS registration {registration_number}.")
     raise ValueError(f"GRLS search did not return registration {registration_number}.")
 
 
@@ -609,6 +616,13 @@ def build_grls_instruction_plan(catalog_path: Path, output: Path) -> dict[str, o
         "items": len(items),
         "deferredItems": len(deferred_items),
     }
+
+
+def instruction_plan_entries(plan: dict[str, object]) -> list[dict[str, object]]:
+    """Include deferred numbers for alternative lookups and downstream receipt processing."""
+    return cast(list[dict[str, object]], plan["items"]) + cast(
+        list[dict[str, object]], plan.get("deferredItems") or []
+    )
 
 
 def _read_instruction_plan(plan_path: Path) -> dict[str, object]:

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import re
+
 from localmed_ingest.manufacturer_instructions import (
+    SITES,
     RobotsRules,
     Target,
     holder_key,
@@ -119,6 +122,7 @@ def test_parse_page_keeps_instruction_documents_and_drops_legal_files() -> None:
     markup = (
         b"<h1>Reduxin</h1>"
         b'<a href="/upload/a/Instruction.pdf">Instruction</a>'
+        b'<a href="/upload/docs/Proekt-IMP.pdf">Instruction</a>'
         b'<a href="/upload/docs/policy.pdf">policy</a>' + "<p>ЛП-006417</p>".encode()
     )
     page = parse_page("https://x.ru/catalog/reduxin/", markup)
@@ -142,3 +146,16 @@ def test_relevant_prefilter_uses_name_and_inn_stems() -> None:
     candidates = [target("ЛП-1", "Эторикоксиб-ВЕРТЕКС")]
     assert relevant(candidates, "Эторикоксиб", "Листок")
     assert not relevant(candidates, "Ибупрофен")
+
+
+def test_product_sitemaps_exclude_news_and_catalog_roots() -> None:
+    sites = {site.key: site for site in SITES}
+    for key, path in (
+        ("avexima", "/medicines/product/"),
+        ("ns03", "/oftalmologiya/product"),
+        ("dalkhimpharm", "/catalog/product/"),
+    ):
+        pattern = re.compile(sites[key].page_pattern)
+        assert pattern.fullmatch(path)
+        assert not pattern.search("/news/product/")
+        assert not pattern.search("/catalog/")

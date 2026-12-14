@@ -80,6 +80,11 @@
   border-radius: 0.6rem;
 }
 
+.search-home-hub__logo {
+  background: #f3ecd9;
+  object-fit: contain;
+}
+
 .search-home-hub__icon-frame--green {
   --hub-tile-color: #4b7d5c;
 }

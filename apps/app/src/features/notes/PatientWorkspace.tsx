@@ -926,18 +926,6 @@ function PatientList(props: {
           class="patient-workspace__empty"
           glyph={query().trim() ? 'magnifying-glass-plus' : 'users'}
           title={query().trim() ? 'По запросу ничего не найдено' : 'Карточек пока нет'}
-          actions={
-            <Show when={!query().trim()}>
-              <Button
-                type="button"
-                variant="primary"
-                icon={<AppGlyph name="plus" />}
-                onClick={() => props.onNavigate(notesPatientsPath('new'))}
-              >
-                Добавить пациента
-              </Button>
-            </Show>
-          }
         />
       </Show>
     </>

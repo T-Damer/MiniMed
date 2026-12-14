@@ -32,6 +32,7 @@ import shutil
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any, cast
 
@@ -167,9 +168,14 @@ class PlannedDocument:
         return self.matches[0].match_level
 
     @property
+    def source_prefix(self) -> str:
+        snapshot = self.newest.get("_snapshot")
+        return f"snapshots/{date.fromisoformat(str(snapshot)).isoformat()}/" if snapshot else ""
+
+    @property
     def source_path(self) -> str:
         """Path under the registry's source root (`data/raw/manufacturer-instructions`)."""
-        return f"{self.site}/files/{self.sha256_hex}.{self.file_format}"
+        return f"{self.source_prefix}{self.site}/files/{self.sha256_hex}.{self.file_format}"
 
     @property
     def sha256_hex(self) -> str:
@@ -177,7 +183,7 @@ class PlannedDocument:
 
     @property
     def text_cache_path(self) -> str:
-        return f"{self.site}/text/{self.sha256_hex}.json"
+        return f"{self.source_prefix}{self.site}/text/{self.sha256_hex}.json"
 
     @property
     def text_source_path(self) -> str:
@@ -193,12 +199,27 @@ def document_id(sha256: str) -> str:
     return f"{DOCUMENT_ID_PREFIX}{digest[:20]}{DOCUMENT_ID_SUFFIX}"
 
 
-def read_manifest_rows(path: Path = MANIFEST_PATH) -> list[dict[str, Any]]:
-    return [
+def read_manifest_rows(
+    path: Path = MANIFEST_PATH, *, snapshot: date | None = None
+) -> list[dict[str, Any]]:
+    rows = [
         cast(dict[str, Any], json.loads(line))
         for line in path.read_text(encoding="utf-8").splitlines()
         if line
     ]
+    for row in rows:
+        row.pop("_snapshot", None)
+    if snapshot is None:
+        return rows
+    folder = path.parent / "snapshots" / snapshot.isoformat()
+    if not folder.resolve().is_relative_to(path.parent.resolve()):
+        raise ValueError("Snapshot outside raw root.")
+    additions = read_manifest_rows(folder / path.name)
+    known = {row["sha256"] for row in rows}
+    for item in additions:
+        if item["sha256"] not in known:
+            rows.append({**item, "_snapshot": snapshot.isoformat()})
+    return rows
 
 
 def _file_format(row: Mapping[str, Any]) -> str:
@@ -238,6 +259,17 @@ class ManufacturerPlan:
     #: Registrations that only ever matched ambiguously.
     ambiguous_only: tuple[str, ...]
     rows: int
+    snapshot: date | None = None
+
+    @property
+    def pack(self) -> dict[str, object]:
+        return {
+            "id": MODULE_ID,
+            "version": f"manufacturer-{self.snapshot:%Y.%m.%d}" if self.snapshot else PACK_VERSION,
+            "schemaVersion": 2,
+            "title": MODULE_TITLE,
+            "builtAt": f"{self.snapshot.isoformat()}T00:00:00Z" if self.snapshot else BUILT_AT,
+        }
 
 
 def plan_documents(rows: Sequence[Mapping[str, Any]]) -> ManufacturerPlan:
@@ -295,6 +327,10 @@ def plan_documents(rows: Sequence[Mapping[str, Any]]) -> ManufacturerPlan:
         unattached_files=tuple(unattached),
         ambiguous_only=tuple(sorted(ambiguous_numbers - accepted_numbers)),
         rows=len(rows),
+        snapshot=max(
+            (date.fromisoformat(row["_snapshot"]) for row in rows if row.get("_snapshot")),
+            default=None,
+        ),
     )
 
 
@@ -386,15 +422,11 @@ def registry_source(document: PlannedDocument) -> dict[str, Any]:
     }
 
 
-def registry_payload(documents: Sequence[PlannedDocument]) -> dict[str, Any]:
+def registry_payload(
+    plan: ManufacturerPlan, documents: Sequence[PlannedDocument]
+) -> dict[str, Any]:
     return {
-        "pack": {
-            "id": MODULE_ID,
-            "version": PACK_VERSION,
-            "schemaVersion": 2,
-            "title": MODULE_TITLE,
-            "builtAt": BUILT_AT,
-        },
+        "pack": plan.pack,
         "sources": [registry_source(document) for document in documents],
     }
 
@@ -425,7 +457,7 @@ def write_registries(
         if group:
             (workspace / name).write_text(
                 yaml.safe_dump(
-                    registry_payload(group),
+                    registry_payload(plan, group),
                     allow_unicode=True,
                     sort_keys=False,
                     width=1_000_000,
@@ -489,7 +521,10 @@ def prepared_markdown_path(prepared_dirs: Sequence[Path], document: PlannedDocum
 
 
 def stage_module(
-    stage: Path, documents: Sequence[PlannedDocument], paths: Mapping[str, Path]
+    stage: Path,
+    plan: ManufacturerPlan,
+    documents: Sequence[PlannedDocument],
+    paths: Mapping[str, Path],
 ) -> None:
     if stage.exists():
         shutil.rmtree(stage)
@@ -497,11 +532,7 @@ def stage_module(
     (stage / "manifest.yaml").write_text(
         yaml.safe_dump(
             {
-                "id": MODULE_ID,
-                "version": PACK_VERSION,
-                "schemaVersion": 2,
-                "title": MODULE_TITLE,
-                "builtAt": BUILT_AT,
+                **plan.pack,
                 "publicationState": "local-dev",
             },
             allow_unicode=True,
@@ -560,7 +591,7 @@ def build_module(
     build_report = None
     try:
         for _attempt in range(6):
-            stage_module(stage, kept, paths)
+            stage_module(stage, plan, kept, paths)
             try:
                 _pack, build_report = build_content_pack(
                     stage,
@@ -642,7 +673,7 @@ def module_report(
     levels = registration_levels(shipped_plan)
     return {
         "moduleId": MODULE_ID,
-        "version": PACK_VERSION,
+        "version": plan.pack["version"],
         "sourceClass": SOURCE_CLASS,
         "manifestRows": plan.rows,
         "excluded": list(excluded),

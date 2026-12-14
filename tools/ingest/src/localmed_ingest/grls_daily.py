@@ -3,8 +3,8 @@
 GRLS limits its interactive pages (``.aspx``) to roughly 40-50 registrations per window and then
 shows an image CAPTCHA. The owner decision (2026-10-02) is to collect over time without ever
 solving or bypassing it: run the collector until the first CAPTCHA (or a batch cap), stop, wait
-24 hours, probe with ONE registration, and only continue when the probe passes; otherwise wait
-another 24 hours. This is a plain detached process (nohup + caffeinate); it uses no scheduler.
+3 hours, probe with ONE registration, and only continue when the probe passes; otherwise wait
+another 3 hours. The macOS wrapper submits a detached job for the current login session.
 
 ``progress.json`` in the log directory always describes the loop: ``status`` is ``running``,
 ``waiting``, ``stopped`` or ``finished`` together with the next attempt time and each window's
@@ -33,7 +33,7 @@ LoopStatus = Literal["running", "waiting", "stopped", "finished"]
 @dataclass(frozen=True)
 class DailyOptions:
     batch_cap: int = 50
-    wait_seconds: float = 24 * 3600.0
+    wait_seconds: float = 3 * 3600.0
     first_attempt_at: datetime | None = None
     max_windows: int | None = None
     collect: CollectOptions = field(default_factory=CollectOptions)
@@ -88,6 +88,17 @@ def run_daily_loop(
                 for item in cast(list[object], recent)
                 if isinstance(item, dict)
             )
+
+    def resume_at() -> datetime:
+        start = options.first_attempt_at or now()
+        if windows and isinstance(ended := windows[-1].get("endedAt"), str):
+            retry = windows[-1].get("retryAfterSeconds")
+            delay = max(options.wait_seconds, retry if isinstance(retry, int) else 0)
+            return max(start, datetime.fromisoformat(ended) + timedelta(seconds=delay))
+        if previous_progress and isinstance(due := previous_progress.get("nextAttemptAt"), str):
+            return max(start, datetime.fromisoformat(due))
+        return start
+
     state: dict[str, object] = {
         "status": "waiting",
         "next_attempt_at": None,
@@ -165,7 +176,8 @@ def run_daily_loop(
         return not stopping()
 
     def window(kind: str, limit: int) -> dict[str, object]:
-        started = utc_now()
+        state["next_attempt_at"] = None
+        started = _iso(now())
         current: dict[str, object] = {"kind": kind, "startedAt": started, "limit": limit}
         write_progress("running", current=current)
         emit(f"WINDOW {kind} limit={limit}")
@@ -178,7 +190,13 @@ def run_daily_loop(
             output_root,
             state_path,
             log_dir,
-            replace(options.collect, limit=limit),
+            replace(
+                options.collect,
+                limit=limit,
+                stop_after_consecutive_refusals=(
+                    1 if kind == "probe" else options.collect.stop_after_consecutive_refusals
+                ),
+            ),
             log=log,
             progress_name=WINDOW_PROGRESS_NAME,
             on_progress=on_progress,
@@ -188,7 +206,8 @@ def run_daily_loop(
         result: dict[str, object] = {
             "kind": kind,
             "startedAt": started,
-            "endedAt": utc_now(),
+            "endedAt": _iso(now()),
+            "retryAfterSeconds": summary.get("retryAfterSeconds", 0),
             "planned": summary["planned"],
             "processed": summary["processed"],
             "success": counters.get("success", 0),
@@ -216,7 +235,7 @@ def run_daily_loop(
             write_progress("stopped")
             return {"status": "stopped", "stopReason": state["stop_reason"], "windows": windows}
         refresh_coverage()
-        start = options.first_attempt_at or now()
+        start = resume_at()
         emit(f"LOOP start first_attempt={_iso(start)} batch_cap={options.batch_cap}")
         if not wait_until(start):
             write_progress("stopped")
@@ -231,7 +250,7 @@ def run_daily_loop(
                 write_progress("finished")
                 emit("LOOP finished: queue empty")
                 return {"status": "finished", "windows": windows}
-            if not probe["blocked"]:
+            if not probe["blocked"] and not probe["transientRecorded"]:
                 batch = window("batch", options.batch_cap)
                 if batch["interrupted"]:
                     state["stop_reason"] = batch["stopReason"]
@@ -239,7 +258,7 @@ def run_daily_loop(
             if options.max_windows is not None and totals["windows"] >= options.max_windows:
                 state["stop_reason"] = "max windows reached"
                 break
-            if not wait_until(now() + timedelta(seconds=options.wait_seconds)):
+            if not wait_until(resume_at()):
                 break
         write_progress("stopped")
         emit(f"LOOP stopped: {state['stop_reason']}")

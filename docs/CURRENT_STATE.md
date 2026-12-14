@@ -1,7 +1,50 @@
 # Current state
 
-> Updated: 12 December 2026
-> Release version: `0.6.181` (public prerelease toward `1.0`)
+> Updated: 14 December 2026
+> Release version: `0.6.182` (public prerelease toward `1.0`)
+
+**0.6.182.** MiniMed uses the paper folder with a recessed clover. Both Signum profiles use the
+paper notebook with a pen and snake seal. The Android adaptive monochrome layer uses the clover.
+
+**13 December · Phone layout.** The history panel clips its own edge shadow throughout a swipe.
+Plain standalone pages continue the desk texture behind the status bar. The patient list has one
+create action at bottom right. Home and «Наблюдение и чат» use the Signum notebook logo, and the
+sign-in card leaves space below Back.
+
+**SCID-D (2026-12-12).** Psychology preview.13 adds a clinician record for five ratings
+after the interview, with a profile and a 5–20 point scale without diagnostic thresholds. The
+PTSD briefing `753_1` links it as additional MiniMed material. No direct mention was found in
+774 local guideline packs. Appendices Г8 and Г9 describe other instruments. The interview script
+is not included.
+
+**Antiseizure pharmacology (2026-12-12).** The 22 indexed single agents in N03A and N02BF
+have interactive target diagrams. The 18 new profiles use equal-sized petals for targets, clinical
+effects and risks without assigning affinity scores. Both drug cards and the interaction checker
+show 40 selected antiseizure–antipsychotic pairs (five for topiramate), distinguishing overlapping adverse effects from
+studied interactions. No pairs were inferred for oral GABA or multi-ingredient products.
+The drug reader opens available interactions from the «Комбинации» grid button. The button in
+the target diagram opens only antiseizure–antipsychotic pairs and returns to the diagram on close.
+
+**Local psychiatry dictionary (2026-12-12).** The DEV edition adds 32 articles and fills 20 existing
+names while retaining their IDs, aliases and annotations. All 110 main headings in the supplied PDF
+now have dictionary definitions. The 58 existing definitions were retained. The local reader resolves
+all 52 additions first by canonical title and returns the reviewed text and page. The published
+dictionary and global search core are unchanged.
+
+Run `python -m localmed_ingest.psychiatry_pdf --root data` with the ingestion environment and
+`data/raw/psychiatry/4661.pdf` in a fresh input tree. The [profile](../content/reference-authoring/psychiatry-4661.json)
+binds each excerpt to a page, column, line range and digest. Use the 2026.10.08 candidate manifest with
+`scripts/prepare-definition-reference.py --version 2026.12.12 --built-at 2026-12-12T17:15:00Z` and
+`--supplied-root data --supplied-manifest intermediate/psychiatry/manifest.json` in local-dev mode.
+The PDF, extracted text and local pack stay outside Git.
+
+**GRLS collection (2026-12-12).** The [collector](GRLS_INGESTION_HANDOFF.md) probes three hours
+after each window and respects longer server delays. Trade-name lookup with an exact registration
+check returned 377 of 405 previously unreachable groups to the queue, including 13 of 16 essential
+groups. The December 12 snapshot added 118 manufacturer documents and 65 EAEU register documents
+to separate local packs (389 and 739 documents). Of the manufacturer additions, 24 carry a registration
+number on the document or product page and 94 match a single name, form and holder combination.
+All 183 additions passed the build. The published modules are unchanged.
 
 **Signum pilot.** Hosted doctor registration requires a replaceable eight-character invitation.
 Existing sign-in and pairing stay independent. The doctor refresh reads alerts alongside summaries,

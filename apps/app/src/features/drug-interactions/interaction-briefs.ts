@@ -1,4 +1,5 @@
 import type { HelpSource } from '@/components/help-sources';
+import { antiseizureInteractions } from '@/features/drug-interactions/antiseizure-interactions';
 import { ALCOHOL_ITEM_ID } from '@/features/drug-interactions/interaction-check';
 import type { PharmacologyInteractionFinding } from '@/features/medications/pharmacology/pharmacology-interactions';
 
@@ -18,6 +19,7 @@ const risperidoneSources: readonly HelpSource[] = [
 ];
 
 interface InteractionBrief extends PharmacologyInteractionFinding {
+  readonly antiseizureCombination?: boolean;
   /** Exact interaction index slugs. Never infer a class from free text. */
   readonly partners: readonly string[];
 }
@@ -75,6 +77,7 @@ const risperidone: readonly InteractionBrief[] = [
   },
   {
     id: 'induction',
+    antiseizureCombination: true,
     partners: ['карбамазепин'],
     title: 'Карбамазепин',
     severity: 'moderate',
@@ -121,12 +124,13 @@ const benzodiazepines = [
 ];
 const nsaids = ['ибупрофен', 'напроксен', 'диклофенак', 'кеторолак', 'кетопрофен', 'мелоксикам'];
 
-interface Rule extends InteractionBrief {
+export interface Rule extends InteractionBrief {
   readonly drugs: readonly string[];
   readonly sources: readonly HelpSource[];
 }
 
 export const interactionRules: readonly Rule[] = [
+  ...antiseizureInteractions.map((rule) => ({ ...rule, antiseizureCombination: true })),
   ...risperidone.map((entry) => ({
     ...entry,
     drugs: ['рисперидон'],

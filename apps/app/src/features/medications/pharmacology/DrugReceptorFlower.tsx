@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
 import { AppGlyph } from '@/components/AppGlyph';
+import type { AntiseizureProfile } from '@/features/medications/pharmacology/antiseizure-targets';
 import {
   ClinicalTermText,
   KiHintBadge,
@@ -60,7 +61,30 @@ function shortHalfLifeLabel(halfLife: string): string {
   return match ? match[0] : halfLife.slice(0, 10);
 }
 
-function buildFlowerRays(profile: DrugPharmacologyProfile): readonly FlowerRay[] {
+type FlowerProfile = DrugPharmacologyProfile | AntiseizureProfile;
+
+function buildFlowerRays(profile: FlowerProfile): readonly FlowerRay[] {
+  if ('targets' in profile) {
+    const points = [...profile.targets, profile.effect, profile.caution];
+    return points.map((point, index) => {
+      const safety = point === profile.caution;
+      const effect = point === profile.effect;
+      const kind = safety ? 'Риск' : effect ? 'Эффект' : 'Мишень';
+      return {
+        id: `point-${index}`,
+        label: point.label,
+        subLabel: kind,
+        effectLabel: point.label,
+        effectSub: kind,
+        family: safety ? 'dose' : effect ? 'transport' : 'other',
+        angleDeg: -90 + (360 * index) / points.length,
+        scale: 1,
+        detailTitle: point.title,
+        detailAction: kind,
+        detailBody: point.text,
+      };
+    });
+  }
   const items: Omit<FlowerRay, 'angleDeg'>[] = profile.receptors.map((binding, index) => {
     const shortEff = shortReceptorEffectLabel(binding);
     return {
@@ -151,7 +175,7 @@ function buildFlowerRays(profile: DrugPharmacologyProfile): readonly FlowerRay[]
 
 export function DrugReceptorFlower(props: {
   readonly drugName: string;
-  readonly profile: DrugPharmacologyProfile;
+  readonly profile: FlowerProfile;
   readonly onSelectEffect?: ((kind: ClinicalEffectKind) => void) | undefined;
 }): JSX.Element {
   const rays = createMemo(() => buildFlowerRays(props.profile));
@@ -172,18 +196,23 @@ export function DrugReceptorFlower(props: {
     return (id ? list.find((ray) => ray.id === id) : undefined) ?? list[0];
   });
 
+  const qualitative = () => 'targets' in props.profile;
   const rankedReceptors = createMemo(() =>
-    rays()
-      .filter((ray): ray is FlowerRay & { readonly binding: DrugReceptorBinding } =>
-        Boolean(ray.binding),
-      )
-      .toSorted((left, right) => right.scale - left.scale),
+    qualitative()
+      ? rays()
+      : rays()
+          .filter((ray): ray is FlowerRay & { readonly binding: DrugReceptorBinding } =>
+            Boolean(ray.binding),
+          )
+          .toSorted((left, right) => right.scale - left.scale),
   );
 
   const rankedClinicalEffects = createMemo(() =>
-    props.profile.effects
-      .filter((metric) => metric.level > 0)
-      .toSorted((left, right) => right.level - left.level),
+    'effects' in props.profile
+      ? props.profile.effects
+          .filter((metric) => metric.level > 0)
+          .toSorted((left, right) => right.level - left.level)
+      : [],
   );
 
   const dialRotation = (): number => activeRay()?.angleDeg ?? -90;
@@ -192,9 +221,8 @@ export function DrugReceptorFlower(props: {
     <div class="drug-flower">
       <svg
         class="drug-flower__svg"
-        viewBox="0 0 600 520"
-        role="img"
-        aria-label={`Цветок рецепторного профиля: ${props.drugName}`}
+        viewBox={qualitative() ? '50 10 500 500' : '0 0 600 520'}
+        aria-label={`Мишени и эффекты: ${props.drugName}`}
       >
         <g class="drug-flower__guides">
           <For each={GUIDE_RADII}>
@@ -210,7 +238,7 @@ export function DrugReceptorFlower(props: {
               const isSelected = () => activeRay()?.id === ray.id;
               const rad = (ray.angleDeg * Math.PI) / 180;
               const tipDist = HUB_RADIUS + 148 * ray.scale;
-              const labelDist = HUB_RADIUS + Math.max(58, 108 * ray.scale);
+              const labelDist = HUB_RADIUS + (qualitative() ? 97 : Math.max(58, 108 * ray.scale));
               const lx = CX + Math.cos(rad) * labelDist;
               const ly = CY + Math.sin(rad) * labelDist;
               const petalTransform = `translate(${CX} ${CY}) rotate(${ray.angleDeg}) translate(${HUB_RADIUS - 14} 0) scale(${ray.scale})`;
@@ -238,16 +266,30 @@ export function DrugReceptorFlower(props: {
                     d={PETAL_PATH}
                     transform={petalTransform}
                   />
-                  <circle
-                    class="drug-flower__petal-dot"
-                    cx={dotX}
-                    cy={dotY}
-                    r={isSelected() ? 4.5 : 3}
-                  />
-                  <text class="drug-flower__petal-label" x={lx} y={ly - 5} text-anchor="middle">
+                  <Show when={!qualitative()}>
+                    <circle
+                      class="drug-flower__petal-dot"
+                      cx={dotX}
+                      cy={dotY}
+                      r={isSelected() ? 4.5 : 3}
+                    />
+                  </Show>
+                  <text
+                    class="drug-flower__petal-label"
+                    classList={{ 'drug-flower__petal-label--qualitative': qualitative() }}
+                    x={lx}
+                    y={ly - 5}
+                    text-anchor="middle"
+                  >
                     {hubSelected() ? ray.effectLabel : ray.label}
                   </text>
-                  <text class="drug-flower__petal-sub" x={lx} y={ly + 11} text-anchor="middle">
+                  <text
+                    class="drug-flower__petal-sub"
+                    classList={{ 'drug-flower__petal-sub--qualitative': qualitative() }}
+                    x={lx}
+                    y={ly + (qualitative() ? 15 : 11)}
+                    text-anchor="middle"
+                  >
                     {(() => {
                       const sub = hubSelected() ? ray.effectSub : ray.subLabel;
                       return sub.length > 14 ? `${sub.slice(0, 13)}…` : sub;
@@ -266,7 +308,11 @@ export function DrugReceptorFlower(props: {
           role="button"
           tabIndex={0}
           data-testid="drug-flower-hub"
-          aria-label={`Сводка эффектов по силе: ${props.drugName}`}
+          aria-label={
+            qualitative()
+              ? `Мишени и эффекты: ${props.drugName}`
+              : `Сводка эффектов по силе: ${props.drugName}`
+          }
           aria-pressed={hubSelected()}
           onClick={() =>
             setSelectedId((prev) => (prev === HUB_SELECTION_ID ? null : HUB_SELECTION_ID))
@@ -296,7 +342,13 @@ export function DrugReceptorFlower(props: {
             {hubSelected() ? 'Все эффекты' : (activeRay()?.label ?? '')}
           </text>
           <text class="drug-flower__hub-count" x={CX} y={CY + 30} text-anchor="middle">
-            {hubSelected() ? 'по силе ↓' : `${props.profile.receptors.length} мишеней · сводка`}
+            {qualitative()
+              ? hubSelected()
+                ? 'и риски'
+                : 'Сводка'
+              : hubSelected()
+                ? 'по силе ↓'
+                : `Мишени · ${rankedReceptors().length}`}
           </text>
         </g>
       </svg>
@@ -304,8 +356,12 @@ export function DrugReceptorFlower(props: {
       <Show when={hubSelected()}>
         <div class="drug-flower__overview" data-testid="drug-flower-overview">
           <div class="drug-flower__inspector-head">
-            <strong class="drug-flower__inspector-title">Эффекты по силе (высота лепестков)</strong>
-            <span class="drug-flower__inspector-tier">{rankedReceptors().length} мишеней</span>
+            <strong class="drug-flower__inspector-title">
+              {qualitative() ? 'Мишени, эффекты и риски' : 'Эффекты по силе (высота лепестков)'}
+            </strong>
+            <Show when={!qualitative()}>
+              <span class="drug-flower__inspector-tier">Мишени · {rankedReceptors().length}</span>
+            </Show>
           </div>
           <ol class="drug-flower__rank-list">
             <For each={rankedReceptors()}>
@@ -320,17 +376,23 @@ export function DrugReceptorFlower(props: {
                     >
                       <div class="drug-flower__rank-top">
                         <strong class="drug-flower__rank-name">{ray.detailTitle}</strong>
-                        <span class="drug-flower__rank-affinity">
-                          {AFFINITY_TIER_LABELS[ray.binding.affinity]}
-                          {ray.binding.kiNm ? ` · Ki ${ray.binding.kiNm}` : ''}
-                        </span>
+                        <Show when={ray.binding}>
+                          {(binding) => (
+                            <span class="drug-flower__rank-affinity">
+                              {AFFINITY_TIER_LABELS[binding().affinity]}
+                              {binding().kiNm ? ` · Ki ${binding().kiNm}` : ''}
+                            </span>
+                          )}
+                        </Show>
                       </div>
-                      <span class="drug-flower__rank-bar" aria-hidden="true">
-                        <span
-                          class="drug-flower__rank-fill"
-                          style={{ width: `${Math.max(18, Math.min(100, pct))}%` }}
-                        />
-                      </span>
+                      <Show when={ray.binding}>
+                        <span class="drug-flower__rank-bar" aria-hidden="true">
+                          <span
+                            class="drug-flower__rank-fill"
+                            style={{ width: `${Math.max(18, Math.min(100, pct))}%` }}
+                          />
+                        </span>
+                      </Show>
                       <span class="drug-flower__rank-effect">{ray.detailBody}</span>
                     </button>
                   </li>

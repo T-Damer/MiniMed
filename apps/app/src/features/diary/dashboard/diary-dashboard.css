@@ -49,7 +49,7 @@
   opacity: 0.55;
 }
 
-/* The list title with the diaries' notebook logo before it (public/diaries/logo.svg); the logo
+/* The list title with the diaries' notebook logo before it (public/diaries/icon-192.png); the logo
    overhangs the line rather than making the header row taller. */
 .diary-dash__title {
   display: inline-flex;
@@ -86,10 +86,11 @@
   padding: 1rem 1rem 2rem;
 }
 
-/* The garden covers the whole screen, not the padded page column it sits in. */
 /* The full app's way back, above the card; the diaries-only app has none. */
 .diary-signin--back {
   grid-template-rows: auto 1fr;
+  row-gap: 1rem;
+  padding-block-start: 0;
 }
 
 .diary-signin__top {
@@ -104,6 +105,9 @@
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
+}
+
+.diary-dash__garden {
   /* The page's own desk background, painted edge to edge so the narrower page panel leaves no
      seam, with a soft glow behind each vine. */
   background:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 from pathlib import Path
 from typing import cast
 
@@ -210,12 +211,13 @@ def test_repeated_throttling_stops_instead_of_pressing_on(
 
     def fake_fetch(_client: object, number: str) -> FetchedInstruction:
         attempts.append(number)
-        raise GrlsBackoff(429, None)
+        raise GrlsBackoff(429, 18000 if len(attempts) == 3 else None)
 
     monkeypatch.setattr(collect, "fetch_instruction", fake_fetch)
     summary = run_collection(plan, tmp_path / "raw", state, tmp_path / "log", quiet_options())
     assert summary["status"] == "stopped"
     assert len(attempts) == 3
+    assert int(str(summary["retryAfterSeconds"])) > 17000
     assert "consecutive refusals" in str(summary["stopReason"])
 
 
@@ -315,3 +317,115 @@ def test_all_current_documents_are_stored_and_kinds_recorded(
     assert record["allDocuments"] is True
     assert (tmp_path / "raw" / "pdf" / "0.d1.pdf").read_bytes() == b"%PDF-1 ohlp"
     assert (tmp_path / "raw" / "cards" / "0.json").is_file()
+
+
+def test_group_search_retries_only_missed_numbers_by_name(tmp_path: Path) -> None:
+    plan, state, catalog = (tmp_path / name for name in ("plan", "state", "catalog"))
+    numbers = ["NORMAL", "MISS", "403", "OLD", "OLD2", "NO-PDF"]
+    write_plan(plan, numbers)
+    payload = json.loads(plan.read_text())
+    payload["deferredItems"] = [
+        {**item, "deferredReason": "legacy-registration-number"} for item in payload["items"][3:5]
+    ]
+    del payload["items"][3:5]
+    plan.write_text(json.dumps(payload))
+    catalog.write_text(
+        json.dumps(
+            {
+                "records": [
+                    {
+                        "registrationNumber": number,
+                        "inn": "NORMAL" if number == "OLD2" else number,
+                        "status": "Действующий",
+                        "dosageForm": "таблетки",
+                    }
+                    for number in numbers
+                ]
+            }
+        )
+    )
+    history = [
+        failed("MISS", "GRLS search did not return registration MISS."),
+        failed("403", "Forbidden", failureClass="forbidden"),
+        failed("NO-PDF", "no instruction PDF"),
+    ]
+    options = CollectOptions(queue="groups", catalog_path=catalog)
+    write_state(state, history)
+    items, report = collect.build_group_queue_for_run(plan, state, tmp_path, options)
+    assert report["tradeNameInQueue"] == 2
+    assert {i.registration_number: i.by_trade_name for i in items} == {
+        "NORMAL": False,
+        "MISS": True,
+        "OLD": True,
+    }
+    write_state(
+        state,
+        [
+            *history,
+            failed("OLD", "miss", 1, searchMethod="trade-name", failureClass="search-miss"),
+            failed("MISS", "timeout", searchMethod="trade-name", failureClass="transient"),
+        ],
+    )
+    items, _ = collect.build_group_queue_for_run(plan, state, tmp_path, options)
+    assert {i.registration_number: i.by_trade_name for i in items} == {
+        "NORMAL": False,
+        "MISS": True,
+    }
+
+
+def test_name_search_rejects_nearby_registration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan, state, catalog = (tmp_path / name for name in ("plan", "state", "catalog"))
+    write_plan(plan, ["95/123"])
+    payload = json.loads(plan.read_text())
+    payload["deferredItems"] = [
+        {
+            **payload["items"].pop(),
+            "tradeName": "Название®",
+            "deferredReason": "legacy-registration-number",
+        }
+    ]
+    plan.write_text(json.dumps(payload))
+    catalog.write_text(
+        json.dumps(
+            {
+                "records": [
+                    {
+                        "registrationNumber": "95/123",
+                        "status": "Действующий",
+                        "inn": "тест",
+                        "dosageForm": "таблетки",
+                    }
+                ]
+            }
+        )
+    )
+
+    def page(
+        _client: object,
+        url: str,
+        *,
+        data: bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> str:
+        assert url == collect.GRLS_PAGE
+        if data is None:
+            return "<form></form>"
+        fields = urllib.parse.parse_qs(data.decode())
+        assert fields["ctl00$plate$txtTorg"] == ["Название"]
+        assert "ctl00$plate$txtRegNm" not in fields
+        return '<tr onclick="det(&#39;guid&#39;,0);"><td>95/123-2</td></tr>'
+
+    monkeypatch.setattr("localmed_ingest.grls_collect._PoliteClient.page", page)
+    summary = run_collection(
+        plan,
+        tmp_path / "raw",
+        state,
+        tmp_path / "log",
+        quiet_options(queue="groups", catalog_path=catalog),
+    )
+    assert summary["processed"] == 1
+    record = load_merged_state(state)["95/123"]
+    assert record["searchMethod"] == "trade-name"
+    assert record["failureClass"] == "search-miss"

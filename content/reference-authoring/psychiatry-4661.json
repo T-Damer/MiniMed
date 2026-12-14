@@ -1,0 +1,611 @@
+[
+  {
+    "ordinal": 6,
+    "page": 1,
+    "column": 1,
+    "first": 13,
+    "last": 15,
+    "title": "Сенестопатия",
+    "aliases": [
+      "Сенестопатии"
+    ],
+    "sha256": "a7d6baaa0f6605429e8ef10343d69da1b0fbe53a5c807c173f55badb878fcbdf",
+    "target": "ruwiki.definition.32321",
+    "kind": "symptom"
+  },
+  {
+    "ordinal": 7,
+    "page": 1,
+    "column": 1,
+    "first": 16,
+    "last": 18,
+    "title": "Психосенсорные расстройства",
+    "aliases": [
+      "Психосенсорное расстройство"
+    ],
+    "sha256": "5cee7d1fd0900ed06fce43178862cf0ee280db7b9f8728c9922559d6d889550b"
+  },
+  {
+    "ordinal": 14,
+    "page": 1,
+    "column": 1,
+    "first": 34,
+    "last": 36,
+    "title": "Иллюзия (психиатрия)",
+    "aliases": [
+      "Иллюзии",
+      "Иллюзия"
+    ],
+    "sha256": "a05374842bff804d1cdba5b3f1afd098798d02418e2e9224e8c554c7b41e8508",
+    "target": "ruwiki.definition.1342738",
+    "kind": "symptom"
+  },
+  {
+    "ordinal": 17,
+    "page": 1,
+    "column": 1,
+    "first": 51,
+    "last": 53,
+    "title": "Галлюциноз",
+    "aliases": [],
+    "sha256": "8c9503913c52d72bf8a88e8640dfd523b88d0426ad841e2fe17ae35e813be0ce",
+    "target": "ruwiki.definition.56035",
+    "kind": "term"
+  },
+  {
+    "ordinal": 18,
+    "page": 1,
+    "column": 1,
+    "first": 55,
+    "last": 56,
+    "title": "Патологическая обстоятельность",
+    "aliases": [],
+    "sha256": "c98e920cec118bec6206f42548ebc7d66d9d28b94a1835483a8995c0937b6bf0",
+    "target": "ruwiki.definition.4054566",
+    "kind": "term"
+  },
+  {
+    "ordinal": 19,
+    "page": 1,
+    "column": 1,
+    "first": 57,
+    "last": 59,
+    "title": "Конкретное мышление",
+    "aliases": [],
+    "sha256": "0182f86eeae3efce3a09246faaa591625b1989519a5bcd43c129801b6c66884e"
+  },
+  {
+    "ordinal": 20,
+    "page": 1,
+    "column": 1,
+    "first": 60,
+    "last": 62,
+    "title": "Резонёрство",
+    "aliases": [
+      "Резонёрство (рассуждательство)",
+      "Резонерство",
+      "Рассуждательство"
+    ],
+    "sha256": "6497e118ec7410263cb057e62be746a2eab33b936c004e485da21a4385ea2366",
+    "target": "ruwiki.definition.238412",
+    "kind": "term"
+  },
+  {
+    "ordinal": 21,
+    "page": 1,
+    "column": 2,
+    "first": 1,
+    "last": 2,
+    "title": "Символическое мышление",
+    "aliases": [],
+    "sha256": "0cf3a597833887506fd351fef30a06b311db30e28a1fe583bec21a914ddcde9c",
+    "target": "ruwiki.definition.3239871",
+    "kind": "term"
+  },
+  {
+    "ordinal": 22,
+    "page": 1,
+    "column": 2,
+    "first": 3,
+    "last": 3,
+    "title": "Неологизм (психиатрия)",
+    "aliases": [
+      "Неологизмы",
+      "Неологизм"
+    ],
+    "sha256": "42bcbb7ea6f3e325f81c89506cff19927b227d6a17cd3b3593e4db952fb84014",
+    "target": "ruwiki.definition.8496488",
+    "kind": "symptom"
+  },
+  {
+    "ordinal": 23,
+    "page": 1,
+    "column": 2,
+    "first": 4,
+    "last": 8,
+    "title": "Паралогическое мышление",
+    "aliases": [
+      "Паралогическое мышление («кривая логика»)",
+      "Кривая логика"
+    ],
+    "sha256": "c596d068c0cf276b3a32644b3488cdca011d62cc4481a0eab4f7a0fae8794bed"
+  },
+  {
+    "ordinal": 24,
+    "page": 1,
+    "column": 2,
+    "first": 9,
+    "last": 12,
+    "title": "Разорванное мышление",
+    "aliases": [],
+    "sha256": "b266d12e482282567878293d7d30679bd460e8a2000d16661bf9523aab824271"
+  },
+  {
+    "ordinal": 25,
+    "page": 1,
+    "column": 2,
+    "first": 13,
+    "last": 16,
+    "title": "Бессвязное мышление",
+    "aliases": [
+      "Бессвязное мышление (инкогерентное)",
+      "Инкогерентное мышление",
+      "Инкогеренция"
+    ],
+    "sha256": "3fbc386c99f9561256f1c2408eca613ceb899f3ae1bbe0c48a3992d109009549"
+  },
+  {
+    "ordinal": 26,
+    "page": 1,
+    "column": 2,
+    "first": 17,
+    "last": 19,
+    "title": "Стереотипное мышление",
+    "aliases": [],
+    "sha256": "a97169e5e07eced76ecf7b05f93b82f309a50835cbf9580b800a1ccc0dc708cb"
+  },
+  {
+    "ordinal": 28,
+    "page": 1,
+    "column": 2,
+    "first": 22,
+    "last": 23,
+    "title": "Вербигерация",
+    "aliases": [
+      "Вербигерации"
+    ],
+    "sha256": "c4988dd68691644cb7290ddac648fc28c7ded423c33677bc4c725c722df52b16",
+    "target": "ruwiki.definition.8345616",
+    "kind": "term"
+  },
+  {
+    "ordinal": 31,
+    "page": 1,
+    "column": 2,
+    "first": 29,
+    "last": 31,
+    "title": "Мутизм",
+    "aliases": [],
+    "sha256": "6f40a45d031bcde333b6da49e2eddcf223adc8677a3eec5a38827037d4a57175",
+    "target": "ruwiki.definition.468065",
+    "kind": "symptom"
+  },
+  {
+    "ordinal": 36,
+    "page": 1,
+    "column": 2,
+    "first": 45,
+    "last": 47,
+    "title": "Паранойяльный синдром",
+    "aliases": [],
+    "sha256": "0d9883adf6bc3caa897cfb4fa51e088e91f12123c79ad4fa6214cd42997c3dbe",
+    "target": "ruwiki.definition.2304625",
+    "kind": "syndrome"
+  },
+  {
+    "ordinal": 37,
+    "page": 1,
+    "column": 2,
+    "first": 48,
+    "last": 49,
+    "title": "Параноидный синдром",
+    "aliases": [],
+    "sha256": "8a486ffa452be865a6650a3c078a0ed966ddc06de7893f7e3997a4de4eef26af",
+    "target": "ruwiki.definition.1995649",
+    "kind": "syndrome"
+  },
+  {
+    "ordinal": 40,
+    "page": 1,
+    "column": 2,
+    "first": 59,
+    "last": 63,
+    "title": "Сверхценная идея",
+    "aliases": [
+      "Сверхценные идеи"
+    ],
+    "sha256": "79a4c2b0772c9ef24e9979ec846c9c0e257da7d08c94bc5078a81dc9f3698ba6",
+    "target": "ruwiki.definition.369225",
+    "kind": "symptom"
+  },
+  {
+    "ordinal": 41,
+    "page": 2,
+    "column": 1,
+    "first": 1,
+    "last": 8,
+    "title": "Навязчивые явления",
+    "aliases": [
+      "Навязчивое явление"
+    ],
+    "sha256": "fae9b83d24c9cb3f74a85ca62b9a376e74781ce20cdec4202861234ddc3f4a71"
+  },
+  {
+    "ordinal": 51,
+    "page": 2,
+    "column": 1,
+    "first": 35,
+    "last": 36,
+    "title": "Дисморфофобия",
+    "aliases": [],
+    "sha256": "301fed88c890e2f4d45cda5f243f26a40b7b6d69f51b34211d5126b5c9f2045f"
+  },
+  {
+    "ordinal": 52,
+    "page": 2,
+    "column": 1,
+    "first": 37,
+    "last": 38,
+    "title": "Дисморфомания",
+    "aliases": [
+      "Дисмофомания"
+    ],
+    "sha256": "b45bbc8f55d469fdfc23f54daa302897bd30db32191ece38a636a55710421e3f",
+    "target": "ruwiki.definition.943010",
+    "kind": "term"
+  },
+  {
+    "ordinal": 53,
+    "page": 2,
+    "column": 1,
+    "first": 40,
+    "last": 40,
+    "title": "Гипермнезия",
+    "aliases": [],
+    "sha256": "1bb43c5b9479029d07368a0b8d57f767143bdaf0cf1bbe568c11afce1289ad33",
+    "target": "ruwiki.definition.2510027",
+    "kind": "term"
+  },
+  {
+    "ordinal": 57,
+    "page": 2,
+    "column": 1,
+    "first": 52,
+    "last": 54,
+    "title": "Прогрессирующая амнезия",
+    "aliases": [],
+    "sha256": "0320c5938c030e56388da24649a311faa1d2ac0302a0d148975a5e62f5be3784",
+    "target": "ruwiki.definition.11241688",
+    "kind": "term"
+  },
+  {
+    "ordinal": 61,
+    "page": 2,
+    "column": 2,
+    "first": 5,
+    "last": 8,
+    "title": "Синдром Корсакова",
+    "aliases": [
+      "Амнестиеский (Корсаковский) синдром",
+      "Корсаковский синдром",
+      "Амнестический (Корсаковский) синдром"
+    ],
+    "sha256": "45b368c4f65ce0d30c3cc573892eb127445d5799a8accb0446cadd3bd5ccdf2b",
+    "target": "ruwiki.definition.466943",
+    "kind": "syndrome"
+  },
+  {
+    "ordinal": 65,
+    "page": 2,
+    "column": 2,
+    "first": 26,
+    "last": 30,
+    "title": "Аффект (психиатрия)",
+    "aliases": [
+      "Аффект"
+    ],
+    "sha256": "62fb8e4642b90c03d1ee929791dd71dfee19b8c330e5e65d969b9da4595b3911",
+    "target": "ruwiki.definition.3742220",
+    "kind": "term"
+  },
+  {
+    "ordinal": 68,
+    "page": 2,
+    "column": 2,
+    "first": 40,
+    "last": 43,
+    "title": "Тоскливая депрессия",
+    "aliases": [],
+    "sha256": "7f19f8f99d48e38ba4bc98f6b14e9a2d05f20085c4cd67e6b36422274ef7c257"
+  },
+  {
+    "ordinal": 69,
+    "page": 2,
+    "column": 2,
+    "first": 44,
+    "last": 48,
+    "title": "Тревожная депрессия",
+    "aliases": [],
+    "sha256": "170e09ab677a074d3cf67845c55d7e0166d61b3f378e147ce276c315aeec051c"
+  },
+  {
+    "ordinal": 70,
+    "page": 2,
+    "column": 2,
+    "first": 49,
+    "last": 53,
+    "title": "Апатическая депрессия",
+    "aliases": [],
+    "sha256": "7f1a286cfec283d8a2002df4ef391440a33886ab25bec47cc04e2d6671629471"
+  },
+  {
+    "ordinal": 71,
+    "page": 2,
+    "column": 2,
+    "first": 54,
+    "last": 58,
+    "title": "Маскированная депрессия",
+    "aliases": [],
+    "sha256": "3a798eab3a67193a8c1f07465be09faa1ac58c283c3026b96214de8b14282c52"
+  },
+  {
+    "ordinal": 72,
+    "page": 2,
+    "column": 2,
+    "first": 59,
+    "last": 62,
+    "title": "Мания",
+    "aliases": [],
+    "sha256": "d48c9ca871010d76f3030495195ce0f4b4d52eb5ca34f8ae17a2000452e0213c"
+  },
+  {
+    "ordinal": 74,
+    "page": 3,
+    "column": 1,
+    "first": 4,
+    "last": 6,
+    "title": "Дисфория",
+    "aliases": [],
+    "sha256": "b7170351181ea5ef26b1899b1e4240f63c088e8e17ebfe9a4e2be10840252ad5",
+    "target": "ruwiki.definition.32803",
+    "kind": "symptom"
+  },
+  {
+    "ordinal": 76,
+    "page": 3,
+    "column": 1,
+    "first": 10,
+    "last": 12,
+    "title": "Эксплозивность",
+    "aliases": [
+      "Эксплозивность (взрывчатость)",
+      "Взрывчатость"
+    ],
+    "sha256": "8af8b12cad631201a044b39ca82471b1deee97bf0864ac2bf9ec6d1c1298b488"
+  },
+  {
+    "ordinal": 77,
+    "page": 3,
+    "column": 1,
+    "first": 13,
+    "last": 15,
+    "title": "Эмоциональная ригидность",
+    "aliases": [],
+    "sha256": "b42af5b1ac0b8ce01aca004a50424f960d81eb152f18834961988fa5a4d568b8"
+  },
+  {
+    "ordinal": 78,
+    "page": 3,
+    "column": 1,
+    "first": 16,
+    "last": 17,
+    "title": "Эмоциональная амбивалентность",
+    "aliases": [],
+    "sha256": "c228accafa1092b36adb3ec2b7d236360afb4d0fc03f4dce9a1b67d86006a91a"
+  },
+  {
+    "ordinal": 79,
+    "page": 3,
+    "column": 1,
+    "first": 18,
+    "last": 20,
+    "title": "Эмоциональное огрубение",
+    "aliases": [],
+    "sha256": "e5f496cec57028304f46caf7920fd6149671763960b0f2263e81b7800df04c44"
+  },
+  {
+    "ordinal": 80,
+    "page": 3,
+    "column": 1,
+    "first": 21,
+    "last": 24,
+    "title": "Эмоциональная холодность",
+    "aliases": [],
+    "sha256": "c44fc6e7907bbdf01674cbd528684e8ea1a189cd154dba5eb098e031a3007e3d"
+  },
+  {
+    "ordinal": 84,
+    "page": 3,
+    "column": 1,
+    "first": 34,
+    "last": 35,
+    "title": "Нервная анорексия",
+    "aliases": [],
+    "sha256": "825efac18e38be6ce4c4bef1d42da7c06fd221a16718404aae9870fe627ef467"
+  },
+  {
+    "ordinal": 85,
+    "page": 3,
+    "column": 1,
+    "first": 36,
+    "last": 36,
+    "title": "Гиперсексуальность",
+    "aliases": [],
+    "sha256": "1b59d80f08bd9bce7501f8b507470efcfe685c66d7a236c381ad74ba601acb17"
+  },
+  {
+    "ordinal": 86,
+    "page": 3,
+    "column": 1,
+    "first": 37,
+    "last": 37,
+    "title": "Гипосексуальность",
+    "aliases": [],
+    "sha256": "3f7ccb82f8bb2dd70dfef80558e804d1750871583758d8f2e80243292eba1d12"
+  },
+  {
+    "ordinal": 89,
+    "page": 3,
+    "column": 1,
+    "first": 47,
+    "last": 51,
+    "title": "Импульсивное влечение",
+    "aliases": [],
+    "sha256": "6bf45ecd00558c64afdb052a670b0c55f0cfac6c0f6c1334c0b8dd484c03d7d5"
+  },
+  {
+    "ordinal": 90,
+    "page": 3,
+    "column": 1,
+    "first": 52,
+    "last": 53,
+    "title": "Дипсомания",
+    "aliases": [],
+    "sha256": "a0b1840b104304ef7514cb607558d1f9412be16c3a1b0d33846d1017d89f3350"
+  },
+  {
+    "ordinal": 95,
+    "page": 3,
+    "column": 1,
+    "first": 61,
+    "last": 61,
+    "title": "Гипербулия",
+    "aliases": [],
+    "sha256": "d5a8e7297af0f8de1cfe9bc6418eb01edbace4c7480438819bb2c57f60d53891",
+    "target": "ruwiki.definition.1059130",
+    "kind": "term"
+  },
+  {
+    "ordinal": 96,
+    "page": 3,
+    "column": 1,
+    "first": 62,
+    "last": 62,
+    "title": "Гипобулия",
+    "aliases": [],
+    "sha256": "fa431357e4637e4e5cf7234e4b10c346dce944aa4d009530a15beba6ff250acf"
+  },
+  {
+    "ordinal": 98,
+    "page": 3,
+    "column": 2,
+    "first": 1,
+    "last": 2,
+    "title": "Парабулии",
+    "aliases": [
+      "Парабулия"
+    ],
+    "sha256": "6961eb6c9bd00a719d361de96324aaeb34701fde7dac6f4ec7bea8b2a79cf375"
+  },
+  {
+    "ordinal": 100,
+    "page": 3,
+    "column": 2,
+    "first": 9,
+    "last": 12,
+    "title": "Общее угнетение процессов внимания",
+    "aliases": [],
+    "sha256": "ceea7ac5e0f7445f5d10719a1d0801b8653c9110d7be248536ef18a0900b28d6"
+  },
+  {
+    "ordinal": 102,
+    "page": 3,
+    "column": 2,
+    "first": 16,
+    "last": 19,
+    "title": "Неустойчивость внимания",
+    "aliases": [
+      "Неустойчивость внимания (патологическая отвлекаемость)",
+      "Патологическая отвлекаемость"
+    ],
+    "sha256": "1f04758b66c923af8ac6fb0e86d9288d439e55129e2a89c49ad212dbee2871a0"
+  },
+  {
+    "ordinal": 103,
+    "page": 3,
+    "column": 2,
+    "first": 20,
+    "last": 22,
+    "title": "Истощаемость внимания",
+    "aliases": [],
+    "sha256": "20349d36ed93dfeb38b60298e877e9d3cc3c0add220f71b5bd3ad84fe1668d30"
+  },
+  {
+    "ordinal": 104,
+    "page": 3,
+    "column": 2,
+    "first": 23,
+    "last": 25,
+    "title": "Тугоподвижность внимания",
+    "aliases": [
+      "Тугоподвижность внимания (вязкость, патологическая прикованность)",
+      "Вязкость внимания",
+      "Патологическая прикованность внимания"
+    ],
+    "sha256": "a74a22900459ce9c938d2041f17abe946a94173be34ae4b87086300ce468ced4"
+  },
+  {
+    "ordinal": 105,
+    "page": 3,
+    "column": 2,
+    "first": 26,
+    "last": 28,
+    "title": "Сужение объёма внимания",
+    "aliases": [
+      "Сужение объема внимания"
+    ],
+    "sha256": "38e875cf7238728eec6e59ee9c70d732480e6ad727803884206e0761b8ed05bb"
+  },
+  {
+    "ordinal": 106,
+    "page": 3,
+    "column": 2,
+    "first": 29,
+    "last": 34,
+    "title": "Выключение сознания",
+    "aliases": [],
+    "sha256": "4c48f4bc88533f901bfb880ee2ea55813147990e599456521bb3bb2fd204b9f6"
+  },
+  {
+    "ordinal": 107,
+    "page": 3,
+    "column": 2,
+    "first": 35,
+    "last": 40,
+    "title": "Помрачение сознания",
+    "aliases": [],
+    "sha256": "12182b4440289d408c0c839999fd5e47f981e3fbfcc9a40cc3d5b3fb8fc82762"
+  },
+  {
+    "ordinal": 110,
+    "page": 3,
+    "column": 2,
+    "first": 58,
+    "last": 63,
+    "title": "Сумеречное помрачение сознания",
+    "aliases": [],
+    "sha256": "13ca56bc75060551751b07d937dd5192fcd62b1e20af66c90a721d90e4391646",
+    "target": "ruwiki.definition.2151793",
+    "kind": "term"
+  }
+]

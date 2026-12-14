@@ -49,6 +49,30 @@ async function uniformAnswers(
 }
 
 describe('assessment scoring', () => {
+  it('records all five SCID-D ratings and reports their profile without a diagnostic cut-off', async () => {
+    const definition = await loadAssessmentDefinition('scid-d');
+    expect(definition.questions).toHaveLength(5);
+    expect(scoreAssessment(definition, { 'scid-d-amnesia': 1 }).ok).toBe(false);
+    for (const [ratings, total] of [
+      [[1, 1, 1, 1, 1], 5],
+      [[3, 1, 2, 4, 1], 11],
+      [[4, 4, 4, 4, 4], 20],
+    ] as const) {
+      const answers = Object.fromEntries(
+        definition.questions.map((q, i) => [q.id, ratings[i] ?? 0]),
+      );
+      const result = scoreAssessment(definition, answers);
+      expect(result.ok).toBe(true);
+      if (!result.ok) continue;
+      expect(result.value.scores.map((score) => score.rawScore)).toEqual([total]);
+      expect(result.value.scales).toMatchObject([
+        { valueId: 'scid-d-total', minimum: 5, maximum: 20, value: total, bands: [] },
+      ]);
+      expect(result.value.tables?.[0]?.rows.map((row) => row.cells[0])).toEqual(ratings);
+      expect(result.value.evaluation?.status).toBe('not-applicable');
+    }
+  });
+
   it('requires every question to be answered', async () => {
     const definition = await loadAssessmentDefinition('paei-work-style');
     const result = scoreAssessment(definition, {});

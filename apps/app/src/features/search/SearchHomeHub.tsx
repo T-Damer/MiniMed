@@ -77,7 +77,7 @@ export interface HomeHubSheetItem {
   readonly id: string;
   /** Stable QuickTool id so starring the row inside the modal pins it to SearchQuickAccess. */
   readonly toolId?: string;
-  readonly icon: AppGlyphName;
+  readonly icon: AppGlyphName | 'signum';
   readonly tone?: HomeHubTileTone;
   readonly title: string;
   readonly description: string;
@@ -95,7 +95,7 @@ const PATIENT_HUB_ACTIONS: readonly HomeHubSheetItem[] = [
   {
     id: 'diaries',
     toolId: APP_TOOL_IDS.diaries,
-    icon: 'heartbeat',
+    icon: 'signum',
     title: 'Наблюдение и чат',
     description: 'Приём лекарств, анкеты, самочувствие и данные с часов',
     href: diariesPath(),
@@ -461,12 +461,11 @@ export function SearchHomeHub(props: {
             onClick={() => openGroup('patients')}
           >
             <span class="search-home-hub__top">
-              <span
-                class={`search-home-hub__icon-frame search-home-hub__icon-frame--${HOME_HUB_CARD_TONE.patients}`}
-                aria-hidden="true"
-              >
-                <AppGlyph name="users" class="search-home-hub__icon" />
-              </span>
+              <img
+                class="search-home-hub__icon-frame search-home-hub__logo"
+                src={`${import.meta.env.BASE_URL}diaries/icon-192.png`}
+                alt=""
+              />
             </span>
             <span class="search-home-hub__title">Signum</span>
             <HubCount
@@ -748,12 +747,20 @@ function HomeHubGroupDialog(
                 data-testid={`home-hub-sheet-item-${item.id}`}
                 onClick={() => activateSheetItem(item)}
               >
-                <span
-                  class={`search-home-hub-sheet__icon-frame search-home-hub__icon-frame--${item.tone ?? HOME_HUB_CARD_TONE[props.sheet.id]}`}
-                  aria-hidden="true"
-                >
-                  <AppGlyph name={item.icon} class="search-home-hub-sheet__icon" />
-                </span>
+                {item.icon === 'signum' ? (
+                  <img
+                    class="search-home-hub-sheet__icon-frame search-home-hub__logo"
+                    src={`${import.meta.env.BASE_URL}diaries/icon-192.png`}
+                    alt=""
+                  />
+                ) : (
+                  <span
+                    class={`search-home-hub-sheet__icon-frame search-home-hub__icon-frame--${item.tone ?? HOME_HUB_CARD_TONE[props.sheet.id]}`}
+                    aria-hidden="true"
+                  >
+                    <AppGlyph name={item.icon} class="search-home-hub-sheet__icon" />
+                  </span>
+                )}
                 <span class="search-home-hub-sheet__copy">
                   <span class="search-home-hub-sheet__title">{item.title}</span>
                   <span class="search-home-hub-sheet__desc">{item.description}</span>

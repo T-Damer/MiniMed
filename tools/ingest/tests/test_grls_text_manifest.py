@@ -87,3 +87,13 @@ def test_manifest_keeps_ocr_flag_and_reports_coverage(tmp_path: Path) -> None:
     assert after["coverage"]["registrationsWithInstructionText"] == 10
     assert after["coverage"]["activeRegistrations"] == 13
     assert after["coverage"]["failuresByReason"]["transient"] == 1
+
+    lines.append({**lines[0], "registrationNumber": "OLD"})
+    state.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    updated = build_text_manifest(
+        [plan], state, tmp_path, [workspace], tmp_path / "manifest.jsonl", tmp_path / "report.json"
+    )["after"]
+    assert isinstance(updated, dict)
+    assert updated["coverage"]["activeRegistrations"] == 13
+    assert updated["coverage"]["registrationsWithInstructionText"] == 11
+    assert "deferred:legacy" not in updated["coverage"]["failuresByReason"]

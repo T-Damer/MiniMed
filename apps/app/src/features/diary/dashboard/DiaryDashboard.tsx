@@ -919,7 +919,7 @@ export function DiaryDashboard(props: {
               <Heading depth={1} class="diary-dash__title">
                 <img
                   class="diary-dash__logo"
-                  src={`${import.meta.env.BASE_URL}diaries/logo.svg`}
+                  src={`${import.meta.env.BASE_URL}diaries/icon-192.png`}
                   alt=""
                   width="40"
                   height="40"
@@ -1015,7 +1015,7 @@ export function DiaryDashboard(props: {
                 <InstallCard
                   title="Установите «Сигнум» как приложение"
                   text="Откроется одним нажатием, как программа, работает без сети и сообщит о срочной отметке."
-                  icon={`${import.meta.env.BASE_URL}diaries/logo.svg`}
+                  icon={`${import.meta.env.BASE_URL}diaries/icon-192.png`}
                 />
               </Show>
               <Show when={error() || doctorLoadError()}>

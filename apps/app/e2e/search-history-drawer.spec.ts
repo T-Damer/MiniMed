@@ -81,12 +81,14 @@ test('history reveals the live page, closes with Back and preserves the search s
   await expect(panel.getByRole('button', { name: 'Закрыть историю' })).toHaveCount(0);
   await expect(page.locator('.page-hero-video-layer')).toBeVisible();
   await expect
-    .poll(() =>
-      page
-        .locator('.search-history-drawer-backdrop--reveal')
-        .evaluate((el) => getComputedStyle(el, '::before').boxShadow),
-    )
+    .poll(() => panel.evaluate((el) => getComputedStyle(el, '::before').boxShadow))
     .not.toBe('none');
+  await expect(panel).toHaveCSS('overflow', 'hidden');
+  await expect(
+    page
+      .locator('.search-history-drawer-backdrop--reveal')
+      .evaluate((el) => getComputedStyle(el, '::before').boxShadow),
+  ).resolves.toBe('none');
   await page.screenshot({ path: 'playwright/search-history-reveal.png' });
   await page.goBack();
   await expect(panel).toHaveCount(0);
@@ -192,15 +194,19 @@ test('touch drag follows the finger and closes without moving the page', async (
       type,
       touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
     });
-  await touch('touchStart', 32, 300);
-  await touch('touchMove', 100, 300);
+  // The horizontal tool strip owns its swipes. Start over a regular home card below it.
+  const card = await page.locator('.search-home-hub__card').first().boundingBox();
+  if (!card) throw new Error('The search home shows no cards');
+  const startY = card.y + card.height / 2;
+  await touch('touchStart', 32, startY);
+  await touch('touchMove', 100, startY);
   await expect(panel).toBeVisible();
   await expect
     .poll(() => shell.evaluate((el) => el.getBoundingClientRect().left), { timeout: 5000 })
     .toBeGreaterThan(30);
   expect(await shell.evaluate((el) => el.getBoundingClientRect().left)).toBeLessThan(200);
-  await touch('touchMove', 220, 300);
-  await touch('touchEnd', 220, 300);
+  await touch('touchMove', 220, startY);
+  await touch('touchEnd', 220, startY);
   await expect
     .poll(() => shell.evaluate((el) => el.getBoundingClientRect().left))
     .toBeGreaterThan(250);

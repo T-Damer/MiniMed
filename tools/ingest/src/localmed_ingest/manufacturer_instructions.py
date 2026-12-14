@@ -28,8 +28,9 @@ from pathlib import Path
 from typing import Literal, cast
 from zipfile import BadZipFile, ZipFile
 
+from localmed_ingest.official_grls_registry import instruction_plan_entries, read_instruction_plan
+
 from .grls_collect import classify_state_record, load_merged_state
-from .official_grls_registry import read_instruction_plan
 from .private_use_glyphs import repair_text
 from .text_encoding import is_likely_garbled_russian_pdf_text
 
@@ -45,7 +46,7 @@ _CAPTCHA_MARKERS = ("captcha", "g-recaptcha", "smartcaptcha", "hcaptcha")
 _DOC_EXTENSION = re.compile(r"\.(pdf|docx?)(?:$|\?)", re.IGNORECASE)
 _NOT_INSTRUCTION = re.compile(
     r"политик|policy|соглашен|согласие|cookie|куки|privacy|персональн|сводн|СОУТ|перечень|"
-    r"сертификат|лицензи|прайс|price|каталог|catalog|презентац|брошюр|буклет",
+    r"сертификат|лицензи|прайс|price|каталог|catalog|презентац|брошюр|буклет|проект|proekt|draft",
     re.IGNORECASE,
 )
 _LEGAL_FORMS = re.compile(
@@ -196,8 +197,9 @@ def load_targets(
             if isinstance(number, str):
                 by_number.setdefault(number, record)
     targets: list[Target] = []
-    for raw in cast(list[object], plan["items"]):
-        item = cast(dict[str, object], raw)
+    # A number unsupported by the GRLS form can still be printed on a manufacturer's
+    # instruction or have its own exact dossier in another EAEU register.
+    for item in instruction_plan_entries(plan):
         number = str(item["registrationNumber"])
         if not include_substances and number.startswith("ФС"):
             continue
@@ -451,6 +453,32 @@ class Site:
 
 SITES: tuple[Site, ...] = (
     Site(
+        "ns03",
+        "НАО «Северная звезда»",
+        "https://ns03.ru",
+        ("северная звезда",),
+        ("https://ns03.ru/sitemap.xml",),
+        r"^/(?:kardiologiya|nevrologiya-i-psihiatriya|oftalmologiya|gastroenterologiya|"
+        r"ampuly|sprei|urologiya|normalizaciya-sna|protivovirusnye-preparaty|"
+        r"endokrinologiya|onkologiya|protivoallergicheskie-preparaty)/[^/]+/?$",
+    ),
+    Site(
+        "dalkhimpharm",
+        "АО «Дальхимфарм»",
+        "https://dalkhimpharm.ru",
+        ("дальхимфарм",),
+        ("https://dalkhimpharm.ru/wp-sitemap-posts-tovar-1.xml",),
+        r"^/catalog/[^/]+/$",
+    ),
+    Site(
+        "avexima",
+        "АО «Авексима»",
+        "https://avexima.ru",
+        ("авексима",),
+        ("https://avexima.ru/sitemap-iblock-7.xml",),
+        r"^/medicines/[^/]+/$",
+    ),
+    Site(
         "vertex",
         "АО «ВЕРТЕКС»",
         "https://vertex.spb.ru",
@@ -552,6 +580,8 @@ def discover_pages(site: Site, fetcher: PoliteFetcher, limit_sitemaps: int = 40)
         if result.status != 200:
             continue
         for loc in (_same_origin(site, value) for value in _locs(result.body)):
+            if urllib.parse.urlsplit(loc).netloc != urllib.parse.urlsplit(site.base).netloc:
+                continue
             if loc.endswith(".xml"):
                 queue.append(loc)
             elif pattern.search(urllib.parse.urlsplit(loc).path):

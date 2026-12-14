@@ -3783,7 +3783,6 @@ html:root > body {
     right: 0;
     left: 0;
     height: var(--safe-top);
-    background: var(--folder-light);
     pointer-events: none;
   }
 

@@ -12,7 +12,7 @@ describe('oral risperidone interaction briefs', () => {
     const index = await loadInteractionIndex();
     expect(index.cardBySlug.has('рисперидон')).toBe(true);
     const entries = interactionBriefs('рисперидон');
-    expect(entries).toHaveLength(6);
+    expect(entries).toHaveLength(7);
     for (const entry of entries) {
       for (const partner of entry.partners) {
         if (partner !== ALCOHOL_ITEM_ID) expect(index.cardBySlug.has(partner), partner).toBe(true);
@@ -46,7 +46,7 @@ it('resolves both directions and both monographs for every curated pair without 
         pairs.add([a, b].sort().join('/'));
       }
   }
-  expect(pairs.size).toBe(66);
+  expect(pairs.size).toBe(105);
   expect(drugInteractionBriefs('Ибупрофен + парацетамол')).toEqual([]);
   expect(interactionBriefs('ибупрофен', 'диклофенак')).toEqual([]);
 });

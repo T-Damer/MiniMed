@@ -7,9 +7,13 @@ import type {
 } from '@localmed/contracts';
 import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import { HelpSources } from '@/components/HelpSources';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { loadAtcDirectoryEntries } from '@/features/drug-comparison/comparison-atc-directory';
-import { DrugInteractionReference } from '@/features/drug-interactions/InteractionFindings';
+import {
+  DrugInteractionReference,
+  DrugInteractionReferenceButton,
+} from '@/features/drug-interactions/InteractionFindings';
 import { drugInteractionBriefs } from '@/features/drug-interactions/interaction-briefs';
 import { jumpReaderTo } from '@/features/library/document-reader-scroll';
 import { formatCompactMinAgeYears } from '@/features/medication-safety/age-limits';
@@ -83,6 +87,7 @@ import {
   resolveMedicationPackagingImage,
 } from '@/features/medications/medication-packaging-images';
 import type { MedicationProduct } from '@/features/medications/medication-record';
+import { lookupAntiseizureProfile } from '@/features/medications/pharmacology/antiseizure-targets';
 import {
   ClinicalTermText,
   KiHintBadge,
@@ -118,6 +123,7 @@ type UnifiedModalId =
   | 'adverse'
   | 'redFlags'
   | 'monitoring'
+  | 'combinations'
   | 'children'
   | 'receptors'
   | 'schemas'
@@ -931,6 +937,13 @@ export function DrugUnifiedScreen(props: {
     return null;
   });
 
+  const antiseizure = createMemo(() => {
+    if (psychProfile()) return undefined;
+    const inn = props.compiledDrug?.inn || props.inn;
+    if (inn?.includes('+')) return undefined;
+    return lookupAntiseizureProfile(inn) ?? lookupAntiseizureProfile(props.drugName);
+  });
+
   // Grouped deduplicated dosage forms (collapsed to at most 2 visual rows by default)
   const formGroups = createMemo(() =>
     groupDrugForms(props.compiledDrug?.forms, props.fallbackForms),
@@ -1013,7 +1026,9 @@ export function DrugUnifiedScreen(props: {
     return cleanAndDedupeCodebookTerms(refs.map((ref) => decodeTermRef(ref, d)));
   };
   const cbEffects = createMemo(() =>
-    props.compiledDrug && props.dict ? decodeEffects(props.compiledDrug, props.dict) : [],
+    !antiseizure() && props.compiledDrug && props.dict
+      ? decodeEffects(props.compiledDrug, props.dict)
+      : [],
   );
   const indications = createMemo(() => decodeList(props.compiledDrug?.indications));
   const contraindications = createMemo(() => decodeList(props.compiledDrug?.contraindications));
@@ -1198,6 +1213,8 @@ export function DrugUnifiedScreen(props: {
   const receptorTargetsCount = createMemo(() => {
     const psychCount = psychProfile()?.receptors.length ?? 0;
     if (psychCount > 0) return psychCount;
+    const profile = antiseizure();
+    if (profile) return profile.targets.length;
     const targetIds = new Set<string>();
     for (const t of props.compiledDrug?.targets ?? []) targetIds.add(t.r);
     for (const e of cbEffects()) {
@@ -1206,7 +1223,9 @@ export function DrugUnifiedScreen(props: {
     return targetIds.size;
   });
 
-  const effectsCount = createMemo(() => (psychProfile()?.effects.length ?? 0) + cbEffects().length);
+  const effectsCount = createMemo(
+    () => (psychProfile()?.effects.length ?? (antiseizure() ? 2 : 0)) + cbEffects().length,
+  );
   const adverseCount = createMemo(() => {
     const profile = psychProfile();
     const psychAdverse = profile
@@ -1241,6 +1260,23 @@ export function DrugUnifiedScreen(props: {
   const hasOtotoxicData = (): boolean =>
     Boolean(otoTerms().length > 0 || (clinical()?.ototoxicity.mentions.length ?? 0) > 0);
 
+  const interactionRules = createMemo(() => {
+    const inn = props.compiledDrug?.inn || props.inn || props.drugName;
+    const exact = drugInteractionBriefs(inn);
+    if (exact.length || inn.includes('+')) return exact;
+    const psych = psychProfile();
+    const key = inn.trim().toLowerCase().replace(/[®™]/gu, '');
+    const canonical =
+      antiseizure()?.inn ??
+      (psych && [...psych.inns, ...(psych.aliases ?? [])].includes(key)
+        ? psych.inns[0]
+        : undefined);
+    return canonical ? drugInteractionBriefs(canonical) : exact;
+  });
+  const combinationRules = createMemo(() =>
+    interactionRules().filter((rule) => rule.antiseizureCombination),
+  );
+
   // Build the unified circular icon grid (5 cols on phones, 7 cols on wider screens)
   const tiles = createMemo<readonly UnifiedTile[]>(() => {
     const hasPsych = Boolean(psychProfile());
@@ -1251,7 +1287,7 @@ export function DrugUnifiedScreen(props: {
     const conditionTone = (id: ConditionId): TileTone =>
       hasConditionData(id) ? toneForConditionLevel(conditionLevel(id)) : 'neutral';
 
-    // Row 1 (slots 1–7): most urgent clinical facts
+    // Core clinical facts
     const row1: UnifiedTile[] = [
       {
         id: 'indications',
@@ -1322,18 +1358,36 @@ export function DrugUnifiedScreen(props: {
       },
     ];
 
-    // Row 2 (slots 8–14): receptors, (optional dose-dependent effects), schemas (+КР!), pregnancy, lactation, liver, kidney, heart
+    const combinations = interactionRules().length;
+    if (combinations > 0) {
+      row1.push({
+        id: 'combinations',
+        icon: 'flask',
+        label: 'Комби\u00adнации',
+        value: String(combinations),
+        tone: 'accent',
+        hasData: true,
+        ariaLabel: `Комбинации (${combinations})`,
+      });
+    }
+
+    // Receptors, dose-dependent effects, schemas (+КР!), pregnancy, lactation, liver, kidney, heart
     const doseTiersCount = psychProfile()?.doseDependentEffects?.length ?? 0;
     const row2: UnifiedTile[] = [
       {
         id: 'receptors',
         icon: 'receptor',
-        label: 'Рецепторы',
+        label: antiseizure() ? 'Мишени' : 'Рецепторы',
         value: receptorTargetsCount() > 0 ? String(receptorTargetsCount()) : undefined,
         tone: receptorTargetsCount() > 0 ? 'accent' : 'neutral',
         hasData: receptorTargetsCount() > 0,
-        dashed: !hasPsych && (props.compiledDrug?.targets ?? []).some((t) => !t.confirmed),
-        ariaLabel: `Влияние на рецепторы (${receptorTargetsCount()})`,
+        dashed:
+          !hasPsych &&
+          !antiseizure() &&
+          (props.compiledDrug?.targets ?? []).some((t) => !t.confirmed),
+        ariaLabel: antiseizure()
+          ? `Мишени и эффекты (${receptorTargetsCount()})`
+          : `Влияние на рецепторы (${receptorTargetsCount()})`,
       },
       ...(doseTiersCount > 0
         ? [
@@ -1455,15 +1509,13 @@ export function DrugUnifiedScreen(props: {
     return [...row1, ...row2, ...row3];
   });
 
-  const interactionRules = createMemo(() =>
-    drugInteractionBriefs(props.compiledDrug?.inn || props.inn || props.drugName),
-  );
   const hasAnyDrugData = createMemo(
     () =>
       Boolean(pediatric()) ||
       interactionRules().length > 0 ||
       Boolean(props.compiledDrug) ||
       Boolean(psychProfile()) ||
+      Boolean(antiseizure()) ||
       instructionConditions().length > 0 ||
       formGroups().length > 0 ||
       tradeNames().length > 0,
@@ -1581,8 +1633,9 @@ export function DrugUnifiedScreen(props: {
       adverse: 'Побочные эффекты',
       redFlags: 'Поводы для отмены и риски',
       monitoring: 'Контроль и несовместимости',
+      combinations: 'Комбинации',
       children: 'Применение у детей',
-      receptors: 'Влияние на рецепторы',
+      receptors: antiseizure() ? 'Мишени и эффекты' : 'Влияние на рецепторы',
       schemas: 'Схемы применения и КР',
       pregnancy: CONDITION_LABELS.pregnancy,
       lactation: CONDITION_LABELS.lactation,
@@ -1951,7 +2004,6 @@ export function DrugUnifiedScreen(props: {
         aria-label="Основные сведения о препарате"
         data-testid="drug-unified-screen"
       >
-        <DrugInteractionReference rules={interactionRules()} />
         {/* 4) Unified Expandable Forms grouped by dosage-form paragraphs (collapsed to ≤2 visual rows) */}
         <Show when={formGroups().length > 0}>
           <div class="drug-uni-block" data-testid="drug-uni-forms">
@@ -2188,6 +2240,9 @@ export function DrugUnifiedScreen(props: {
           title={modalTitle()}
           onClose={() => setOpenModal(null)}
         >
+          <Show when={openModal() === 'combinations'}>
+            <DrugInteractionReference rules={interactionRules()} heading="Важные взаимодействия" />
+          </Show>
           {/* Indications & Contraindications */}
           <Show when={openModal() === 'indications'}>
             <div class="drug-uni-modal" data-testid="drug-uni-modal-indications">
@@ -2357,6 +2412,23 @@ export function DrugUnifiedScreen(props: {
           {/* Effects (crossed with psychiatric clinical effects + codebook effects) */}
           <Show when={openModal() === 'effects'}>
             <div class="drug-uni-modal" data-testid="drug-uni-modal-effects">
+              <Show when={antiseizure()}>
+                {(profile) => (
+                  <>
+                    <For each={[profile().effect, profile().caution]}>
+                      {(point) => (
+                        <section class="drug-uni-modal__section">
+                          <h3 class="drug-uni-modal__heading">{point.title}</h3>
+                          <p class="drug-uni-modal__text">
+                            <ClinicalTermText text={point.text} />
+                          </p>
+                        </section>
+                      )}
+                    </For>
+                    <HelpSources sources={profile().sources} />
+                  </>
+                )}
+              </Show>
               <Show when={psychProfile()}>
                 {(profile) => {
                   const balance = () => sedationActivationBalance(profile().effects);
@@ -2442,7 +2514,7 @@ export function DrugUnifiedScreen(props: {
                 </section>
               </Show>
 
-              <Show when={!psychProfile() && cbEffects().length === 0}>
+              <Show when={!psychProfile() && !antiseizure() && cbEffects().length === 0}>
                 <p class="drug-uni-modal__empty">
                   Фармакологические эффекты доступны в полном тексте инструкции.
                 </p>
@@ -2715,6 +2787,15 @@ export function DrugUnifiedScreen(props: {
           {/* Receptors (crossed: interactive DrugReceptorFlower + DoseDependent + Codebook targets!) */}
           <Show when={openModal() === 'receptors'}>
             <div class="drug-uni-modal" data-testid="drug-uni-modal-receptors">
+              <DrugInteractionReferenceButton rules={combinationRules()} />
+              <Show when={antiseizure()}>
+                {(profile) => (
+                  <>
+                    <DrugReceptorFlower profile={profile()} drugName={props.drugName} />
+                    <HelpSources sources={profile().sources} />
+                  </>
+                )}
+              </Show>
               <Show when={psychProfile()}>
                 {(profile) => (
                   <>
@@ -2877,7 +2958,11 @@ export function DrugUnifiedScreen(props: {
                 )}
               </Show>
 
-              <Show when={!psychProfile() && (props.compiledDrug?.targets.length ?? 0) > 0}>
+              <Show
+                when={
+                  !psychProfile() && !antiseizure() && (props.compiledDrug?.targets.length ?? 0) > 0
+                }
+              >
                 <section class="drug-uni-modal__section">
                   <h3 class="drug-uni-modal__heading">Молекулярные мишени</h3>
                   <ul class="drug-uni-rec-table">
@@ -2909,7 +2994,11 @@ export function DrugUnifiedScreen(props: {
               </Show>
 
               <Show
-                when={!psychProfile() && cbEffects().some((effect) => effect.receptors.length > 0)}
+                when={
+                  !psychProfile() &&
+                  !antiseizure() &&
+                  cbEffects().some((effect) => effect.receptors.length > 0)
+                }
               >
                 <section class="drug-uni-modal__section">
                   <h3 class="drug-uni-modal__heading">Связанные эффекты и рецепторы</h3>

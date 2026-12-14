@@ -1,7 +1,7 @@
 # Illustrations
 
 App-style illustrations (green leather, cream paper, dashed stitching, the red-cross badge — the
-language of `public/diaries/logo.svg` and the app icon), drawn as SVG for the diary presentation
+language of `public/diaries/icon-192.png` and the app icon), drawn as SVG for the diary presentation
 (`docs/promo/diary-presentation/`) and kept here for use in the app.
 
 | Name | Shows |

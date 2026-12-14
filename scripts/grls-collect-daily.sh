@@ -7,10 +7,10 @@
 #
 # One instance only: `start` refuses when a loop is already running. The loop's pace is unchanged
 # (probe with ONE registration, then at most 50 registrations per window, 10-20 s between requests,
-# one request at a time, truthful User-Agent, 24 h between windows, stop at the first CAPTCHA).
+# one request at a time, truthful User-Agent, 3 h between windows, stop at the first CAPTCHA).
 # It never solves or works around a CAPTCHA. It is resumable: state is the append-only ledger
 # `data/build/grls-instructions-active-state.jsonl`; the next attempt time is read from the previous
-# `progress.json`, so a restart after a reboot does not make an extra window on the same day.
+# `progress.json`, so a restart after a reboot does not make an extra window inside the delay.
 # No LaunchAgent or other persistent system configuration is installed; after a reboot run `start` again.
 #
 # The private data lives only in the main checkout; override with MINIMED_ROOT when running from a worktree.
@@ -18,25 +18,10 @@ set -euo pipefail
 
 ROOT="${MINIMED_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 LOG_DIR="$ROOT/data/build/grls-collect"
-PID_FILE="$LOG_DIR/daily-loop.pid"
+JOB="dev.localmed.grls-collect"
 
 running_pids() {
   pgrep -f "medbase-regulated-catalog grls-collect-daily" || true
-}
-
-next_attempt() {
-  # Print the previous loop's nextAttemptAt (UTC ISO) when it is still in the future, else nothing.
-  python3 - "$LOG_DIR/progress.json" <<'PY'
-import json, sys
-from datetime import datetime, timezone
-try:
-    progress = json.load(open(sys.argv[1], encoding="utf-8"))
-    when = progress.get("nextAttemptAt")
-    if when and datetime.fromisoformat(when.replace("Z", "+00:00")) > datetime.now(timezone.utc):
-        print(when)
-except (OSError, ValueError):
-    pass
-PY
 }
 
 case "${1:-status}" in
@@ -55,20 +40,17 @@ case "${1:-status}" in
       --catalog ../../data/raw/official-grls-registry/catalog-02.10.2026.json
       --queue groups
       --manifest ../../data/build/grls-instruction-text-manifest.jsonl
-      --batch-cap 50 --wait-hours 24
+      --batch-cap 50 --wait-hours 3
     )
-    first="$(next_attempt)"
-    [[ -n "$first" ]] && args+=(--first-attempt-at "$first")
-    cd "$ROOT/tools/ingest"
-    # perl setsid: a new session, so a closing terminal or agent session does not take the loop down.
-    nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' \
-      uv run --frozen medbase-regulated-catalog grls-collect-daily "${args[@]}" \
-      >> "$LOG_DIR/stdout-daily.log" 2>&1 < /dev/null &
-    pid=$!
-    echo "$pid" > "$PID_FILE"
-    # keep the Mac awake while the loop lives (display may sleep)
-    nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' caffeinate -i -w "$pid" > /dev/null 2>&1 < /dev/null &
-    echo "started pid $pid, log $LOG_DIR/stdout-daily.log, progress $LOG_DIR/progress.json"
+    # A one-session macOS job survives the terminal. Remove a finished submission on restart.
+    if launchctl list | awk -v label="$JOB" '$3 == label && $1 == "-" {found=1} END {exit !found}'; then
+      launchctl remove "$JOB"
+    fi
+    launchctl submit -l "$JOB" -o "$LOG_DIR/stdout-daily.log" -e "$LOG_DIR/stderr-daily.log" -- \
+      /usr/bin/env -i HOME="$HOME" PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      /bin/bash -c 'cd "$1/tools/ingest" && shift && exec /usr/bin/caffeinate -i uv run --frozen medbase-regulated-catalog grls-collect-daily "$@"' \
+      grls "$ROOT" "${args[@]}"
+    echo "submitted $JOB, log $LOG_DIR/stdout-daily.log, progress $LOG_DIR/progress.json"
     ;;
   status)
     pids="$(running_pids | tr '\n' ' ')"

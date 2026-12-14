@@ -3,6 +3,8 @@ kind, registry entries with country and register, the OCR re-check and front-mat
 
 from __future__ import annotations
 
+import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,7 @@ from localmed_ingest.eaeu_sister_instruction_modules import (
     SOURCE_CLASS,
     augmented_markdown,
     plan_documents,
+    read_manifest_rows,
     recheck_reason,
     registry_source,
     split_front_matter,
@@ -200,3 +203,24 @@ def test_staging_adds_extraction_facts_and_keeps_the_body(tmp_path: Path) -> Non
     metadata = front["metadata"]
     assert metadata["ocr"] is True and metadata["ocrEngine"] == "macos-vision"
     assert metadata["pdfPageCount"] == 4 and metadata["sourceClass"] == SOURCE_CLASS
+
+
+def test_snapshot_keeps_existing_slot_and_adds_new_kind(tmp_path: Path) -> None:
+    path = tmp_path / "manifest.jsonl"
+    folder = tmp_path / "snapshots/2026-12-12"
+    base = row(SHA["a"], country="KZ")
+    extra = [row(SHA["b"]), row(SHA["c"], kind="ohlp")]
+    store(tmp_path, [base])
+    store(folder, extra)
+    path.write_text(json.dumps(base))
+    (folder / path.name).write_text("\n".join(map(json.dumps, extra)))
+    rows = read_manifest_rows(path, snapshot=date(2026, 12, 12))
+    plan = plan_documents(rows, tmp_path)
+    assert plan.pack["version"] == "eaeu-sister-2026.12.12"
+    assert plan.pack["builtAt"] == "2026-12-12T00:00:00Z"
+    docs = plan.documents
+    assert {d.source_path for d in docs} == {
+        f"files/KZ/{SHA['a']}.pdf",
+        f"snapshots/2026-12-12/files/BY/{SHA['c']}.pdf",
+    }
+    assert len(read_manifest_rows(path)) == 1

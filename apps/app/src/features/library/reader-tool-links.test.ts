@@ -24,6 +24,9 @@ it('requires uppercase for ambiguous short acronyms', () => {
 });
 
 it.each([
+  ['SCID-D', 'minimed.assessment.scid-d'],
+  ['SCID‑D', 'minimed.assessment.scid-d'],
+  ['СКИД-Д', 'minimed.assessment.scid-d'],
   ['Шкала оценки позитивных и негативных симптомов (PANSS)', 'minimed.calculator.panss-score'],
   ['Шкала депрессии Калгари (CDSS)', 'minimed.calculator.cdss-score'],
   ['Шкала М. Гамильтона для оценки тревоги', 'minimed.calculator.hama-score'],
@@ -37,4 +40,9 @@ it.each([
   expect(segmentReaderToolLinks(text).some((part) => part.kind !== 'text' && part.id === id)).toBe(
     true,
   );
+});
+
+it('does not conflate other SCID interviews or dissociation scales with SCID-D', () => {
+  const parts = segmentReaderToolLinks('SCID, SCID-I, SCID-II, SCID-5, СКИД, ШД, DES, PDEQ');
+  expect(parts.some((part) => part.kind === 'assessment' && part.slug === 'scid-d')).toBe(false);
 });

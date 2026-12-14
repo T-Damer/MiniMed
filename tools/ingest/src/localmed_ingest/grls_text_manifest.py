@@ -19,9 +19,15 @@ from typing import cast
 
 import yaml
 
+from localmed_ingest.official_grls_registry import (
+    instruction_plan_entries,
+    read_instruction_plan,
+    safe_instruction_target,
+    utc_now,
+)
+
 from .grls_collect import classify_state_record, load_merged_state
 from .grls_groups import classify_document_kind
-from .official_grls_registry import read_instruction_plan, safe_instruction_target, utc_now
 
 _WORD = re.compile(r"[а-яё]{4,}")
 _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
@@ -111,8 +117,7 @@ def build_additions_registry(
                 if isinstance(number, str):
                     records[number] = record
     sources: list[dict[str, object]] = []
-    for raw in cast(list[object], plan["items"]):
-        item = cast(dict[str, object], raw)
+    for item in instruction_plan_entries(plan):
         registration_number = cast(str, item["registrationNumber"])
         result = state.get(registration_number)
         if result is None or result.get("state") != "success":
@@ -242,7 +247,7 @@ def _coverage(
     requested_with_text: set[str] = set()
     items_by_status: Counter[str] = Counter()
     failures: Counter[str] = Counter()
-    for item in items:
+    for item in instruction_plan_entries(plan):
         number = cast(str, item["registrationNumber"])
         requested = cast(list[str], item.get("requestedRegistrationNumbers") or [number])
         requested_total.update(requested)
@@ -256,21 +261,21 @@ def _coverage(
                 items_by_status["pdf-without-text"] += 1
             continue
         reason = _failure_reason(state.get(number))
+        if item.get("deferredReason") and number not in state:
+            reason = "deferred:" + str(item["deferredReason"])
         failures[reason] += 1
         items_by_status["no-pdf"] += 1
     deferred = cast(list[dict[str, object]], plan.get("deferredItems") or [])
-    for item in deferred:
-        failures["deferred:" + str(item.get("deferredReason"))] += 1
     return {
         "planEdition": plan["catalogEdition"],
         "planItems": len(items),
         "deferredItems": len(deferred),
-        "activeRegistrations": len(requested_total) + len(deferred),
+        "activeRegistrations": len(requested_total),
         "requestedRegistrations": len(requested_total),
         "registrationsWithPdf": len(requested_with_pdf),
         "registrationsWithInstructionText": len(requested_with_text),
         "shareOfActiveWithInstructionText": round(
-            len(requested_with_text) / (len(requested_total) + len(deferred)), 4
+            len(requested_with_text) / max(1, len(requested_total)), 4
         ),
         "itemsByStatus": dict(sorted(items_by_status.items())),
         "failuresByReason": dict(sorted(failures.items())),
@@ -294,8 +299,7 @@ def build_text_manifest(
     plans = [read_instruction_plan(path) for path in plan_paths]
     targets: dict[str, dict[str, object]] = {}
     for plan in plans:
-        for raw in cast(list[object], plan["items"]):
-            item = cast(dict[str, object], raw)
+        for item in instruction_plan_entries(plan):
             targets[cast(str, item["registrationNumber"])] = item
 
     rows: list[dict[str, object]] = []

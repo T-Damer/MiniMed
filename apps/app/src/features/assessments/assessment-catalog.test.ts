@@ -34,11 +34,11 @@ afterEach(() => {
 
 describe('assessment catalog', () => {
   it('keeps all core catalog entries visible before and after downloading a module', () => {
-    expect(ASSESSMENT_CATALOG).toHaveLength(38);
+    expect(ASSESSMENT_CATALOG).toHaveLength(39);
     registerPsychologyAssessments();
     const catalog = getAssessmentCatalog();
-    expect(catalog).toHaveLength(38);
-    expect(new Set(catalog.map((item) => item.id)).size).toBe(38);
+    expect(catalog).toHaveLength(39);
+    expect(new Set(catalog.map((item) => item.id)).size).toBe(39);
     expect(catalog.every((item) => item.aliases.length > 0)).toBe(true);
   });
 
@@ -70,6 +70,9 @@ describe('assessment catalog', () => {
   });
 
   it('finds instruments by common names and aliases', () => {
+    for (const alias of ['SCID-D', 'SCID D', 'SCIDD', 'СКИД-Д', 'диссоциации']) {
+      expect(searchAssessments(alias).some((entry) => entry.slug === 'scid-d')).toBe(true);
+    }
     registerPsychologyAssessments();
     expect(searchAssessments('Белбин')[0]?.slug).toBe('team-role-profile');
     expect(searchAssessments('нейромедиаторный профиль')[0]?.slug).toBe(

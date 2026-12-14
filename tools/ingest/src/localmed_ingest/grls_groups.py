@@ -360,6 +360,7 @@ def build_group_queue(
     revisit_candidates: Collection[str] = (),
     plan_alias: Mapping[str, str] | None = None,
     max_permanent_failures: int = 2,
+    trade_name_numbers: Collection[str] = (),
 ) -> tuple[list[GroupPick], GroupStats]:
     """One representative per uncovered group, then ОХЛП revisits for leaflet-only groups.
 
@@ -399,16 +400,20 @@ def build_group_queue(
             essential_covered += 1 if group.essential else 0
             tail_covered += 1 if tail else 0
         size = len(group.members)
-        sort_key = (tail, not group.essential, -size, key.label())
+        sort_key = (not group.essential, tail, -size, key.label())
         if not is_covered:
             reachable: dict[str, str] = {}
+            fallback: dict[str, str] = {}
             for member in group.members:
                 target = member if member in plan else alias.get(member)
-                if (
+                if target is not None and target in trade_name_numbers:
+                    fallback[member] = target
+                elif (
                     target is not None
                     and permanent_failures.get(target, 0) < max_permanent_failures
                 ):
                     reachable[member] = target
+            reachable = reachable or fallback
             if not reachable:
                 unreachable += 1
                 continue

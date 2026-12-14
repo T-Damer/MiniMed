@@ -1,13 +1,28 @@
 import type { CompiledKrBriefing, MedicalDocumentSummary } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
+import { loadToolModuleRecords } from '@/features/calculators/tool-module-test-helpers';
 import {
   krBriefingTabs,
   krDrugLinks,
   krIcd10Codes,
   krIcd10Titles,
+  krRelatedInterviews,
   krSickLeaveResults,
 } from '@/features/clinical/kr-briefing-tabs';
 import { loadSickLeaveData } from '@/features/sick-leave/sick-leave-data';
+
+it('links the PTSD briefing to a clinician interview with a matching clinical-context source', () => {
+  const [interview] = krRelatedInterviews('kr.rf.753_1');
+  expect(interview).toMatchObject({ bankId: 'psychiatry', slug: 'scid-d' });
+  const record = loadToolModuleRecords(['content/tool-modules/psychology.json']).find(
+    (item) => item.id === interview?.id,
+  );
+  expect(record?.sources).toContainEqual(
+    expect.objectContaining({ documentId: 'kr.rf.753_1', relation: 'clinical-context' }),
+  );
+  expect(krRelatedInterviews('kr.rf.753_2')).toEqual([]);
+  expect(krRelatedInterviews('kr.rf.451_3')).toEqual([]);
+});
 
 const sampleBriefing = (overrides: Partial<CompiledKrBriefing> = {}): CompiledKrBriefing => ({
   krId: 'kr.rf.1000_1',

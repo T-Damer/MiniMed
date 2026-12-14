@@ -19,6 +19,7 @@ import hashlib
 import http.client
 import http.cookiejar
 import json
+import math
 import random
 import re
 import signal
@@ -31,24 +32,27 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
 import pymupdf
 
-from .grls_groups import DocumentKind, build_group_queue, classify_document_kind
-from .official_grls_registry import (
+from localmed_ingest.official_grls_registry import (
     GRLS_PAGE,
     GRLS_USER_AGENT,
     append_instruction_state,
     hidden_form_fields,
     instruction_documents,
+    instruction_plan_entries,
     read_instruction_plan,
     routing_guid,
     safe_instruction_target,
     utc_now,
     validate_grls_url,
 )
+
+from .grls_groups import DocumentKind, build_group_queue, classify_document_kind
 
 COLLECTOR_ID = "grls-collect-1"
 MAX_PDF_BYTES = 64 * 1024 * 1024
@@ -145,6 +149,7 @@ class CollectItem:
     mnn_registrations: int = 0
     group: str | None = None
     reason: str = "registration"
+    by_trade_name: bool = False
 
 
 @dataclass
@@ -312,18 +317,8 @@ def build_group_queue_for_run(
     plan = read_instruction_plan(plan_path)
     state = load_merged_state(state_path)
     records = _load_catalog_records(options.catalog_path)
-    plan_items: dict[str, dict[str, object]] = {}
-    for raw in cast(list[object], plan["items"]):
-        item = cast(dict[str, object], raw)
-        plan_items[cast(str, item["registrationNumber"])] = item
-    # EAEU registrations the plan did not map to a unique current one are still searchable by
-    # their own number; only numbers of the old national formats the search cannot find stay out.
-    for raw in cast(list[object], plan.get("deferredItems") or []):
-        deferred = cast(dict[str, object], raw)
-        number = deferred.get("registrationNumber")
-        reason = str(deferred.get("deferredReason") or "")
-        if isinstance(number, str) and "legacy-registration-number" not in reason:
-            plan_items.setdefault(number, deferred)
+    plan_items = {str(item["registrationNumber"]): item for item in instruction_plan_entries(plan)}
+    by_name: set[str] = set()
     requested_by_number = {
         number: [value for value in cast(list[str], item.get("requestedRegistrationNumbers") or [])]
         for number, item in plan_items.items()
@@ -351,6 +346,26 @@ def build_group_queue_for_run(
         if status == "permanent" and record is not None:
             attempts = record.get("attempts")
             permanent[number] = attempts if isinstance(attempts, int) else 1
+            if (
+                record.get("searchMethod") == "trade-name"
+                or record.get("failureClass") == "forbidden"
+                or "Forbidden" in str(record.get("error"))
+            ):
+                permanent[number] = max(2, permanent[number])
+                continue
+            if permanent[number] >= 2 and not (
+                record.get("failureClass") == "search-miss"
+                or "search did not return" in str(record.get("error"))
+                or "trade-name fallback was ambiguous" in str(record.get("error"))
+            ):
+                continue
+        legacy = "legacy-registration-number" in str(item.get("deferredReason"))
+        retry_name = record is not None and record.get("searchMethod") == "trade-name"
+        if legacy or retry_name or permanent.get(number, 0) >= 2:
+            if str(item.get("tradeName") or "").strip(" ®™"):
+                by_name.add(number)
+            else:
+                permanent[number] = 2
     kinds, ohlp_checksums = _document_kinds(state, requested_by_number, options.manifest_path)
     picks, stats = build_group_queue(
         records,
@@ -360,6 +375,7 @@ def build_group_queue_for_run(
         document_kinds=kinds,
         revisit_candidates=revisit,
         plan_alias=plan_alias,
+        trade_name_numbers=by_name,
     )
     items = [
         CollectItem(
@@ -371,6 +387,7 @@ def build_group_queue_for_run(
             mnn_registrations=pick.group_size,
             group=pick.key.label(),
             reason=pick.reason,
+            by_trade_name=pick.registration_number in by_name,
         )
         for pick in picks
     ]
@@ -383,6 +400,7 @@ def build_group_queue_for_run(
         "innLessGroupsCovered": stats.inn_less_groups_covered,
         "unreachableGroups": stats.unreachable_groups,
         "queueFirstPass": stats.queue_first_pass,
+        "tradeNameInQueue": sum(item.by_trade_name for item in items),
         "queueSecondPass": stats.queue_second_pass,
         "leafletOnlyGroups": stats.leaflet_only_groups,
         "groupsWithOhlp": stats.groups_with_ohlp,
@@ -577,9 +595,13 @@ def _retry_after(value: str | None) -> float | None:
     if value is None:
         return None
     try:
-        return max(0.0, float(value))
+        seconds = float(value)
+        return max(0.0, seconds) if math.isfinite(seconds) else None
     except ValueError:
-        return None
+        try:
+            return max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
+        except (ValueError, TypeError, OverflowError):
+            return None
 
 
 @dataclass(frozen=True)
@@ -670,17 +692,21 @@ def _download_pdf(
     return pdf, headers
 
 
-def fetch_instruction(client: _PoliteClient, registration_number: str) -> FetchedInstruction:
+def fetch_instruction(
+    client: _PoliteClient, registration_number: str, *, trade_name: str | None = None
+) -> FetchedInstruction:
     form_page = client.page(GRLS_PAGE)
     fields = hidden_form_fields(form_page)
     fields.update(
         {
             "ctl00$plate$isFS": "0",
-            "ctl00$plate$txtRegNm": registration_number,
-            "ctl00$plate$txtRecordOnPageCount": "10",
+            "ctl00$plate$txtRegNm": "" if trade_name else registration_number,
+            "ctl00$plate$txtRecordOnPageCount": "50" if trade_name else "10",
             "ctl00$plate$bSeek": "Найти",
         }
     )
+    if trade_name:
+        fields["ctl00$plate$txtTorg"] = re.sub(r"[®™]", "", trade_name).strip()
     result_page = client.page(
         GRLS_PAGE,
         data=urllib.parse.urlencode(fields).encode(),
@@ -786,6 +812,7 @@ def _record(
         "schemaVersion": 1,
         "recordedAt": utc_now(),
         "registrationNumber": item.registration_number,
+        "searchMethod": "trade-name" if item.by_trade_name else "number",
         "catalogEdition": plan["catalogEdition"],
         "catalogChecksum": plan["catalogChecksum"],
         "attempts": attempts,
@@ -923,7 +950,13 @@ def run_collection(
             transient_tries = 0
             while not shared.stop.is_set():
                 try:
-                    fetched = fetch_instruction(client, item.registration_number)
+                    fetched = (
+                        fetch_instruction(
+                            client, item.registration_number, trade_name=item.trade_name
+                        )
+                        if item.by_trade_name
+                        else fetch_instruction(client, item.registration_number)
+                    )
                     target = store_pdf(output_root, item.target, fetched.pdf)
                     sha = f"sha256:{hashlib.sha256(fetched.pdf).hexdigest()}"
                     documents: list[dict[str, object]] = [
@@ -1006,7 +1039,7 @@ def run_collection(
                 except GrlsBackoff as error:
                     delay = register_refusal(f"http-{error.status}")
                     if error.retry_after_seconds is not None:
-                        delay = max(delay, min(error.retry_after_seconds, 3600.0))
+                        delay = max(delay, error.retry_after_seconds)
                     emit(f"BACKOFF {error.status} {item.registration_number} sleep={delay:.0f}s")
                     with shared.lock:
                         shared.pause_until = max(shared.pause_until, time.monotonic() + delay)
@@ -1134,6 +1167,7 @@ def run_collection(
         "status": status,
         "stopReason": shared.stop_reason,
         "blocked": blocked,
+        "retryAfterSeconds": max(0, math.ceil(shared.pause_until - time.monotonic())),
         "interrupted": interrupted,
         "processed": sum(
             shared.counters[key] for key in ("success", "permanent", "transient-recorded")

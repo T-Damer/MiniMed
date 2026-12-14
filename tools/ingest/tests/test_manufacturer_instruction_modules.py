@@ -4,6 +4,7 @@ registry entries and front-matter staging."""
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from localmed_ingest.manufacturer_instruction_modules import (
     document_id,
     instruction_label,
     plan_documents,
+    read_manifest_rows,
     registration_levels,
     registry_source,
     split_front_matter,
@@ -251,3 +253,21 @@ def test_front_matter_is_required() -> None:
     ).documents[0]
     with pytest.raises(ValueError, match="no front matter"):
         stage_markdown("# no front matter\n", document)
+
+
+def test_snapshot_adds_new_file_once_and_keeps_source_path(tmp_path: Path) -> None:
+    path = tmp_path / "manifest.jsonl"
+    folder = tmp_path / "snapshots/2026-12-12"
+    folder.mkdir(parents=True)
+    old = row(SHA_A, [match("A", "text-number")])
+    new = row(SHA_B, [match("B", "text-number")])
+    path.write_text(json.dumps(old))
+    (folder / path.name).write_text("\n".join(map(json.dumps, [old, new])))
+    plan = plan_documents(read_manifest_rows(path, snapshot=date(2026, 12, 12)))
+    assert plan.pack["version"] == "manufacturer-2026.12.12"
+    assert plan.pack["builtAt"] == "2026-12-12T00:00:00Z"
+    docs = plan.documents
+    assert len(docs) == 2
+    assert docs[0].source_path.startswith("vertex/files/")
+    assert docs[1].source_path.startswith("snapshots/2026-12-12/vertex/files/")
+    assert docs[1].text_cache_path.startswith("snapshots/2026-12-12/vertex/text/")

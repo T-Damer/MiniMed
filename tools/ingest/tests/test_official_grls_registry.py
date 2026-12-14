@@ -674,3 +674,10 @@ def test_instruction_registry_marks_scan_only_pdf_for_ocr(tmp_path: Path) -> Non
 
     assert summary["sources"] == 1
     assert json.loads(report.read_text(encoding="utf-8"))["ocrCandidates"] == 1
+
+
+def test_routing_rejects_two_exact_rows() -> None:
+    row = '<tr onclick="det(&#39;guid&#39;,0);"><td>Р&nbsp;<b>123</b></td></tr>'
+    assert grls.routing_guid(row, "Р 123") == "guid"
+    with pytest.raises(ValueError, match="Ambiguous"):
+        grls.routing_guid(row + row.replace("guid", "second"), "Р 123")

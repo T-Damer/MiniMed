@@ -20,6 +20,16 @@
   },
   "entries": [
     {
+      "path": "output/module-search-chunks.db",
+      "class": "REBUILDABLE",
+      "producer": "localmed_ingest.chunk_search_index over 839 decoded preview pack versions",
+      "consumers": ["scripts/stage-android-search-assets.py"],
+      "rebuild": "uv run --project tools/ingest python -m localmed_ingest.chunk_search_index --output output/module-search-chunks.db <pack paths from the preview catalog>",
+      "note": "Experimental positional index. The default Android build still uses the vocabulary router.",
+      "bytes": 494624768,
+      "modified": "2026-12-11"
+    },
+    {
       "path": "data/raw/grls-instructions-active",
       "class": "SOURCE",
       "producer": "GRLS instruction PDF batch downloads (docs/GRLS_INGESTION_HANDOFF.md)",
@@ -393,13 +403,23 @@
       "modified": "2026-10-02"
     },
     {
+      "path": "data/build/instructions-refresh-2026-12-12",
+      "class": "REBUILDABLE",
+      "producer": "Manufacturer and EAEU instruction module builders with snapshot 2026-12-12",
+      "consumers": [],
+      "rebuild": "Follow docs/GRLS_INGESTION_HANDOFF.md for both snapshot registries. Prepare new sources and use the original prepared directories for existing documents, preserving OCR and corrected contents.",
+      "note": "Local SQLite packs and build reports. No publication.",
+      "bytes": 332953049,
+      "modified": "2026-12-12"
+    },
+    {
       "path": "data/raw/manufacturer-instructions",
       "class": "SOURCE",
       "producer": "medbase-manufacturer-instructions crawl (M1, 2026-10-02; docs/research/manufacturer-instructions-2026-10.md): official instruction texts from manufacturers' sites, source class manufacturer-site",
       "consumers": [],
       "note": "Per-site files/ (PDF/DOCX), pages/ (HTML evidence), text/ (extraction cache, rebuildable), state.jsonl (fetch ledger) and manifest.jsonl (matches with provenance, derived by rebuild-manifest). Never mixed with data/raw/grls-instructions-active; GRLS files untouched.",
-      "bytes": 423354000,
-      "modified": "2026-10-02"
+      "bytes": 573687574,
+      "modified": "2026-12-12"
     },
     {
       "path": "data/raw/eaeu-sister-registers",
@@ -409,8 +429,8 @@
         "tools/ingest/scripts/build_eaeu_sister_instruction_module.py (EA1 module minimed.medications.instructions.eaeu-sister-register.ru)"
       ],
       "note": "entries-BY/KZ.jsonl (listing snapshots with checksum and fetch time), files/<country>/<sha256>.pdf|docx (950 files), state.jsonl (fetch ledger; one polite retry of the failed URLs on 2026-10-26 stored nothing new), manifest.jsonl (derived by `manifest --text-layer-only`, 898 rows on 2026-10-26). Never mixed with data/raw/grls-instructions-active.",
-      "bytes": 713267229,
-      "modified": "2026-10-26"
+      "bytes": 751269621,
+      "modified": "2026-12-12"
     },
     {
       "path": "data/build/icd11-module",

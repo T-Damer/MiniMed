@@ -315,7 +315,7 @@ def grls_collect_daily_command(
         typer.Option("--catalog", exists=True, dir_okay=False, help="Registry for priorities."),
     ] = None,
     batch_cap: Annotated[int, typer.Option("--batch-cap", min=1)] = 50,
-    wait_hours: Annotated[float, typer.Option("--wait-hours", min=0.001)] = 24.0,
+    wait_hours: Annotated[float, typer.Option("--wait-hours", min=0.001)] = 3.0,
     first_attempt_at: Annotated[
         str | None, typer.Option("--first-attempt-at", help="UTC ISO time of the first probe.")
     ] = None,
@@ -332,7 +332,7 @@ def grls_collect_daily_command(
         typer.Option("--manifest", help="Text manifest with document kinds (ОХЛП detection)."),
     ] = None,
 ) -> None:
-    """Daily-batch loop: batch until the first CAPTCHA or the cap, wait 24 h, probe with one."""
+    """Daily-batch loop: batch until the first CAPTCHA or the cap, wait 3 h, probe with one."""
     if queue not in ("groups", "registrations"):
         raise typer.BadParameter("--queue must be groups or registrations.")
     collect_options = CollectOptions(

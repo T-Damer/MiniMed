@@ -63,7 +63,7 @@ def apply_name_completions(projection: Projection, payload: object, receipt: str
     # source for an already defined title is one more sense, not a silent replacement. Without
     # signals, such a title still needs an explicit reconciliation.
     ranks_senses = any(entry.sense for entry in projection.entries.values())
-    defined_titles = (
+    defined_titles: set[str] = (
         set()
         if ranks_senses
         else {
@@ -95,7 +95,7 @@ def apply_name_completions(projection: Projection, payload: object, receipt: str
             raise ValueError("Completion conflicts with its empty name or existing definition")
         block_id = new.links[0][1]
         expected_blocks.add(block_id)
-        chunk = staged.chunks[block_id][1]
+        source, chunk = staged.chunks[block_id]
         proof = obj(chunk.metadata.get("sourceVerification"))
         start, end = proof.get("start"), proof.get("end")
         if (
@@ -108,7 +108,12 @@ def apply_name_completions(projection: Projection, payload: object, receipt: str
             or len(chunk.original_text) > 4096
         ):
             raise ValueError("Invalid completion source span")
-        _sha(proof.get("responseSha256"))
+        source_hash = _sha(proof.get("responseSha256"))
+        if (
+            source.descriptor.get("sourceType") == "owner-pdf"
+            and source_hash != source.descriptor["sourceSha256"]
+        ):
+            raise ValueError("Completion proof refers to a different PDF")
         _sha(proof.get("paragraphSha256"))
         text(proof.get("retrievedAt"), 40)
     if expected_blocks != set(staged.chunks):
@@ -125,7 +130,7 @@ def apply_name_completions(projection: Projection, payload: object, receipt: str
         old = projection.entries[identifier]
         projection.entries[identifier] = replace(
             new,
-            names=list(old.names),
+            names=list(dict.fromkeys([*old.names, *new.names])),
             links=[*new.links, *old.links],
         )
     return len(targets)

@@ -1,9 +1,9 @@
 {
   "id": "minimed.tools.psychology.ru",
-  "version": "0.1.0-preview.12",
+  "version": "0.1.0-preview.13",
   "title": "Инструменты психологии и психиатрии",
   "schemaVersion": 2,
-  "builtAt": "2026-12-11T00:00:00Z",
+  "builtAt": "2026-12-12T19:05:00Z",
   "tools": [
     {
       "id": "minimed.assessment.braverman-behavioral",
@@ -9096,6 +9096,219 @@
           "moduleId": "minimed.clinical.recommendation.455_3",
           "documentId": "kr.rf.455_3",
           "reviewedAt": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "id": "minimed.assessment.scid-d",
+      "kind": "assessment",
+      "version": "1.0.0",
+      "slug": "scid-d",
+      "title": "SCID-D — протокол интервью о диссоциации",
+      "shortTitle": "SCID-D",
+      "aliases": [
+        "SCID-D",
+        "SCID‑D",
+        "SCID–D",
+        "SCID D",
+        "SCIDD",
+        "СКИД-Д",
+        "СКИД Д",
+        "Структурированное клиническое интервью для диагностики диссоциативных расстройств",
+        "Structured Clinical Interview for Dissociative Disorders"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "clinical-severity",
+      "description": "Запись оценок по пяти группам диссоциативных симптомов после интервью SCID-D.",
+      "estimatedMinutes": 2,
+      "audience": "Подростки и взрослые. Заполняет специалист после интервью.",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.assessment.scid-d",
+        "slug": "scid-d",
+        "title": "SCID-D — протокол интервью о диссоциации",
+        "shortTitle": "SCID-D",
+        "aliases": [
+          "SCID-D",
+          "SCID‑D",
+          "SCID–D",
+          "SCID D",
+          "SCIDD",
+          "СКИД-Д",
+          "СКИД Д",
+          "Структурированное клиническое интервью для диагностики диссоциативных расстройств",
+          "Structured Clinical Interview for Dissociative Disorders"
+        ],
+        "bankId": "psychiatry",
+        "bankLabel": "Психиатрия",
+        "category": "clinical-severity",
+        "description": "Запись оценок по пяти группам диссоциативных симптомов после интервью SCID-D.",
+        "estimatedMinutes": 2,
+        "audience": "Подростки и взрослые. Заполняет специалист после интервью.",
+        "intro": "Перенесите из проведённого интервью SCID-D пять оценок по руководству М. Стейнберг. Время указано для заполнения протокола. Если область не оценена, оставьте её пустой.",
+        "ageScope": {
+          "groups": ["children", "adults"],
+          "basis": "Интервью для подростков и взрослых по описанию издателя APA Publishing, 2023."
+        },
+        "responseOptions": [
+          {
+            "value": 1,
+            "label": "Нет проявлений"
+          },
+          {
+            "value": 2,
+            "label": "Лёгкая степень"
+          },
+          {
+            "value": 3,
+            "label": "Умеренная степень"
+          },
+          {
+            "value": 4,
+            "label": "Тяжёлая степень"
+          }
+        ],
+        "scales": [
+          {
+            "id": "scid-d-total",
+            "label": "SCID-D — сумма пяти оценок",
+            "shortLabel": "SCID-D",
+            "description": "От 5 до 20 баллов. Более высокая сумма отражает большую общую выраженность симптомов. Одинаковая сумма возможна при разных сочетаниях симптомов."
+          }
+        ],
+        "questions": [
+          {
+            "id": "scid-d-amnesia",
+            "prompt": "Амнезия",
+            "scaleId": "scid-d-total"
+          },
+          {
+            "id": "scid-d-depersonalization",
+            "prompt": "Деперсонализация",
+            "scaleId": "scid-d-total"
+          },
+          {
+            "id": "scid-d-derealization",
+            "prompt": "Дереализация",
+            "scaleId": "scid-d-total"
+          },
+          {
+            "id": "scid-d-identity-confusion",
+            "prompt": "Неопределённость собственной идентичности",
+            "scaleId": "scid-d-total"
+          },
+          {
+            "id": "scid-d-identity-alteration",
+            "prompt": "Изменение идентичности",
+            "scaleId": "scid-d-total"
+          }
+        ],
+        "interpretations": [
+          {
+            "minScore": 5,
+            "maxScore": 20,
+            "scaleId": "scid-d-total",
+            "headline": "Профиль диссоциативных симптомов",
+            "message": "Сопоставьте оценки по отдельным областям с данными интервью и критериями исключения. Диагноз по сумме баллов не устанавливают."
+          }
+        ],
+        "scoreScales": [
+          {
+            "id": "scale_scid_d_total",
+            "valueId": "scid-d-total",
+            "minimum": 5,
+            "maximum": 20,
+            "step": 1,
+            "layout": "proportional",
+            "bands": []
+          }
+        ],
+        "tables": [
+          {
+            "id": "scid-d-profile",
+            "title": "Выраженность симптомов",
+            "columns": ["Балл"],
+            "rows": [
+              {
+                "label": "Амнезия",
+                "cells": ["answer_scid_d_amnesia"]
+              },
+              {
+                "label": "Деперсонализация",
+                "cells": ["answer_scid_d_depersonalization"]
+              },
+              {
+                "label": "Дереализация",
+                "cells": ["answer_scid_d_derealization"]
+              },
+              {
+                "label": "Неопределённость собственной идентичности",
+                "cells": ["answer_scid_d_identity_confusion"]
+              },
+              {
+                "label": "Изменение идентичности",
+                "cells": ["answer_scid_d_identity_alteration"]
+              }
+            ],
+            "caption": "1 — нет проявлений, 2 — лёгкая степень, 3 — умеренная, 4 — тяжёлая."
+          }
+        ],
+        "disclaimer": "Оценки выставляет специалист по результатам полуструктурированного интервью.",
+        "evidenceNote": "Протокол для записи результатов SCID-D по М. Стейнберг. При оценке учитывают частоту и длительность эпизодов, субъективный дискомфорт и влияние на повседневную жизнь. Вопросы интервью и критерии выставления оценок приведены в руководстве.",
+        "license": {
+          "kind": "third-party-attributed",
+          "notice": "SCID-D — методика Marlene Steinberg. В MiniMed доступна форма для записи итоговых оценок без текста интервью."
+        },
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Сумма описывает выраженность симптомов. Для диагностики требуется клинический разбор интервью.",
+          "sourceIds": ["scid-d-steinberg", "scid-d-rating"]
+        },
+        "observationMappings": []
+      },
+      "sources": [
+        {
+          "id": "scid-d-steinberg",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "Steinberg M., Rounsaville B., Cicchetti D. Структура интервью SCID-D. American Journal of Psychiatry, 1990",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://pubmed.ncbi.nlm.nih.gov/2293792/",
+          "reviewedAt": "2026-12-12"
+        },
+        {
+          "id": "scid-d-rating",
+          "kind": "literature",
+          "relation": "interpretation",
+          "title": "Piedfort-Marin O. Оценка выраженности симптомов в SCID-D. Université de Lorraine, 2021, с. 139",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://docnum.univ-lorraine.fr/public/DDOC_T_2021_0075_PIEDFORT_MARIN.pdf#page=139",
+          "reviewedAt": "2026-12-12"
+        },
+        {
+          "id": "scid-d-manual",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "Steinberg M. The SCID-D Interview. American Psychiatric Association Publishing, 2023. ISBN 978-1-61537-342-0",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://psychiatryonline.org/cms/asset/807c6b11-02ab-471e-965d-e0018077eb37/front.pdf#page=10",
+          "reviewedAt": "2026-12-12"
+        },
+        {
+          "id": "scid-d-ptsd-context",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Посттравматическое стрессовое расстройство. Приложения Г8 и Г9 о диссоциации (другие методики)",
+          "moduleId": "minimed.clinical.recommendation.753_1",
+          "documentId": "kr.rf.753_1",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/753_1",
+          "reviewedAt": "2026-12-12"
         }
       ]
     }

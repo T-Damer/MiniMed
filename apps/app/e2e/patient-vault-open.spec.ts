@@ -67,9 +67,7 @@ for (const width of [375, 1280]) {
     await page.screenshot({ path: testInfo.outputPath(`patients-native-${width}.png`) });
   });
 
-  test(`the browser creates its encrypted vault silently at ${width}px`, async ({
-    page,
-  }, testInfo) => {
+  test(`the browser creates its encrypted vault silently at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await watchVaultDialog(page);
     await mountBuiltApp(page, { skipLargeCompanionPacks: true });
@@ -84,27 +82,31 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole('button', { name: 'Понятно, продолжить' })).toHaveCount(0);
     const add = page.getByRole('button', { name: 'Новый пациент', exact: true });
     await expect(add).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Добавить пациента' })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        add.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          const right = window.innerWidth - rect.right;
+          const bottom = window.innerHeight - rect.bottom;
+          return right >= 0 && right <= 16 && bottom >= 0 && bottom <= 120;
+        }),
+      )
+      .toBe(true);
 
-    // Stuck header: its blur layer paints behind every control, «+» included.
-    const header = page.locator('.patient-workspace__search-chrome');
+    // The floating action stays reachable even when the search row has scrolled away.
+    await expect(page.getByTestId('patient-workspace-search')).toBeVisible();
     await page.evaluate(() => {
       const workspace = document.querySelector<HTMLElement>('.patient-workspace');
       if (workspace) workspace.style.minHeight = '120rem';
       window.scrollTo(0, 400);
     });
-    await expect(header).toHaveClass(/sticky-surface--stuck/u);
-    const blurLayerZ = await header.evaluate((element) =>
-      Number(getComputedStyle(element, '::before').zIndex),
-    );
-    expect(blurLayerZ).toBeLessThan(0);
-    await expect
-      .poll(
-        async () =>
-          await header.evaluate((element) => getComputedStyle(element, '::before').opacity),
-      )
-      .toBe('1');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await expect(add).toBeInViewport();
-    await add.screenshot({ path: testInfo.outputPath(`patients-add-stuck-${width}.png`) });
+    await add.click();
+    await expect(page.getByText('Новая карточка пациента', { exact: true }).first()).toBeVisible();
+    await page.goBack();
+    await expect(add).toBeVisible();
   });
 }
 
