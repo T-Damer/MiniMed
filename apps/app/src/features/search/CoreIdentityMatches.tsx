@@ -1,4 +1,9 @@
-import type { CoreIdentityHit, MedicalCore, SearchResultGroup } from '@localmed/contracts';
+import type {
+  ContentModuleCatalog,
+  CoreIdentityHit,
+  MedicalCore,
+  SearchResultGroup,
+} from '@localmed/contracts';
 import {
   createEffect,
   createMemo,
@@ -62,7 +67,7 @@ export function CoreIdentityMatches(props: {
   /** The search's own results: a found document's definition stands in when no dictionary text is at hand. */
   readonly groups: readonly SearchResultGroup[];
   readonly core: MedicalCore;
-  readonly onContentChanged: () => Promise<void>;
+  readonly onOpenDefinition: (selection: DefinitionSelection) => void;
 }): JSX.Element {
   // Quiet resources: the card loads and reloads in place (a core swap, an install), never through
   // the page-level loader.
@@ -72,7 +77,6 @@ export function CoreIdentityMatches(props: {
     return value ? getContentModuleRuntime(value) : undefined;
   });
   const [revision, setRevision] = createSignal(0);
-  const [selected, setSelected] = createSignal<CoreIdentityHit>();
   const [opening, setOpening] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const [chosen, setChosen] = createSignal<string>();
@@ -216,7 +220,11 @@ export function CoreIdentityMatches(props: {
     if (hit.target.type === 'definition') {
       const field = shown()?.sense?.field;
       if (field) noteDoctorField(field, OPENED_WEIGHT);
-      setSelected(hit);
+      props.onOpenDefinition({
+        title: hit.title,
+        target: hit.target,
+        catalog: runtime()?.getCatalog(),
+      });
       return;
     }
     setOpening(true);
@@ -359,28 +367,46 @@ export function CoreIdentityMatches(props: {
               </p>
             )}
           </Show>
-          <Show when={selected()}>
-            {(hit) => {
-              const target = hit().target;
-              if (target.type !== 'definition') return null;
-              return (
-                <OverlayDialog open title={hit().title} onClose={() => setSelected(undefined)}>
-                  <LazyDefinitionReferencePanel
-                    core={props.core}
-                    onContentChanged={props.onContentChanged}
-                    catalog={runtime()?.getCatalog()}
-                    initialCard={{
-                      id: target.entityId,
-                      moduleId: target.moduleId,
-                      moduleVersion: target.moduleVersion,
-                      editionId: target.editionId,
-                    }}
-                  />
-                </OverlayDialog>
-              );
-            }}
-          </Show>
         </section>
+      )}
+    </Show>
+  );
+}
+
+export interface DefinitionSelection {
+  readonly title: string;
+  readonly target: Extract<CoreIdentityHit['target'], { type: 'definition' }>;
+  readonly catalog: ContentModuleCatalog | undefined;
+}
+
+// The host owns the dialog. A quick result can move or disappear when the full search arrives
+// or the dictionary connects, while the open article still needs the replacement core.
+export function DefinitionDialog(props: {
+  readonly selection: DefinitionSelection | undefined;
+  readonly core: MedicalCore | undefined;
+  readonly onContentChanged: () => Promise<void>;
+  readonly onClose: () => void;
+}): JSX.Element {
+  return (
+    <Show when={props.selection}>
+      {(selected) => (
+        <OverlayDialog open title={selected().title} onClose={props.onClose}>
+          <Show when={props.core}>
+            {(core) => (
+              <LazyDefinitionReferencePanel
+                core={core()}
+                onContentChanged={props.onContentChanged}
+                catalog={selected().catalog}
+                initialCard={{
+                  id: selected().target.entityId,
+                  moduleId: selected().target.moduleId,
+                  moduleVersion: selected().target.moduleVersion,
+                  editionId: selected().target.editionId,
+                }}
+              />
+            )}
+          </Show>
+        </OverlayDialog>
       )}
     </Show>
   );

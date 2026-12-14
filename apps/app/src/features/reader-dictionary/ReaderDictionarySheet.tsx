@@ -34,7 +34,11 @@ import {
   type SelectionLookup,
   selectionLookupQueries,
 } from '@/features/reader-dictionary/selection-term';
-import { CoreIdentityMatches } from '@/features/search/CoreIdentityMatches';
+import {
+  CoreIdentityMatches,
+  DefinitionDialog,
+  type DefinitionSelection,
+} from '@/features/search/CoreIdentityMatches';
 import { selectDefinitionPreview } from '@/features/search/definition-preview';
 import { openDocumentInArchive, openDocumentOverlay } from '@/state/document-navigation';
 import { requestSearchEverywhere } from '@/state/search-history';
@@ -102,6 +106,7 @@ export function ReaderDictionarySheet(props: {
   readonly core: MedicalCore | undefined;
   readonly onContentChanged: () => Promise<void>;
 }): JSX.Element {
+  const [definition, setDefinition] = createSignal<DefinitionSelection>();
   const [state, setState] = createSignal<LookupState>({ kind: 'loading' });
   // The last request stays on screen while the sheet plays its exit.
   const [shown, setShown] = createSignal(readerDictionaryRequest());
@@ -338,7 +343,7 @@ export function ReaderDictionarySheet(props: {
                       query={lookup().matched}
                       groups={lookup().groups}
                       core={core() as MedicalCore}
-                      onContentChanged={props.onContentChanged}
+                      onOpenDefinition={setDefinition}
                     />
                     <Show when={origin().length > 0}>
                       <section class="reader-dictionary__origin" aria-label="Происхождение">
@@ -396,7 +401,7 @@ export function ReaderDictionarySheet(props: {
                               query={part.matched}
                               groups={part.groups}
                               core={core() as MedicalCore}
-                              onContentChanged={props.onContentChanged}
+                              onOpenDefinition={setDefinition}
                             />
                           )}
                         </Show>
@@ -409,6 +414,12 @@ export function ReaderDictionarySheet(props: {
           )}
         </Show>
       </div>
+      <DefinitionDialog
+        selection={definition()}
+        core={props.core}
+        onContentChanged={props.onContentChanged}
+        onClose={() => setDefinition(undefined)}
+      />
     </OverlayDialog>
   );
 }

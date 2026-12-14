@@ -91,7 +91,11 @@ import { titleNamesWords } from '@/features/reader-dictionary/selection-term';
 import { appendRefinedResponse, orderQuickAnswer } from '@/features/search/append-refined';
 import { CalculatorSuggestionCard } from '@/features/search/CalculatorSuggestionCard';
 import { ClinicalAnalysisNote } from '@/features/search/ClinicalAnalysisNote';
-import { CoreIdentityMatches } from '@/features/search/CoreIdentityMatches';
+import {
+  CoreIdentityMatches,
+  DefinitionDialog,
+  type DefinitionSelection,
+} from '@/features/search/CoreIdentityMatches';
 import {
   type CalculatorSchemaWithSearch,
   resolveCalculatorSuggestion,
@@ -1105,6 +1109,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     },
   );
   const foundInTextLabel = () => browserI18n.getMessage('search_found_in_text');
+  const [definition, setDefinition] = createSignal<DefinitionSelection>();
   const identityCard = (): JSX.Element => (
     <Show when={visibleIdentities().length ? props.referenceCore : undefined}>
       {(referenceCore) => (
@@ -1113,12 +1118,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           query={presentationQuery()}
           groups={visibleGroups()}
           core={referenceCore()}
-          onContentChanged={
-            props.onContentChanged ??
-            (async () => {
-              window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
-            })
-          }
+          onOpenDefinition={setDefinition}
         />
       )}
     </Show>
@@ -3608,6 +3608,17 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
           </aside>
         </Portal>
       </Show>
+      <DefinitionDialog
+        selection={definition()}
+        core={props.referenceCore}
+        onContentChanged={
+          props.onContentChanged ??
+          (async () => {
+            window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
+          })
+        }
+        onClose={() => setDefinition(undefined)}
+      />
       <Show when={activeKrScheme()}>
         {(scheme) => (
           <Suspense>

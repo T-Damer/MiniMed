@@ -3,6 +3,10 @@
 > Updated: 14 December 2026
 > Release version: `0.6.183` (public prerelease toward `1.0`)
 
+**Dictionary first open (2026-12-14).** Search and the reader dictionary now own the selected
+article independently of result cards. Refreshing results during the first dictionary install
+keeps the same dialog and source target open as the new core connects.
+
 **0.6.183.** Dictionary 2026.12.14 contains 38,604 entries. The exact registered manifest for
 4661.pdf is approved for experimental preview. All 52 excerpts resolve with their source page.
 The base inputs match the October 8 manifest. Core 0.6.183 recomposes the released 0.6.64
