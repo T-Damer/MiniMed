@@ -101,7 +101,7 @@ def test_local_pdf_fills_existing_name_with_alias_and_no_duplicate(tmp_path: Pat
             publication_state=state,
         )
 
-    with pytest.raises(ValueError, match="local-dev"):
+    with pytest.raises(ValueError, match="no publication approval"):
         build("experimental-preview")
     assert not output.exists()
     report = build("local-dev")
