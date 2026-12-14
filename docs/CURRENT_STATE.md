@@ -1,7 +1,11 @@
 # Current state
 
 > Updated: 14 December 2026
-> Release version: `0.6.184` (public prerelease toward `1.0`)
+> Release version: `0.6.185` (public prerelease toward `1.0`)
+
+**0.6.185.** MiniMed uses the green medical bag on ivory paper across web, iOS and Android,
+including a matching Android themed silhouette. Signum uses the snake and pen on green leather.
+The content pack and search index are unchanged.
 
 **0.6.184.** Signum keeps light paper fibres on the background and a smooth sign-in card,
 anchored leaves and rounded notebook icons. Login and registration offer the existing public
