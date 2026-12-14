@@ -1,9 +1,9 @@
 # Current state
 
 > Updated: 14 December 2026
-> Release version: `0.6.183` (public prerelease toward `1.0`)
+> Release version: `0.6.184` (public prerelease toward `1.0`)
 
-**Signum and web updates (2026-12-14).** The sign-in and dashboard use fine paper grain,
+**0.6.184.** Signum keeps light paper fibres on the background and a smooth sign-in card,
 anchored leaves and rounded notebook icons. Login and registration offer the existing public
 demo in pilot mode. Creating a doctor account still requires an invitation. MiniMed and Signum
 show a persistent update action during use, including at sign-in. When an older shell is
