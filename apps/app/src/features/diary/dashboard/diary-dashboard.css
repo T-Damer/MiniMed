@@ -44,17 +44,17 @@
   z-index: 1;
 }
 
-/* Warm paper in the Signum shell and in the embedded doctor's workspace. The
-   tile has a fine horizontal fibre and a slower wash, both fixed at paint. */
+/* Warm paper in the Signum shell and in the embedded doctor's workspace. Keep
+   the fine, low-contrast fibres on the desk so the page stays clear behind text. */
 :root[data-app-identity="diaries"]:not([data-theme-style="clean"]),
 :root:not([data-theme-style="clean"]) .diary-dash {
   --desk: var(--folder-light);
-  --folder-light: color-mix(in srgb, var(--theme-surface-raised) 85%, #ebaf66);
-  --folder: color-mix(in srgb, var(--theme-surface) 78%, #d89752);
+  --folder-light: color-mix(in srgb, var(--theme-surface-raised) 89%, #ebaf66);
+  --folder: color-mix(in srgb, var(--theme-surface) 82%, #d89752);
   --route-desk-gradient:
     linear-gradient(145deg, var(--folder-light), var(--folder)) 0 0 / 100% 100lvh no-repeat,
     var(--folder);
-  --theme-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.19 .58' numOctaves='3' stitchTiles='stitch' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .19 0 0 0 0 .06 .108 .044 0 0 -.063'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  --theme-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.25 .61' numOctaves='2' stitchTiles='stitch' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 .56 0 0 0 0 .39 0 0 0 0 .22 .038 .015 0 0 -.008'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
   --theme-grain-layer: var(--theme-grain) 0 0 / 180px 180px repeat;
 }
 
@@ -209,15 +209,18 @@
   border: 1px solid var(--theme-border);
   border-radius: 0.85rem 1.6rem 1.6rem 0.85rem;
   background:
-    var(--theme-grain-layer),
     linear-gradient(
       90deg,
-      transparent 0.5rem,
-      rgb(115 71 27 / 12%) 0.65rem,
-      rgb(255 255 255 / 22%) 0.75rem,
-      transparent 0.95rem
+      transparent 0.38rem,
+      rgb(115 71 27 / 10%) 0.63rem,
+      rgb(255 255 255 / 20%) 0.72rem,
+      transparent 1.1rem
     ),
-    var(--theme-surface-raised);
+    linear-gradient(
+      145deg,
+      var(--theme-surface-raised) 40%,
+      color-mix(in srgb, var(--theme-surface-raised) 80%, var(--theme-surface))
+    );
   box-shadow:
     0 3px 0 -1px var(--theme-surface-muted),
     0 4px 0 -1px var(--theme-border),
