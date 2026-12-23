@@ -19,31 +19,15 @@ function edited(iso: string): string {
   });
 }
 
-/**
- * The top of the patient list (owner 2026-11-05): «Создать пациента» whatever the list holds, and
- * under it a card for each new patient begun and not created yet, which opens the form where the
- * doctor left it.
- */
+/** A draft reopens the form where the doctor left it. */
 export function NewPatientShelf(props: {
   readonly drafts: readonly NewPatientDraft[];
-  readonly onCreate: () => void;
   readonly onOpen: (id: string) => void;
   readonly onDiscard: (id: string) => void;
 }): JSX.Element {
   const [discarding, setDiscarding] = createSignal<NewPatientDraft>();
   return (
-    <div class="diary-new-shelf">
-      <button
-        type="button"
-        class="diary-new-shelf__create"
-        data-testid="diary-create-patient"
-        onClick={() => props.onCreate()}
-      >
-        <span class="diary-new-shelf__create-icon" aria-hidden="true">
-          <AppGlyph name="plus" class="diary-new-shelf__create-glyph" />
-        </span>
-        Создать пациента
-      </button>
+    <>
       <Show when={props.drafts.length}>
         <ul class="diary-new-shelf__drafts" aria-label="Черновики пациентов">
           <For each={props.drafts}>
@@ -95,6 +79,6 @@ export function NewPatientShelf(props: {
           if (!open) setDiscarding(undefined);
         }}
       />
-    </div>
+    </>
   );
 }

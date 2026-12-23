@@ -1,11 +1,11 @@
 import { createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
 import { ScrollIndicator } from '@/components/ScrollIndicator';
 import { ScrollTop } from '@/components/ScrollTop';
 import { DiaryList } from '@/diary/DiaryList';
 import { type DiaryScreen, DiaryView } from '@/diary/DiaryView';
 import { entriesLabel } from '@/diary/diary-format';
+import { DiarySkeleton } from '@/diary/diary-ui';
 import { InstallFirst } from '@/diary/InstallFirst';
 import { insideMessenger, isStandaloneApp, platform } from '@/diary/install-state';
 import {
@@ -31,7 +31,6 @@ type State =
   | {
       readonly kind: 'loading';
       readonly title?: string;
-      readonly text?: string;
     }
   | {
       readonly kind: 'error';
@@ -182,14 +181,10 @@ export function DiaryApp(): JSX.Element {
           clearAddress();
           return;
         }
-        const show = (text: string): void => {
-          if (ticket === latestOpen)
-            setState({ kind: 'loading', title: 'Готовим демо-дневник…', text });
-        };
-        show('Две недели записей — около десяти секунд.');
+        if (ticket === latestOpen) setState({ kind: 'loading', title: 'Демо-дневник' });
         // The doctor's code is loaded only here: the patient's page does not carry it otherwise.
         const { demoSelfPairing } = await import('@/features/diary/dashboard/demo-patients');
-        const link = await demoSelfPairing((step) => show(step.replace(/^Демо · /u, '')));
+        const link = await demoSelfPairing();
         const connection = await PatientConnection.pair(window.localStorage, store, link);
         window.localStorage.setItem(DEMO_DIARY_KEY, connection.patientId);
         const results = store.read(connection.patientId);
@@ -267,14 +262,11 @@ export function DiaryApp(): JSX.Element {
         switch (current.kind) {
           case 'loading':
             return (
-              <main class="diary-page diary-page--status" aria-busy="true">
-                <EmptyState
-                  glyph="notepad"
-                  title={current.title ?? 'Открываем дневник…'}
-                  text={current.text ?? 'Это займёт пару секунд.'}
-                  class="diary-opening"
-                  data-testid="diary-opening"
-                />
+              <main class="diary-page diary-opening" data-testid="diary-opening">
+                <h1 class="diary-header__title">{current.title ?? 'Дневник'}</h1>
+                <section class="diary-card">
+                  <DiarySkeleton label={current.title ?? 'Открываем дневник'} lines={5} />
+                </section>
               </main>
             );
           case 'error': {

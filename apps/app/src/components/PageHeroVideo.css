@@ -17,7 +17,7 @@
   display: block;
 }
 
-.page-hero-video-layer--visible .page-hero-video__poster {
+.page-hero-video-layer--visible .page-hero-video__poster--intro {
   animation: page-hero-video-in var(--motion-base, 180ms) var(--motion-ease-out, ease-out) both;
 }
 

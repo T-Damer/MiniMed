@@ -518,15 +518,6 @@
   font-style: italic;
 }
 
-.pk-timeline__empty-card {
-  padding: 1.25rem 1rem;
-  border-radius: 0.875rem;
-  border: 1px dashed var(--theme-border);
-  text-align: center;
-  color: var(--theme-text-muted);
-  font-size: 0.875rem;
-}
-
 /* Advisory detail dialog */
 .pk-timeline__detail-list {
   list-style: none;

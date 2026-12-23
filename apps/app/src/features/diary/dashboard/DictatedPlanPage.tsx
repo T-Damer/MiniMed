@@ -198,10 +198,11 @@ export function DictatedPlanPage(props: {
               </Button>
               <Button
                 variant="primary"
-                disabled={busy() || !current().rows.length}
+                pending={busy()}
+                disabled={!current().rows.length}
                 onClick={() => void save()}
               >
-                {busy() ? 'Отправляем…' : 'Подтвердить и отправить'}
+                Подтвердить и отправить
               </Button>
             </div>
           </div>

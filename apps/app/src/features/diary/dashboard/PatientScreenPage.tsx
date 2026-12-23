@@ -1,8 +1,8 @@
 import { createSignal, type JSX, Show } from 'solid-js';
 import { toast } from 'solid-sonner';
 import { PAGE_HEROES } from '@/app/page-heroes';
-
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
 import { Heading } from '@/components/Text';
@@ -62,7 +62,21 @@ export function PatientPlanPage(props: {
           props.invitation.note ||
           planSections(props.invitation).some((section) => section.rows.length)
         }
-        fallback={<p class="diary-thread__empty diary-thread__empty--plan">Назначений пока нет.</p>}
+        fallback={
+          <EmptyState
+            glyph="notepad"
+            title="Назначений пока нет"
+            actions={
+              <Show when={props.onEdit}>
+                {(edit) => (
+                  <Button variant="primary" onClick={edit()}>
+                    Добавить назначения
+                  </Button>
+                )}
+              </Show>
+            }
+          />
+        }
       >
         <div class="diary-thread__plan">
           <DiaryPlanDetails invitation={props.invitation} />
@@ -251,10 +265,10 @@ export function PatientScreenPage(props: {
                 class="diary-new__submit"
                 type="button"
                 variant="primary"
-                disabled={busy()}
+                pending={busy()}
                 onClick={() => void save()}
               >
-                {busy() ? 'Сохраняем…' : 'Сохранить'}
+                Сохранить
               </Button>
             </>
           }
@@ -265,6 +279,7 @@ export function PatientScreenPage(props: {
           workspace={props.workspace}
           patient={props.patient}
           invitation={props.patient.replica.invitation ?? props.invitation}
+          hasUnsavedTargets={draft().sections.length > 0}
           onClose={() => setTips(false)}
         />
       </Show>

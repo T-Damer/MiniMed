@@ -1,13 +1,14 @@
 import type { DiaryAlert, DiaryPatientDetail, DiaryRole } from '@localmed/contracts';
 import { createResource, createSignal, For, type JSX, Show } from 'solid-js';
-
 import { AppContextMenu, requestContextMenu } from '@/components/AppContextMenu';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { Checkbox } from '@/components/Checkbox';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
+import { EmptyState } from '@/components/EmptyState';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { SegmentedControl } from '@/components/SegmentedControl';
+import { SkeletonLines } from '@/components/SkeletonLines';
 import { TextArea } from '@/components/TextArea';
 import { TextField } from '@/components/TextField';
 import { isDiaryPhone, replicaResults } from '@/features/diary/connected/diary-replica';
@@ -86,7 +87,9 @@ function AccessModeMenu(props: {
           name={props.value === 'editor' ? 'edit' : 'eye'}
           class="diary-access-mode__icon"
         />
-        <AppGlyph name="gear" class="diary-access-mode__gear" />
+        <span class="diary-access-mode__badge" aria-hidden="true">
+          <AppGlyph name="gear" class="diary-access-mode__gear" />
+        </span>
       </button>
     </AppContextMenu>
   );
@@ -140,7 +143,14 @@ export function CuratorsDialog(props: {
       onClose={props.onClose}
     >
       <div class="diary-curators-dialog">
-        <Show when={detail()} fallback={<p class="diary-dash__quiet">Загружаем…</p>}>
+        <Show
+          when={!detail.error && detail.state !== 'pending' && detail.latest}
+          fallback={
+            <Show when={detail.loading}>
+              <SkeletonLines label="Загружаем кураторов" lines={5} />
+            </Show>
+          }
+        >
           {(current) => (
             <>
               <ul class="diary-curators__list">
@@ -385,6 +395,8 @@ export function TipsDialog(props: {
   readonly workspace: DoctorDiaries;
   readonly patient: DoctorPatient;
   readonly invitation: DiaryInvitation;
+  /** True when the doctor has unsaved medicines/checkpoints in the screen editor. */
+  readonly hasUnsavedTargets?: boolean;
   readonly onClose: () => void;
 }): JSX.Element {
   const targets = [
@@ -444,31 +456,52 @@ export function TipsDialog(props: {
       onClose={props.onClose}
     >
       <div class="diary-dash-form">
-        <For each={targets}>
-          {(target) => {
-            const tip = existing.get(target.id);
-            return (
-              <TextArea
-                label={`${target.label}${tip ? (props.patient.replica.tipsRead.has(tip.id) ? ' · прочитано' : ' · не прочитано') : ''}`}
-                maxLength={4000}
-                value={texts()[target.id] ?? ''}
-                placeholder="Например: принимать после еды, запивать водой"
-                onInput={(event) => {
-                  const value = event.currentTarget.value;
-                  setTexts((current) => ({ ...current, [target.id]: value }));
-                }}
-              />
-            );
-          }}
-        </For>
-        <Show when={error()}>
-          <p class="diary-dash__error" role="alert">
-            {error()}
-          </p>
+        <Show
+          when={targets.length > 0}
+          fallback={
+            <EmptyState
+              compact
+              glyph="lightbulb"
+              title="Нет пунктов для подсказок"
+              text={
+                props.hasUnsavedTargets
+                  ? 'Сначала сохраните добавленные лекарства или показатели — после этого к каждому можно будет добавить подсказку.'
+                  : 'Добавьте лекарства или показатели на экране пациента — тогда к каждому пункту можно будет написать подсказку.'
+              }
+              actions={
+                <Button variant="secondary" onClick={props.onClose}>
+                  Понятно
+                </Button>
+              }
+            />
+          }
+        >
+          <For each={targets}>
+            {(target) => {
+              const tip = existing.get(target.id);
+              return (
+                <TextArea
+                  label={`${target.label}${tip ? (props.patient.replica.tipsRead.has(tip.id) ? ' · прочитано' : ' · не прочитано') : ''}`}
+                  maxLength={4000}
+                  value={texts()[target.id] ?? ''}
+                  placeholder="Например: принимать после еды, запивать водой"
+                  onInput={(event) => {
+                    const value = event.currentTarget.value;
+                    setTexts((current) => ({ ...current, [target.id]: value }));
+                  }}
+                />
+              );
+            }}
+          </For>
+          <Show when={error()}>
+            <p class="diary-dash__error" role="alert">
+              {error()}
+            </p>
+          </Show>
+          <Button variant="primary" disabled={busy()} onClick={() => void save()}>
+            Сохранить подсказки
+          </Button>
         </Show>
-        <Button variant="primary" disabled={busy()} onClick={() => void save()}>
-          Сохранить подсказки
-        </Button>
       </div>
     </OverlayDialog>
   );
@@ -683,15 +716,24 @@ export function AlertDialog(props: {
         >
           <Show
             when={!cause.loading}
-            fallback={<p class="diary-dash__quiet">Расшифровываем ответы…</p>}
+            fallback={<SkeletonLines label="Расшифровываем ответы" lines={3} />}
           >
             <Show
-              when={cause()}
+              when={!cause.error && cause()}
               fallback={
-                <p class="diary-alert__text">
-                  Ответа, поднявшего отметку, на этом устройстве нет — он мог быть удалён или
-                  исправлен.
-                </p>
+                <Show
+                  when={!cause.error}
+                  fallback={
+                    <p class="diary-dash__error" role="alert">
+                      Не удалось прочитать ответы.
+                    </p>
+                  }
+                >
+                  <p class="diary-alert__text">
+                    Ответа, поднявшего отметку, на этом устройстве нет — он мог быть удалён или
+                    исправлен.
+                  </p>
+                </Show>
               }
             >
               {(found) => <AlertNotices cause={found()} />}
@@ -716,12 +758,16 @@ export function AlertDialog(props: {
             <Button
               type="button"
               icon={<AppGlyph name="calendar" class="diary-dash__glyph" />}
-              onClick={() => props.onOpenDay(dayKey(cause()?.point.at ?? props.alert.at))}
+              onClick={() =>
+                props.onOpenDay(
+                  dayKey(cause.error ? props.alert.at : (cause()?.point.at ?? props.alert.at)),
+                )
+              }
             >
               Открыть день
             </Button>
           </Show>
-          <Button type="button" variant="primary" disabled={busy()} onClick={seen}>
+          <Button type="button" variant="primary" pending={busy()} onClick={seen}>
             Просмотрено
           </Button>
         </div>

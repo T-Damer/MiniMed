@@ -2,10 +2,11 @@
  * The doctor's «Лекарства раньше» on the patient page (MEDHIST1): one compact row that names what
  * matters (allergies, intolerance) and opens the list to read and edit. A reader sees, not edits.
  */
-import { createSignal, For, type JSX, Show } from 'solid-js';
 
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import {
   PAST_MED_CONCERN_LABEL,
@@ -125,7 +126,7 @@ export function MedHistoryCard(props: {
             fallback={
               <Show
                 when={props.items.length}
-                fallback={<p class="med-history__empty-text">Прошлых препаратов пока нет.</p>}
+                fallback={<EmptyState compact glyph="pill" title="Прошлых препаратов пока нет" />}
               >
                 <MedHistoryList items={props.items} viewer="doctor" showAuthor />
               </Show>

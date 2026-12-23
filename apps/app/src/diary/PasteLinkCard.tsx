@@ -49,10 +49,7 @@ export function PasteLinkCard(props: {
 
   const body = (
     <>
-      <p class="diary-card__text">
-        Скопируйте ссылку, которую прислал врач, и вставьте её сюда. Ссылка остаётся на этом
-        устройстве и никуда не отправляется.
-      </p>
+      <p class="diary-card__text">Ссылка останется на этом устройстве.</p>
       <TextBlock
         id="diary-paste-text"
         label="Ссылка от врача"
@@ -65,7 +62,8 @@ export function PasteLinkCard(props: {
         class="diary-button"
         type="button"
         variant="primary"
-        disabled={busy() || !text().trim()}
+        pending={busy()}
+        disabled={!text().trim()}
         onClick={() => void add()}
       >
         Открыть дневник

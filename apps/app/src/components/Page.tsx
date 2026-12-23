@@ -205,6 +205,10 @@ export function Page(props: PageProps): JSX.Element {
         'page--hero': props.hero !== undefined,
         'page--hero-trace': props.hero?.ambient === 'ecg',
         'page--hero-clouds': props.hero?.ambient === 'clouds',
+        'page--hero-marble':
+          props.hero !== undefined &&
+          props.hero.ambient !== 'clouds' &&
+          props.hero.ambient !== 'ink',
       }}
     >
       <Show when={props.hero}>{(hero) => <PageHeroBand hero={hero()} />}</Show>

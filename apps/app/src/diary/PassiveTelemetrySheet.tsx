@@ -318,11 +318,11 @@ export function PassiveTelemetrySheet(props: PassiveTelemetrySheetProps): JSX.El
                   type="button"
                   variant="secondary"
                   class="passive-telemetry__import-button"
-                  disabled={importing()}
+                  pending={importing()}
                   icon={<AppGlyph name="file-arrow-down" class="passive-telemetry__sync-icon" />}
                   onClick={() => fileInput?.click()}
                 >
-                  {importing() ? 'Читаем файл…' : 'Импорт файла (Gadgetbridge / JSON)'}
+                  Импорт файла (Gadgetbridge / JSON)
                 </Button>
               </>
             </Show>

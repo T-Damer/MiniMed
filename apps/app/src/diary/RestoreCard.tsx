@@ -95,7 +95,8 @@ export function RestoreCard(props: {
           class="diary-button"
           type="button"
           variant="primary"
-          disabled={busy() || !text().trim()}
+          pending={busy()}
+          disabled={!text().trim()}
           onClick={() => void restore(text())}
         >
           Восстановить

@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { addDays, dayKey, doseValue } from '@/features/diary/diary-care';
 import {
@@ -814,10 +815,12 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
           <Show
             when={chronologicalItems().length > 0}
             fallback={
-              <div class="pk-timeline__empty-card">
-                За выбранное окно отметок приёма и записей пока нет. Перейдите на другой день или
-                откройте 48-часовой вид.
-              </div>
+              <EmptyState
+                compact
+                glyph="calendar"
+                title="За этот период нет записей"
+                text="Выберите другой день на шкале времени."
+              />
             }
           >
             <ul class="pk-timeline__events-list">

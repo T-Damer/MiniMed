@@ -156,7 +156,10 @@ export function PageHeroBand(props: {
     <div
       ref={band}
       class={`page-hero${props.class ? ` ${props.class}` : ''}`}
-      classList={{ 'page-hero--clouds': props.hero.ambient === 'clouds' }}
+      classList={{
+        'page-hero--clouds': props.hero.ambient === 'clouds',
+        'page-hero--marble': props.hero.ambient !== 'clouds' && props.hero.ambient !== 'ink',
+      }}
       aria-hidden="true"
     >
       <div
@@ -386,7 +389,11 @@ export function useHeroBleed(header: () => HTMLElement | undefined, enabled: () 
       const right = Math.min(outer.right, document.documentElement.clientWidth);
       setLength(element, '--page-hero-measured-left', Math.max(0, box.left - left));
       setLength(element, '--page-hero-measured-right', Math.max(0, right - box.right));
-      setLength(element, '--page-hero-measured-top', box.top - outer.top);
+      const measuredTop =
+        window.scrollY === 0 && outer.top > 0
+          ? Math.max(0, box.top - outer.top, box.top)
+          : Math.max(0, box.top - outer.top);
+      setLength(element, '--page-hero-measured-top', measuredTop);
     };
     // A script-driven entrance (`Element.animate`, e.g. «Новый пациент» sliding in) fires no
     // `animationend`: wait for every running animation of the header or of anything holding it,

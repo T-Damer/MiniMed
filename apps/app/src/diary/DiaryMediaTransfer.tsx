@@ -3,6 +3,7 @@ import { randomId } from '@localmed/diary-sync';
 import { createEffect, createSignal, For, type JSX, on, onCleanup, onMount, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { SkeletonLines } from '@/components/SkeletonLines';
 import { formatTime } from '@/diary/diary-format';
 import { DiaryApiError } from '@/features/diary/connected/diary-api';
 import type { DoctorDiaries } from '@/features/diary/connected/doctor-workspace';
@@ -241,13 +242,14 @@ export function PatientMediaRequest(props: {
               </For>
             </ul>
           </Show>
-          <div class="diary-media__actions">
-            <Button
-              variant={selected().length ? 'quiet' : 'secondary'}
+          <div class="diary-media__actions diary-media__actions--inline">
+            <button
+              type="button"
+              class="companion-chat__bubble-action"
               onClick={() => picker?.click()}
             >
               {selected().length ? 'Выбрать другие' : 'Выбрать файлы'}
-            </Button>
+            </button>
             <Show when={selected().length}>
               <Button variant="primary" onClick={() => void send()}>
                 Отправить врачу
@@ -257,7 +259,15 @@ export function PatientMediaRequest(props: {
         </Show>
         <Show when={sending()}>
           <TransferProgress value={progress()} label="Передаём врачу" />
-          <Button onClick={cancel}>Отменить передачу</Button>
+          <div class="diary-media__actions diary-media__actions--inline">
+            <button
+              type="button"
+              class="companion-chat__bubble-action companion-chat__bubble-action--danger"
+              onClick={cancel}
+            >
+              Отменить передачу
+            </button>
+          </div>
         </Show>
         <Show when={problem()}>
           <p class="diary-media__copy" role="alert">
@@ -369,12 +379,23 @@ export function DoctorMediaMessage(props: {
       <div class="diary-media diary-media--doctor">
         <strong class="diary-media__title">Запрос фото или видео</strong>
         <Show when={state() === 'opening' || state() === 'waiting'}>
-          <p class="diary-media__copy" role="status">
-            {state() === 'opening' ? 'Открываем канал передачи…' : 'Ждём файлы от пациента'}
-          </p>
-          <Button variant="quiet" onClick={props.onClose}>
-            Отменить запрос
-          </Button>
+          <Show
+            when={state() === 'waiting'}
+            fallback={<SkeletonLines label="Открываем канал передачи" lines={2} />}
+          >
+            <p class="diary-media__copy" role="status">
+              Ждём файлы от пациента
+            </p>
+          </Show>
+          <div class="diary-media__actions diary-media__actions--inline">
+            <button
+              type="button"
+              class="companion-chat__bubble-action companion-chat__bubble-action--danger"
+              onClick={props.onClose}
+            >
+              Отменить запрос
+            </button>
+          </div>
         </Show>
         <Show when={state() === 'receiving'}>
           <TransferProgress value={progress()} label="Получаем файлы" />
@@ -383,9 +404,11 @@ export function DoctorMediaMessage(props: {
           <p class="diary-media__copy" role="alert">
             {problem()}
           </p>
-          <Button variant="quiet" onClick={props.onClose}>
-            Закрыть запрос
-          </Button>
+          <div class="diary-media__actions diary-media__actions--inline">
+            <button type="button" class="companion-chat__bubble-action" onClick={props.onClose}>
+              Закрыть запрос
+            </button>
+          </div>
         </Show>
         <time class="companion-chat__time" dateTime={requestTime}>
           {formatTime(requestTime)}

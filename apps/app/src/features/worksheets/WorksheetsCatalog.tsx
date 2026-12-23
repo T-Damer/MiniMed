@@ -1,27 +1,18 @@
-import {
-  createMemo,
-  createResource,
-  createSignal,
-  For,
-  type JSX,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { toast } from 'solid-sonner';
-
 import { PAGE_HEROES } from '@/app/page-heroes';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import { Button } from '@/components/Button';
 import { createDebouncedValue } from '@/components/debounced-value';
+import { EmptyState } from '@/components/EmptyState';
 import type { HeaderAction } from '@/components/HeaderActions';
 import { NavBack } from '@/components/NavBack';
 import { Page } from '@/components/Page';
 import { SkeletonLines } from '@/components/SkeletonLines';
 import { Heading } from '@/components/Text';
 import { ASSIGNMENT_CHECKLIST } from '@/features/worksheets/assignment-memo';
-import { loadBuiltInWorksheets } from '@/features/worksheets/built-in-worksheets';
+import { createWorksheetLibrary } from '@/features/worksheets/worksheet-library';
 import { matchesFuzzyQuery } from '@/state/fuzzy-text';
-import { USER_LIBRARY_EVENT } from '@/state/user-library';
 import {
   createUserWorksheetDraft,
   type UserWorksheet,
@@ -29,11 +20,7 @@ import {
   WORKSHEET_GROUPS,
   type WorksheetGroup,
 } from '@/state/user-worksheet-format';
-import {
-  createUserWorksheet,
-  listUserWorksheets,
-  type StoredUserWorksheet,
-} from '@/state/user-worksheets';
+import { createUserWorksheet } from '@/state/user-worksheets';
 
 import '@/features/worksheets/worksheets.css';
 
@@ -86,22 +73,7 @@ export function WorksheetsCatalog(props: {
   const title = () => (props.materials ? 'Материалы для пациентов' : 'Дневники и задания');
   const [search, setSearch] = createSignal('');
   const settledQuery = createDebouncedValue(search, 150);
-  const [builtIns] = createResource(loadBuiltInWorksheets);
-  const [own, setOwn] = createSignal<readonly StoredUserWorksheet[] | undefined>();
-
-  const refresh = async (): Promise<void> => {
-    try {
-      setOwn(await listUserWorksheets());
-    } catch (cause) {
-      setOwn([]);
-      toast.error(cause instanceof Error ? cause.message : 'Не удалось открыть библиотеку.');
-    }
-  };
-  onMount(() => {
-    void refresh();
-    window.addEventListener(USER_LIBRARY_EVENT, refresh);
-  });
-  onCleanup(() => window.removeEventListener(USER_LIBRARY_EVENT, refresh));
+  const library = createWorksheetLibrary();
 
   const matches = (worksheet: UserWorksheet): boolean => {
     if (props.materials && worksheet.layout !== 'material') return false;
@@ -115,18 +87,15 @@ export function WorksheetsCatalog(props: {
       ])
     );
   };
-  const ownShown = createMemo(() => (own() ?? []).filter((item) => matches(item.worksheet)));
+  const ownShown = createMemo(() => library.personal().filter((item) => matches(item.worksheet)));
   const groups = createMemo(() =>
     WORKSHEET_GROUPS.map((group) => ({
       group,
-      items: (builtIns() ?? []).filter((item) => item.group === group && matches(item)),
+      items: library.builtIns().filter((item) => item.group === group && matches(item)),
     })).filter((entry) => entry.items.length > 0),
   );
   const nothingFound = (): boolean =>
-    builtIns() !== undefined &&
-    own() !== undefined &&
-    ownShown().length === 0 &&
-    groups().length === 0;
+    !library.failed() && !library.pending() && ownShown().length === 0 && groups().length === 0;
 
   const createOwn = async (): Promise<void> => {
     try {
@@ -194,45 +163,72 @@ export function WorksheetsCatalog(props: {
           </>
         }
       />
-      <Show
-        when={builtIns() !== undefined}
-        fallback={<SkeletonLines label="Загружаем дневники и задания" lines={8} />}
-      >
-        <Show when={ownShown().length > 0}>
-          <section class="worksheets-catalog__group" aria-label="Мои версии">
-            <h2 class="worksheets-catalog__group-title">Мои версии</h2>
+      <Show when={library.failed()}>
+        <div class="worksheets-catalog__error" role="alert">
+          Часть библиотеки недоступна. <Button onClick={library.retry}>Повторить</Button>
+        </div>
+      </Show>
+      <Show when={ownShown().length > 0}>
+        <section class="worksheets-catalog__group" aria-label="Мои версии">
+          <h2 class="worksheets-catalog__group-title">Мои версии</h2>
+          <ul class="worksheets-catalog__list">
+            <For each={ownShown()}>
+              {(item) => (
+                <WorksheetRow
+                  worksheet={item.worksheet}
+                  onOpen={() => props.onOpen(item.file.id)}
+                />
+              )}
+            </For>
+          </ul>
+        </section>
+      </Show>
+      <For each={groups()}>
+        {(entry) => (
+          <section
+            class="worksheets-catalog__group"
+            aria-label={WORKSHEET_GROUP_LABEL[entry.group]}
+          >
+            <h2 class="worksheets-catalog__group-title">{WORKSHEET_GROUP_LABEL[entry.group]}</h2>
             <ul class="worksheets-catalog__list">
-              <For each={ownShown()}>
-                {(item) => (
-                  <WorksheetRow
-                    worksheet={item.worksheet}
-                    onOpen={() => props.onOpen(item.file.id)}
-                  />
+              <For each={entry.items}>
+                {(worksheet) => (
+                  <WorksheetRow worksheet={worksheet} onOpen={() => props.onOpen(worksheet.id)} />
                 )}
               </For>
             </ul>
           </section>
-        </Show>
-        <For each={groups()}>
-          {(entry) => (
-            <section
-              class="worksheets-catalog__group"
-              aria-label={WORKSHEET_GROUP_LABEL[entry.group]}
-            >
-              <h2 class="worksheets-catalog__group-title">{WORKSHEET_GROUP_LABEL[entry.group]}</h2>
-              <ul class="worksheets-catalog__list">
-                <For each={entry.items}>
-                  {(worksheet) => (
-                    <WorksheetRow worksheet={worksheet} onOpen={() => props.onOpen(worksheet.id)} />
-                  )}
-                </For>
-              </ul>
-            </section>
-          )}
-        </For>
-        <Show when={nothingFound()}>
-          <p class="worksheets-catalog__nothing">Ничего не нашли</p>
-        </Show>
+        )}
+      </For>
+      <Show when={library.pending()}>
+        <SkeletonLines
+          label="Загружаем задания"
+          lines={groups().length || ownShown().length ? 2 : 8}
+        />
+      </Show>
+      <Show when={nothingFound()}>
+        <div role="status">
+          <Show
+            when={settledQuery().trim()}
+            fallback={
+              <EmptyState
+                glyph="notepad"
+                title={props.materials ? 'Памяток пока нет' : 'Дневников и заданий пока нет'}
+                actions={
+                  <Button onClick={() => void createOwn()}>
+                    {props.materials ? 'Написать памятку' : 'Создать дневник'}
+                  </Button>
+                }
+              />
+            }
+          >
+            <EmptyState
+              glyph="search"
+              title="Ничего не нашли"
+              actions={<Button onClick={() => setSearch('')}>Сбросить поиск</Button>}
+            />
+          </Show>
+        </div>
       </Show>
     </main>
   );

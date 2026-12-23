@@ -46,6 +46,10 @@ import {
   exportXlsx,
   questionnaireSeries,
 } from '@/features/diary/dashboard/diary-insights';
+import {
+  MonitoringModeBar,
+  type MonitoringTab,
+} from '@/features/diary/dashboard/MonitoringModeBar';
 import { PairingView } from '@/features/diary/dashboard/PairingView';
 import { PatientDayDetails } from '@/features/diary/dashboard/PatientDayDetails';
 import {
@@ -152,13 +156,24 @@ export function DiaryPatientPage(props: {
   /** The day to show first (an alert opened from the list). */
   readonly initialDay?: string | undefined;
   readonly monitoring?: boolean;
+  readonly monitoringMode?: 'timeline' | 'calendar';
+  readonly onMonitoringMode?: (mode: 'timeline' | 'calendar') => void;
 }): JSX.Element {
   // An alert opened from the list starts on its day.
   const [dialog, setDialog] = createSignal<Dialog | undefined>(
     props.initialDay ? 'day' : undefined,
   );
   const [day, setDay] = createSignal(props.initialDay ?? dayKey(new Date()));
-  const [monitoringMode, setMonitoringMode] = createSignal<MonitoringMode>('timeline');
+  const [localMonitoringMode, setLocalMonitoringMode] = createSignal<MonitoringMode>('timeline');
+  const monitoringMode = (): MonitoringMode => props.monitoringMode ?? localMonitoringMode();
+  const selectMonitoringTab = (tab: MonitoringTab): void => {
+    if (tab === 'trends') {
+      props.onOpen('charts');
+      return;
+    }
+    if (props.onMonitoringMode) props.onMonitoringMode(tab);
+    else setLocalMonitoringMode(tab);
+  };
   const [timelineDay, setTimelineDay] = createSignal<string | undefined>(props.initialDay);
   const [mediaRequest, setMediaRequest] = createSignal<number>();
   /** An alert's «open the day»: the day's sheet in place of the alert's. */
@@ -601,49 +616,7 @@ export function DiaryPatientPage(props: {
       <Show when={props.monitoring ? results() : undefined}>
         {(current) => (
           <>
-            <div class="monitoring-mode-bar" role="tablist" aria-label="Режим мониторинга">
-              <div class="monitoring-mode-bar__tabs">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={monitoringMode() === 'timeline'}
-                  class="monitoring-mode-bar__tab"
-                  classList={{
-                    'monitoring-mode-bar__tab--active': monitoringMode() === 'timeline',
-                  }}
-                  data-testid="monitoring-tab-timeline"
-                  onClick={() => setMonitoringMode('timeline')}
-                >
-                  <AppGlyph name="clock" class="monitoring-mode-bar__glyph" />
-                  <span>Таймлайн</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={monitoringMode() === 'calendar'}
-                  class="monitoring-mode-bar__tab"
-                  classList={{
-                    'monitoring-mode-bar__tab--active': monitoringMode() === 'calendar',
-                  }}
-                  data-testid="monitoring-tab-calendar"
-                  onClick={() => setMonitoringMode('calendar')}
-                >
-                  <AppGlyph name="calendar" class="monitoring-mode-bar__glyph" />
-                  <span>Календарь и сводка</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={false}
-                  class="monitoring-mode-bar__tab"
-                  data-testid="monitoring-tab-trends"
-                  onClick={() => props.onOpen('charts')}
-                >
-                  <AppGlyph name="chart-line" class="monitoring-mode-bar__glyph" />
-                  <span>Тренды</span>
-                </button>
-              </div>
-            </div>
+            <MonitoringModeBar active={monitoringMode()} onSelect={selectMonitoringTab} />
 
             <Show
               when={monitoringMode() === 'timeline'}
@@ -775,7 +748,7 @@ export function DiaryPatientPage(props: {
                     variant="secondary"
                     onClick={() => {
                       setTimelineDay(day());
-                      setMonitoringMode('timeline');
+                      selectMonitoringTab('timeline');
                       setDialog(undefined);
                     }}
                   >

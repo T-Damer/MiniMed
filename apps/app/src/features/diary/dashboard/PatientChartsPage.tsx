@@ -58,6 +58,10 @@ import {
 } from '@/features/diary/dashboard/diary-insights';
 import { medicineIntake } from '@/features/diary/dashboard/diary-intake';
 import { LimitDialog, type LimitTarget } from '@/features/diary/dashboard/LimitDialog';
+import {
+  MonitoringModeBar,
+  type MonitoringTab,
+} from '@/features/diary/dashboard/MonitoringModeBar';
 import { PatientDayDetails } from '@/features/diary/dashboard/PatientDayDetails';
 import { AlertNotices, CorrectEntryDialog } from '@/features/diary/dashboard/PatientDialogs';
 import { INTAKE_CHART_ID } from '@/features/diary/dashboard/patient-overview';
@@ -150,6 +154,8 @@ export function PatientChartsPage(props: {
   /** The chart to start at (`DiaryChart.id`, `intake`, a questionnaire checkpoint id). */
   readonly focus?: string | undefined;
   readonly onBack: () => void;
+  /** Switches directly to another monitoring tab while keeping the tab navigator visible. */
+  readonly onMonitoringTab?: (tab: MonitoringTab) => void;
   /** The patient's screen of a day, to fill it in (`…/day/<date>`). */
   readonly onFill: (day: string) => void;
 }): JSX.Element {
@@ -402,6 +408,10 @@ export function PatientChartsPage(props: {
           </p>
         }
       />
+
+      <Show when={props.onMonitoringTab}>
+        {(selectTab) => <MonitoringModeBar active="trends" onSelect={(tab) => selectTab()(tab)} />}
+      </Show>
 
       <Show when={choices() > 1}>
         <section

@@ -967,10 +967,10 @@ function ImportDiaryDialog(props: {
                 fallback={
                   <Button
                     variant="primary"
-                    disabled={startingCamera()}
+                    pending={startingCamera()}
                     onClick={() => void startCamera()}
                   >
-                    {startingCamera() ? 'Открываем камеру…' : 'Включить камеру'}
+                    Включить камеру
                   </Button>
                 }
               >
@@ -1079,10 +1079,11 @@ function ImportDiaryDialog(props: {
               <Button onClick={props.onClose}>Отмена</Button>
               <Button
                 variant="primary"
-                disabled={saving() || (Boolean(otherCard()) && !confirmOther())}
+                pending={saving()}
+                disabled={Boolean(otherCard()) && !confirmOther()}
                 onClick={() => void save()}
               >
-                {saving() ? 'Сохраняем…' : 'Сохранить в карту'}
+                Сохранить в карту
               </Button>
             </div>
           </div>

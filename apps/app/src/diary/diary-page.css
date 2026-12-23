@@ -45,36 +45,19 @@
   line-height: 1.45;
 }
 
-.diary-page--status {
-  justify-content: center;
-  color: var(--theme-text-muted);
-}
-
-/* Opening a diary (DiaryApp): the empty-state layout with the diary's icon breathing. It shows only
-   when opening takes a moment, so a quick open does not flash it (owner 2026-11-02). */
+/* Keep a fast local open from flashing placeholders. */
 .diary-opening {
-  --empty-state-bottom: 0px;
-  animation-delay: 0.25s;
-  animation-fill-mode: both;
+  animation: diary-opening-in var(--motion-base, 180ms) ease-out 180ms backwards;
 }
 
-.diary-opening .ui-empty-state__title {
-  color: var(--theme-text);
-}
-
-.diary-opening .ui-empty-state__badge {
-  animation: diary-opening-breathe 1.6s ease-in-out infinite;
-}
-
-@keyframes diary-opening-breathe {
-  50% {
-    transform: scale(1.08);
-    opacity: 0.75;
+@keyframes diary-opening-in {
+  from {
+    opacity: 0;
   }
 }
 
-:root[data-motion="off"] .diary-opening .ui-empty-state__badge {
-  animation: none;
+.diary-records__empty {
+  flex: 1;
 }
 
 /* Button size shared by everything the patient taps ------------------------------------------ */
@@ -940,6 +923,15 @@
   color: var(--theme-text-muted);
 }
 
+.diary-share__placeholder {
+  display: grid;
+  align-content: center;
+  width: min(100%, 22rem);
+  aspect-ratio: 1;
+  background: var(--theme-surface-raised);
+  border-radius: 0.5rem;
+}
+
 .diary-share__code {
   width: min(100%, 22rem);
   aspect-ratio: 1;
@@ -1011,8 +1003,17 @@
   list-style: none;
 }
 
-.diary-list__empty {
-  font-size: 1.0625rem;
+.diary-page--empty-list {
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.diary-page--empty-list.diary-page--list {
+  max-width: 36rem;
+}
+
+.diary-list__welcome {
+  padding-block: 0.5rem;
 }
 
 .diary-list__item {
@@ -1178,7 +1179,7 @@
     scroll-behavior: auto;
   }
 
-  .diary-opening .ui-empty-state__badge {
+  .diary-opening {
     animation: none;
   }
 }

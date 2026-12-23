@@ -29,6 +29,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="icon" href="./favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png" />
@@ -56,6 +57,7 @@
           for (const link of document.querySelectorAll(selector)) link.href = href;
         };
         set('link[rel="manifest"]', './diaries/manifest.webmanifest');
+        set('link[rel="icon"][type="image/svg+xml"]', './diaries/favicon.svg');
         set('link[rel="icon"][sizes="any"]', './diaries/favicon.ico');
         set('link[rel="icon"][sizes="32x32"]', './diaries/favicon-32.png');
         set('link[rel="icon"][sizes="64x64"]', './diaries/favicon-64.png');

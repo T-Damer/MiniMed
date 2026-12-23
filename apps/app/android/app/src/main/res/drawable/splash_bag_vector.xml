@@ -1,0 +1,487 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MiniMed splash vector (288dp canvas, 192dp safe circular zone around 144,144).
+  Frame 0 is the exact green enamel doctor's bag with gold frame, clasp, white medallion,
+  faceted ruby cross, and golden book pages. Animated by @drawable/splash_animated_bag so the
+  bag smoothly unclasps and opens like a hardcover medical reference book.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+
+    <!-- Scale 1.12x around canvas center for bold Android 12+ splash presence inside the 192dp safe zone. -->
+    <group
+        android:name="stage_scale"
+        android:pivotX="144"
+        android:pivotY="144"
+        android:scaleX="1.12"
+        android:scaleY="1.12">
+
+    <!-- Soft warm ground shadow tracks the book's center of mass and widens as the spread opens. -->
+    <group
+        android:name="shadow_group"
+        android:pivotX="144"
+        android:pivotY="189"
+        android:scaleX="1"
+        android:scaleY="1"
+        android:translateX="0">
+        <path
+            android:name="shadow_path"
+            android:fillColor="@color/splashShadow"
+            android:pathData="M96,189 C96,185.2 117.5,183 144,183 C170.5,183 192,185.2 192,189 C192,192.8 170.5,195 144,195 C117.5,195 96,192.8 96,189 Z" />
+    </group>
+
+    <!--
+      book_root starts at translateX=0 (closed bag centered at x=144, spine at x=96) and glides
+      to translateX=+48 as the cover swings open so the opened book spine rests at x=144.
+    -->
+    <group
+        android:name="book_root"
+        android:pivotX="144"
+        android:pivotY="148"
+        android:scaleX="1"
+        android:scaleY="1"
+        android:translateX="0"
+        android:translateY="0">
+
+        <!-- 1. Arched doctor's bag handle (tucks smoothly behind the top spine as the bag opens). -->
+        <group
+            android:name="handle_group"
+            android:pivotX="144"
+            android:pivotY="116"
+            android:scaleX="1"
+            android:scaleY="1"
+            android:translateY="0">
+            <path
+                android:name="handle_gold"
+                android:pathData="M119.5,116 C119.5,93.5 129.5,86 144,86 C158.5,86 168.5,93.5 168.5,116 L160.8,116 C160.8,99.5 154,93.4 144,93.4 C134,93.4 127.2,99.5 127.2,116 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="168"
+                        android:endY="116"
+                        android:startX="120"
+                        android:startY="86"
+                        android:type="linear">
+                        <item android:color="#F6DA86" android:offset="0.0" />
+                        <item android:color="#D9A338" android:offset="0.55" />
+                        <item android:color="#B77E1E" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:name="handle_enamel"
+                android:fillColor="#0F522B"
+                android:pathData="M122.2,115 C122.2,96.2 131.2,89 144,89 C156.8,89 165.8,96.2 165.8,115 L162.8,115 C162.8,98 155,91.8 144,91.8 C133,91.8 125.2,98 125.2,115 Z" />
+            <path
+                android:name="handle_hinges"
+                android:fillColor="#E5B84B"
+                android:pathData="M119.5,111.5 C119.5,109.5 121.2,108 123.4,108 C125.6,108 127.3,109.5 127.3,111.5 L127.3,116 L119.5,116 Z M160.7,111.5 C160.7,109.5 162.4,108 164.6,108 C166.8,108 168.5,109.5 168.5,111.5 L168.5,116 L160.7,116 Z" />
+        </group>
+
+        <!-- 2. Ruby bookmark ribbon sliding out beneath the open book spine. -->
+        <group
+            android:name="bookmark_group"
+            android:pivotX="96"
+            android:pivotY="178"
+            android:translateY="-16">
+            <path
+                android:name="bookmark_body"
+                android:fillAlpha="0"
+                android:fillColor="#C61923"
+                android:pathData="M91.5,178 L100.5,178 L100.5,200.5 L96,196 L91.5,200.5 Z" />
+            <path
+                android:name="bookmark_highlight"
+                android:fillAlpha="0"
+                android:fillColor="#EF4E58"
+                android:pathData="M93.1,178 L95.3,178 L95.3,195.8 L93.1,197.8 Z" />
+        </group>
+
+        <!-- 3. Right half of the open book spread (uncovered as the emerald front cover opens). -->
+        <group
+            android:name="right_book_spread"
+            android:pivotX="96"
+            android:pivotY="148"
+            android:scaleX="1"
+            android:scaleY="1">
+            <path
+                android:name="right_board"
+                android:fillAlpha="0"
+                android:strokeAlpha="0"
+                android:strokeColor="#D59F36"
+                android:strokeWidth="2.4"
+                android:pathData="M96,119.5 L166.5,119.5 C170,119.5 172.5,122 172.5,125.5 L172.5,178.5 C172.5,182 170,184.5 166.5,184.5 L96,184.5 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="172.5"
+                        android:endY="184.5"
+                        android:startX="96"
+                        android:startY="117.5"
+                        android:type="linear">
+                        <item android:color="#146334" android:offset="0.0" />
+                        <item android:color="#0A3F20" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:name="right_page_edge"
+                android:fillAlpha="0"
+                android:fillColor="#E3BA65"
+                android:pathData="M96,174 C118,170 144,171 167.5,174 L167.5,180.5 C144,177.5 118,176.5 96,180.5 Z" />
+            <path
+                android:name="right_page"
+                android:fillAlpha="0"
+                android:pathData="M96,120.5 C116,115.2 144,115.2 167,118.5 L167,175.5 C144,171.8 116,171.8 96,178.5 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="167"
+                        android:endY="148"
+                        android:startX="96"
+                        android:startY="148"
+                        android:type="linear">
+                        <item android:color="#E8DAB9" android:offset="0.0" />
+                        <item android:color="#FDF8EC" android:offset="0.18" />
+                        <item android:color="#FAF1DA" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <!-- Emerald ECG pulse trace drawn on the right page. -->
+            <path
+                android:name="right_ecg"
+                android:strokeAlpha="0"
+                android:strokeColor="#156536"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:strokeWidth="2.6"
+                android:trimPathEnd="0"
+                android:pathData="M108.5,142 L118,142 L122,136 L126,150 L131.5,128.5 L136.5,152.5 L141,139 L145,142 L157.5,142" />
+            <path
+                android:name="right_line_1"
+                android:strokeAlpha="0"
+                android:strokeColor="#8E7B5F"
+                android:strokeLineCap="round"
+                android:strokeWidth="2.2"
+                android:trimPathEnd="0"
+                android:pathData="M111,158.5 L155,158.5" />
+            <path
+                android:name="right_line_2"
+                android:strokeAlpha="0"
+                android:strokeColor="#8E7B5F"
+                android:strokeLineCap="round"
+                android:strokeWidth="2.2"
+                android:trimPathEnd="0"
+                android:pathData="M111,165.5 L143,165.5" />
+        </group>
+
+        <!-- 4. Left half of the open book spread (swings open from spine once cover passes 90 deg). -->
+        <group
+            android:name="left_book_spread"
+            android:pivotX="96"
+            android:pivotY="148"
+            android:scaleX="0"
+            android:scaleY="1.05"
+            android:translateY="-3">
+            <path
+                android:name="left_board"
+                android:fillAlpha="0"
+                android:strokeAlpha="0"
+                android:strokeColor="#D59F36"
+                android:strokeWidth="2.4"
+                android:pathData="M96,119.5 L25.5,119.5 C22,119.5 19.5,122 19.5,125.5 L19.5,178.5 C19.5,182 22,184.5 25.5,184.5 L96,184.5 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="19.5"
+                        android:endY="184.5"
+                        android:startX="96"
+                        android:startY="117.5"
+                        android:type="linear">
+                        <item android:color="#146334" android:offset="0.0" />
+                        <item android:color="#0A3F20" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:name="left_page_edge"
+                android:fillAlpha="0"
+                android:fillColor="#E3BA65"
+                android:pathData="M96,174 C74,170 48,171 24.5,174 L24.5,180.5 C48,177.5 74,176.5 96,180.5 Z" />
+            <path
+                android:name="left_page"
+                android:fillAlpha="0"
+                android:pathData="M96,120.5 C76,115.2 48,115.2 25,118.5 L25,175.5 C48,171.8 76,171.8 96,178.5 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="25"
+                        android:endY="148"
+                        android:startX="96"
+                        android:startY="148"
+                        android:type="linear">
+                        <item android:color="#E8DAB9" android:offset="0.0" />
+                        <item android:color="#FDF8EC" android:offset="0.18" />
+                        <item android:color="#FAF1DA" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <!-- Miniature ruby cross emblem on the left open page. -->
+            <group
+                android:name="left_mini_cross_group"
+                android:pivotX="46.5"
+                android:pivotY="134.5"
+                android:scaleX="0"
+                android:scaleY="0">
+                <path
+                    android:name="left_mini_ring"
+                    android:fillColor="#D9A438"
+                    android:pathData="M46.5,124.5 A10,10 0 1,1 46.49,124.5 Z" />
+                <path
+                    android:name="left_mini_disk"
+                    android:fillColor="#FCF8EE"
+                    android:pathData="M46.5,126 A8.5,8.5 0 1,1 46.49,126 Z" />
+                <path
+                    android:name="left_mini_cross"
+                    android:fillColor="#C61923"
+                    android:pathData="M44.5,129 L48.5,129 L48.5,132.5 L52,132.5 L52,136.5 L48.5,136.5 L48.5,140 L44.5,140 L44.5,136.5 L41,136.5 L41,132.5 L44.5,132.5 Z" />
+                <path
+                    android:name="left_mini_cross_shine"
+                    android:fillColor="#F2545E"
+                    android:pathData="M44.5,129 L48.5,129 L46.5,131.2 L44.5,131.2 Z M41,132.5 L44.5,132.5 L44.5,134.5 L41,134.5 Z" />
+            </group>
+            <path
+                android:name="left_line_1"
+                android:strokeAlpha="0"
+                android:strokeColor="#8E7B5F"
+                android:strokeLineCap="round"
+                android:strokeWidth="2.2"
+                android:trimPathEnd="0"
+                android:pathData="M62,132 L82.5,132" />
+            <path
+                android:name="left_line_2"
+                android:strokeAlpha="0"
+                android:strokeColor="#8E7B5F"
+                android:strokeLineCap="round"
+                android:strokeWidth="2.2"
+                android:trimPathEnd="0"
+                android:pathData="M62,139.5 L79,139.5" />
+            <path
+                android:name="left_line_3"
+                android:strokeAlpha="0"
+                android:strokeColor="#8E7B5F"
+                android:strokeLineCap="round"
+                android:strokeWidth="2.2"
+                android:trimPathEnd="0"
+                android:pathData="M37,156 L82.5,156" />
+            <path
+                android:name="left_line_4"
+                android:strokeAlpha="0"
+                android:strokeColor="#8E7B5F"
+                android:strokeLineCap="round"
+                android:strokeWidth="2.2"
+                android:trimPathEnd="0"
+                android:pathData="M37,164 L72.5,164" />
+        </group>
+
+        <!-- 5. Center spine binding crease. -->
+        <group android:name="spine_group">
+            <path
+                android:name="spine_bar"
+                android:fillAlpha="0"
+                android:fillColor="#C6912E"
+                android:pathData="M93.6,120 L98.4,120 L98.4,184 C97,185.8 95,185.8 93.6,184 Z" />
+            <path
+                android:name="spine_crease"
+                android:strokeAlpha="0"
+                android:strokeColor="#B49860"
+                android:strokeLineCap="round"
+                android:strokeWidth="1.3"
+                android:pathData="M96,120.5 L96,178.5" />
+        </group>
+
+        <!-- 6. Closed bag's golden stacked book pages at the bottom. -->
+        <group
+            android:name="closed_pages_group"
+            android:pivotX="96"
+            android:pivotY="175"
+            android:scaleX="1"
+            android:scaleY="1">
+            <path
+                android:name="closed_pages_rim"
+                android:pathData="M103,162 L187.5,162 C190.8,162 192.6,164 191.3,167.2 C189.4,171.8 189.4,178.2 191.3,182.8 C192.6,186 190.8,188 187.5,188 L106,188 C99,188 96,183.2 96,175 C96,166.8 99,162 103,162 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="192"
+                        android:endY="188"
+                        android:startX="96"
+                        android:startY="162"
+                        android:type="linear">
+                        <item android:color="#F1CD70" android:offset="0.0" />
+                        <item android:color="#CC942A" android:offset="0.55" />
+                        <item android:color="#A77119" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:name="closed_pages_block"
+                android:pathData="M105.5,165.2 L186.8,165.2 C188.6,165.2 189.2,166.5 188.3,168.5 C186.6,172.5 186.6,177.5 188.3,181.5 C189.2,183.5 188.6,184.8 186.8,184.8 L106,184.8 C101.2,184.8 99.2,181.2 99.2,175 C99.2,168.8 101.2,165.2 105.5,165.2 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="144"
+                        android:endY="185"
+                        android:startX="144"
+                        android:startY="165"
+                        android:type="linear">
+                        <item android:color="#FAF0D2" android:offset="0.0" />
+                        <item android:color="#E8C574" android:offset="0.55" />
+                        <item android:color="#D6A94A" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:name="closed_pages_lines"
+                android:strokeAlpha="0.72"
+                android:strokeColor="#BA8525"
+                android:strokeLineCap="round"
+                android:strokeWidth="1.2"
+                android:pathData="M103,169 L185.5,169 M102,173 L185,173 M102,177 L185,177 M103,181 L185.5,181" />
+        </group>
+
+        <!-- 7. Emerald enamel front bag cover (pivots on the left spine x=96 and swings open!). -->
+        <group
+            android:name="front_cover_hinge"
+            android:pivotX="96"
+            android:pivotY="148"
+            android:scaleX="1"
+            android:scaleY="1"
+            android:translateY="0">
+            <path
+                android:name="front_gold_frame"
+                android:pathData="M112,115 L176,115 C182.5,115 186.8,118.8 188.2,125.5 L192,158 C192.5,163.5 189,166.5 184,166.5 L103,166.5 C98,166.5 96,163 96,158 L99.8,125.5 C101.2,118.8 105.5,115 112,115 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="192"
+                        android:endY="166.5"
+                        android:startX="96"
+                        android:startY="115"
+                        android:type="linear">
+                        <item android:color="#F6DA84" android:offset="0.0" />
+                        <item android:color="#D69E32" android:offset="0.52" />
+                        <item android:color="#AF7619" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:name="front_enamel"
+                android:pathData="M113,118.2 L175,118.2 C180.2,118.2 183.8,121.2 185,126.8 L188.5,157.5 C188.9,161.2 186.4,163.2 183,163.2 L104,163.2 C100.5,163.2 99.2,161 99.5,157.5 L103,126.8 C104.2,121.2 107.8,118.2 113,118.2 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="160"
+                        android:endY="163"
+                        android:startX="110"
+                        android:startY="118"
+                        android:type="linear">
+                        <item android:color="#19703C" android:offset="0.0" />
+                        <item android:color="#0D4F28" android:offset="0.55" />
+                        <item android:color="#07351A" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <!-- Glazed enamel specular gloss on upper-left shoulder. -->
+            <path
+                android:name="front_gloss"
+                android:fillAlpha="0.34"
+                android:fillColor="#48AD70"
+                android:pathData="M113,120.8 L138,120.8 C124,122 114.8,126.5 109.5,137 L104.2,152.5 C103.5,141 105.2,129 107.2,124.8 C108.4,122.2 110.2,120.8 113,120.8 Z" />
+            <!-- White enamel medallion with gold trim. -->
+            <path
+                android:name="medallion_gold"
+                android:fillColor="#DFAB3F"
+                android:pathData="M144,123.5 A17.5,17.5 0 1,1 143.99,123.5 Z" />
+            <path
+                android:name="medallion_white"
+                android:fillColor="#FCF8EE"
+                android:pathData="M144,125.5 A15.5,15.5 0 1,1 143.99,125.5 Z" />
+            <!-- Faceted ruby cross inside the white enamel medallion. -->
+            <path
+                android:name="ruby_cross_base"
+                android:fillColor="#C61923"
+                android:pathData="M140.4,130.5 L147.6,130.5 L147.6,137.4 L154.5,137.4 L154.5,144.6 L147.6,144.6 L147.6,151.5 L140.4,151.5 L140.4,144.6 L133.5,144.6 L133.5,137.4 L140.4,137.4 Z" />
+            <path
+                android:name="ruby_cross_light"
+                android:fillColor="#F2525C"
+                android:pathData="M140.4,130.5 L147.6,130.5 L145.8,133 L142.2,133 L142.2,139.2 L136,139.2 L133.5,137.4 L140.4,137.4 Z" />
+            <path
+                android:name="ruby_cross_shadow"
+                android:fillColor="#8B0B13"
+                android:pathData="M154.5,137.4 L154.5,144.6 L147.6,144.6 L147.6,151.5 L140.4,151.5 L142.2,149 L145.8,149 L145.8,142.8 L152,142.8 L152,139.2 Z" />
+            <path
+                android:name="ruby_cross_glint"
+                android:fillAlpha="0.65"
+                android:fillColor="#FFFFFF"
+                android:pathData="M142.4,138.6 L144.5,138.6 L142.4,140.7 Z" />
+        </group>
+
+        <!-- 8. Gleaming top brass clasp (clicks upward and releases first). -->
+        <group
+            android:name="clasp_group"
+            android:pivotX="144"
+            android:pivotY="114.5"
+            android:scaleX="1"
+            android:scaleY="1"
+            android:translateY="0">
+            <path
+                android:name="clasp_body"
+                android:pathData="M137,111.5 C137,110.2 138.1,109.4 139.4,109.4 L148.6,109.4 C149.9,109.4 151,110.2 151,111.5 L151,117.5 C151,118.4 150.2,119.2 149.3,119.2 L138.7,119.2 C137.8,119.2 137,118.4 137,117.5 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="151"
+                        android:endY="119.2"
+                        android:startX="137"
+                        android:startY="109.4"
+                        android:type="linear">
+                        <item android:color="#FCE396" android:offset="0.0" />
+                        <item android:color="#D9A135" android:offset="0.6" />
+                        <item android:color="#AC7317" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:name="clasp_shine"
+                android:fillAlpha="0.55"
+                android:fillColor="#FFF5CC"
+                android:pathData="M139.2,110.8 L148.8,110.8 L148.8,112.4 L139.2,112.4 Z" />
+        </group>
+
+        <!-- 9. Secondary turning page leaf sweeping from right to left across the open spread. -->
+        <group
+            android:name="turning_page"
+            android:pivotX="96"
+            android:pivotY="148"
+            android:scaleX="0.96"
+            android:scaleY="1"
+            android:translateY="0">
+            <path
+                android:name="turning_page_fill"
+                android:fillAlpha="0"
+                android:strokeAlpha="0"
+                android:strokeColor="#C9A04C"
+                android:strokeWidth="1.4"
+                android:pathData="M96,120.5 C116,115 143,114.5 165.5,118 L165.5,175 C143,171.2 116,171.6 96,178.5 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:endX="165.5"
+                        android:endY="148"
+                        android:startX="96"
+                        android:startY="148"
+                        android:type="linear">
+                        <item android:color="#E5D5AE" android:offset="0.0" />
+                        <item android:color="#FFFDF5" android:offset="0.28" />
+                        <item android:color="#F4E7C8" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+        </group>
+
+    </group>
+    </group>
+</vector>

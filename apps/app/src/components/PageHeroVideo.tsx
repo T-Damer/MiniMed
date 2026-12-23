@@ -18,6 +18,8 @@ const SHADER_LAUNCH_DELAY_MS = 110;
 const HOME_SHADER_BURST_MS = 3_000;
 /** Keep the canvas mounted slightly past the 850 ms opacity cross-fade so GL never snaps mid-fade. */
 const SHADER_FADE_OUT_MS = 960;
+/** Play the poster fade-in once per session so returning to a hero-image page never flickers. */
+let posterIntroPlayed = false;
 
 function InkShaderCanvas(props: {
   readonly active: boolean;
@@ -91,6 +93,13 @@ export function PageHeroVideo(): JSX.Element {
   const [homeBurstActive, setHomeBurstActive] = createSignal(false);
   const [shaderMounted, setShaderMounted] = createSignal(false);
   const [frames, setFrames] = createSignal(0);
+  const [posterIntro, setPosterIntro] = createSignal(!posterIntroPlayed);
+
+  createEffect(() => {
+    if (shown() && posterIntro()) {
+      posterIntroPlayed = true;
+    }
+  });
 
   let homeBurstConsumed = false;
   let homeBurstTimer: number | undefined;
@@ -259,10 +268,12 @@ export function PageHeroVideo(): JSX.Element {
         >
           <img
             class="page-hero-video page-hero-video__poster"
+            classList={{ 'page-hero-video__poster--intro': posterIntro() }}
             src={inkPoster}
             alt=""
             aria-hidden="true"
             decoding="async"
+            onAnimationEnd={() => setPosterIntro(false)}
           />
           <Show when={shaderMounted()}>
             <InkShaderCanvas active={shouldAnimate()} onFrame={setFrames} />

@@ -13,6 +13,9 @@ import '@/components/EmptyState.css';
 export function EmptyState(props: {
   readonly glyph: AppGlyphName;
   readonly title: string;
+  /** Embedded in a sheet, card or an already sized panel. */
+  readonly compact?: boolean;
+  readonly headingLevel?: 1 | 2;
   readonly text?: string;
   /** Buttons, the main one first. */
   readonly actions?: JSX.Element;
@@ -28,24 +31,38 @@ export function EmptyState(props: {
   };
 
   onMount(() => {
+    if (props.compact) return;
     measure();
-    const observer = new ResizeObserver(measure);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
     observer.observe(document.documentElement);
     if (element?.parentElement) observer.observe(element.parentElement);
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    });
   });
 
   return (
     <div
       ref={element}
       class={`ui-empty-state${props.class ? ` ${props.class}` : ''}`}
+      classList={{ 'ui-empty-state--compact': props.compact }}
       data-testid={props['data-testid']}
     >
       <div class="ui-empty-state__body">
         <span class="ui-empty-state__badge" aria-hidden="true">
           <AppGlyph name={props.glyph} class="ui-empty-state__glyph" />
         </span>
-        <h2 class="ui-empty-state__title">{props.title}</h2>
+        <Show
+          when={props.headingLevel === 1}
+          fallback={<h2 class="ui-empty-state__title">{props.title}</h2>}
+        >
+          <h1 class="ui-empty-state__title">{props.title}</h1>
+        </Show>
         <Show when={props.text}>
           <p class="ui-empty-state__text">{props.text}</p>
         </Show>

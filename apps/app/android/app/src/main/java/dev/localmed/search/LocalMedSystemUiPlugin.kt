@@ -41,10 +41,16 @@ class LocalMedSystemUiPlugin : Plugin() {
             }
         }
 
-        /** The page's first screen is ready under its boot surface: the native splash may leave. */
+        /** The page's first screen is painted: the native splash may play its exit onto it. */
         @JavascriptInterface
         fun ready() {
             (activity as? MainActivity)?.markWebBootReady()
+        }
+
+        /** First-run onboarding hands off from `#boot-surface`: fade the native splash quickly. */
+        @JavascriptInterface
+        fun readyForHandOff() {
+            (activity as? MainActivity)?.markWebBootReadyForHandOff()
         }
 
         /** CSS px from the WebView's centre to the screen's, where the native splash icon sits. */

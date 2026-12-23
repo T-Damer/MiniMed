@@ -25,14 +25,14 @@ const COUNTERS: readonly CounterSpec[] = [
   },
   {
     id: 'silent',
-    label: 'Давно нет',
+    label: 'Нет записей',
     spoken: (count) =>
       `Не отмечались больше двух дней: ${count} ${pluralize(count, 'пациент', 'пациента', 'пациентов')}`,
   },
 ];
 
 /**
- * The day's numbers in the header's room: urgent marks, who wrote today, who has been silent for
+ * The day's numbers under the search field: urgent marks, who wrote today, who has been silent for
  * two days. Each is a toggle that filters the list below; the numbers roll when they change.
  */
 export function HeaderCounters(props: {
@@ -50,9 +50,7 @@ export function HeaderCounters(props: {
               type="button"
               class="diary-counters__chip"
               classList={{
-                'diary-counters__chip--urgent': spec.id === 'urgent' && count() > 0,
                 'diary-counters__chip--active': props.active === spec.id,
-                'diary-counters__chip--empty': count() === 0 && props.active !== spec.id,
               }}
               aria-pressed={props.active === spec.id}
               aria-label={spec.spoken(count())}
@@ -60,7 +58,10 @@ export function HeaderCounters(props: {
               onClick={() => props.onToggle(spec.id)}
             >
               <span class="diary-counters__label">{spec.label}</span>
-              <RollingNumber value={count()} class="diary-counters__count" />
+              <RollingNumber
+                value={count()}
+                class={`diary-counters__count diary-counters__count--${spec.id === 'urgent' && count() > 0 ? 'ruby' : 'plain'}`}
+              />
             </button>
           );
         }}

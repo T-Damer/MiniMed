@@ -82,8 +82,8 @@ export function PushHelpDialog(props: {
             {error()}
           </p>
         </Show>
-        <Button type="button" variant="primary" disabled={busy()} onClick={retry}>
-          {busy() ? 'Проверяем…' : 'Проверить снова'}
+        <Button type="button" variant="primary" pending={busy()} onClick={retry}>
+          Проверить снова
         </Button>
       </div>
     </OverlayDialog>

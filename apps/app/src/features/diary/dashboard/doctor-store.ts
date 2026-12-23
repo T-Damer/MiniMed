@@ -20,6 +20,7 @@ import {
 import { DoctorDiaries } from '@/features/diary/connected/doctor-workspace';
 import { SERVICE_PRIVACY_VERSION } from '@/features/diary/consent/service-privacy';
 import {
+  type DemoSeedStep,
   hasDemoSet,
   pruneDemoGuests,
   seedDemoPatients,
@@ -38,7 +39,8 @@ const [workspace, setWorkspace] = createSignal<DoctorDiaries | undefined>();
 const [version, setVersion] = createSignal(0);
 const [restored, setRestored] = createSignal(false);
 const [loadError, setLoadError] = createSignal('');
-const [demoStatus, setDemoStatus] = createSignal('');
+const [demoStatus, setDemoStatus] = createSignal<'initial' | 'background'>();
+const [demoStep, setDemoStep] = createSignal<DemoSeedStep | undefined>();
 const [pushState, setPushState] = createSignal<PushUiState>('off');
 const [admin, setAdmin] = createSignal(false);
 const [privacy, setPrivacy] = createSignal<DiaryPrivacyRecord | undefined>();
@@ -53,8 +55,10 @@ export const doctorVersion = version;
 export const doctorRestored = restored;
 /** Why the first read, or the demo set, failed. */
 export const doctorLoadError = loadError;
-/** Progress of the demo patients being made; empty when nothing is. */
+/** Keep existing rows usable when adding examples to a populated list. */
 export const demoProgress = demoStatus;
+/** Currently generating demo card, rendered inline as a card spinner or skeleton row. */
+export const demoSeeding = demoStep;
 /** Whether the service says this doctor is its owner («Обзор сервиса»); false until it answers. */
 export const doctorIsAdmin = admin;
 /**
@@ -107,18 +111,25 @@ let restoring: Promise<void> | undefined;
 /** Makes the demo patients of the doctor's account, with their progress on `demoProgress`. */
 export function addDemoPatients(diaries: DoctorDiaries): void {
   setLoadError('');
-  setDemoStatus('Готовим демо-пациентов…');
+  setDemoStatus(diaries.patients().length ? 'background' : 'initial');
+  setDemoStep(undefined);
   seedDemoPatients(diaries, {
-    onProgress: (text) => {
-      setDemoStatus(text);
+    onStep: (step) => {
+      if (workspace() === diaries) setDemoStep(step);
     },
   })
     .then(() => playFeedback(...FEEDBACK_MOMENTS.saved))
     .catch((cause: unknown) => {
+      if (workspace() !== diaries) return;
       playFeedback(...FEEDBACK_MOMENTS.failed);
       setLoadError(cause instanceof Error ? cause.message : 'Не удалось добавить демо-пациентов.');
     })
-    .finally(() => setDemoStatus(''));
+    .finally(() => {
+      if (workspace() === diaries) {
+        setDemoStatus(undefined);
+        setDemoStep(undefined);
+      }
+    });
 }
 
 /** Tears the workspace down: its live connection closes and the dashboard shows the sign-in. */
@@ -131,7 +142,8 @@ export function stopDoctor(): void {
   setSession(undefined);
   setVersion(0);
   setLoadError('');
-  setDemoStatus('');
+  setDemoStatus(undefined);
+  setDemoStep(undefined);
   setPushState('off');
   setAdmin(false);
   setPrivacy(undefined);
@@ -153,7 +165,7 @@ function afterFirstRead(next: DoctorSession, diaries: DoctorDiaries): void {
  */
 async function keepDemoSet(diaries: DoctorDiaries): Promise<void> {
   const stale = staleDemoPatients(diaries);
-  if (stale.length) setDemoStatus('Обновляем демо-пациентов…');
+  if (stale.length) setDemoStatus('background');
   for (const id of stale) {
     // Another visitor may be renewing the set at the same moment: a patient already gone is fine.
     await diaries.removePatient(id).catch((cause: unknown) => {
@@ -165,8 +177,9 @@ async function keepDemoSet(diaries: DoctorDiaries): Promise<void> {
       console.warn('Демо: список пациентов не обновлён', cause);
     });
   }
+  if (workspace() !== diaries) return;
   const seeded = hasDemoSet(diaries.patients().map((patient) => patient.replica.profile?.label));
-  if (seeded) setDemoStatus('');
+  if (seeded) setDemoStatus(undefined);
   else addDemoPatients(diaries);
   await pruneDemoGuests(diaries).catch((cause: unknown) => {
     console.warn('Демо: старые гостевые дневники не убраны', cause);
@@ -212,14 +225,27 @@ export function startDoctor(next: DoctorSession): DoctorDiaries {
       console.warn('Дневники: подписка на уведомления не обновлена', cause);
     });
   }
+  readDoctorDiaries(diaries);
+  return diaries;
+}
+
+export function retryDoctorLoad(): void {
+  const diaries = workspace();
+  if (diaries && !diaries.isLoaded() && loadError()) readDoctorDiaries(diaries);
+}
+
+function readDoctorDiaries(diaries: DoctorDiaries): void {
+  setLoadError('');
+  if (isDemoSession(diaries.session) && !diaries.isLoaded()) setDemoStatus('initial');
   diaries
     .refresh()
     .then(() => {
       // Signed out, or signed in as someone else, while the list was loading.
-      if (workspace() === diaries) afterFirstRead(next, diaries);
+      if (workspace() === diaries) afterFirstRead(diaries.session, diaries);
     })
     .catch((cause: unknown) => {
       if (workspace() !== diaries) return;
+      setDemoStatus(undefined);
       // The kept session expired on the server: back to the sign-in, not a list that never loads.
       if (cause instanceof DiaryApiError && cause.status === 401) {
         console.warn('Дневники: сохранённый вход больше не действует');
@@ -229,7 +255,6 @@ export function startDoctor(next: DoctorSession): DoctorDiaries {
       }
       setLoadError(cause instanceof Error ? cause.message : 'Не удалось загрузить дневники.');
     });
-  return diaries;
 }
 
 /** The signed-in doctor accepts the current wording of the service's privacy policy. */

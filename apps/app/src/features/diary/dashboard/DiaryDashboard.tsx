@@ -48,6 +48,7 @@ import {
   acceptServicePrivacy,
   addDemoPatients,
   demoProgress,
+  demoSeeding,
   doctorIsAdmin,
   doctorLoadError,
   doctorPrivacy,
@@ -58,10 +59,10 @@ import {
   doctorWorkspace,
   leaveDoctor,
   restoreDoctor,
+  retryDoctorLoad,
   setDoctorPushState,
   startDoctor,
 } from '@/features/diary/dashboard/doctor-store';
-import { sessionGreetingLine } from '@/features/diary/dashboard/greetings';
 import { HeaderCounters } from '@/features/diary/dashboard/HeaderCounters';
 import { NEW_PATIENT_ROUTE, NewPatientScreen } from '@/features/diary/dashboard/NewPatientScreen';
 import { NewPatientShelf } from '@/features/diary/dashboard/NewPatientShelf';
@@ -122,8 +123,8 @@ function readOrder(): PatientOrder {
   }
 }
 
-function percent(share: number | undefined): string {
-  return share === undefined ? '—' : `${Math.round(share * 100)} %`;
+function weeklySummary(share: number | undefined): string {
+  return share === undefined ? '' : ` · ${Math.round(share * 100)}\u00a0% за неделю`;
 }
 
 function PatientRow(props: {
@@ -136,6 +137,8 @@ function PatientRow(props: {
   readonly workspace: DoctorDiaries;
   /** A colleague changed the plan since the doctor last opened this patient. */
   readonly colleagueChanged: boolean;
+  /** Active demo seeding stage shown inside this card instead of «телефон не подключён». */
+  readonly seedingStage?: string | undefined;
 }): JSX.Element {
   const results = () => replicaResults(props.patient.replica);
   const week = () => {
@@ -179,15 +182,27 @@ function PatientRow(props: {
               </Show>
             </span>
             <span class="diary-dash-row__meta">
-              {status() === 'pending'
-                ? 'Нажмите, чтобы принять'
-                : status() === 'withdrawn'
-                  ? 'Согласие отозвано'
-                  : `${relative(lastPatientEntry(props.patient) || null)} · за 7 дней ${percent(week()?.share)}${
-                      props.patient.summary.devices === 0 ? ' · телефон не подключён' : ''
-                    }${passiveTag() ? ` · ${passiveTag()}` : ''}${
-                      shiftCount() > 0 ? ' · сдвиг режима' : ''
-                    }`}
+              <Show
+                when={props.seedingStage}
+                fallback={
+                  status() === 'pending'
+                    ? 'Нажмите, чтобы принять'
+                    : status() === 'withdrawn'
+                      ? 'Согласие отозвано'
+                      : `${relative(lastPatientEntry(props.patient) || null)}${weeklySummary(week()?.share)}${
+                          props.patient.summary.devices === 0 ? ' · телефон не подключён' : ''
+                        }${passiveTag() ? ` · ${passiveTag()}` : ''}${
+                          shiftCount() > 0 ? ' · сдвиг режима' : ''
+                        }`
+                }
+              >
+                {(stage) => (
+                  <span class="diary-dash-row__seeding" role="status">
+                    <span class="diary-dash-row__spinner" aria-hidden="true" />
+                    {stage()}
+                  </span>
+                )}
+              </Show>
             </span>
           </span>
           <CuratorStack workspace={props.workspace} patientId={props.patient.summary.id} />
@@ -248,6 +263,7 @@ export function DiaryDashboard(props: {
   const isAdmin = doctorIsAdmin;
   const demo = demoProgress;
   const [error, setError] = createSignal('');
+  const [monitoringMode, setMonitoringMode] = createSignal<'timeline' | 'calendar'>('timeline');
   const [order, setOrder] = createSignal<PatientOrder>(readOrder());
   const [showArchive, setShowArchive] = createSignal(false);
   const [leaving, setLeaving] = createSignal(false);
@@ -310,6 +326,10 @@ export function DiaryDashboard(props: {
     version();
     return workspace()?.patients() ?? [];
   });
+  const listReady = (): boolean => {
+    version();
+    return Boolean(workspace()?.isLoaded()) && (demo() !== 'initial' || Boolean(offlineSince()));
+  };
   const current = createMemo(() => {
     version();
     return props.patientId ? workspace()?.patient(props.patientId) : undefined;
@@ -341,6 +361,7 @@ export function DiaryDashboard(props: {
     return [
       {
         id: 'quick-plan',
+        menuOnly: !props.section,
         label: 'Назначить без наблюдения',
         icon: 'pill',
         priority: 1,
@@ -349,6 +370,8 @@ export function DiaryDashboard(props: {
       {
         id: 'new',
         label: 'Новый пациент',
+        testId: 'diary-create-patient',
+        buttonClass: 'diary-list__add',
         menuOnly: props.section === 'chat',
         icon: 'plus',
         priority: 1,
@@ -616,6 +639,14 @@ export function DiaryDashboard(props: {
                 colleagueChanged={
                   changedByColleague(patient(), doctorId(), seen().get(id)) !== undefined
                 }
+                seedingStage={(() => {
+                  const step = demoSeeding();
+                  if (!step) return undefined;
+                  if (step.patientId === id || patient().replica.profile?.label === step.label) {
+                    return step.stage;
+                  }
+                  return undefined;
+                })()}
                 onOpen={() => openPatient(id)}
                 onAccept={() => {
                   void diaries()
@@ -682,10 +713,13 @@ export function DiaryDashboard(props: {
       <Show when={session() && !props.patientId}>
         <div
           class="diary-dash__garden"
-          classList={{ 'diary-dash__garden--assistant': props.section === 'chat' }}
+          classList={{
+            'diary-dash__garden--assistant': props.section === 'chat',
+            'diary-dash__garden--paper': !props.section,
+          }}
           aria-hidden="true"
         >
-          <Show when={props.section !== 'chat'}>
+          <Show when={props.section === 'tools'}>
             <SignInGarden />
           </Show>
         </div>
@@ -810,6 +844,8 @@ export function DiaryDashboard(props: {
                         patient={patient()}
                         version={version()}
                         monitoring={props.view === 'monitoring'}
+                        monitoringMode={monitoringMode()}
+                        onMonitoringMode={setMonitoringMode}
                         onBack={() =>
                           props.view === 'monitoring' ? toPatient(patient().summary.id) : toList()
                         }
@@ -858,6 +894,11 @@ export function DiaryDashboard(props: {
                             version={version()}
                             focus={props.chart}
                             onBack={() => toPatient(patient().summary.id)}
+                            onMonitoringTab={(tab) => {
+                              if (tab === 'trends') return;
+                              setMonitoringMode(tab);
+                              openPatient(patient().summary.id, 'monitoring');
+                            }}
                             onFill={(day) => openPatient(patient().summary.id, `day/${day}`)}
                           />
                         )}
@@ -919,7 +960,7 @@ export function DiaryDashboard(props: {
               <Heading depth={1} class="diary-dash__title">
                 <img
                   class="diary-dash__logo"
-                  src={`${import.meta.env.BASE_URL}diaries/icon-192.png`}
+                  src={`${import.meta.env.BASE_URL}diaries/logo.svg`}
                   alt=""
                   width="40"
                   height="40"
@@ -930,12 +971,6 @@ export function DiaryDashboard(props: {
                     ? 'Сигнум'
                     : 'Пациенты'}
               </Heading>
-            }
-            description={session() && !props.section ? sessionGreetingLine() : undefined}
-            room={
-              !props.section && session() && ordered().active.length > 0 ? (
-                <HeaderCounters counters={counters()} active={filter()} onToggle={toggleFilter} />
-              ) : undefined
             }
             headerActions={actions()}
             help={
@@ -991,11 +1026,6 @@ export function DiaryDashboard(props: {
         >
           {(_signedIn) => (
             <>
-              <Show when={demo()}>
-                <p class="diary-dash__quiet" role="status">
-                  {demo()}
-                </p>
-              </Show>
               <Show when={offlineSince()}>
                 {(since) => (
                   <p class="diary-dash__quiet" role="status" data-testid="diary-offline">
@@ -1032,12 +1062,17 @@ export function DiaryDashboard(props: {
               <Show when={props.section !== 'tools'}>
                 {/* Alerts show as «!» on their rows and in full on the patient's page (owner 2026-10-30). */}
                 <Show
-                  when={workspace()?.isLoaded() || version() > 0}
+                  when={listReady()}
                   fallback={
-                    <PatientRowsSkeleton
-                      label="Загружаем дневники"
-                      testId="patient-list-skeleton"
-                    />
+                    <Show
+                      when={!doctorLoadError()}
+                      fallback={<Button onClick={retryDoctorLoad}>Повторить загрузку</Button>}
+                    >
+                      <PatientRowsSkeleton
+                        label="Загружаем дневники"
+                        testId="patient-list-skeleton"
+                      />
+                    </Show>
                   }
                 >
                   <Show
@@ -1051,10 +1086,8 @@ export function DiaryDashboard(props: {
                       />
                     }
                   >
-                    {/* «Создать пациента» stays above the list, however long (owner 2026-11-05). */}
                     <NewPatientShelf
                       drafts={newPatientDrafts()}
-                      onCreate={() => openPatient(NEW_PATIENT_ROUTE)}
                       onOpen={openDraft}
                       onDiscard={(id) => {
                         const current = session();
@@ -1066,20 +1099,28 @@ export function DiaryDashboard(props: {
                       fallback={
                         <EmptyState
                           glyph="users"
-                          title="Первый пациент — пара минут"
+                          title="Пока нет пациентов"
                           text="Соберите экран дневника и покажите пациенту QR-код."
                           data-testid="diary-empty"
                           actions={
-                            <Show when={workspace()}>
-                              {(diaries) => (
-                                <Button
-                                  disabled={Boolean(demo())}
-                                  onClick={() => addDemo(diaries())}
-                                >
-                                  Посмотреть на демо
-                                </Button>
-                              )}
-                            </Show>
+                            <>
+                              <Button
+                                variant="primary"
+                                onClick={() => openPatient(NEW_PATIENT_ROUTE)}
+                              >
+                                Добавить пациента
+                              </Button>
+                              <Show when={workspace()}>
+                                {(diaries) => (
+                                  <Button
+                                    disabled={Boolean(demo())}
+                                    onClick={() => addDemo(diaries())}
+                                  >
+                                    Посмотреть на демо
+                                  </Button>
+                                )}
+                              </Show>
+                            </>
                           }
                         />
                       }
@@ -1091,13 +1132,49 @@ export function DiaryDashboard(props: {
                         order={order()}
                         onOrder={chooseOrder}
                       />
+                      <Show when={ordered().active.length > 0}>
+                        <HeaderCounters
+                          counters={counters()}
+                          active={filter()}
+                          onToggle={toggleFilter}
+                        />
+                      </Show>
                       <ul
                         class="diary-dash-list"
+                        classList={{
+                          'diary-dash-list--empty': !activeIds().length && demo() !== 'background',
+                        }}
                         ref={(element) => {
                           listElement = element;
                         }}
                       >
                         <For each={activeIds()}>{(id) => row(id)}</For>
+                        <Show
+                          when={(() => {
+                            if (demo() !== 'background') return false;
+                            const step = demoSeeding();
+                            if (!step) return true;
+                            if (step.patientId && activeIds().includes(step.patientId))
+                              return false;
+                            return !ordered().active.some(
+                              (candidate) => candidate.replica.profile?.label === step.label,
+                            );
+                          })()}
+                        >
+                          <li
+                            class="diary-dash-row diary-dash-row--skeleton"
+                            role="status"
+                            aria-busy="true"
+                            aria-label={demoSeeding()?.stage ?? 'Готовим демо-пациента'}
+                            data-testid="demo-patient-skeleton"
+                          >
+                            <span class="patient-rows-skeleton__avatar" aria-hidden="true" />
+                            <span class="patient-rows-skeleton__lines" aria-hidden="true">
+                              <span class="page-skeleton__bar" style={{ width: '58%' }} />
+                              <span class="page-skeleton__bar patient-rows-skeleton__meta" />
+                            </span>
+                          </li>
+                        </Show>
                       </ul>
                       <Show
                         when={
@@ -1108,17 +1185,15 @@ export function DiaryDashboard(props: {
                       >
                         <div role="status">
                           <EmptyState
-                            class="diary-dash__nothing"
                             glyph="search"
-                            title="Никого не нашли"
-                            text={
+                            title={
                               appliedQuery().trim()
-                                ? 'Проверьте, как записано имя: ищем по каждому слову.'
-                                : 'Под этот фильтр сейчас никто не подходит.'
+                                ? 'Никого не нашли'
+                                : 'По этому фильтру пациентов нет'
                             }
                             actions={
                               <Button
-                                variant="secondary"
+                                variant="primary"
                                 icon={<AppGlyph name="users" class="diary-dash__glyph" />}
                                 onClick={clearFilters}
                               >

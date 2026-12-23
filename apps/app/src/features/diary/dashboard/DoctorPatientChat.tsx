@@ -9,6 +9,7 @@ import {
   Show,
 } from 'solid-js';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import { CompanionMessageRow } from '@/diary/CompanionMessageUi';
 import { DiaryChatComposer } from '@/diary/DiaryChatComposer';
 import { DoctorMediaMessage } from '@/diary/DiaryMediaTransfer';
@@ -118,13 +119,13 @@ export function DoctorPatientChat(props: {
           author={event.author}
           actions={
             entry ? (
-              <Button
-                variant="quiet"
+              <button
+                type="button"
                 class="diary-thread__day-action"
                 onClick={() => props.openDay(dayKey(event.at))}
               >
                 Открыть день
-              </Button>
+              </button>
             ) : undefined
           }
         />
@@ -171,6 +172,7 @@ export function DoctorPatientChat(props: {
     <section class="diary-thread" aria-label="Чат с пациентом">
       <div
         class="diary-thread__log"
+        classList={{ 'diary-thread__log--empty': !events().length && !props.mediaRequest }}
         role="log"
         aria-label="Сообщения и отметки"
         ref={log}
@@ -200,7 +202,12 @@ export function DoctorPatientChat(props: {
         </Show>
         <For each={afterMedia()}>{render}</For>
         <Show when={!events().length && !props.mediaRequest}>
-          <p class="diary-thread__empty">Здесь появятся сообщения, отметки и отчёты пациента.</p>
+          <EmptyState
+            compact
+            glyph="chat"
+            title="Сообщений пока нет"
+            text="Здесь появятся сообщения, отметки и отчёты пациента."
+          />
         </Show>
       </div>
       <Show when={active()}>

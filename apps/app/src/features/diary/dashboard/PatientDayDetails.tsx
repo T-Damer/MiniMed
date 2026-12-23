@@ -1,7 +1,7 @@
 import { createMemo, createResource, For, type JSX, Show } from 'solid-js';
-
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import { pluralize } from '@/diary/diary-format';
 import { spokenWords } from '@/diary/spoken';
 import { carerLabel } from '@/features/diary/connected/carer';
@@ -291,7 +291,7 @@ export function PatientDayDetails(props: {
 
       <Show
         when={records().length}
-        fallback={<p class="diary-dash__quiet">В этот день записей нет.</p>}
+        fallback={<EmptyState compact glyph="calendar" title="В этот день записей нет" />}
       >
         <ul class="diary-timeline">
           <For each={records()}>

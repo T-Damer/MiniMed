@@ -54,10 +54,11 @@ export function DiarySheet(props: {
     };
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
-      const panels = document.querySelectorAll('.diary-sheet__panel');
-      if (panels[panels.length - 1] !== body?.parentElement) return;
-      // A dialog or a «?» sheet open over this sheet takes its own Escape (one layer at a time).
-      if (document.querySelector('.overlay-dialog:not(.overlay-dialog--closing)')) return;
+      const sheet = body?.closest('.diary-sheet');
+      const layers = document.querySelectorAll(
+        '.overlay-backdrop:not(.overlay-backdrop--closing), .diary-sheet',
+      );
+      if (layers[layers.length - 1] !== sheet) return;
       close();
     };
     window.addEventListener('popstate', onPop);

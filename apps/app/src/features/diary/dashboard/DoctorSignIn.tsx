@@ -94,7 +94,8 @@ export function DoctorSignIn(props: {
   const [remember, setRemember] = createSignal(true);
   // 152-ФЗ ст. 9: unchecked until the doctor ticks it; a separate box, not part of other text.
   const [consent, setConsent] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
+  const [pending, setPending] = createSignal<'demo' | 'account'>();
+  const busy = () => pending() !== undefined;
   const [error, setError] = createSignal('');
   const [copied, setCopied] = createSignal(false);
   const [recovery, setRecovery] = createSignal<{
@@ -135,20 +136,22 @@ export function DoctorSignIn(props: {
   /** «Демо»: the shared demo account, no e-mail, password or code. */
   const openDemo = async (): Promise<void> => {
     setError('');
-    setBusy(true);
+    if (busy()) return;
+    setPending('demo');
     try {
       await props.onSignedIn(await signInDemo({ rememberDevice: true }));
     } catch (cause) {
       setError(message(cause, 'Демо сейчас недоступно.'));
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   };
 
   const submit = async (event: SubmitEvent): Promise<void> => {
     event.preventDefault();
+    if (busy()) return;
     setError('');
-    setBusy(true);
+    setPending('account');
     try {
       if (byCode()) {
         await props.onSignedIn(
@@ -204,7 +207,7 @@ export function DoctorSignIn(props: {
         ),
       );
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   };
 
@@ -360,11 +363,10 @@ export function DoctorSignIn(props: {
                 type="submit"
                 variant="primary"
                 disabled={busy() || !filled()}
+                pending={pending() === 'account'}
                 class="diary-signin__submit"
-                classList={{ 'diary-signin__submit--busy': busy() }}
               >
                 <Switch>
-                  <Match when={busy()}>Открываем ключи…</Match>
                   <Match when={byCode()}>Войти по коду</Match>
                   <Match when={mode() === 'login'}>Войти</Match>
                   <Match when={mode() === 'register'}>Создать аккаунт</Match>
@@ -388,6 +390,7 @@ export function DoctorSignIn(props: {
                   class="diary-signin__demo"
                   icon={<AppGlyph name="play" class="diary-signin__demo-icon" />}
                   disabled={busy()}
+                  pending={pending() === 'demo'}
                   onClick={() => void openDemo()}
                 >
                   Демо — без регистрации
@@ -423,11 +426,12 @@ export function DoctorSignIn(props: {
                 type="button"
                 variant="primary"
                 disabled={busy()}
+                pending={pending() === 'account'}
                 onClick={() => {
-                  setBusy(true);
+                  setPending('account');
                   void Promise.resolve(props.onSignedIn(created().session))
                     .catch((cause: unknown) => setError(message(cause, 'Дневники не открылись.')))
-                    .finally(() => setBusy(false));
+                    .finally(() => setPending(undefined));
                 }}
               >
                 Я сохранил(а) код

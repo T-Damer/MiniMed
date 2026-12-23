@@ -286,14 +286,10 @@ export function NewPatientScreen(props: {
         class="diary-new__submit"
         type="button"
         variant="primary"
-        disabled={busy()}
+        pending={busy()}
         onClick={() => void create()}
       >
-        {busy()
-          ? 'Шифруем и сохраняем…'
-          : made()
-            ? 'Записать прошлое лечение'
-            : 'Добавить пациента'}
+        {made() ? 'Записать прошлое лечение' : 'Добавить пациента'}
       </Button>
     </>
   );

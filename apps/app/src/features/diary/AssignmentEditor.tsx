@@ -1,10 +1,11 @@
-import { createMemo, createResource, createSignal, For, Index, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, For, Index, type JSX, Show } from 'solid-js';
 import { toast } from 'solid-sonner';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { ChoiceGroup } from '@/components/ChoiceGroup';
 import { DateField } from '@/components/DateField';
+import { createDebouncedValue } from '@/components/debounced-value';
+import { EmptyState } from '@/components/EmptyState';
 import { SkeletonLines } from '@/components/SkeletonLines';
 import { Switch } from '@/components/Switch';
 import { TextArea } from '@/components/TextArea';
@@ -18,10 +19,10 @@ import type { CareAssignmentDraft } from '@/features/diary/diary-care-draft';
 import type { DiaryAssignmentRepeat } from '@/features/diary/diary-model';
 import { PrintManager } from '@/features/printing/print-manager';
 import { ASSIGNMENT_CHECKLIST } from '@/features/worksheets/assignment-memo';
-import { loadBuiltInWorksheets } from '@/features/worksheets/built-in-worksheets';
 import { WorksheetFieldCard } from '@/features/worksheets/WorksheetEditor';
 import { WORKSHEET_GROUP_GLYPH } from '@/features/worksheets/WorksheetsCatalog';
 import { addWorksheetField, canAddWorksheetField } from '@/features/worksheets/worksheet-edit';
+import { createWorksheetLibrary } from '@/features/worksheets/worksheet-library';
 import { worksheetPrintHtml } from '@/features/worksheets/worksheet-print';
 import { pluralRu } from '@/i18n/labels';
 import {
@@ -31,7 +32,7 @@ import {
   WORKSHEET_GROUPS,
   worksheetHasExtendedFields,
 } from '@/state/user-worksheet-format';
-import { listUserWorksheets, saveWorksheetCopy } from '@/state/user-worksheets';
+import { saveWorksheetCopy } from '@/state/user-worksheets';
 
 import '@/features/worksheets/worksheets.css';
 
@@ -59,25 +60,24 @@ export function WorksheetPicker(props: {
   readonly onPick: (worksheet: UserWorksheet) => void;
 }): JSX.Element {
   const [query, setQuery] = createSignal('');
-  const [sheets] = createResource(async () => {
-    const [builtIns, own] = await Promise.all([loadBuiltInWorksheets(), listUserWorksheets()]);
-    return { builtIns, own: own.map((stored) => stored.worksheet) };
-  });
+  const settledQuery = createDebouncedValue(query, 150);
+  const library = createWorksheetLibrary();
   const matches = (worksheet: UserWorksheet): boolean => {
-    const words = query().trim().toLocaleLowerCase('ru');
+    const words = settledQuery().trim().toLocaleLowerCase('ru');
     return (
       !words || `${worksheet.title} ${worksheet.summary}`.toLocaleLowerCase('ru').includes(words)
     );
   };
   const groups = createMemo(() => {
-    const loaded = sheets();
-    if (!loaded) return [];
-    const own = loaded.own.filter(matches);
+    const own = library
+      .personal()
+      .map((stored) => stored.worksheet)
+      .filter(matches);
     return [
       ...(own.length ? [{ title: 'Мои версии', sheets: own }] : []),
       ...WORKSHEET_GROUPS.map((group) => ({
         title: WORKSHEET_GROUP_LABEL[group],
-        sheets: loaded.builtIns.filter((sheet) => sheet.group === group && matches(sheet)),
+        sheets: library.builtIns().filter((sheet) => sheet.group === group && matches(sheet)),
       })).filter((group) => group.sheets.length),
     ];
   });
@@ -90,46 +90,61 @@ export function WorksheetPicker(props: {
         value={query()}
         onInput={(event) => setQuery(event.currentTarget.value)}
       />
-      <Show when={!sheets.loading} fallback={<SkeletonLines label="Загружаем листы" lines={5} />}>
-        <Show when={sheets.error}>
-          <p class="worksheet-picker__error" role="alert">
-            Библиотека не открылась. Закройте окно и попробуйте ещё раз.
-          </p>
-        </Show>
-        <For each={groups()}>
-          {(group) => (
-            <section class="worksheet-picker__group" aria-label={group.title}>
-              <h3 class="worksheet-picker__title">{group.title}</h3>
-              <ul class="worksheet-picker__list">
-                <For each={group.sheets}>
-                  {(sheet) => (
-                    <li class="worksheet-picker__item">
-                      <button
-                        type="button"
-                        class="worksheet-picker__row"
-                        onClick={() => props.onPick(sheet)}
-                      >
-                        <AppGlyph
-                          name={WORKSHEET_GROUP_GLYPH[sheet.group]}
-                          class="worksheet-picker__glyph"
-                        />
-                        <span class="worksheet-picker__copy">
-                          <span class="worksheet-picker__name">{sheet.title}</span>
-                          <Show when={sheet.summary}>
-                            <span class="worksheet-picker__summary">{sheet.summary}</span>
-                          </Show>
-                        </span>
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </section>
-          )}
-        </For>
-        <Show when={!sheets.error && groups().length === 0}>
-          <p class="worksheet-picker__empty">Ничего не нашлось.</p>
-        </Show>
+      <Show when={library.failed()}>
+        <p class="worksheet-picker__error" role="alert">
+          Часть библиотеки недоступна.{' '}
+          <Button type="button" onClick={library.retry}>
+            Повторить
+          </Button>
+        </p>
+      </Show>
+      <For each={groups()}>
+        {(group) => (
+          <section class="worksheet-picker__group" aria-label={group.title}>
+            <h3 class="worksheet-picker__title">{group.title}</h3>
+            <ul class="worksheet-picker__list">
+              <For each={group.sheets}>
+                {(sheet) => (
+                  <li class="worksheet-picker__item">
+                    <button
+                      type="button"
+                      class="worksheet-picker__row"
+                      onClick={() => props.onPick(sheet)}
+                    >
+                      <AppGlyph
+                        name={WORKSHEET_GROUP_GLYPH[sheet.group]}
+                        class="worksheet-picker__glyph"
+                      />
+                      <span class="worksheet-picker__copy">
+                        <span class="worksheet-picker__name">{sheet.title}</span>
+                        <Show when={sheet.summary}>
+                          <span class="worksheet-picker__summary">{sheet.summary}</span>
+                        </Show>
+                      </span>
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </section>
+        )}
+      </For>
+      <Show when={library.pending()}>
+        <SkeletonLines label="Загружаем листы" lines={groups().length ? 2 : 5} />
+      </Show>
+      <Show when={!library.failed() && !library.pending() && groups().length === 0}>
+        <EmptyState
+          compact
+          glyph={settledQuery().trim() ? 'search' : 'notepad'}
+          title={settledQuery().trim() ? 'Ничего не нашли' : 'Листов пока нет'}
+          actions={
+            <Show when={settledQuery().trim()}>
+              <Button type="button" onClick={() => setQuery('')}>
+                Сбросить поиск
+              </Button>
+            </Show>
+          }
+        />
       </Show>
     </div>
   );

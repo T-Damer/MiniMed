@@ -1,8 +1,8 @@
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { PAGE_HEROES } from '@/app/page-heroes';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import type { SavedEntry } from '@/diary/DiaryHome';
 import { entriesLabel, formatTime } from '@/diary/diary-format';
 import { groupEntriesByDay, whenLabel } from '@/diary/diary-home';
@@ -162,12 +162,13 @@ export function DiaryRecords(props: {
       <Show
         when={props.results.entries.length > 0 || (props.removed ?? []).length > 0}
         fallback={
-          <section class="diary-card" aria-label="Записей пока нет">
-            <h2 class="diary-card__title">Записей пока нет</h2>
-            <p class="diary-card__text">
-              Когда вы запишете показания, они появятся здесь, новые сверху.
-            </p>
-          </section>
+          <EmptyState
+            compact
+            class="diary-records__empty"
+            glyph="note-pencil"
+            title="Записей пока нет"
+            text="Здесь появятся ваши показания. Новые записи будут сверху."
+          />
         }
       >
         <div class="diary-days">

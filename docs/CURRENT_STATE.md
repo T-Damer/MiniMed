@@ -1,7 +1,18 @@
 # Current state
 
-> Updated: 14 December 2026
-> Release version: `0.6.185` (public prerelease toward `1.0`)
+> Updated: 23 December 2026
+> Release version: `0.6.186` (public prerelease toward `1.0`)
+
+**0.6.186.** MiniMed and Signum icons move to gold-veined marble (Calacatta Oro for MiniMed with
+an optically centered, shadow-free, circle-safe bag silhouette; Verde Alpi emerald marble with gold
+veins for Signum) plus transparent auto-adapting SVG browser favicons for both apps. Standard
+warm-theme page headers use a calm dark emerald-gold marble band (`header-marble.webp`, 47 KB) while
+leaving page bodies, cards, `ink`, `clouds`, and `clean` theme unchanged. Android 12+ launches with
+an animated book-opening doctor's bag splashscreen without a two-stage logo swap. Signum UI adds
+ruby enamel pin accents, skeleton/spinner loading states, fixed nested modal stacking, preserved
+monitoring tabs on Trends, Telegram-style voice-or-send chat composer, LikeSpace-style message
+actions, a clean curator permission icon, and «Добавить пациента». Core and search index remain
+unchanged from 0.6.185.
 
 **0.6.185.** MiniMed uses the green medical bag on ivory paper across web, iOS and Android,
 including a matching Android themed silhouette. Signum uses the snake and pen on green leather.

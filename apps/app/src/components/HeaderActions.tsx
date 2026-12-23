@@ -51,6 +51,8 @@ export interface HeaderAction {
   readonly menu?: readonly AppContextMenuAction[];
   readonly disabled?: boolean;
   readonly danger?: boolean;
+  /** Optional styling for a primary action while visible in the header. */
+  readonly buttonClass?: string;
   /** Always in the «⋯» menu: account and rare actions (reminders, sign-out). */
   readonly menuOnly?: boolean;
   /** Stable hook for tests and automation, on the inline button and on the menu item. */
@@ -319,7 +321,7 @@ export function HeaderActions(props: HeaderActionsProps): JSX.Element {
                 fallback={
                   <Button
                     variant="icon"
-                    class={`header-actions__button${action.danger ? ' header-actions__button--danger' : ''}`}
+                    class={`header-actions__button ${action.buttonClass ?? ''}${action.danger ? ' header-actions__button--danger' : ''}`}
                     aria-label={action.label}
                     title={action.label}
                     disabled={action.disabled ?? false}

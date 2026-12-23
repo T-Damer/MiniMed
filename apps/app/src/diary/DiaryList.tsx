@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import type { DiaryScreen } from '@/diary/DiaryView';
 import { formatDateTime } from '@/diary/diary-format';
 import { sendSummary } from '@/diary/diary-home';
@@ -71,8 +72,29 @@ export function DiaryList(props: {
     });
 
   return (
-    <main class="diary-page diary-page--list">
-      <h1 class="diary-header__title">Мои дневники</h1>
+    <main
+      class="diary-page diary-page--list"
+      classList={{ 'diary-page--empty-list': !diaries().length }}
+    >
+      <Show
+        when={diaries().length}
+        fallback={
+          <EmptyState
+            headingLevel={1}
+            compact
+            class="diary-list__welcome"
+            glyph="notepad"
+            title="Здесь пока нет дневников"
+            text={
+              isStandaloneApp()
+                ? 'Дневники из Safari хранятся отдельно. Введите код врача, вставьте ссылку или восстановите записи из файла.'
+                : 'Введите код, вставьте ссылку или отсканируйте QR-код врача.'
+            }
+          />
+        }
+      >
+        <h1 class="diary-header__title">Мои дневники</h1>
+      </Show>
       <PlanCodeEntry store={props.store} onOpened={props.onOpened} />
       <InstallWarning
         store={props.store}
@@ -88,19 +110,7 @@ export function DiaryList(props: {
           {error()}
         </p>
       </Show>
-      <Show
-        when={diaries().length > 0}
-        fallback={
-          <p class="diary-header__privacy diary-list__empty">
-            Здесь пока нет дневников.{' '}
-            {isStandaloneApp()
-              ? 'Значок на экране «Домой» хранит записи отдельно от Safari, поэтому он открылся пустым. '
-              : ''}
-            Вставьте ссылку, которую прислал врач (или откройте её, или отсканируйте QR-код). Если
-            вы переносите записи из Safari или с другого устройства, восстановите их из файла ниже.
-          </p>
-        }
-      >
+      <Show when={diaries().length > 0}>
         <ul class="diary-list">
           <For each={list()}>
             {(diary, index) => (

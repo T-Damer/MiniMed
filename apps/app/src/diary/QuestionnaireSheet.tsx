@@ -31,10 +31,11 @@ export function QuestionnaireSheet(props: {
   readonly onAlert: () => void;
   readonly onClose: () => void;
 }): JSX.Element {
-  const [definition] = createResource(
+  const [questionnaire, { refetch }] = createResource(
     () => props.checkpoint,
     (checkpoint) => loadCheckpointQuestionnaire(checkpoint),
   );
+  const definition = () => (questionnaire.error ? undefined : questionnaire());
   const [answers, setAnswers] = createSignal<Record<string, number>>({
     ...(props.entry?.answers ?? {}),
   });
@@ -98,7 +99,7 @@ export function QuestionnaireSheet(props: {
   return (
     <DiarySheet
       title={definition()?.shortTitle ?? props.checkpoint.label}
-      subtitle={definition() ? `Отвечено ${answered()} из ${total()}` : 'Загружаем вопросы…'}
+      subtitle={definition() ? `Отвечено ${answered()} из ${total()}` : undefined}
       tall
       onClose={props.onClose}
       footer={
@@ -130,12 +131,22 @@ export function QuestionnaireSheet(props: {
         </>
       }
     >
-      <Show when={definition.error}>
+      <Show when={questionnaire.state === 'errored'}>
         <p class="diary-care-error" role="alert">
-          Не удалось открыть опросник. Обновите страницу.
+          Не удалось открыть опросник.{' '}
+          <Button type="button" onClick={() => void refetch()}>
+            Повторить
+          </Button>
         </p>
       </Show>
-      <Show when={definition()} fallback={<DiarySkeleton label="Загружаем вопросы" lines={6} />}>
+      <Show
+        when={definition()}
+        fallback={
+          <Show when={questionnaire.loading}>
+            <DiarySkeleton label="Загружаем вопросы" lines={6} />
+          </Show>
+        }
+      >
         {(current) => (
           <ol class="diary-quiz">
             <For each={current().questions}>

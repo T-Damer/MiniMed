@@ -1,5 +1,6 @@
 package dev.localmed.search;
 
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
@@ -28,14 +29,26 @@ public class MainActivity extends BridgeActivity {
     private static final String WEB_ASSET_CACHE_VERSION = "version";
     /** The splash never outstays this, even if the page never reports its first screen. */
     private static final long SPLASH_MAX_MS = 4000;
-    /** The splash fades onto the identical web boot surface; see apps/app/index.html. */
-    private static final long SPLASH_EXIT_MS = 180;
 
     private volatile boolean webBootReady = false;
+    private volatile boolean webBootHandOff = false;
 
-    /** The page has painted its boot surface over a ready first screen (BootBridge.ready). */
+    /** The page's first screen is painted and ready to be revealed directly under the splash. */
     void markWebBootReady() {
         webBootReady = true;
+    }
+
+    /** First-run onboarding keeps `#boot-surface` for its icon view-transition hand-off. */
+    void markWebBootReadyForHandOff() {
+        webBootHandOff = true;
+        webBootReady = true;
+    }
+
+    private boolean areSystemAnimatorsEnabled() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return ValueAnimator.areAnimatorsEnabled();
+        }
+        return true;
     }
 
     /**
@@ -139,14 +152,75 @@ public class MainActivity extends BridgeActivity {
         splashScreen.setKeepOnScreenCondition(
                 () -> !webBootReady && SystemClock.uptimeMillis() - splashStart < SPLASH_MAX_MS);
         splashScreen.setOnExitAnimationListener(
-                provider ->
-                        provider.getView()
+                provider -> {
+                    boolean animatorsEnabled = areSystemAnimatorsEnabled();
+                    if (!animatorsEnabled) {
+                        provider.remove();
+                        applyPreferredRefreshRate();
+                        return;
+                    }
+                    View splashView = provider.getView();
+                    if (webBootHandOff) {
+                        splashView
                                 .animate()
                                 .alpha(0f)
-                                .setDuration(SPLASH_EXIT_MS)
+                                .setDuration(SplashExitPolicy.HANDOFF_EXIT_MS)
                                 .setInterpolator(new PathInterpolator(0.32f, 0.72f, 0f, 1f))
-                                .withEndAction(provider::remove)
-                                .start());
+                                .withEndAction(
+                                        () -> {
+                                            provider.remove();
+                                            applyPreferredRefreshRate();
+                                        })
+                                .start();
+                        return;
+                    }
+                    long remainingMs =
+                            SplashExitPolicy.remainingIconAnimationMs(
+                                    true,
+                                    false,
+                                    provider.getIconAnimationStartMillis(),
+                                    provider.getIconAnimationDurationMillis(),
+                                    System.currentTimeMillis(),
+                                    splashStart,
+                                    SystemClock.uptimeMillis());
+                    Runnable runExit =
+                            () -> {
+                                View iconView = null;
+                                try {
+                                    iconView = provider.getIconView();
+                                } catch (RuntimeException ignored) {
+                                    // Some OEM SplashScreenView implementations omit the icon view.
+                                }
+                                if (iconView != null) {
+                                    iconView.animate()
+                                            .scaleX(1.14f)
+                                            .scaleY(1.14f)
+                                            .alpha(0f)
+                                            .setDuration(SplashExitPolicy.ICON_EXIT_MS)
+                                            .setInterpolator(
+                                                    new PathInterpolator(0.2f, 0f, 0f, 1f))
+                                            .start();
+                                }
+                                splashView
+                                        .animate()
+                                        .alpha(0f)
+                                        .setStartDelay(SplashExitPolicy.EXIT_BG_DELAY_MS)
+                                        .setDuration(SplashExitPolicy.EXIT_FADE_MS)
+                                        .setInterpolator(
+                                                new PathInterpolator(0.32f, 0.72f, 0f, 1f))
+                                        .withEndAction(
+                                                () -> {
+                                                    provider.remove();
+                                                    applyPreferredRefreshRate();
+                                                })
+                                        .start();
+                            };
+                    if (remainingMs > 0L) {
+                        splashView.postDelayed(runExit, remainingMs);
+                    } else {
+                        runExit.run();
+                    }
+                });
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);

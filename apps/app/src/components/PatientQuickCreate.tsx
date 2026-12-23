@@ -91,7 +91,7 @@ export function PatientQuickCreate(props: {
           disabled={busy() || avatarBusy() || !name().trim()}
           onClick={() => void create()}
         >
-          {busy() ? 'Создаём…' : 'Создать пациента'}
+          {busy() ? 'Добавляем…' : 'Добавить пациента'}
         </Button>
       </div>
     </fieldset>

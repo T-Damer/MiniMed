@@ -1,11 +1,12 @@
 /**
- * The boot surface: `#boot-surface` in index.html repeats the Android splash (same ground, same
- * wallet at the same size and place). The native splash waits for {@link revealFromBootSurface},
- * fades onto that identical picture, and then the page's own surface plays the visible exit over
- * an already rendered first screen. In a browser the same exit runs without the native step.
+ * The boot surface: `#boot-surface` in index.html covers the browser/PWA shell until the first
+ * screen paints, and serves the first-run onboarding icon hand-off. On normal Android launches the
+ * native AnimatedVectorDrawable splash (`drawable/splash_animated_bag.xml`) IS the splash screen,
+ * so `#boot-surface` is removed right before releasing the native splash — avoiding any second-stage
+ * logo swap between the native splash and the WebView.
  */
 import { motionMs } from '@/state/motion';
-import { reportNativeBootReady } from '@/state/native-system-ui';
+import { hasNativeBootBridge, reportNativeBootReady } from '@/state/native-system-ui';
 
 /** MainActivity.SPLASH_EXIT_MS plus a frame: the native fade finishes before ours begins. */
 const NATIVE_SPLASH_EXIT_MS = 200;
@@ -67,7 +68,20 @@ async function leaveBootSurface(options: BootRevealOptions): Promise<void> {
   const surface = document.getElementById('boot-surface');
   // Floating windows load the app in a frame: no native splash there, and no surface to keep.
   const topLevel = window.top === window;
-  if (topLevel && reportNativeBootReady()) await delay(motionMs(NATIVE_SPLASH_EXIT_MS));
+  if (topLevel && hasNativeBootBridge()) {
+    if (options.handOff) {
+      reportNativeBootReady({ handOff: true });
+      await delay(motionMs(NATIVE_SPLASH_EXIT_MS));
+      if (surface && (await options.handOff(() => surface.remove()))) return;
+    } else {
+      // Remove the web boot cover while the native splash still covers the window so the native
+      // book-opening splash exits directly onto the already-painted first screen.
+      surface?.remove();
+      await nextFrame();
+      reportNativeBootReady();
+      return;
+    }
+  }
   if (!surface) return;
   if (topLevel && options.handOff && (await options.handOff(() => surface.remove()))) return;
   const icon = surface.querySelector<HTMLElement>('.boot-surface__icon');

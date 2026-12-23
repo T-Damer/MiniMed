@@ -548,6 +548,10 @@ export function OverlayDialog(props: OverlayDialogProps): JSX.Element {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (!isTopmostDialog()) return;
       if (event.key === 'Escape') {
+        const layers = document.querySelectorAll(
+          '.overlay-backdrop:not(.overlay-backdrop--closing), .diary-sheet',
+        );
+        if (backdrop && layers[layers.length - 1] !== backdrop) return;
         // Only a media viewer layered over THIS dialog consumes Escape (zoom reset);
         // unrelated viewers elsewhere must not disable closing this dialog.
         if (panel?.querySelector('.media-viewer') || !dismissible()) return;

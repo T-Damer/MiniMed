@@ -665,8 +665,8 @@ body:has(.diary-care-scope) {
 .diary-sheet {
   position: fixed;
   inset: 0;
-  /* Above the floating tab bar (--z-bottom-nav), as the main app's dialogs are. */
-  z-index: var(--z-dialog, 80);
+  /* Same stacking layer as OverlayDialog (--z-overlay), so nested modals always stack by open order. */
+  z-index: var(--z-overlay, 500);
   display: flex;
   align-items: flex-end;
   justify-content: center;

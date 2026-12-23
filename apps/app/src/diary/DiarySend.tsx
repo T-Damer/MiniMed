@@ -6,7 +6,7 @@ import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
 import { formatLongDateTime } from '@/diary/diary-format';
 import { sendDescription, sendSummary } from '@/diary/diary-home';
-import { ActionCard, ScreenHeader } from '@/diary/diary-ui';
+import { ActionCard, DiarySkeleton, ScreenHeader } from '@/diary/diary-ui';
 import { encodeDiaryResults, encodeDiaryResultsText } from '@/features/diary/diary-codec';
 import type { DiaryShareStatus } from '@/features/diary/diary-merge';
 import { type DiaryResults, describeDiaryEntry, withoutVoices } from '@/features/diary/diary-model';
@@ -53,7 +53,16 @@ function QrCarousel(props: { readonly results: DiaryResults }): JSX.Element {
           {error()}
         </p>
       </Show>
-      <Show when={images().length > 0} fallback={<p class="diary-share__hint">Готовим коды…</p>}>
+      <Show
+        when={images().length > 0}
+        fallback={
+          <Show when={!error()}>
+            <div class="diary-share__placeholder">
+              <DiarySkeleton label="Готовим коды" lines={6} />
+            </div>
+          </Show>
+        }
+      >
         <img
           class="diary-share__code"
           src={images()[index()]}

@@ -84,15 +84,34 @@ export function setDarkHeaderStatusBar(active: boolean): void {
   syncStatusBar();
 }
 
+interface NativeBootBridge {
+  ready(): void;
+  readyForHandOff?(): void;
+}
+
+function nativeBootBridge(): NativeBootBridge | undefined {
+  return (window as { MiniMedBoot?: NativeBootBridge }).MiniMedBoot;
+}
+
+/** True when the page is hosted inside the Android shell with a native splash screen. */
+export function hasNativeBootBridge(): boolean {
+  return nativeBootBridge() !== undefined;
+}
+
 /**
- * Tells the Android shell that the first screen is ready under the boot surface, so its splash
- * can fade out. A synchronous JavaScript interface (MainActivity.BootBridge), because plugin calls
- * queue behind the database plugin while it opens the core. True when a native splash was told.
+ * Tells the Android shell that the first screen is ready, so its native splash can finish and
+ * reveal the app. A synchronous JavaScript interface (MainActivity.BootBridge), because plugin
+ * calls queue behind the database plugin while it opens the core. True when a native splash was
+ * told.
  */
-export function reportNativeBootReady(): boolean {
-  const bridge = (window as { MiniMedBoot?: { ready(): void } }).MiniMedBoot;
+export function reportNativeBootReady(options?: { readonly handOff?: boolean }): boolean {
+  const bridge = nativeBootBridge();
   if (!bridge) return false;
-  bridge.ready();
+  if (options?.handOff && typeof bridge.readyForHandOff === 'function') {
+    bridge.readyForHandOff();
+  } else {
+    bridge.ready();
+  }
   return true;
 }
 

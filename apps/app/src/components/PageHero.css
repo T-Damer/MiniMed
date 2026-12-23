@@ -82,8 +82,9 @@
   content: "";
 }
 
-/* Use the same canvas for the band and its two concave corners. */
+/* Use the same canvas for the band and its two concave corners, bleeding cleanly past any top seam. */
 .page-hero.page-hero--clouds {
+  top: calc(-1 * var(--page-hero-inset-top, var(--page-hero-bleed-top, 0px)) - 2px);
   clip-path: none;
   mask:
     linear-gradient(black 0 0) center top / 100% calc(100% - var(--page-hero-lip) + 0.5px) no-repeat,
@@ -101,8 +102,76 @@
     right bottom / var(--page-hero-lip) var(--page-hero-lip) no-repeat;
 }
 
+.page--hero-clouds::before,
 .page--hero-clouds::after {
   display: none;
+}
+
+/* Calm Verde Alpi marble header band with slender gold veins (owner 2026-12-23): applies to
+   standard warm-theme page headers only, leaving page bodies, clouds, ink, and clean theme intact. */
+:root:not([data-theme-style="clean"]) .page--hero-marble {
+  --page-hero-band: #162b22;
+}
+
+:root:not([data-theme-style="clean"]) .page-hero.page-hero--marble {
+  top: calc(-1 * var(--page-hero-inset-top, var(--page-hero-bleed-top, 0px)) - 2px);
+  background:
+    linear-gradient(
+      180deg,
+      rgb(10 24 18 / 40%) 0%,
+      rgb(10 24 18 / 22%) 58%,
+      rgb(8 20 15 / 48%) 100%
+    ),
+    url("../assets/header-marble.webp") center / cover no-repeat,
+    var(--page-hero-band);
+  clip-path: none;
+  mask:
+    linear-gradient(black 0 0) center top / 100% calc(100% - var(--page-hero-lip) + 0.5px) no-repeat,
+    radial-gradient(
+      circle at 100% 100%,
+      transparent calc(var(--page-hero-lip) - 0.5px),
+      black var(--page-hero-lip)
+    )
+    left bottom / var(--page-hero-lip) var(--page-hero-lip) no-repeat,
+    radial-gradient(
+      circle at 0 100%,
+      transparent calc(var(--page-hero-lip) - 0.5px),
+      black var(--page-hero-lip)
+    )
+    right bottom / var(--page-hero-lip) var(--page-hero-lip) no-repeat;
+}
+
+:root:not([data-theme-style="clean"]) .page--hero-marble::after {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme-style="clean"]) .page--hero-marble {
+    --page-hero-band: #11211a;
+  }
+
+  :root:not([data-theme="light"]):not([data-theme-style="clean"]) .page-hero.page-hero--marble {
+    background:
+      linear-gradient(
+        180deg,
+        rgb(7 18 14 / 56%) 0%,
+        rgb(7 18 14 / 40%) 58%,
+        rgb(6 15 11 / 64%) 100%
+      ),
+      url("../assets/header-marble.webp") center / cover no-repeat,
+      var(--page-hero-band);
+  }
+}
+
+:root[data-theme="dark"]:not([data-theme-style="clean"]) .page--hero-marble {
+  --page-hero-band: #11211a;
+}
+
+:root[data-theme="dark"]:not([data-theme-style="clean"]) .page-hero.page-hero--marble {
+  background:
+    linear-gradient(180deg, rgb(7 18 14 / 56%) 0%, rgb(7 18 14 / 40%) 58%, rgb(6 15 11 / 64%) 100%),
+    url("../assets/header-marble.webp") center / cover no-repeat,
+    var(--page-hero-band);
 }
 
 .page-hero__art {

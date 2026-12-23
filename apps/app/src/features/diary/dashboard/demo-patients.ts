@@ -606,12 +606,20 @@ function memoryStorage(): Storage {
   };
 }
 
+export interface DemoSeedStep {
+  readonly label: string;
+  readonly emoji: string;
+  readonly stage: string;
+  readonly patientId?: string;
+}
+
 export interface SeedDemoOptions {
   /** How many of the demo patients to have (default all four). */
   readonly count?: number;
   /** Days of history for every patient (default: 28, 35, 28 and 21 days). */
   readonly days?: number;
   readonly onProgress?: (text: string) => void;
+  readonly onStep?: (step: DemoSeedStep) => void;
   /** The moment the history ends; for tests. */
   readonly now?: Date;
 }
@@ -632,9 +640,11 @@ async function seedOne(
     readonly days: number;
     readonly now: Date;
     readonly report: (text: string) => void;
+    readonly reportStep?: (step: DemoSeedStep) => void;
   },
 ): Promise<string> {
-  const { days, now, report } = options;
+  const { days, now, report, reportStep } = options;
+  reportStep?.({ label: spec.label, emoji: spec.emoji, stage: 'Готовим профиль…' });
   const shapes = await loadQuestionnaireShapes(draftQuestionnaires(spec.draft(now)));
   const worksheets = spec.tasks?.length
     ? await import('@/features/worksheets/built-in-worksheets').then((module) =>
@@ -642,11 +652,18 @@ async function seedOne(
       )
     : [];
   report(`${spec.label}: создаём пациента`);
+  reportStep?.({ label: spec.label, emoji: spec.emoji, stage: 'Добавляем пациента…' });
   const id = await workspace.createPatient({ label: spec.label, emoji: spec.emoji }, (patientId) =>
     demoInvitation(spec, patientId, workspace.session.doctor.name, now, days, worksheets),
   );
   try {
     report(`${spec.label}: подключаем телефон`);
+    reportStep?.({
+      label: spec.label,
+      emoji: spec.emoji,
+      stage: 'Подключаем дневник…',
+      patientId: id,
+    });
     const storage = memoryStorage();
     const store = createDiaryStore(storage, () => now.getTime());
     const connection = await PatientConnection.pair(
@@ -665,6 +682,12 @@ async function seedOne(
       seed: BASE_SEED + index * 7919,
     });
     report(`${spec.label}: записываем ${days} дн. (${diary.entries.length} записей)`);
+    reportStep?.({
+      label: spec.label,
+      emoji: spec.emoji,
+      stage: `Заполняем ${days} дн. записей…`,
+      patientId: id,
+    });
     const history = demoPastMeds(spec.history ?? [], now);
     const fromPhone = history.filter((item) => item.by !== 'doctor');
     const tasks = demoTaskEntries(spec, results.invitation, now);
@@ -750,7 +773,14 @@ export async function seedDemoPatients(
       continue;
     }
     const days = Math.min(90, Math.max(7, Math.round(options.days ?? spec.days)));
-    ids.push(await seedOne(workspace, spec, index, { days, now, report }));
+    ids.push(
+      await seedOne(workspace, spec, index, {
+        days,
+        now,
+        report,
+        ...(options.onStep ? { reportStep: options.onStep } : {}),
+      }),
+    );
   }
   report('Готово');
   return ids;

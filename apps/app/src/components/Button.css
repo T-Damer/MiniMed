@@ -102,6 +102,40 @@
   opacity: 0.55;
 }
 
+.ui-button--pending:disabled {
+  position: relative;
+  opacity: 1;
+  cursor: progress;
+}
+
+.ui-button__content--pending {
+  opacity: 0;
+}
+
+.ui-button__spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1.15em;
+  height: 1.15em;
+  border: 0.15em solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ui-button-spin 750ms linear infinite;
+}
+
+@keyframes ui-button-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-button__spinner {
+    animation: none;
+  }
+}
+
 .ui-button:focus-visible {
   outline: 2px solid var(--theme-accent);
   outline-offset: 2px;

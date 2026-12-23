@@ -8,9 +8,16 @@ const FRAME_MS = 32;
 const MAX_WIDTH = 480;
 const MAX_HEIGHT = 160;
 
-/** A short drift when the band enters view, then a still sky with no animation work. */
+/**
+ * Last painted sky frame kept across route transitions so navigating between pages that share the
+ * sky header never flashes dark `#47453f` or restarts the drift while a new WebGL context warms.
+ */
+let cachedSkyDataUrl: string | undefined;
+
+/** A short drift when the band first enters view, then a still sky with zero flicker across routes. */
 export function PageHeroSky(): JSX.Element {
   let canvas!: HTMLCanvasElement;
+  const initialBackdrop = cachedSkyDataUrl;
 
   onMount(() => {
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -20,9 +27,18 @@ export function PageHeroSky(): JSX.Element {
     let frame: number | undefined;
     let startedAt: number | undefined;
     let lastDraw = -Infinity;
-    let finished = false;
+    // Once a sky frame has already settled in this session, keep it steady across navigation.
+    let finished = Boolean(cachedSkyDataUrl);
     let width = 0;
     let height = 0;
+
+    const cacheFrame = (): void => {
+      try {
+        cachedSkyDataUrl = canvas.toDataURL('image/png');
+      } catch {
+        // Ignore readback restrictions; the live WebGL canvas remains visible.
+      }
+    };
 
     const schedule = () => {
       const canDraw = visible && !document.hidden && !lost && renderer !== null && width > 0;
@@ -45,6 +61,7 @@ export function PageHeroSky(): JSX.Element {
         renderer.draw(width, height, easeOut);
         if (lastDraw === -Infinity) canvas.classList.add('page-hero-sky--ready');
         lastDraw = now;
+        if (progress === 1) cacheFrame();
       }
       finished = progress === 1;
       if (!finished) schedule();
@@ -75,7 +92,7 @@ export function PageHeroSky(): JSX.Element {
       lost = true;
       renderer = undefined;
       lastDraw = -Infinity;
-      canvas.classList.remove('page-hero-sky--ready');
+      if (!cachedSkyDataUrl) canvas.classList.remove('page-hero-sky--ready');
       schedule();
     };
     const contextRestored = () => {
@@ -96,5 +113,20 @@ export function PageHeroSky(): JSX.Element {
     });
   });
 
-  return <canvas ref={canvas} class="page-hero-sky" />;
+  return (
+    <canvas
+      ref={canvas}
+      class="page-hero-sky"
+      classList={{ 'page-hero-sky--ready': Boolean(initialBackdrop) }}
+      style={
+        initialBackdrop
+          ? {
+              'background-image': `url("${initialBackdrop}")`,
+              'background-size': 'cover',
+              'background-position': 'center',
+            }
+          : undefined
+      }
+    />
+  );
 }
