@@ -112,7 +112,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-24 21:24 | SATCHEL | Animate opening medical bag, suspended handle, highlights and book | Android splash drawables, boot comments, docs |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -195,6 +194,7 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
+- 2026-12-24 21:36 · SATCHEL · Android launch opens the adaptive icon’s satchel with a clean handle cutout, shifting highlights and a hinged book (feature/satchel-intro).
 - 2026-12-24 · MED188-QA · Verified all four recorder flows including patient selection, filing and reopening from Files and the patient card.
 - 2026-12-24 · MED188 · Integrated remaining Android power, questionnaire and Signum changes for 0.6.188.
 

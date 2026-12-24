@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Subtle overshoot for the ruby bookmark and miniature medical cross settling in. -->
-<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:controlX1="0.22"
-    android:controlY1="1.18"
-    android:controlX2="0.36"
-    android:controlY2="1.0" />

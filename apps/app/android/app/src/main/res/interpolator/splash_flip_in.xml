@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Crisp ease-in for the first half of a cover/page flip approaching 90 degrees edge-on. -->
-<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:controlX1="0.4"
-    android:controlY1="0.0"
-    android:controlX2="0.85"
-    android:controlY2="0.55" />

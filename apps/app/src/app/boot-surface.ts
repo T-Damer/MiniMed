@@ -1,7 +1,7 @@
 /**
  * The boot surface: `#boot-surface` in index.html covers the browser/PWA shell until the first
  * screen paints, and serves the first-run onboarding icon hand-off. On normal Android launches the
- * native AnimatedVectorDrawable splash (`drawable/splash_animated_bag.xml`) IS the splash screen,
+ * system splash shows the satchel directly (`drawable-nodpi-v31/splash_animated_bag.webp`),
  * so `#boot-surface` is removed right before releasing the native splash — avoiding any second-stage
  * logo swap between the native splash and the WebView.
  */
@@ -75,7 +75,7 @@ async function leaveBootSurface(options: BootRevealOptions): Promise<void> {
       if (surface && (await options.handOff(() => surface.remove()))) return;
     } else {
       // Remove the web boot cover while the native splash still covers the window so the native
-      // book-opening splash exits directly onto the already-painted first screen.
+      // satchel splash exits directly onto the already-painted first screen.
       surface?.remove();
       await nextFrame();
       reportNativeBootReady();

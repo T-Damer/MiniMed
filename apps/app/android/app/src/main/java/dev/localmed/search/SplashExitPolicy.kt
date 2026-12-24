@@ -1,9 +1,9 @@
 package dev.localmed.search
 
 /**
- * Pure timing rules for the Android 12+ book-opening splash screen exit.
+ * Pure timing rules for the Android 12+ satchel splash screen exit.
  *
- * Keeps the native AnimatedVectorDrawable visible long enough to complete its book-opening
+ * Keeps the native icon visible long enough to complete its opening
  * choreography when the WebView boots faster than the animation, while adding zero wait when cold
  * start already exceeded the animation or when system animations are disabled.
  */

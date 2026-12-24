@@ -3,6 +3,12 @@
 > Updated: 24 December 2026
 > Release version: `0.6.188` (public prerelease toward `1.0`)
 
+**Unreleased · Android launch.** The system splash opens the satchel from the adaptive icon.
+The one-shot WebP runs for 850 ms on Android 12+ and older systems use its first frame.
+Regenerate both from the foreground artwork with `bun scripts/render-satchel.ts` (librsvg and
+libwebp). The app skips the exit delay and fade with system animators disabled. Android 16
+can still play the WebP in the system starting window before the app controls it.
+
 **0.6.188.** Android stops listening to power changes on activity stop and refreshes on start.
 The personal questionnaire list offers contextual actions for age filtering, empty searches and
 first creation. Signum shows progress for instruction lookup and one-time plan codes and draws
