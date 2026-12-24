@@ -1,7 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { installDeviceKeyAndSpeech } from './fake-speech';
 import { mountBuiltApp } from './mount-built-app';
-import { openPatientPanel } from './patient-list';
 
 /**
  * REC1 (owner 2026-11-13): a recording is found again — in «Файлы» → «Записи бесед» and on the
@@ -63,8 +62,8 @@ test('a patient chosen while recording gets it; «Файлы» and the card both
   await live.getByRole('button', { name: 'Стоп' }).click();
 
   // Stopped: the recording went to the patient's card by itself, and plays here.
-  const sheet = page.getByRole('dialog', { name: 'Запись сохранена' });
-  await expect(sheet.locator('.recording-sheet__filed')).toContainText('Пациент сессии', {
+  const sheet = page.getByRole('dialog', { name: /^Запись беседы, \d{2}:\d{2}/u });
+  await expect(sheet.getByRole('banner')).toContainText('Пациент сессии', {
     timeout: 20_000,
   });
   await expect(sheet.getByRole('button', { name: 'Слушать' })).toBeVisible();
@@ -94,12 +93,12 @@ test('a patient chosen while recording gets it; «Файлы» and the card both
   await expect(row).toHaveCount(1);
   await expect(row).toContainText('Пациент сессии');
   await page.screenshot({ path: testInfo.outputPath('files-recordings-phone.png') });
-  await row.getByRole('button').click();
+  await row.getByRole('button', { name: /^Запись беседы/u }).click();
   const fromFiles = page.getByRole('dialog', { name: 'Запись беседы' });
   await expect(fromFiles.getByRole('button', { name: 'Слушать' })).toBeVisible();
 
   // The patient's card lists it too.
-  await fromFiles.getByRole('button', { name: 'Открыть', exact: true }).click();
+  await fromFiles.getByRole('button', { name: 'Открыть карту', exact: true }).click();
   await expect(page).toHaveURL(/#\/notes\/patients\//u);
   // «Файлы» stays mounted behind (hidden); only the card's own list is visible.
   const onCard = page.getByTestId('conversation-recording-row').filter({ visible: true });
@@ -132,7 +131,7 @@ test('a busy phone leaves the text for «Расшифровать», which reads
   });
   await live.getByRole('button', { name: 'Стоп' }).click();
 
-  const sheet = page.getByRole('dialog', { name: 'Запись сохранена' });
+  const sheet = page.getByRole('dialog', { name: /^Запись беседы, \d{2}:\d{2}/u });
   const transcribe = sheet.getByRole('button', { name: 'Расшифровать', exact: true });
   await expect(transcribe).toBeVisible({ timeout: 15_000 });
   await transcribe.click();

@@ -54,8 +54,9 @@ test('the floating button opens the window, survives a tab switch, pauses and st
   await expect(fab.locator('.app-bottom-tray__time')).toHaveText(/\d{2}:\d{2}/u);
   await page
     .locator('.app-bottom-nav')
-    .getByRole('button', { name: /^Настройки/u })
+    .getByRole('button', { name: 'Мои файлы', exact: true })
     .click();
+  await expect(page).toHaveURL(/#\/modules\/documents\/user/u);
   await expect(fab).toBeVisible();
   const before = await fab.locator('.app-bottom-tray__time').textContent();
   await expect(fab.locator('.app-bottom-tray__time')).not.toHaveText(before ?? '', {
@@ -92,7 +93,7 @@ test('the saved recording shows its length and is filed through the patient pick
   });
   await live.getByRole('button', { name: 'Стоп' }).click();
 
-  const dialog = page.getByRole('dialog', { name: 'Запись сохранена' });
+  const dialog = page.getByRole('dialog', { name: /^Запись беседы, \d{2}:\d{2}/u });
   await expect(dialog).toBeVisible();
   // A MediaRecorder file starts without a length; the player must still show the real total.
   const duration = (): Promise<number> =>
@@ -102,7 +103,7 @@ test('the saved recording shows its length and is filed through the patient pick
 
   // Nobody is chosen yet; the shared picker row offers to choose or to add a patient.
   const file = dialog.getByRole('button', { name: 'Добавить в карту', exact: true });
-  await expect(file).toBeDisabled();
+  await expect(file).toHaveCount(0);
   await expect(dialog.getByRole('combobox')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Выбрать пациента', exact: true }).click();
   const chooser = page.getByRole('dialog', { name: 'Пациент', exact: true });
@@ -111,4 +112,7 @@ test('the saved recording shows its length and is filed through the patient pick
   await chooser.getByRole('button', { name: 'Добавить пациента', exact: true }).click();
   await expect(dialog.getByText('Пациент беседы')).toBeVisible();
   await expect(file).toBeEnabled();
+  await file.click();
+  await expect(dialog.getByRole('banner')).toContainText('Пациент беседы');
+  await expect(dialog.getByRole('button', { name: 'Открыть карту' })).toBeVisible();
 });
