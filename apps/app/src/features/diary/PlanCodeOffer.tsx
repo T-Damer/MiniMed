@@ -40,8 +40,8 @@ export function PlanCodeOffer(props: { link: string }) {
           </>
         )}
       </Show>
-      <Button disabled={busy()} onClick={() => void issue()}>
-        {busy() ? 'Получаем код…' : receipt() ? 'Выдать ещё один код' : 'Получить код для семьи'}
+      <Button pending={busy()} onClick={() => void issue()}>
+        {receipt() ? 'Выдать ещё один код' : 'Получить код для семьи'}
       </Button>
       <small>Через интернет · 15 минут. На NFC-карту запишите только адрес входа</small>
       <a class="quick-plan__link" href={PATIENT_CODE_URL} target="_blank" rel="noreferrer">

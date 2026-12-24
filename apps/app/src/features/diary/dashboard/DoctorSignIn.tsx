@@ -69,13 +69,25 @@ function Reveal(props: { readonly open: boolean; readonly children: JSX.Element 
   );
 }
 
+function Pulse(): JSX.Element {
+  return (
+    <svg class="diary-signin__pulse" viewBox="0 0 240 40" aria-hidden="true">
+      <path
+        class="diary-signin__pulse-line"
+        d="M0 22 H70 L82 22 L90 6 L100 36 L110 14 L118 22 H150 L158 18 L164 22 H240"
+        pathLength="100"
+      />
+    </svg>
+  );
+}
+
+const QuickPlan = lazy(() => import('@/features/diary/QuickPlan'));
 /**
  * Sign-in to the diary service, centred, with a little life in it: the whole screen while the
  * doctor is out. The password unlocks the doctor's keys on this device and is never sent;
  * «Не спрашивать пароль снова» keeps the unlocked keys here (IndexedDB, non-extractable key). The first field
  * also takes an access code: typed in full, the password folds away and the code alone signs in.
  */
-const QuickPlan = lazy(() => import('@/features/diary/QuickPlan'));
 export function DoctorSignIn(props: {
   /** May wait for the app to load (the diaries copy): the busy button holds until it is done. */
   readonly onSignedIn: (session: DoctorSession) => void | Promise<void>;
@@ -235,6 +247,7 @@ export function DoctorSignIn(props: {
           width="56"
           height="56"
         />
+        <Pulse />
         <Show when={quick()}>
           <OverlayDialog open title="Назначить" onClose={() => setQuick(false)}>
             <QuickPlan
@@ -425,8 +438,7 @@ export function DoctorSignIn(props: {
               <Button
                 type="button"
                 variant="primary"
-                disabled={busy()}
-                pending={pending() === 'account'}
+                pending={busy()}
                 onClick={() => {
                   setPending('account');
                   void Promise.resolve(props.onSignedIn(created().session))

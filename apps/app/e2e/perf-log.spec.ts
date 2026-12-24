@@ -117,7 +117,7 @@ async function recordWithLiveText(page: Page, patient?: string): Promise<void> {
     const chooser = page.getByRole('dialog', { name: 'Пациент', exact: true });
     await chooser.getByRole('button', { name: 'Добавить пациента', exact: true }).click();
     await chooser.getByLabel('Имя или псевдоним').fill(patient);
-    await chooser.getByRole('button', { name: 'Создать пациента', exact: true }).click();
+    await chooser.getByRole('button', { name: 'Добавить пациента', exact: true }).click();
     await expect(live.getByText(patient)).toBeVisible();
   }
   await expect(live.locator('.recorder-window__line').first()).toHaveText(SECRET_PHRASES[0] ?? '', {

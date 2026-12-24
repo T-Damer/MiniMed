@@ -59,7 +59,7 @@ export function doctorAnswer(query: string, patients: readonly DoctorPatient[], 
     case 'create':
       return {
         text: 'Заполните карточку, выберите разделы дневника и покажите QR-код пациенту.',
-        link: { label: 'Создать пациента', hash: '#/notes/diaries/new' },
+        link: { label: 'Добавить пациента', hash: '#/notes/diaries/new' },
       };
     case 'help':
       return {

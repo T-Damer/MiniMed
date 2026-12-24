@@ -1,7 +1,13 @@
 # Current state
 
 > Updated: 24 December 2026
-> Release version: `0.6.187` (public prerelease toward `1.0`)
+> Release version: `0.6.188` (public prerelease toward `1.0`)
+
+**0.6.188.** Android stops listening to power changes on activity stop and refreshes on start.
+The personal questionnaire list offers contextual actions for age filtering, empty searches and
+first creation. Signum shows progress for instruction lookup and one-time plan codes and draws
+a short pulse at sign-in. Demo access remains available during invitation-only registration.
+Offline content, lookup indexes and module versions are unchanged from 0.6.187.
 
 **0.6.187.** Android lifecycle events suspend hidden work and release reconstructible caches.
 Trade-name lookup can return exact medication matches early. Informal mixtures are separate

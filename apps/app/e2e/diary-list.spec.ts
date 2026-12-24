@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { E2E_ASSET_ORIGIN } from './mount-built-app';
 
-// The doctor's patient list (owner 2026-11-03): search, counters in the header that filter, the
+// The doctor's patient list (owner 2026-11-03): search, filter counters below search, the
 // order menu next to the search, the title centred with the header's buttons, and a sheet that
 // leaves with an animation when it closes.
 
@@ -78,8 +78,10 @@ test('search, counters and the order menu shape the list; the title sits level w
   const button = await middle('.page__right-actions button');
   expect(Math.abs(title - button)).toBeLessThan(1.5);
 
-  // A greeting under the title, and the counters in the band.
-  await expect(page.locator('.page__description')).not.toBeEmpty();
+  // One add action in the header. Filters sit below the search field.
+  await expect(page.locator('.page__description')).toHaveCount(0);
+  await expect(page.getByTestId('diary-create-patient')).toHaveAccessibleName('Новый пациент');
+  expect(await middle('.diary-counters')).toBeGreaterThan(await middle('.diary-list-tools'));
   await expect(page.locator('.diary-counters__chip')).toHaveCount(3);
 
   // Search narrows the list as the doctor types.
@@ -124,10 +126,8 @@ test('a sheet that closes plays its exit instead of vanishing', async ({ page })
   await demo.click();
   await expect(page.locator('.diary-dash-row')).toHaveCount(4, { timeout: 120_000 });
   await page.locator('.diary-dash-row__open').first().click();
-  await page.getByRole('button', { name: 'Мониторинг', exact: true }).click();
-  await expect(page.getByTestId('diary-overview')).toBeVisible({ timeout: 30_000 });
-
-  await page.locator('.diary-heat__day--today').click();
+  // The day sheet opens from a day divider in the patient's chat.
+  await page.locator('.diary-thread__day-action').last().click();
   const sheet = page.locator('.diary-day-details');
   await expect(sheet).toBeVisible();
   await page.waitForTimeout(500);

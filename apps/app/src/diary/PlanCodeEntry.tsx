@@ -62,9 +62,10 @@ export function PlanCodeEntry(props: {
         class="diary-button"
         type="submit"
         variant="primary"
-        disabled={busy() || !value().trim()}
+        pending={busy()}
+        disabled={!value().trim()}
       >
-        {busy() ? 'Открываем…' : 'Открыть назначения'}
+        Открыть назначения
       </Button>
     </form>
   );

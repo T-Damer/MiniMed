@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { createSignal, For, Index, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { SkeletonLines } from '@/components/SkeletonLines';
 import { TextField } from '@/components/TextField';
 import { diaryInvitationLink } from '@/features/diary/diary-codec';
 import { diaryPageUrl } from '@/features/diary/diary-links';
@@ -172,13 +173,16 @@ export default function QuickPlan(props: {
                           <DoseCard
                             core={props.core}
                             query={query}
-                            fallback={(loading) => (
-                              <p class="quick-plan__hint" role="status">
-                                {loading
-                                  ? 'Ищем инструкцию…'
-                                  : 'Для этого названия расчёт недоступен. Проверьте название и наличие инструкции.'}
-                              </p>
-                            )}
+                            fallback={(loading) =>
+                              loading ? (
+                                <SkeletonLines label="Ищем инструкцию" lines={3} />
+                              ) : (
+                                <p class="quick-plan__hint" role="status">
+                                  Для этого названия расчёт недоступен. Проверьте название и наличие
+                                  инструкции.
+                                </p>
+                              )
+                            }
                           />
                         </div>
                       </Show>

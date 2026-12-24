@@ -244,6 +244,27 @@
   box-shadow: 0 2px 4px rgb(65 38 16 / 18%);
 }
 
+.diary-signin__pulse {
+  width: 9rem;
+  height: 1.4rem;
+}
+
+.diary-signin__pulse-line {
+  fill: none;
+  stroke: var(--theme-danger);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  animation: diary-signin-trace var(--motion-slow) var(--motion-ease-out);
+}
+
+@keyframes diary-signin-trace {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+
 @keyframes diary-signin-bob {
   50% {
     transform: translateY(-0.25rem) rotate(-3deg);
@@ -460,6 +481,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .diary-signin__card,
+  .diary-signin__pulse-line,
   .diary-signin__headline,
   .diary-signin__key,
   .diary-signin__error,

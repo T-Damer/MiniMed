@@ -59,14 +59,34 @@ class LocalMedSystemUiPlugin : Plugin() {
     }
 
     private var lastPowerState: String? = null
+    private var powerReceiverRegistered = false
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val state = powerState()
-            val encoded = state.toString()
-            if (encoded == lastPowerState) return
-            lastPowerState = encoded
-            notifyListeners("powerStateChanged", state)
+            emitPowerStateIfChanged()
         }
+    }
+
+    private fun emitPowerStateIfChanged() {
+        val state = powerState()
+        val encoded = state.toString()
+        if (encoded == lastPowerState) return
+        lastPowerState = encoded
+        notifyListeners("powerStateChanged", state)
+    }
+
+    private fun registerPowerReceiver() {
+        if (powerReceiverRegistered) return
+        ContextCompat.registerReceiver(context, powerReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        powerReceiverRegistered = true
+    }
+
+    private fun unregisterPowerReceiver() {
+        if (!powerReceiverRegistered) return
+        context.unregisterReceiver(powerReceiver)
+        powerReceiverRegistered = false
     }
 
     private fun powerState(): JSObject {
@@ -81,14 +101,20 @@ class LocalMedSystemUiPlugin : Plugin() {
 
     override fun load() {
         bridge.webView.addJavascriptInterface(BootBridge(), "MiniMedBoot")
-        ContextCompat.registerReceiver(context, powerReceiver, IntentFilter().apply {
-            addAction(Intent.ACTION_BATTERY_CHANGED)
-            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        registerPowerReceiver()
+    }
+
+    override fun handleOnStart() {
+        registerPowerReceiver()
+        emitPowerStateIfChanged()
+    }
+
+    override fun handleOnStop() {
+        unregisterPowerReceiver()
     }
 
     override fun handleOnDestroy() {
-        context.unregisterReceiver(powerReceiver)
+        unregisterPowerReceiver()
     }
 
     @PluginMethod

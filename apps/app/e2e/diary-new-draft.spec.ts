@@ -109,7 +109,7 @@ test('a new patient begun is a draft card: leave, reload, continue from the card
   const create = page.getByTestId('diary-create-patient');
   const cards = page.getByTestId('diary-new-draft');
   await expect(create).toBeVisible({ timeout: 60_000 });
-  await expect(create).toHaveText('Создать пациента');
+  await expect(create).toHaveAccessibleName('Новый пациент');
 
   // An empty form left untouched leaves nothing behind.
   await create.click();

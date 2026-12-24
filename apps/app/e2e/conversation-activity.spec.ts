@@ -108,7 +108,7 @@ test('the saved recording shows its length and is filed through the patient pick
   const chooser = page.getByRole('dialog', { name: 'Пациент', exact: true });
   await chooser.getByRole('button', { name: 'Добавить пациента', exact: true }).click();
   await chooser.getByLabel('Имя или псевдоним').fill('Пациент беседы');
-  await chooser.getByRole('button', { name: 'Создать пациента', exact: true }).click();
+  await chooser.getByRole('button', { name: 'Добавить пациента', exact: true }).click();
   await expect(dialog.getByText('Пациент беседы')).toBeVisible();
   await expect(file).toBeEnabled();
 });

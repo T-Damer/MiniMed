@@ -1,8 +1,8 @@
 import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { PAGE_HEROES } from '@/app/page-heroes';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
 import { FileDropZone } from '@/components/FileDropZone';
 import type { HeaderAction } from '@/components/HeaderActions';
 import { NavBack } from '@/components/NavBack';
@@ -105,6 +105,9 @@ export function AssessmentSpecialtyIndexPage(props: {
     onCleanup(unsubscribe);
   });
   const hasQuery = () => props.settledQuery.trim().length > 0;
+  const hiddenByAge = () =>
+    props.ageFilter !== 'all' &&
+    (props.builtInHiddenByAge > 0 || (!hasQuery() && props.userQuestionnaires.length > 0));
   const visibleSpecialties = () =>
     rankAssessmentSpecialtiesByProfile(
       visibleAssessmentSpecialties(props.settledQuery, props.definitions, props.matches),
@@ -351,113 +354,142 @@ export function AssessmentSpecialtyIndexPage(props: {
           class="assessment-user-questionnaires"
           data-testid="assessment-user-questionnaires"
         >
-          <Show when={props.builtInScales}>
-            <h2 class="assessment-user-questionnaires__heading">Мои опросники</h2>
-          </Show>
-
-          <Show when={visibleUserQuestionnaires().length === 0}>
-            <p class="assessment-user-questionnaires__empty" role="status">
-              {props.userQuestionnaires.length > 0 && !hasQuery()
-                ? 'Для выбранного возраста своих опросников нет. Выберите «Все», чтобы увидеть остальные.'
-                : hasQuery()
-                  ? props.builtInScales
-                    ? 'Опросников не найдено. Измените запрос или фильтр возраста.'
-                    : 'По этому запросу своих опросников не найдено.'
-                  : 'Своих опросников пока нет. Создайте первый кнопкой «+» или импортируйте файл.'}
-            </p>
-          </Show>
-          <div class="assessment-user-questionnaires__grid">
-            <For each={visibleUserQuestionnaires()}>
-              {(stored) => {
-                const readinessError = () => userQuestionnaireReadinessError(stored.questionnaire);
-                return (
-                  <article class="assessment-user-questionnaire paper-card">
-                    <div class="assessment-user-questionnaire__topline">
-                      <span class="assessment-user-questionnaire__file">Свой опросник</span>
-                      <div class="assessment-user-questionnaire__actions">
-                        <Button
-                          type="button"
-                          variant="icon"
-                          class="assessment-user-questionnaire__action"
-                          aria-label={`Редактировать «${stored.file.title}»`}
-                          title="Редактировать"
-                          onClick={() => props.onEditUserQuestionnaire(stored.file.id)}
-                          icon={
-                            <AppGlyph name="edit" class="assessment-user-questionnaire__icon" />
-                          }
-                        />
-                        <Button
-                          type="button"
-                          variant="icon"
-                          class="assessment-user-questionnaire__action"
-                          aria-label={`Экспортировать «${stored.file.title}»`}
-                          title="Экспортировать"
-                          onClick={() => props.onExportUserQuestionnaire(stored.file.id)}
-                          icon={
-                            <AppGlyph name="share" class="assessment-user-questionnaire__icon" />
-                          }
-                        />
-                        <Button
-                          type="button"
-                          variant="icon"
-                          class="assessment-user-questionnaire__action"
-                          aria-label={`Создать копию «${stored.file.title}»`}
-                          title="Создать копию"
-                          onClick={() => props.onDuplicateUserQuestionnaire(stored.file.id)}
-                          icon={
-                            <AppGlyph
-                              name="squares-four"
-                              class="assessment-user-questionnaire__icon"
-                            />
-                          }
-                        />
-                        <Button
-                          type="button"
-                          variant="icon"
-                          class="assessment-user-questionnaire__action"
-                          aria-label={`Удалить «${stored.file.title}»`}
-                          title="Удалить"
-                          onClick={() => props.onDeleteUserQuestionnaire(stored.file.id)}
-                          icon={
-                            <AppGlyph name="trash" class="assessment-user-questionnaire__icon" />
-                          }
-                        />
-                      </div>
-                    </div>
-                    <h3 class="assessment-user-questionnaire__title">{stored.file.title}</h3>
-                    <p class="assessment-user-questionnaire__description">
-                      {stored.questionnaire.description || 'Без вводного текста'}
-                    </p>
-                    <small class="assessment-user-questionnaire__meta">
-                      {questionCountLabel(stored.questionnaire.questions.length)}
-                    </small>
+          <Show
+            when={visibleUserQuestionnaires().length > 0}
+            fallback={
+              <div role="status">
+                <EmptyState
+                  glyph={hasQuery() || hiddenByAge() ? 'search' : 'list-checks'}
+                  title={
+                    hiddenByAge()
+                      ? 'Для этого возраста опросников нет'
+                      : hasQuery()
+                        ? 'Опросников не найдено'
+                        : 'Своих опросников пока нет'
+                  }
+                  actions={
                     <Show
-                      when={stored.questionnaire.population}
+                      when={!hiddenByAge()}
                       fallback={
-                        <span class="assessment-user-questionnaire__population-missing">
-                          Не указано, для кого опросник
-                        </span>
+                        <Button onClick={() => props.onAgeFilter('all')}>Все возрасты</Button>
                       }
                     >
-                      <ToolAgeBadge scope={userQuestionnaireAgeScope(stored.questionnaire)} />
+                      <Show
+                        when={hasQuery()}
+                        fallback={
+                          <Button onClick={props.onCreateUserQuestionnaire}>
+                            Создать опросник
+                          </Button>
+                        }
+                      >
+                        <Button onClick={() => props.onQuery('')}>Сбросить поиск</Button>
+                      </Show>
                     </Show>
-                    <Button
-                      type="button"
-                      class="assessment-user-questionnaire__open"
-                      disabled={Boolean(readinessError())}
-                      title={readinessError() ?? 'Открыть опросник'}
-                      onClick={() => props.onOpenUserQuestionnaire(stored.file.id)}
-                      icon={
-                        <AppGlyph name="list-checks" class="assessment-user-questionnaire__icon" />
-                      }
-                    >
-                      Пройти
-                    </Button>
-                  </article>
-                );
-              }}
-            </For>
-          </div>
+                  }
+                />
+              </div>
+            }
+          >
+            <Show when={props.builtInScales}>
+              <h2 class="assessment-user-questionnaires__heading">Мои опросники</h2>
+            </Show>
+            <div class="assessment-user-questionnaires__grid">
+              <For each={visibleUserQuestionnaires()}>
+                {(stored) => {
+                  const readinessError = () =>
+                    userQuestionnaireReadinessError(stored.questionnaire);
+                  return (
+                    <article class="assessment-user-questionnaire paper-card">
+                      <div class="assessment-user-questionnaire__topline">
+                        <span class="assessment-user-questionnaire__file">Свой опросник</span>
+                        <div class="assessment-user-questionnaire__actions">
+                          <Button
+                            type="button"
+                            variant="icon"
+                            class="assessment-user-questionnaire__action"
+                            aria-label={`Редактировать «${stored.file.title}»`}
+                            title="Редактировать"
+                            onClick={() => props.onEditUserQuestionnaire(stored.file.id)}
+                            icon={
+                              <AppGlyph name="edit" class="assessment-user-questionnaire__icon" />
+                            }
+                          />
+                          <Button
+                            type="button"
+                            variant="icon"
+                            class="assessment-user-questionnaire__action"
+                            aria-label={`Экспортировать «${stored.file.title}»`}
+                            title="Экспортировать"
+                            onClick={() => props.onExportUserQuestionnaire(stored.file.id)}
+                            icon={
+                              <AppGlyph name="share" class="assessment-user-questionnaire__icon" />
+                            }
+                          />
+                          <Button
+                            type="button"
+                            variant="icon"
+                            class="assessment-user-questionnaire__action"
+                            aria-label={`Создать копию «${stored.file.title}»`}
+                            title="Создать копию"
+                            onClick={() => props.onDuplicateUserQuestionnaire(stored.file.id)}
+                            icon={
+                              <AppGlyph
+                                name="squares-four"
+                                class="assessment-user-questionnaire__icon"
+                              />
+                            }
+                          />
+                          <Button
+                            type="button"
+                            variant="icon"
+                            class="assessment-user-questionnaire__action"
+                            aria-label={`Удалить «${stored.file.title}»`}
+                            title="Удалить"
+                            onClick={() => props.onDeleteUserQuestionnaire(stored.file.id)}
+                            icon={
+                              <AppGlyph name="trash" class="assessment-user-questionnaire__icon" />
+                            }
+                          />
+                        </div>
+                      </div>
+                      <h3 class="assessment-user-questionnaire__title">{stored.file.title}</h3>
+                      <p class="assessment-user-questionnaire__description">
+                        {stored.questionnaire.description || 'Без вводного текста'}
+                      </p>
+                      <small class="assessment-user-questionnaire__meta">
+                        {questionCountLabel(stored.questionnaire.questions.length)}
+                      </small>
+                      <Show
+                        when={stored.questionnaire.population}
+                        fallback={
+                          <span class="assessment-user-questionnaire__population-missing">
+                            Не указано, для кого опросник
+                          </span>
+                        }
+                      >
+                        <ToolAgeBadge scope={userQuestionnaireAgeScope(stored.questionnaire)} />
+                      </Show>
+                      <Button
+                        type="button"
+                        class="assessment-user-questionnaire__open"
+                        disabled={Boolean(readinessError())}
+                        title={readinessError() ?? 'Открыть опросник'}
+                        onClick={() => props.onOpenUserQuestionnaire(stored.file.id)}
+                        icon={
+                          <AppGlyph
+                            name="list-checks"
+                            class="assessment-user-questionnaire__icon"
+                          />
+                        }
+                      >
+                        Пройти
+                      </Button>
+                    </article>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
         </section>
       </Show>
 

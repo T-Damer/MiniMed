@@ -147,6 +147,7 @@
         const bridge = window.MiniMedBoot;
         if (!bridge || !icon) return;
         const place = () => {
+          if (!icon.isConnected) return;
           icon.style.translate = `0 ${bridge.iconShiftY()}px`;
         };
         place();

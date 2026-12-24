@@ -1228,6 +1228,7 @@ html:has(.assessment-next-button) .patient-notes-fab {
 }
 
 .assessment-user-questionnaires {
+  --empty-state-bottom: 6.5rem;
   display: grid;
   gap: var(--theme-space-3);
 }
@@ -1247,11 +1248,6 @@ html:has(.assessment-next-button) .patient-notes-fab {
 .assessment-user-questionnaires__heading {
   margin: 0;
   font-size: 1rem;
-}
-
-.assessment-user-questionnaires__empty {
-  margin: 0;
-  color: var(--theme-text-muted);
 }
 
 .assessment-user-questionnaire__population-missing {

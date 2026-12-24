@@ -52,7 +52,7 @@ test('a patient chosen while recording gets it; «Файлы» and the card both
   const chooser = page.getByRole('dialog', { name: 'Пациент', exact: true });
   await chooser.getByRole('button', { name: 'Добавить пациента', exact: true }).click();
   await chooser.getByLabel('Имя или псевдоним').fill('Пациент сессии');
-  await chooser.getByRole('button', { name: 'Создать пациента', exact: true }).click();
+  await chooser.getByRole('button', { name: 'Добавить пациента', exact: true }).click();
   await expect(live.getByText('Пациент сессии')).toBeVisible();
 
   await expect(live.locator('.recorder-window__line').first()).toHaveText(

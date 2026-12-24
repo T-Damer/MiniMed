@@ -103,6 +103,19 @@ for (const width of [375, 1280]) {
     });
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await expect(add).toBeInViewport();
+    // The patient action must remain above any backdrop and receive the tap after scrolling.
+    await expect
+      .poll(() =>
+        add.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            bounds.x + bounds.width / 2,
+            bounds.y + bounds.height / 2,
+          );
+          return element.contains(hit);
+        }),
+      )
+      .toBe(true);
     await add.click();
     await expect(page.getByText('Новая карточка пациента', { exact: true }).first()).toBeVisible();
     await page.goBack();
