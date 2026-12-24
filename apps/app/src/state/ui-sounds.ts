@@ -1,5 +1,6 @@
 import { type CueName, createUISFX, type UISFXPlayer } from 'uisfx';
 
+import { backgroundManager } from '@/managers/background-manager';
 import {
   getSoundVolume,
   loadAppPreferences,
@@ -8,6 +9,12 @@ import {
 
 /** The same control does not replay its hover cue within this window (layout jitter, edge flutter). */
 export const HOVER_REPLAY_MS = 400;
+
+/**
+ * Suspend the WebAudio context after brief silence so Android's AudioOutputDevice thread and
+ * AudioFlinger AudioMix wakelock never stay active on idle screens or after backgrounding.
+ */
+export const AUDIO_IDLE_SUSPEND_MS = 4_000;
 
 const FINE_HOVER_QUERY = '(hover: hover) and (pointer: fine)';
 
@@ -31,6 +38,14 @@ function whenIdle(task: () => void): void {
   else setTimeout(task, 50);
 }
 
+function resolveAudioContextCtor(): typeof AudioContext | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (
+    window.AudioContext ??
+    (window as Window & { readonly webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  );
+}
+
 export const WARM_UP_CUES: readonly CueName[] = [
   'hover',
   'press',
@@ -48,7 +63,11 @@ export const WARM_UP_CUES: readonly CueName[] = [
 ];
 
 export class UiSoundController {
-  private readonly player: UISFXPlayer;
+  private player: UISFXPlayer;
+  private readonly injectedPlayer: boolean;
+  private audioContext: AudioContext | undefined;
+  private idleSuspendTimer: ReturnType<typeof setTimeout> | undefined;
+  private stopBackgroundWatch: (() => void) | undefined;
   private unlocked = false;
   private preferencesSubscribed = false;
   private warmedUp = false;
@@ -57,6 +76,7 @@ export class UiSoundController {
 
   constructor(player?: UISFXPlayer) {
     const preferences = loadAppPreferences();
+    this.injectedPlayer = player !== undefined;
     this.player =
       player ??
       createUISFX({
@@ -73,20 +93,26 @@ export class UiSoundController {
     subscribeAppPreferences((preferences) => {
       this.applyVolume(preferences.soundVolume);
     });
+    this.ensureLifecycleWatch();
   }
 
   /**
    * Builds the audio context and the common cues ahead of the first tap, one cue per idle slot:
    * synthesising them all at once held the main thread for ~0.2 s at phone speed. Safe to call twice.
+   * Buffers are synthesized while the context stays suspended so idle startup never holds AudioMix.
    */
   warmUp(): void {
     if (this.warmedUp || getSoundVolume() <= 0) return;
     this.warmedUp = true;
+    this.ensureManagedAudioContext(false);
     const pending = [...WARM_UP_CUES];
     const next = (): void => {
       const cue = pending.shift();
       if (!cue || !this.warmedUp) return;
-      void this.player.preload([cue]).then(() => whenIdle(next));
+      void this.player.preload([cue]).then(() => {
+        if (!this.unlocked) this.suspendIfRunning();
+        whenIdle(next);
+      });
     };
     next();
   }
@@ -98,17 +124,23 @@ export class UiSoundController {
 
   unlock(): void {
     if (this.unlocked) return;
+    if (getSoundVolume() <= 0 || !backgroundManager.visible()) return;
     this.unlocked = true;
+    this.ensureLifecycleWatch();
+    this.ensureManagedAudioContext(true);
     void this.player.unlock();
+    this.scheduleIdleSuspend();
   }
 
   play(cue: CueName): void {
     this.ensurePreferences();
     const master = getSoundVolume();
-    if (master <= 0) return;
+    if (master <= 0 || !backgroundManager.visible()) return;
+    this.ensureManagedAudioContext(true);
     this.unlock();
     const gain = CUE_GAIN[cue] ?? 1;
     void this.player.play(cue, { volume: master * gain });
+    this.scheduleIdleSuspend();
   }
 
   hover(target: Element, pointerType?: string, cue: CueName = 'hover'): void {
@@ -131,12 +163,87 @@ export class UiSoundController {
     this.applyVolume(volume);
   }
 
+  /** Suspends the managed WebAudio context immediately to release hardware audio & AudioMix. */
+  suspendAudio(): void {
+    this.clearIdleSuspendTimer();
+    this.player.stopAll();
+    this.suspendIfRunning();
+  }
+
   reset(): void {
+    this.clearIdleSuspendTimer();
+    this.stopBackgroundWatch?.();
+    this.stopBackgroundWatch = undefined;
+    if (this.audioContext) {
+      void this.audioContext.close().catch(() => console.warn('AudioContext close failed'));
+      this.audioContext = undefined;
+    }
     this.unlocked = false;
     this.warmedUp = false;
     this.preferencesSubscribed = false;
     this.hoverTarget = null;
     this.applyVolume(loadAppPreferences().soundVolume);
+  }
+
+  private ensureLifecycleWatch(): void {
+    if (this.stopBackgroundWatch) return;
+    const stopBg = backgroundManager.subscribe((visible) => {
+      if (!visible) this.suspendAudio();
+    });
+    const onPageHide = (): void => {
+      this.suspendAudio();
+    };
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', onPageHide);
+    }
+    this.stopBackgroundWatch = () => {
+      stopBg();
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('pagehide', onPageHide);
+      }
+    };
+  }
+
+  private ensureManagedAudioContext(allowRunning: boolean): void {
+    if (this.injectedPlayer || this.audioContext) return;
+    const Ctor = resolveAudioContextCtor();
+    if (!Ctor) return;
+    try {
+      const context = new Ctor({ latencyHint: 'interactive' });
+      this.audioContext = context;
+      if (!allowRunning) this.suspendIfRunning();
+      const volume = getSoundVolume();
+      this.player = createUISFX({
+        pack: 'zen',
+        volume,
+        enabled: volume > 0,
+        context,
+      });
+    } catch {
+      console.warn('AudioContext unavailable, using default player');
+    }
+  }
+
+  private suspendIfRunning(): void {
+    const context = this.audioContext;
+    if (!context || context.state !== 'running') return;
+    void context.suspend().catch(() => console.warn('AudioContext suspend failed'));
+  }
+
+  private clearIdleSuspendTimer(): void {
+    if (this.idleSuspendTimer !== undefined) {
+      clearTimeout(this.idleSuspendTimer);
+      this.idleSuspendTimer = undefined;
+    }
+  }
+
+  private scheduleIdleSuspend(): void {
+    if (!this.audioContext) return;
+    this.clearIdleSuspendTimer();
+    this.idleSuspendTimer = setTimeout(() => {
+      this.idleSuspendTimer = undefined;
+      this.suspendIfRunning();
+    }, AUDIO_IDLE_SUSPEND_MS);
   }
 
   private allowsHover(): boolean {
@@ -147,7 +254,7 @@ export class UiSoundController {
     this.player.setVolume(volume);
     if (volume <= 0) {
       this.player.setEnabled(false);
-      this.player.stopAll();
+      this.suspendAudio();
       this.hoverTarget = null;
       return;
     }

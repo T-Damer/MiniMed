@@ -1,9 +1,9 @@
 {
   "id": "minimed.tools.psychology.ru",
-  "version": "0.1.0-preview.13",
+  "version": "0.1.0-preview.14",
   "title": "Инструменты психологии и психиатрии",
   "schemaVersion": 2,
-  "builtAt": "2026-12-12T19:05:00Z",
+  "builtAt": "2026-12-24T15:00:00Z",
   "tools": [
     {
       "id": "minimed.assessment.braverman-behavioral",
@@ -8849,15 +8849,8 @@
       "version": "1.0.0",
       "slug": "hama-score",
       "title": "Шкала тревоги Гамильтона (HAM-A) — подсчёт",
-      "shortTitle": "HAM-A",
-      "aliases": [
-        "HAM-A",
-        "HARS",
-        "Hamilton Anxiety Rating Scale",
-        "Шкала тревоги Гамильтона",
-        "Шкала Гамильтона для оценки тревоги",
-        "Шкала М. Гамильтона для оценки тревоги"
-      ],
+      "shortTitle": "Подсчёт HAM-A",
+      "aliases": ["Сумма баллов HAM-A", "Подсчёт баллов по шкале тревоги Гамильтона"],
       "bankId": "psychiatry",
       "bankLabel": "Психиатрия",
       "category": "screening",
@@ -8869,15 +8862,8 @@
         "id": "minimed.calculator.hama-score",
         "slug": "hama-score",
         "title": "Шкала тревоги Гамильтона (HAM-A) — подсчёт",
-        "shortTitle": "HAM-A",
-        "aliases": [
-          "HAM-A",
-          "HARS",
-          "Hamilton Anxiety Rating Scale",
-          "Шкала тревоги Гамильтона",
-          "Шкала Гамильтона для оценки тревоги",
-          "Шкала М. Гамильтона для оценки тревоги"
-        ],
+        "shortTitle": "Подсчёт HAM-A",
+        "aliases": ["Сумма баллов HAM-A", "Подсчёт баллов по шкале тревоги Гамильтона"],
         "summary": "Подсчёт суммы четырнадцати уже оценённых пунктов HAM-A.",
         "ageScope": {
           "groups": ["adults"],
@@ -9309,6 +9295,3986 @@
           "documentId": "kr.rf.753_1",
           "url": "https://cr.minzdrav.gov.ru/view-cr/753_1",
           "reviewedAt": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "id": "minimed.assessment.hamilton-anxiety",
+      "kind": "assessment",
+      "version": "1.0.0",
+      "slug": "hamilton-anxiety-rating-scale",
+      "title": "Шкала тревоги Гамильтона (HAM-A, 14 пунктов)",
+      "shortTitle": "Шкала тревоги Гамильтона (HAM-A)",
+      "aliases": [
+        "HAM-A",
+        "HARS",
+        "Hamilton Anxiety Rating Scale",
+        "Шкала тревоги Гамильтона",
+        "Шкала Гамильтона для оценки тревоги",
+        "Шкала М. Гамильтона для оценки тревоги"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "depression-anxiety",
+      "description": "Четырнадцать пунктов клинической оценки выраженности психической и соматической тревоги по итогам полуструктурированного интервью и наблюдения (0–56 баллов).",
+      "estimatedMinutes": 15,
+      "audience": "Взрослые; заполняет врач или обученный специалист",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.assessment.hamilton-anxiety",
+        "slug": "hamilton-anxiety-rating-scale",
+        "title": "Шкала тревоги Гамильтона (HAM-A, 14 пунктов)",
+        "shortTitle": "Шкала тревоги Гамильтона (HAM-A)",
+        "aliases": [
+          "HAM-A",
+          "HARS",
+          "Hamilton Anxiety Rating Scale",
+          "Шкала тревоги Гамильтона",
+          "Шкала Гамильтона для оценки тревоги",
+          "Шкала М. Гамильтона для оценки тревоги"
+        ],
+        "bankId": "psychiatry",
+        "bankLabel": "Психиатрия",
+        "category": "depression-anxiety",
+        "description": "Четырнадцать пунктов клинической оценки выраженности психической и соматической тревоги по итогам полуструктурированного интервью и наблюдения (0–56 баллов).",
+        "intro": "Оценка проводится специалистом в ходе полуструктурированного интервью с учётом анамнеза и наблюдения за поведением пациента (пункт 14). Каждый из 14 пунктов оценивается от 0 до 4 баллов.",
+        "estimatedMinutes": 15,
+        "audience": "Взрослые; заполняет врач или обученный специалист",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Клинические рекомендации Минздрава РФ (ID 455_3, 456_3, 457_3, 2024): оценка тревоги у взрослых пациентов."
+        },
+        "responseOptions": [
+          {
+            "value": 0,
+            "label": "Отсутствует"
+          },
+          {
+            "value": 1,
+            "label": "В слабой степени"
+          },
+          {
+            "value": 2,
+            "label": "В умеренной степени"
+          },
+          {
+            "value": 3,
+            "label": "В тяжёлой степени"
+          },
+          {
+            "value": 4,
+            "label": "В очень тяжёлой степени"
+          }
+        ],
+        "scales": [
+          {
+            "id": "ham-a-total",
+            "label": "Сумма баллов HAM-A (14 пунктов)",
+            "shortLabel": "HAM-A",
+            "description": "Общий балл 0–56 по 14 пунктам (0–7 — отсутствие тревоги; 8–17 — наличие симптомов тревоги; 18–24 — средняя выраженность; 25–56 — тяжёлая выраженность по КР Минздрава РФ).",
+            "formula": "score_ham_a_psychic + score_ham_a_somatic"
+          },
+          {
+            "id": "ham-a-psychic",
+            "label": "Психическая тревога (пункты 1–6)",
+            "shortLabel": "Психическая",
+            "description": "Сумма пунктов 1–6 (0–24 балла): тревожное настроение, напряжение, страхи, инсомния, интеллектуальные нарушения, депрессивное настроение."
+          },
+          {
+            "id": "ham-a-somatic",
+            "label": "Соматическая тревога (пункты 7–14)",
+            "shortLabel": "Соматическая",
+            "description": "Сумма пунктов 7–14 (0–32 балла): мышечные, сенсорные, сердечно-сосудистые, респираторные, гастроинтестинальные, мочеполовые, вегетативные симптомы и поведение при осмотре."
+          }
+        ],
+        "questions": [
+          {
+            "id": "hama-01",
+            "scaleId": "ham-a-psychic",
+            "prompt": "1. Тревожное настроение (озабоченность, ожидание наихудшего, тревожные опасения, раздражительность)."
+          },
+          {
+            "id": "hama-02",
+            "scaleId": "ham-a-psychic",
+            "prompt": "2. Напряжение (ощущение напряжения, вздрагивание, лёгкая плаксивость, дрожь, чувство беспокойства, неспособность расслабиться)."
+          },
+          {
+            "id": "hama-03",
+            "scaleId": "ham-a-psychic",
+            "prompt": "3. Страхи (боязнь темноты, незнакомых людей, животных, транспорта, толпы, страх оставаться одному)."
+          },
+          {
+            "id": "hama-04",
+            "scaleId": "ham-a-psychic",
+            "prompt": "4. Инсомния (затруднённое засыпание, прерывистый сон, не приносящий отдыха сон с чувством разбитости и слабости при пробуждении, кошмарные сновидения)."
+          },
+          {
+            "id": "hama-05",
+            "scaleId": "ham-a-psychic",
+            "prompt": "5. Интеллектуальные нарушения (затруднённая концентрация внимания, ухудшение памяти)."
+          },
+          {
+            "id": "hama-06",
+            "scaleId": "ham-a-psychic",
+            "prompt": "6. Депрессивное настроение (утрата привычных интересов, снижение удовольствия от хобби, подавленность, ранние пробуждения, суточные колебания состояния)."
+          },
+          {
+            "id": "hama-07",
+            "scaleId": "ham-a-somatic",
+            "prompt": "7. Соматические симптомы (мышечные: боли, мышечные подёргивания, напряжение, миоклонические судороги, скрежет зубами, срывающийся голос, повышенный мышечный тонус)."
+          },
+          {
+            "id": "hama-08",
+            "scaleId": "ham-a-somatic",
+            "prompt": "8. Соматические симптомы (сенсорные: звон в ушах, нечёткость зрения, приливы жара или холода, ощущение слабости, ощущение покалывания)."
+          },
+          {
+            "id": "hama-09",
+            "scaleId": "ham-a-somatic",
+            "prompt": "9. Сердечно-сосудистые симптомы (тахикардия, сердцебиение, боль в груди, пульсация в сосудах, ощущение слабости, частые вздохи)."
+          },
+          {
+            "id": "hama-10",
+            "scaleId": "ham-a-somatic",
+            "prompt": "10. Респираторные симптомы (чувство давления или сжатия грудной клетки, ощущение удушья, частые вздохи, диспноэ)."
+          },
+          {
+            "id": "hama-11",
+            "scaleId": "ham-a-somatic",
+            "prompt": "11. Гастроинтестиальные симптомы (затруднённое глотание, метеоризм, боль в животе, изжога, чувство переполнения желудка, тошнота, рвота, урчание в животе, диарея, снижение массы тела, запоры)."
+          },
+          {
+            "id": "hama-12",
+            "scaleId": "ham-a-somatic",
+            "prompt": "12. Мочеполовые симптомы (учащённое мочеиспускание, сильные позывы на мочеиспускание, аменорея, меноррагия, аноргазмия, преждевременная эякуляция, утрата либидо, эректильная дисфункция)."
+          },
+          {
+            "id": "hama-13",
+            "scaleId": "ham-a-somatic",
+            "prompt": "13. Вегетативные симптомы (сухость во рту, покраснение или бледность кожи, повышенное потоотделение, головные боли напряжения)."
+          },
+          {
+            "id": "hama-14",
+            "scaleId": "ham-a-somatic",
+            "prompt": "14. Поведение при осмотре (ёрзанье на месте, беспокойная жестикуляция или походка, тремор рук, нахмуривание бровей, напряжённое выражение лица, вздохи или учащённое дыхание, бледность лица, частое сглатывание слюны)."
+          }
+        ],
+        "disclaimer": "Клиническая рейтинговая шкала заполняется специалистом в ходе полуструктурированного интервью и наблюдения за пациентом; итоговый балл отражает тяжесть тревоги и не является самостоятельным диагнозом. Русские формулировки приведены по КР Минздрава РФ без отдельной психометрической ревалидации.",
+        "evidenceNote": "M. Hamilton (1959, PMID 13638508): 14 пунктов по 0–4 балла (0–56), с подшкалами психической (1–6) и соматической (7–14) тревоги. Пороги 0–7 / 8–17 / 18–24 / 25–56 приведены по КР Минздрава РФ (ID 455_3, 456_3, 457_3, 2024). Дублирование слова «диспноэ» в пункте 9 в тексте КР ID 457_3 исправлено по оригиналу Гамильтона (оставлено в пункте 10).",
+        "interpretations": [
+          {
+            "minScore": 0,
+            "maxScore": 7,
+            "scaleId": "ham-a-total",
+            "headline": "Отсутствие тревоги",
+            "message": "0–7 баллов: клинически значимых признаков тревоги не выявлено (КР Минздрава РФ)."
+          },
+          {
+            "minScore": 8,
+            "maxScore": 17,
+            "scaleId": "ham-a-total",
+            "headline": "Лёгкая тревога (наличие симптомов)",
+            "message": "8–17 баллов: наличие симптомов тревожного расстройства лёгкой выраженности (КР Минздрава РФ)."
+          },
+          {
+            "minScore": 18,
+            "maxScore": 24,
+            "scaleId": "ham-a-total",
+            "headline": "Умеренная выраженность тревоги",
+            "message": "18–24 балла: средняя (умеренная) выраженность тревожного расстройства (КР Минздрава РФ)."
+          },
+          {
+            "minScore": 25,
+            "maxScore": 56,
+            "scaleId": "ham-a-total",
+            "headline": "Тяжёлая выраженность тревоги",
+            "message": "25–56 баллов: тяжёлая выраженность тревожного расстройства (КР Минздрава РФ)."
+          }
+        ],
+        "scoreScales": [
+          {
+            "id": "scale_ham_a_total",
+            "valueId": "ham-a-total",
+            "minimum": 0,
+            "maximum": 56,
+            "step": 1,
+            "layout": "proportional",
+            "bands": [
+              {
+                "from": 0,
+                "label": "Нет тревоги",
+                "attentionLevel": "none",
+                "interpretation": 0
+              },
+              {
+                "from": 8,
+                "label": "Лёгкая",
+                "attentionLevel": "low",
+                "interpretation": 1
+              },
+              {
+                "from": 18,
+                "label": "Средняя",
+                "attentionLevel": "moderate",
+                "interpretation": 2
+              },
+              {
+                "from": 25,
+                "label": "Тяжёлая",
+                "attentionLevel": "high",
+                "interpretation": 3
+              }
+            ]
+          }
+        ],
+        "evaluation": {
+          "status": "verdict",
+          "sourceIds": ["hama-hamilton-1959", "hama-kr-457-3"],
+          "rules": [
+            {
+              "when": "score_ham_a_total <= 7",
+              "verdict": {
+                "rangeId": "none",
+                "title": "Отсутствие тревоги",
+                "explanation": "0–7 баллов по КР Минздрава РФ (ID 455_3, 456_3, 457_3).",
+                "attentionLevel": "none",
+                "lowerBound": 0,
+                "upperBound": 7,
+                "sourceIds": ["hama-kr-457-3"]
+              }
+            },
+            {
+              "when": "score_ham_a_total <= 17",
+              "verdict": {
+                "rangeId": "mild",
+                "title": "Наличие симптомов тревоги (лёгкая степень)",
+                "explanation": "8–17 баллов по КР Минздрава РФ (ID 455_3, 456_3, 457_3).",
+                "attentionLevel": "low",
+                "lowerBound": 8,
+                "upperBound": 17,
+                "sourceIds": ["hama-kr-457-3"]
+              }
+            },
+            {
+              "when": "score_ham_a_total <= 24",
+              "verdict": {
+                "rangeId": "moderate",
+                "title": "Средняя выраженность тревоги",
+                "explanation": "18–24 балла по КР Минздрава РФ (ID 455_3, 456_3, 457_3).",
+                "attentionLevel": "moderate",
+                "lowerBound": 18,
+                "upperBound": 24,
+                "sourceIds": ["hama-kr-457-3"]
+              }
+            },
+            {
+              "when": "score_ham_a_total >= 25",
+              "verdict": {
+                "rangeId": "severe",
+                "title": "Тяжёлая выраженность тревоги",
+                "explanation": "25–56 баллов по КР Минздрава РФ (ID 455_3, 456_3, 457_3).",
+                "attentionLevel": "high",
+                "lowerBound": 25,
+                "upperBound": 56,
+                "sourceIds": ["hama-kr-457-3"]
+              }
+            }
+          ]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.assessment.hamilton-anxiety.total",
+            "label": "Сумма баллов HAM-A",
+            "unit": "баллы",
+            "scaleId": "ham-a-total",
+            "method": "assessment:minimed.assessment.hamilton-anxiety"
+          },
+          {
+            "metricId": "minimed.assessment.hamilton-anxiety.psychic",
+            "label": "HAM-A: психическая тревога",
+            "unit": "баллы",
+            "scaleId": "ham-a-psychic",
+            "method": "assessment:minimed.assessment.hamilton-anxiety"
+          },
+          {
+            "metricId": "minimed.assessment.hamilton-anxiety.somatic",
+            "label": "HAM-A: соматическая тревога",
+            "unit": "баллы",
+            "scaleId": "ham-a-somatic",
+            "method": "assessment:minimed.assessment.hamilton-anxiety"
+          }
+        ],
+        "license": {
+          "kind": "third-party-attributed",
+          "notice": "Шкала тревоги Гамильтона (M. Hamilton, 1959). Русская редакция и интерпретация по КР Минздрава РФ 455_3, 456_3, 457_3. Самостоятельная валидация этой редакции не заявляется.",
+          "sourceUrl": "https://cde-fe.ninds.nih.gov/ninds/noc-report/F2893/Hamilton%20Anxiety%20Rating%20Scale%20%28HAM-A%29"
+        }
+      },
+      "sources": [
+        {
+          "id": "hama-hamilton-1959",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "Hamilton M. The assessment of anxiety states by rating. Br J Med Psychol. 1959;32(1):50–55",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://pubmed.ncbi.nlm.nih.gov/13638508/",
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "hama-ninds-cde",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "NINDS Common Data Elements: Hamilton Anxiety Rating Scale (HAM-A)",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://cde-fe.ninds.nih.gov/ninds/noc-report/F2893/Hamilton%20Anxiety%20Rating%20Scale%20%28HAM-A%29",
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "hama-kr-457-3",
+          "kind": "clinical-recommendation",
+          "relation": "interpretation",
+          "title": "Клинические рекомендации «Генерализованное тревожное расстройство», приложение Г1 (HAM-A / HARS)",
+          "moduleId": "minimed.clinical.recommendation.457_3",
+          "documentId": "kr.rf.457_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/457_3",
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "hamilton-anxiety-kr-455-3",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации «Тревожно-фобические расстройства», приложение Г1 (HAM-A / HARS)",
+          "moduleId": "minimed.clinical.recommendation.455_3",
+          "documentId": "kr.rf.455_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/455_3",
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.assessment.pcl-5",
+      "kind": "assessment",
+      "version": "1.0.0",
+      "slug": "pcl-5",
+      "title": "Контрольный список симптомов ПТСР для DSM-5 (PCL-5)",
+      "shortTitle": "PCL-5 (ПТСР)",
+      "aliases": [
+        "PCL-5",
+        "PCL5",
+        "PTSD Checklist for DSM-5",
+        "Опросник симптомов ПТСР PCL-5",
+        "Контрольный список симптомов ПТСР"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "depression-anxiety",
+      "description": "Двадцать вопросов самоотчёта о выраженности симптомов ПТСР по четырём кластерам DSM-5 за последний месяц (0–80 баллов).",
+      "estimatedMinutes": 7,
+      "audience": "Взрослые; заполняет пациент",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.assessment.pcl-5",
+        "slug": "pcl-5",
+        "title": "Контрольный список симптомов ПТСР для DSM-5 (PCL-5)",
+        "shortTitle": "PCL-5 (ПТСР)",
+        "aliases": [
+          "PCL-5",
+          "PCL5",
+          "PTSD Checklist for DSM-5",
+          "Опросник симптомов ПТСР PCL-5",
+          "Контрольный список симптомов ПТСР"
+        ],
+        "bankId": "psychiatry",
+        "bankLabel": "Психиатрия",
+        "category": "depression-anxiety",
+        "description": "Двадцать вопросов самоотчёта о выраженности симптомов ПТСР по четырём кластерам DSM-5 за последний месяц (0–80 баллов).",
+        "intro": "Ниже приведён список проблем, которые иногда возникают у людей после очень тяжёлого стрессового события. Прочитайте каждый пункт и отметьте, насколько сильно эта проблема беспокоила Вас в течение последнего месяца.",
+        "estimatedMinutes": 7,
+        "audience": "Взрослые; заполняет пациент",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "U.S. VA National Center for PTSD (Weathers et al., 2013): опросник самоотчёта для взрослых (Adult Self-Report)."
+        },
+        "responseOptions": [
+          {
+            "value": 0,
+            "label": "Совсем нет"
+          },
+          {
+            "value": 1,
+            "label": "Немного"
+          },
+          {
+            "value": 2,
+            "label": "Умеренно"
+          },
+          {
+            "value": 3,
+            "label": "Сильно"
+          },
+          {
+            "value": 4,
+            "label": "Крайне сильно"
+          }
+        ],
+        "scales": [
+          {
+            "id": "pcl5-total",
+            "label": "Общий балл PCL-5 (пункты 1–20)",
+            "shortLabel": "PCL-5",
+            "description": "Суммарный балл выраженности симптомов ПТСР за последний месяц (0–80). Ориентировочный порог скрининга — 31–33 балла.",
+            "formula": "score_pcl5_intrusion + score_pcl5_avoidance + score_pcl5_cognition_mood + score_pcl5_arousal"
+          },
+          {
+            "id": "pcl5-intrusion",
+            "label": "Кластер B: симптомы вторжения (пункты 1–5)",
+            "shortLabel": "Кластер B",
+            "description": "Повторяющиеся воспоминания, сны, флешбэки и реакции на напоминания (0–20 баллов)."
+          },
+          {
+            "id": "pcl5-avoidance",
+            "label": "Кластер C: избегание (пункты 6–7)",
+            "shortLabel": "Кластер C",
+            "description": "Избегание внутренних переживаний и внешних напоминаний о травматическом событии (0–8 баллов)."
+          },
+          {
+            "id": "pcl5-cognition-mood",
+            "label": "Кластер D: негативные изменения в когнициях и настроении (пункты 8–14)",
+            "shortLabel": "Кластер D",
+            "description": "Нарушения памяти о событии, негативные убеждения, самообвинение, стойкие отрицательные эмоции и отчуждённость (0–28 баллов)."
+          },
+          {
+            "id": "pcl5-arousal",
+            "label": "Кластер E: изменения возбуждения и реактивности (пункты 15–20)",
+            "shortLabel": "Кластер E",
+            "description": "Раздражительность, рискованное поведение, сверхбдительность, пугливость, снижение концентрации и нарушения сна (0–24 балла)."
+          }
+        ],
+        "questions": [
+          {
+            "id": "pcl5-01",
+            "scaleId": "pcl5-intrusion",
+            "prompt": "1. Повторяющиеся, тревожащие и нежелательные воспоминания о тяжёлом стрессовом событии?"
+          },
+          {
+            "id": "pcl5-02",
+            "scaleId": "pcl5-intrusion",
+            "prompt": "2. Повторяющиеся тревожные сны о тяжёлом стрессовом событии?"
+          },
+          {
+            "id": "pcl5-03",
+            "scaleId": "pcl5-intrusion",
+            "prompt": "3. Внезапное чувство или действие так, будто тяжёлое стрессовое событие происходит снова (ощущение возврата в пережитое событие)?"
+          },
+          {
+            "id": "pcl5-04",
+            "scaleId": "pcl5-intrusion",
+            "prompt": "4. Сильное душевное расстройство, когда что-то напоминает Вам о тяжёлом стрессовом событии?"
+          },
+          {
+            "id": "pcl5-05",
+            "scaleId": "pcl5-intrusion",
+            "prompt": "5. Выраженные физические реакции (например, учащённое сердцебиение, затруднённое дыхание, потливость), когда что-то напоминает Вам о тяжёлом стрессовом событии?"
+          },
+          {
+            "id": "pcl5-06",
+            "scaleId": "pcl5-avoidance",
+            "prompt": "6. Избегание воспоминаний, мыслей или чувств, связанных с тяжёлым стрессовым событием?"
+          },
+          {
+            "id": "pcl5-07",
+            "scaleId": "pcl5-avoidance",
+            "prompt": "7. Избегание внешних напоминаний о тяжёлом стрессовом событии (например, людей, мест, разговоров, занятий, предметов или ситуаций)?"
+          },
+          {
+            "id": "pcl5-08",
+            "scaleId": "pcl5-cognition-mood",
+            "prompt": "8. Трудности с припоминанием важных деталей тяжёлого стрессового события?"
+          },
+          {
+            "id": "pcl5-09",
+            "scaleId": "pcl5-cognition-mood",
+            "prompt": "9. Стойкие негативные убеждения о себе, других людях или мире (например, «я плохой», «со мной что-то не так», «никому нельзя доверять», «мир крайне опасен»)?"
+          },
+          {
+            "id": "pcl5-10",
+            "scaleId": "pcl5-cognition-mood",
+            "prompt": "10. Обвинение себя или других в произошедшем тяжёлом стрессовом событии либо в его последствиях?"
+          },
+          {
+            "id": "pcl5-11",
+            "scaleId": "pcl5-cognition-mood",
+            "prompt": "11. Стойкие тяжёлые отрицательные чувства, такие как страх, ужас, гнев, вина или стыд?"
+          },
+          {
+            "id": "pcl5-12",
+            "scaleId": "pcl5-cognition-mood",
+            "prompt": "12. Потеря интереса к занятиям, которые раньше приносили Вам удовольствие?"
+          },
+          {
+            "id": "pcl5-13",
+            "scaleId": "pcl5-cognition-mood",
+            "prompt": "13. Чувство отстранённости или отчуждённости от других людей?"
+          },
+          {
+            "id": "pcl5-14",
+            "scaleId": "pcl5-cognition-mood",
+            "prompt": "14. Трудности с переживанием положительных чувств (например, неспособность испытывать счастье или любовь к близким людям)?"
+          },
+          {
+            "id": "pcl5-15",
+            "scaleId": "pcl5-arousal",
+            "prompt": "15. Раздражительное поведение, вспышки гнева или агрессивные действия?"
+          },
+          {
+            "id": "pcl5-16",
+            "scaleId": "pcl5-arousal",
+            "prompt": "16. Слишком рискованное поведение или поступки, которые могут причинить Вам вред?"
+          },
+          {
+            "id": "pcl5-17",
+            "scaleId": "pcl5-arousal",
+            "prompt": "17. Состояние постоянной настороженности, сверхбдительности или готовности к опасности?"
+          },
+          {
+            "id": "pcl5-18",
+            "scaleId": "pcl5-arousal",
+            "prompt": "18. Чувство взвинченности или лёгкой пугливости?"
+          },
+          {
+            "id": "pcl5-19",
+            "scaleId": "pcl5-arousal",
+            "prompt": "19. Трудности с концентрацией внимания?"
+          },
+          {
+            "id": "pcl5-20",
+            "scaleId": "pcl5-arousal",
+            "prompt": "20. Проблемы с засыпанием или прерывистый сон?"
+          }
+        ],
+        "disclaimer": "Опросник самоотчёта оценивает субъективную выраженность симптомов за последний месяц; для подтверждения диагноза ПТСР требуется клиническое интервью специалиста. Русский перевод пунктов не имеет статуса официально утверждённой VA версии и не проходил психометрической валидации в MiniMed.",
+        "evidenceNote": "Weathers et al. (2013), U.S. VA National Center for PTSD: 20 пунктов по шкале 0–4 (0–80), распределённых по кластерам DSM-5 B (1–5), C (6–7), D (8–14), E (15–20). Ориентировочный порог вероятного ПТСР — 31–33 балла (Blevins et al., 2015, PMID 26606250; Bovin et al., 2016, PMID 26653052). Дополнительно используется кластерное правило DSM-5: балл ≥2 («умеренно» и выше) минимум по 1 пункту B, 1 пункту C, 2 пунктам D и 2 пунктам E.",
+        "interpretations": [
+          {
+            "minScore": 0,
+            "maxScore": 30,
+            "scaleId": "pcl5-total",
+            "headline": "Ниже порога скрининга",
+            "message": "0–30 баллов: ниже порогового диапазона 31–33 балла для вероятного ПТСР; при выраженном дистрессе оцените показатели отдельных кластеров B–E."
+          },
+          {
+            "minScore": 31,
+            "maxScore": 32,
+            "scaleId": "pcl5-total",
+            "headline": "Пограничная зона скрининга ПТСР",
+            "message": "31–32 балла: результат находится в пороговом диапазоне 31–33 балла (Blevins et al., 2015; Bovin et al., 2016); показана клиническая оценка симптомов ПТСР."
+          },
+          {
+            "minScore": 33,
+            "maxScore": 80,
+            "scaleId": "pcl5-total",
+            "headline": "Достигнут порог скрининга ПТСР",
+            "message": "При результате от 33 баллов достигнута верхняя граница диапазона порогов 31–33. Для уточнения диагноза используют клиническое интервью, например CAPS-5."
+          }
+        ],
+        "scoreScales": [
+          {
+            "id": "scale_pcl5_total",
+            "valueId": "pcl5-total",
+            "minimum": 0,
+            "maximum": 80,
+            "step": 1,
+            "layout": "proportional",
+            "bands": [
+              {
+                "from": 0,
+                "label": "Ниже порога",
+                "attentionLevel": "none",
+                "interpretation": 0
+              },
+              {
+                "from": 31,
+                "label": "Порог 31–32",
+                "attentionLevel": "moderate",
+                "interpretation": 1
+              },
+              {
+                "from": 33,
+                "label": "Вероятное ПТСР",
+                "attentionLevel": "high",
+                "interpretation": 2
+              }
+            ]
+          }
+        ],
+        "evaluation": {
+          "status": "verdict",
+          "sourceIds": ["pcl5-va-ncptsd", "pcl5-bovin-2016"],
+          "rules": [
+            {
+              "when": "score_pcl5_total <= 30",
+              "verdict": {
+                "rangeId": "below-cutoff",
+                "title": "Ниже порога скрининга",
+                "explanation": "0–30 баллов: ниже ориентировочного порога скрининга 31–33 балла (VA NCPTSD).",
+                "attentionLevel": "none",
+                "lowerBound": 0,
+                "upperBound": 30,
+                "sourceIds": ["pcl5-va-ncptsd"]
+              }
+            },
+            {
+              "when": "score_pcl5_total <= 32",
+              "verdict": {
+                "rangeId": "borderline-cutoff",
+                "title": "Пограничный результат (диапазон порога 31–33)",
+                "explanation": "31–32 балла: в пределах рекомендованного порога скрининга 31–33 балла (Bovin et al., 2016).",
+                "attentionLevel": "moderate",
+                "lowerBound": 31,
+                "upperBound": 32,
+                "sourceIds": ["pcl5-va-ncptsd", "pcl5-bovin-2016"]
+              }
+            },
+            {
+              "when": "score_pcl5_total >= 33",
+              "verdict": {
+                "rangeId": "above-cutoff",
+                "title": "Достигнут порог скрининга ПТСР",
+                "explanation": "При результате от 33 баллов достигнута верхняя граница диапазона порогов 31–33. Для уточнения диагноза используют клиническое интервью, например CAPS-5.",
+                "attentionLevel": "high",
+                "lowerBound": 33,
+                "upperBound": 80,
+                "sourceIds": ["pcl5-va-ncptsd", "pcl5-bovin-2016"]
+              }
+            }
+          ]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.assessment.pcl-5.total",
+            "label": "Сумма баллов PCL-5",
+            "unit": "баллы",
+            "scaleId": "pcl5-total",
+            "method": "assessment:minimed.assessment.pcl-5"
+          },
+          {
+            "metricId": "minimed.assessment.pcl-5.cluster-b",
+            "label": "PCL-5: кластер B (вторжение)",
+            "unit": "баллы",
+            "scaleId": "pcl5-intrusion",
+            "method": "assessment:minimed.assessment.pcl-5"
+          },
+          {
+            "metricId": "minimed.assessment.pcl-5.cluster-c",
+            "label": "PCL-5: кластер C (избегание)",
+            "unit": "баллы",
+            "scaleId": "pcl5-avoidance",
+            "method": "assessment:minimed.assessment.pcl-5"
+          },
+          {
+            "metricId": "minimed.assessment.pcl-5.cluster-d",
+            "label": "PCL-5: кластер D (когниции и настроение)",
+            "unit": "баллы",
+            "scaleId": "pcl5-cognition-mood",
+            "method": "assessment:minimed.assessment.pcl-5"
+          },
+          {
+            "metricId": "minimed.assessment.pcl-5.cluster-e",
+            "label": "PCL-5: кластер E (возбуждение)",
+            "unit": "баллы",
+            "scaleId": "pcl5-arousal",
+            "method": "assessment:minimed.assessment.pcl-5"
+          }
+        ],
+        "license": {
+          "kind": "public-domain-derived",
+          "notice": "PCL-5 разработан Национальным центром по ПТСР Департамента по делам ветеранов США (Weathers et al., 2013) и находится в общественном достоянии (public domain). Русские формулировки подготовлены по англоязычному бланку VA для справочного заполнения; отдельной валидации данной редакции нет.",
+          "sourceUrl": "https://www.ptsd.va.gov/professional/assessment/adult-sr/ptsd-checklist.asp"
+        }
+      },
+      "sources": [
+        {
+          "id": "pcl5-va-ncptsd",
+          "kind": "guideline",
+          "relation": "methodology",
+          "title": "U.S. Department of Veterans Affairs, National Center for PTSD: PTSD Checklist for DSM-5 (PCL-5)",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://www.ptsd.va.gov/professional/assessment/adult-sr/ptsd-checklist.asp",
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "pcl5-blevins-2015",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "Blevins CA, Weathers FW, Davis MT, Witte TK, Domino JL. The PTSD Checklist for DSM-5 (PCL-5): Development and Initial Psychometric Evaluation. J Trauma Stress. 2015;28(6):489–498",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://pubmed.ncbi.nlm.nih.gov/26606250/",
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "pcl5-bovin-2016",
+          "kind": "literature",
+          "relation": "interpretation",
+          "title": "Bovin MJ, Marx BP, Weathers FW, et al. Psychometric properties of the PCL-5 in Veterans. Psychol Assess. 2016;28(11):1379–1391",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://pubmed.ncbi.nlm.nih.gov/26653052/",
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "pcl5-kr-753-1",
+          "kind": "clinical-recommendation",
+          "relation": "clinical-context",
+          "title": "Клинические рекомендации «Посттравматическое стрессовое расстройство» (контекст диагностики)",
+          "moduleId": "minimed.clinical.recommendation.753_1",
+          "documentId": "kr.rf.753_1",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/753_1",
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.assessment.bprs-18",
+      "kind": "assessment",
+      "version": "1.0.0",
+      "slug": "bprs-18",
+      "title": "Краткая психиатрическая оценочная шкала (BPRS, 18 пунктов)",
+      "shortTitle": "BPRS-18",
+      "aliases": [
+        "BPRS",
+        "BPRS-18",
+        "Brief Psychiatric Rating Scale",
+        "Краткая психиатрическая оценочная шкала"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "clinical-severity",
+      "description": "Восемнадцать пунктов клинической оценки психопатологической симптоматики по шкале 1–7 баллов с сопоставлением тяжести по CGI-S (18–126 баллов).",
+      "estimatedMinutes": 15,
+      "audience": "Взрослые; заполняет врач или обученный специалист",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.assessment.bprs-18",
+        "slug": "bprs-18",
+        "title": "Краткая психиатрическая оценочная шкала (BPRS, 18 пунктов)",
+        "shortTitle": "BPRS-18",
+        "aliases": [
+          "BPRS",
+          "BPRS-18",
+          "Brief Psychiatric Rating Scale",
+          "Краткая психиатрическая оценочная шкала"
+        ],
+        "bankId": "psychiatry",
+        "bankLabel": "Психиатрия",
+        "category": "clinical-severity",
+        "description": "Восемнадцать пунктов клинической оценки психопатологической симптоматики по шкале 1–7 баллов с сопоставлением тяжести по CGI-S (18–126 баллов).",
+        "intro": "Клиническая рейтинговая шкала из 18 конструктов (Overall & Gorham, 1962). Каждый пункт оценивается специалистом от 1 (отсутствует) до 7 (крайне тяжело) на основании клинической беседы и наблюдения (сумма 18–126 баллов).",
+        "estimatedMinutes": 15,
+        "audience": "Взрослые; заполняет врач или обученный специалист",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Overall & Gorham (1962), Leucht et al. (2005): клиническая оценка у взрослых пациентов."
+        },
+        "responseOptions": [
+          {
+            "value": 1,
+            "label": "Отсутствует"
+          },
+          {
+            "value": 2,
+            "label": "Очень слабо"
+          },
+          {
+            "value": 3,
+            "label": "Слабо"
+          },
+          {
+            "value": 4,
+            "label": "Умеренно"
+          },
+          {
+            "value": 5,
+            "label": "Умеренно тяжело"
+          },
+          {
+            "value": 6,
+            "label": "Тяжело"
+          },
+          {
+            "value": 7,
+            "label": "Крайне тяжело"
+          }
+        ],
+        "scales": [
+          {
+            "id": "bprs-total",
+            "label": "Общий балл BPRS-18",
+            "shortLabel": "BPRS-18",
+            "description": "Сумма 18 пунктов по шкале 1–7 (диапазон 18–126 баллов). По сопоставлению с CGI-S (Leucht et al., 2005): ≤31 — лёгкая тяжесть, ~41 — умеренная, ≥53 — выраженная."
+          }
+        ],
+        "questions": [
+          {
+            "id": "bprs-01",
+            "scaleId": "bprs-total",
+            "prompt": "1. Соматическая озабоченность (чрезмерная озабоченность физическим здоровьем, ипохондрические опасения)."
+          },
+          {
+            "id": "bprs-02",
+            "scaleId": "bprs-total",
+            "prompt": "2. Тревога (беспокойство, страх, тревожные опасения относительно настоящего или будущего)."
+          },
+          {
+            "id": "bprs-03",
+            "scaleId": "bprs-total",
+            "prompt": "3. Эмоциональная отгороженность (дефицит эмоционального контакта и вовлечённости в общении с врачом)."
+          },
+          {
+            "id": "bprs-04",
+            "scaleId": "bprs-total",
+            "prompt": "4. Концептуальная дезорганизация (нарушение связности, последовательности и целенаправленности мышления)."
+          },
+          {
+            "id": "bprs-05",
+            "scaleId": "bprs-total",
+            "prompt": "5. Чувство вины (чрезмерные самообвинения, переживания собственной виновности или раскаяния)."
+          },
+          {
+            "id": "bprs-06",
+            "scaleId": "bprs-total",
+            "prompt": "6. Напряжённость (наблюдаемые моторные и вегетативные проявления напряжения, скованности, тревожности)."
+          },
+          {
+            "id": "bprs-07",
+            "scaleId": "bprs-total",
+            "prompt": "7. Манерность и вычурные позы (неестественные, странные или стереотипные движения и позы)."
+          },
+          {
+            "id": "bprs-08",
+            "scaleId": "bprs-total",
+            "prompt": "8. Идеи величия (завышенная самооценка, убеждённость в особых способностях или исключительном статусе)."
+          },
+          {
+            "id": "bprs-09",
+            "scaleId": "bprs-total",
+            "prompt": "9. Депрессивное настроение (угнетённость, тоска, подавленность, пессимистичность)."
+          },
+          {
+            "id": "bprs-10",
+            "scaleId": "bprs-total",
+            "prompt": "10. Враждебность (неприязненность, раздражительность, презрительное или агрессивное отношение к окружающим вне интервью)."
+          },
+          {
+            "id": "bprs-11",
+            "scaleId": "bprs-total",
+            "prompt": "11. Подозрительность (недоверие, убеждённость в недоброжелательности или преследовании со стороны окружающих)."
+          },
+          {
+            "id": "bprs-12",
+            "scaleId": "bprs-total",
+            "prompt": "12. Галлюцинаторное поведение (восприятие без внешнего стимула — слуховые, зрительные и иные галлюцинации)."
+          },
+          {
+            "id": "bprs-13",
+            "scaleId": "bprs-total",
+            "prompt": "13. Моторная заторможенность (снижение темпа движений и речи, уменьшение двигательной и мимической активности)."
+          },
+          {
+            "id": "bprs-14",
+            "scaleId": "bprs-total",
+            "prompt": "14. Нежелание сотрудничать (сопротивление, уклончивость, настороженность или отказ от контакта во время интервью)."
+          },
+          {
+            "id": "bprs-15",
+            "scaleId": "bprs-total",
+            "prompt": "15. Необычное содержание мыслей (необычные, причудливые или бредовые идеи независимо от степени систематизации)."
+          },
+          {
+            "id": "bprs-16",
+            "scaleId": "bprs-total",
+            "prompt": "16. Притуплённый аффект (ослабление эмоциональной выразительности, обеднение мимики, интонаций и эмоционального отклика)."
+          },
+          {
+            "id": "bprs-17",
+            "scaleId": "bprs-total",
+            "prompt": "17. Возбуждение (повышенный эмоциональный тонус, ажитация, повышенная реактивность и двигательное беспокойство)."
+          },
+          {
+            "id": "bprs-18",
+            "scaleId": "bprs-total",
+            "prompt": "18. Дезориентировка (нарушение ориентировки в личности, месте или времени)."
+          }
+        ],
+        "disclaimer": "Клиническая шкала заполняется специалистом по итогам беседы и наблюдения; пороговые ориентиры тяжести получены при сопоставлении с CGI-S при шизофрении и описывают общую выраженность симптомов, а не нозологический диагноз. Русский перевод пунктов не проходил отдельной валидации.",
+        "evidenceNote": "Overall JE, Gorham DR (1962, DOI 10.2466/pr0.1962.10.3.799): 18 пунктов по шкале 1–7 (18–126 баллов). Пороговые ориентиры приведены по эквиперцентильному сопоставлению BPRS с CGI-S у пациентов с шизофренией (Leucht et al., Br J Psychiatry 2005, PMID 16199797): ~31 — «лёгкое», ~41 — «умеренное», ~53 — «выраженное» состояние. Расширенная 24-пунктная версия BPRS-E (Lukoff et al., 1986) в этой схеме не применяется.",
+        "interpretations": [
+          {
+            "minScore": 18,
+            "maxScore": 31,
+            "scaleId": "bprs-total",
+            "headline": "До 31 балла включительно",
+            "message": "В исследовании пациентов с шизофренией около 31 балла BPRS соответствовало лёгкой выраженности симптомов по CGI-S."
+          },
+          {
+            "minScore": 32,
+            "maxScore": 40,
+            "scaleId": "bprs-total",
+            "headline": "Между лёгкой и умеренной выраженностью",
+            "message": "Результат между двумя ориентирами CGI-S для пациентов с шизофренией — около 31 и 41 балла BPRS."
+          },
+          {
+            "minScore": 41,
+            "maxScore": 52,
+            "scaleId": "bprs-total",
+            "headline": "От 41 до 52 баллов",
+            "message": "В исследовании пациентов с шизофренией около 41 балла BPRS соответствовало умеренной, а около 53 — выраженной симптоматике по CGI-S."
+          },
+          {
+            "minScore": 53,
+            "maxScore": 126,
+            "scaleId": "bprs-total",
+            "headline": "От 53 баллов",
+            "message": "В исследовании пациентов с шизофренией около 53 баллов BPRS соответствовало выраженной симптоматике по CGI-S."
+          }
+        ],
+        "scoreScales": [
+          {
+            "id": "scale_bprs_total",
+            "valueId": "bprs-total",
+            "minimum": 18,
+            "maximum": 126,
+            "step": 1,
+            "layout": "proportional",
+            "bands": [
+              {
+                "from": 18,
+                "label": "Лёгкая",
+                "attentionLevel": "low",
+                "interpretation": 0
+              },
+              {
+                "from": 32,
+                "label": "Пограничная",
+                "attentionLevel": "moderate",
+                "interpretation": 1
+              },
+              {
+                "from": 41,
+                "label": "Умеренная",
+                "attentionLevel": "moderate",
+                "interpretation": 2
+              },
+              {
+                "from": 53,
+                "label": "Выраженная",
+                "attentionLevel": "high",
+                "interpretation": 3
+              }
+            ]
+          }
+        ],
+        "evaluation": {
+          "status": "verdict",
+          "sourceIds": ["bprs-overall-1962", "bprs-leucht-2005"],
+          "rules": [
+            {
+              "when": "score_bprs_total <= 31",
+              "verdict": {
+                "rangeId": "mild",
+                "title": "До 31 балла включительно",
+                "explanation": "В исследовании пациентов с шизофренией около 31 балла BPRS соответствовало лёгкой выраженности симптомов по CGI-S.",
+                "attentionLevel": "low",
+                "lowerBound": 18,
+                "upperBound": 31,
+                "sourceIds": ["bprs-leucht-2005"]
+              }
+            },
+            {
+              "when": "score_bprs_total <= 40",
+              "verdict": {
+                "rangeId": "mild-moderate",
+                "title": "Между лёгкой и умеренной выраженностью",
+                "explanation": "Результат между двумя ориентирами CGI-S для пациентов с шизофренией — около 31 и 41 балла BPRS.",
+                "attentionLevel": "moderate",
+                "lowerBound": 32,
+                "upperBound": 40,
+                "sourceIds": ["bprs-leucht-2005"]
+              }
+            },
+            {
+              "when": "score_bprs_total <= 52",
+              "verdict": {
+                "rangeId": "moderate",
+                "title": "От 41 до 52 баллов",
+                "explanation": "В исследовании пациентов с шизофренией около 41 балла BPRS соответствовало умеренной, а около 53 — выраженной симптоматике по CGI-S.",
+                "attentionLevel": "moderate",
+                "lowerBound": 41,
+                "upperBound": 52,
+                "sourceIds": ["bprs-leucht-2005"]
+              }
+            },
+            {
+              "when": "score_bprs_total >= 53",
+              "verdict": {
+                "rangeId": "marked-severe",
+                "title": "От 53 баллов",
+                "explanation": "В исследовании пациентов с шизофренией около 53 баллов BPRS соответствовало выраженной симптоматике по CGI-S.",
+                "attentionLevel": "high",
+                "lowerBound": 53,
+                "upperBound": 126,
+                "sourceIds": ["bprs-leucht-2005"]
+              }
+            }
+          ]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.assessment.bprs-18.total",
+            "label": "Сумма баллов BPRS-18",
+            "unit": "баллы",
+            "scaleId": "bprs-total",
+            "method": "assessment:minimed.assessment.bprs-18"
+          }
+        ],
+        "license": {
+          "kind": "third-party-attributed",
+          "notice": "BPRS-18 (J. E. Overall, D. R. Gorham, 1962). Русские формулировки по оригинальному списку конструктов без отдельной психометрической валидации."
+        }
+      },
+      "sources": [
+        {
+          "id": "bprs-overall-1962",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "Overall JE, Gorham DR. The Brief Psychiatric Rating Scale. Psychol Rep. 1962;10(3):799–812",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://doi.org/10.2466/pr0.1962.10.3.799",
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "bprs-leucht-2005",
+          "kind": "literature",
+          "relation": "interpretation",
+          "title": "Leucht S, Kane JM, Kissling W, Hamann J, Etschel E, Engel R. Clinical implications of Brief Psychiatric Rating Scale scores. Br J Psychiatry. 2005;187:366–371",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://pubmed.ncbi.nlm.nih.gov/16199797/",
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.assessment.sss-8",
+      "kind": "assessment",
+      "version": "1.0.0",
+      "slug": "sss-8",
+      "title": "Шкала соматических симптомов SSS-8",
+      "shortTitle": "SSS-8 (соматические симптомы)",
+      "aliases": [
+        "SSS-8",
+        "SSS8",
+        "Somatic Symptom Scale-8",
+        "Шкала соматических симптомов",
+        "Шкала соматических симптомов SSS-8"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "depression-anxiety",
+      "description": "Восемь вопросов самоотчёта о выраженности соматических жалоб за последние 7 дней (0–32 балла).",
+      "estimatedMinutes": 2,
+      "audience": "Взрослые; заполняет пациент",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.assessment.sss-8",
+        "slug": "sss-8",
+        "title": "Шкала соматических симптомов SSS-8",
+        "shortTitle": "SSS-8 (соматические симптомы)",
+        "aliases": [
+          "SSS-8",
+          "SSS8",
+          "Somatic Symptom Scale-8",
+          "Шкала соматических симптомов",
+          "Шкала соматических симптомов SSS-8"
+        ],
+        "bankId": "psychiatry",
+        "bankLabel": "Психиатрия",
+        "category": "depression-anxiety",
+        "description": "Восемь вопросов самоотчёта о выраженности соматических жалоб за последние 7 дней (0–32 балла).",
+        "intro": "Насколько сильно за последние 7 дней Вас беспокоили перечисленные ниже симптомы?",
+        "estimatedMinutes": 2,
+        "audience": "Взрослые; заполняет пациент",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Gierk et al. (2014), Золотарева (2022): валидирована на взрослых популяционных и клинических выборках."
+        },
+        "responseOptions": [
+          {
+            "value": 0,
+            "label": "Совсем нет"
+          },
+          {
+            "value": 1,
+            "label": "Немного"
+          },
+          {
+            "value": 2,
+            "label": "Умеренно"
+          },
+          {
+            "value": 3,
+            "label": "Сильно"
+          },
+          {
+            "value": 4,
+            "label": "Очень сильно"
+          }
+        ],
+        "scales": [
+          {
+            "id": "sss8-total",
+            "label": "Сумма баллов SSS-8",
+            "shortLabel": "SSS-8",
+            "description": "Суммарная нагрузка соматическими симптомами за 7 дней (0–32 балла): 0–3 — минимальная, 4–7 — низкая, 8–11 — средняя, 12–15 — высокая, 16–32 — очень высокая."
+          }
+        ],
+        "questions": [
+          {
+            "id": "sss8-01",
+            "scaleId": "sss8-total",
+            "prompt": "1. Проблемы с желудком или кишечником"
+          },
+          {
+            "id": "sss8-02",
+            "scaleId": "sss8-total",
+            "prompt": "2. Боль в спине"
+          },
+          {
+            "id": "sss8-03",
+            "scaleId": "sss8-total",
+            "prompt": "3. Боль в руках, ногах или суставах"
+          },
+          {
+            "id": "sss8-04",
+            "scaleId": "sss8-total",
+            "prompt": "4. Головная боль"
+          },
+          {
+            "id": "sss8-05",
+            "scaleId": "sss8-total",
+            "prompt": "5. Боль в груди или одышка"
+          },
+          {
+            "id": "sss8-06",
+            "scaleId": "sss8-total",
+            "prompt": "6. Головокружение"
+          },
+          {
+            "id": "sss8-07",
+            "scaleId": "sss8-total",
+            "prompt": "7. Чувство усталости или упадок сил"
+          },
+          {
+            "id": "sss8-08",
+            "scaleId": "sss8-total",
+            "prompt": "8. Нарушения сна"
+          }
+        ],
+        "disclaimer": "Опросник оценивает субъективную тяжесть соматических жалоб за последние 7 дней и не определяет органическую или психическую причину симптомов без очного врачебного обследования.",
+        "evidenceNote": "Gierk et al. (JAMA Intern Med 2014, PMID 24276929): 8 пунктов по 0–4 балла (0–32), градации 0–3 / 4–7 / 8–11 / 12–15 / 16–32. Русскоязычная адаптация и конфирматорный анализ: А. А. Золотарева (Консультативная психология и психотерапия, 2022, DOI 10.17759/cpp.2022300302, однофакторная структура, α Кронбаха 0,76).",
+        "interpretations": [
+          {
+            "minScore": 0,
+            "maxScore": 3,
+            "scaleId": "sss8-total",
+            "headline": "Минимальная соматическая нагрузка",
+            "message": "0–3 балла: отсутствие или минимальная выраженность соматических симптомов (Gierk et al., 2014)."
+          },
+          {
+            "minScore": 4,
+            "maxScore": 7,
+            "scaleId": "sss8-total",
+            "headline": "Низкая соматическая нагрузка",
+            "message": "4–7 баллов: низкая выраженность соматических симптомов (Gierk et al., 2014)."
+          },
+          {
+            "minScore": 8,
+            "maxScore": 11,
+            "scaleId": "sss8-total",
+            "headline": "Средняя соматическая нагрузка",
+            "message": "8–11 баллов: средняя выраженность соматических симптомов (Gierk et al., 2014)."
+          },
+          {
+            "minScore": 12,
+            "maxScore": 15,
+            "scaleId": "sss8-total",
+            "headline": "Высокая соматическая нагрузка",
+            "message": "12–15 баллов: высокая выраженность соматических симптомов; показана оценка причин жалоб (Gierk et al., 2014)."
+          },
+          {
+            "minScore": 16,
+            "maxScore": 32,
+            "scaleId": "sss8-total",
+            "headline": "Очень высокая соматическая нагрузка",
+            "message": "16–32 балла: очень высокая выраженность соматических симптомов (Gierk et al., 2014)."
+          }
+        ],
+        "scoreScales": [
+          {
+            "id": "scale_sss8_total",
+            "valueId": "sss8-total",
+            "minimum": 0,
+            "maximum": 32,
+            "step": 1,
+            "layout": "proportional",
+            "bands": [
+              {
+                "from": 0,
+                "label": "Минимальная",
+                "attentionLevel": "none",
+                "interpretation": 0
+              },
+              {
+                "from": 4,
+                "label": "Низкая",
+                "attentionLevel": "low",
+                "interpretation": 1
+              },
+              {
+                "from": 8,
+                "label": "Средняя",
+                "attentionLevel": "moderate",
+                "interpretation": 2
+              },
+              {
+                "from": 12,
+                "label": "Высокая",
+                "attentionLevel": "high",
+                "interpretation": 3
+              },
+              {
+                "from": 16,
+                "label": "Очень высокая",
+                "attentionLevel": "urgent",
+                "interpretation": 4
+              }
+            ]
+          }
+        ],
+        "evaluation": {
+          "status": "verdict",
+          "sourceIds": ["sss8-gierk-2014"],
+          "rules": [
+            {
+              "when": "score_sss8_total <= 3",
+              "verdict": {
+                "rangeId": "minimal",
+                "title": "Минимальная соматическая нагрузка",
+                "explanation": "0–3 балла: нет или минимальная выраженность соматических симптомов (Gierk et al., 2014).",
+                "attentionLevel": "none",
+                "lowerBound": 0,
+                "upperBound": 3,
+                "sourceIds": ["sss8-gierk-2014"]
+              }
+            },
+            {
+              "when": "score_sss8_total <= 7",
+              "verdict": {
+                "rangeId": "low",
+                "title": "Низкая соматическая нагрузка",
+                "explanation": "4–7 баллов: низкая выраженность соматических симптомов (Gierk et al., 2014).",
+                "attentionLevel": "low",
+                "lowerBound": 4,
+                "upperBound": 7,
+                "sourceIds": ["sss8-gierk-2014"]
+              }
+            },
+            {
+              "when": "score_sss8_total <= 11",
+              "verdict": {
+                "rangeId": "medium",
+                "title": "Средняя соматическая нагрузка",
+                "explanation": "8–11 баллов: средняя выраженность соматических симптомов (Gierk et al., 2014).",
+                "attentionLevel": "moderate",
+                "lowerBound": 8,
+                "upperBound": 11,
+                "sourceIds": ["sss8-gierk-2014"]
+              }
+            },
+            {
+              "when": "score_sss8_total <= 15",
+              "verdict": {
+                "rangeId": "high",
+                "title": "Высокая соматическая нагрузка",
+                "explanation": "12–15 баллов: высокая выраженность соматических симптомов (Gierk et al., 2014).",
+                "attentionLevel": "high",
+                "lowerBound": 12,
+                "upperBound": 15,
+                "sourceIds": ["sss8-gierk-2014"]
+              }
+            },
+            {
+              "when": "score_sss8_total >= 16",
+              "verdict": {
+                "rangeId": "very-high",
+                "title": "Очень высокая соматическая нагрузка",
+                "explanation": "16–32 балла: очень высокая выраженность соматических симптомов (Gierk et al., 2014).",
+                "attentionLevel": "urgent",
+                "lowerBound": 16,
+                "upperBound": 32,
+                "sourceIds": ["sss8-gierk-2014"]
+              }
+            }
+          ]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.assessment.sss-8.total",
+            "label": "Сумма баллов SSS-8",
+            "unit": "баллы",
+            "scaleId": "sss8-total",
+            "method": "assessment:minimed.assessment.sss-8"
+          }
+        ],
+        "license": {
+          "kind": "third-party-attributed",
+          "notice": "SSS-8 (B. Gierk и соавт., 2014). Русскоязычная адаптация описана А. А. Золотарёвой (2022).",
+          "sourceUrl": "https://doi.org/10.17759/cpp.2022300302"
+        }
+      },
+      "sources": [
+        {
+          "id": "sss8-gierk-2014",
+          "kind": "literature",
+          "relation": "methodology",
+          "title": "Gierk B, Kohlmann S, Kroenke K, et al. The Somatic Symptom Scale–8 (SSS-8): a brief measure of somatic symptom burden. JAMA Intern Med. 2014;174(3):399–407",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://pubmed.ncbi.nlm.nih.gov/24276929/",
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "sss8-zolotareva-2022",
+          "kind": "literature",
+          "relation": "interpretation",
+          "title": "Золотарева А. А. Факторная структура русскоязычной версии шкалы соматических симптомов (SSS-8). Консультативная психология и психотерапия. 2022;30(3):8–20",
+          "moduleId": null,
+          "documentId": null,
+          "url": "https://doi.org/10.17759/cpp.2022300302",
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.madrs-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "madrs-score",
+      "title": "Шкала депрессии Монтгомери — Асберг — подсчёт",
+      "shortTitle": "MADRS",
+      "aliases": [
+        "Шкала депрессии Монтгомери — Асберг",
+        "Шкала Монтгомери – Асберг для оценки депрессии",
+        "Шкала Монтгомери – Асберг для оценки тяжести депрессивной симптоматики",
+        "Montgomery–Åsberg Depression Rating Scale"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Введите готовые баллы из заполненного бланка. Сумма 10 оценок специалиста от 0 до 60. Чем выше балл, тем выраженнее депрессивные симптомы.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.madrs-score",
+        "slug": "madrs-score",
+        "title": "Шкала депрессии Монтгомери — Асберг — подсчёт",
+        "shortTitle": "MADRS",
+        "aliases": [
+          "Шкала депрессии Монтгомери — Асберг",
+          "Шкала Монтгомери – Асберг для оценки депрессии",
+          "Шкала Монтгомери – Асберг для оценки тяжести депрессивной симптоматики",
+          "Montgomery–Åsberg Depression Rating Scale"
+        ],
+        "summary": "Введите готовые баллы из заполненного бланка. Сумма 10 оценок специалиста от 0 до 60. Чем выше балл, тем выраженнее депрессивные симптомы.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Введите готовые баллы из заполненного бланка. Сумма 10 оценок специалиста от 0 до 60. Чем выше балл, тем выраженнее депрессивные симптомы."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Пункт 10 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 6,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "MADRS",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "MADRS. Description and Appraisal of Outcome Measures",
+            "url": "https://www.ncbi.nlm.nih.gov/books/NBK572269/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "NCBI Bookshelf",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Введите готовые баллы из заполненного бланка. Сумма 10 оценок специалиста от 0 до 60. Чем выше балл, тем выраженнее депрессивные симптомы.",
+          "sourceIds": ["madrs-score-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.madrs-score.score",
+            "label": "MADRS",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.madrs-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "madrs-score-source-1",
+          "title": "MADRS. Description and Appraisal of Outcome Measures",
+          "url": "https://www.ncbi.nlm.nih.gov/books/NBK572269/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "madrs-score-kr-675-2",
+          "kind": "clinical-recommendation",
+          "relation": "interpretation",
+          "title": "Клинические рекомендации «Биполярное аффективное расстройство», приложение Г4 (MADRS)",
+          "moduleId": "minimed.clinical.recommendation.675_2",
+          "documentId": "kr.rf.675_2",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/675_2",
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.ymrs-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "ymrs-score",
+      "title": "Шкала мании Янга — подсчёт",
+      "shortTitle": "YMRS",
+      "aliases": [
+        "Шкала мании Янга",
+        "Young Mania Rating Scale",
+        "Шкала Янга для оценки выраженности маниакальной симптоматики"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Введите готовые баллы из заполненного бланка. Пункты 5, 6, 8 и 9 оценивают от 0 до 8, остальные от 0 до 4. Более высокая сумма из 60 соответствует более выраженным симптомам мании.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.ymrs-score",
+        "slug": "ymrs-score",
+        "title": "Шкала мании Янга — подсчёт",
+        "shortTitle": "YMRS",
+        "aliases": [
+          "Шкала мании Янга",
+          "Young Mania Rating Scale",
+          "Шкала Янга для оценки выраженности маниакальной симптоматики"
+        ],
+        "summary": "Введите готовые баллы из заполненного бланка. Пункты 5, 6, 8 и 9 оценивают от 0 до 8, остальные от 0 до 4. Более высокая сумма из 60 соответствует более выраженным симптомам мании.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Введите готовые баллы из заполненного бланка. Пункты 5, 6, 8 и 9 оценивают от 0 до 8, остальные от 0 до 4. Более высокая сумма из 60 соответствует более выраженным симптомам мании."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 8,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 8,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 8,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 8,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Пункт 10 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item11",
+            "label": "Пункт 11 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "YMRS",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Young Mania Rating Scale. Clinical Review",
+            "url": "https://www.ncbi.nlm.nih.gov/books/NBK601772/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "NCBI Bookshelf",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Введите готовые баллы из заполненного бланка. Пункты 5, 6, 8 и 9 оценивают от 0 до 8, остальные от 0 до 4. Более высокая сумма из 60 соответствует более выраженным симптомам мании.",
+          "sourceIds": ["ymrs-score-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.ymrs-score.score",
+            "label": "YMRS",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.ymrs-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "ymrs-score-source-1",
+          "title": "Young Mania Rating Scale. Clinical Review",
+          "url": "https://www.ncbi.nlm.nih.gov/books/NBK601772/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.bai-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "bai-score",
+      "title": "Шкала тревоги Бека — подсчёт",
+      "shortTitle": "BAI",
+      "aliases": ["Шкала тревоги Бека", "Шкала тревоги А. Бека", "Beck Anxiety Inventory"],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Введите готовые баллы из заполненного бланка. Чем выше сумма по 21 пункту (0–63), тем выраженнее симптомы тревоги.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.bai-score",
+        "slug": "bai-score",
+        "title": "Шкала тревоги Бека — подсчёт",
+        "shortTitle": "BAI",
+        "aliases": ["Шкала тревоги Бека", "Шкала тревоги А. Бека", "Beck Anxiety Inventory"],
+        "summary": "Введите готовые баллы из заполненного бланка. Чем выше сумма по 21 пункту (0–63), тем выраженнее симптомы тревоги.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14 + item15 + item16 + item17 + item18 + item19 + item20 + item21",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Введите готовые баллы из заполненного бланка. Чем выше сумма по 21 пункту (0–63), тем выраженнее симптомы тревоги."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Пункт 10 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item11",
+            "label": "Пункт 11 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item12",
+            "label": "Пункт 12 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item13",
+            "label": "Пункт 13 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item14",
+            "label": "Пункт 14 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item15",
+            "label": "Пункт 15 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item16",
+            "label": "Пункт 16 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item17",
+            "label": "Пункт 17 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item18",
+            "label": "Пункт 18 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item19",
+            "label": "Пункт 19 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item20",
+            "label": "Пункт 20 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item21",
+            "label": "Пункт 21 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "BAI",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14 + item15 + item16 + item17 + item18 + item19 + item20 + item21",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Методика подсчёта BDI-II и BAI в исследовании психологической помощи студентам",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9538663/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Введите готовые баллы из заполненного бланка. Чем выше сумма по 21 пункту (0–63), тем выраженнее симптомы тревоги.",
+          "sourceIds": ["bai-score-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.bai-score.score",
+            "label": "BAI",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.bai-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "bai-score-source-1",
+          "title": "Методика подсчёта BDI-II и BAI в исследовании психологической помощи студентам",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9538663/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "bai-score-kr-457-3",
+          "kind": "clinical-recommendation",
+          "relation": "interpretation",
+          "title": "Клинические рекомендации «Генерализованное тревожное расстройство», приложение Г6 (BAI)",
+          "moduleId": "minimed.clinical.recommendation.457_3",
+          "documentId": "kr.rf.457_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/457_3",
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.bdi-ii-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "bdi-ii-score",
+      "title": "Шкала депрессии Бека II — подсчёт",
+      "shortTitle": "BDI-II",
+      "aliases": [
+        "Шкала депрессии Бека II",
+        "Beck Depression Inventory II",
+        "BDI-2",
+        "Опросник депрессии Бека второго издания"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Введите готовые баллы из заполненного бланка. Только для версии BDI-II. Чем выше сумма по 21 пункту (0–63), тем выраженнее депрессивные симптомы.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.bdi-ii-score",
+        "slug": "bdi-ii-score",
+        "title": "Шкала депрессии Бека II — подсчёт",
+        "shortTitle": "BDI-II",
+        "aliases": [
+          "Шкала депрессии Бека II",
+          "Beck Depression Inventory II",
+          "BDI-2",
+          "Опросник депрессии Бека второго издания"
+        ],
+        "summary": "Введите готовые баллы из заполненного бланка. Только для версии BDI-II. Чем выше сумма по 21 пункту (0–63), тем выраженнее депрессивные симптомы.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14 + item15 + item16 + item17 + item18 + item19 + item20 + item21",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Введите готовые баллы из заполненного бланка. Только для версии BDI-II. Чем выше сумма по 21 пункту (0–63), тем выраженнее депрессивные симптомы."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Пункт 10 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item11",
+            "label": "Пункт 11 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item12",
+            "label": "Пункт 12 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item13",
+            "label": "Пункт 13 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item14",
+            "label": "Пункт 14 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item15",
+            "label": "Пункт 15 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item16",
+            "label": "Пункт 16 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item17",
+            "label": "Пункт 17 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item18",
+            "label": "Пункт 18 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item19",
+            "label": "Пункт 19 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item20",
+            "label": "Пункт 20 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item21",
+            "label": "Пункт 21 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "BDI-II",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14 + item15 + item16 + item17 + item18 + item19 + item20 + item21",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Методика подсчёта BDI-II и BAI в исследовании психологической помощи студентам",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9538663/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Введите готовые баллы из заполненного бланка. Только для версии BDI-II. Чем выше сумма по 21 пункту (0–63), тем выраженнее депрессивные симптомы.",
+          "sourceIds": ["bdi-ii-score-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.bdi-ii-score.score",
+            "label": "BDI-II",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.bdi-ii-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "bdi-ii-score-source-1",
+          "title": "Методика подсчёта BDI-II и BAI в исследовании психологической помощи студентам",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9538663/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.asrm-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "asrm-score",
+      "title": "Шкала самооценки мании Альтмана — подсчёт",
+      "shortTitle": "ASRM",
+      "aliases": [
+        "Шкала самооценки мании Альтмана",
+        "Altman Self-Rating Mania Scale",
+        "Шкала мании Альтмана"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Введите готовые баллы из заполненного бланка. Пять оценок за последние семь дней. Более высокая сумма (0–20) соответствует более выраженным маниакальным симптомам.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.asrm-score",
+        "slug": "asrm-score",
+        "title": "Шкала самооценки мании Альтмана — подсчёт",
+        "shortTitle": "ASRM",
+        "aliases": [
+          "Шкала самооценки мании Альтмана",
+          "Altman Self-Rating Mania Scale",
+          "Шкала мании Альтмана"
+        ],
+        "summary": "Введите готовые баллы из заполненного бланка. Пять оценок за последние семь дней. Более высокая сумма (0–20) соответствует более выраженным маниакальным симптомам.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Введите готовые баллы из заполненного бланка. Пять оценок за последние семь дней. Более высокая сумма (0–20) соответствует более выраженным маниакальным симптомам."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "ASRM",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Altman Self Rating Mania Scale. CAST validation study",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5888105/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Введите готовые баллы из заполненного бланка. Пять оценок за последние семь дней. Более высокая сумма (0–20) соответствует более выраженным маниакальным симптомам.",
+          "sourceIds": ["asrm-score-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.asrm-score.score",
+            "label": "ASRM",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.asrm-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "asrm-score-source-1",
+          "title": "Altman Self Rating Mania Scale. CAST validation study",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5888105/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.drs-r98-severity",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "drs-r98-severity",
+      "title": "Шкала оценки делирия DRS-R-98, тяжесть — подсчёт",
+      "shortTitle": "DRS-R-98",
+      "aliases": [
+        "Шкала оценки делирия DRS-R-98, тяжесть",
+        "DRS-R98",
+        "Delirium Rating Scale Revised 98",
+        "Шкала тяжести делирия"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Введите готовые баллы из заполненного бланка. Только 13 пунктов тяжести, без трёх диагностических пунктов. Чем выше сумма (0–39), тем выраженнее проявления делирия.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.drs-r98-severity",
+        "slug": "drs-r98-severity",
+        "title": "Шкала оценки делирия DRS-R-98, тяжесть — подсчёт",
+        "shortTitle": "DRS-R-98",
+        "aliases": [
+          "Шкала оценки делирия DRS-R-98, тяжесть",
+          "DRS-R98",
+          "Delirium Rating Scale Revised 98",
+          "Шкала тяжести делирия"
+        ],
+        "summary": "Введите готовые баллы из заполненного бланка. Только 13 пунктов тяжести, без трёх диагностических пунктов. Чем выше сумма (0–39), тем выраженнее проявления делирия.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Введите готовые баллы из заполненного бланка. Только 13 пунктов тяжести, без трёх диагностических пунктов. Чем выше сумма (0–39), тем выраженнее проявления делирия."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Пункт 10 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item11",
+            "label": "Пункт 11 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item12",
+            "label": "Пункт 12 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item13",
+            "label": "Пункт 13 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "DRS-R-98",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Comparison of novel tools with traditional cognitive tests in detecting delirium in elderly medical patients",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7203081/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          },
+          {
+            "title": "DRS-R98 for Delirium Severity Assessment in a Critical Care Setting",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10845842/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Введите готовые баллы из заполненного бланка. Только 13 пунктов тяжести, без трёх диагностических пунктов. Чем выше сумма (0–39), тем выраженнее проявления делирия.",
+          "sourceIds": ["drs-r98-severity-source-1", "drs-r98-severity-source-2"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.drs-r98-severity.score",
+            "label": "DRS-R-98",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.drs-r98-severity"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "drs-r98-severity-source-1",
+          "title": "Comparison of novel tools with traditional cognitive tests in detecting delirium in elderly medical patients",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7203081/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "drs-r98-severity-source-2",
+          "title": "DRS-R98 for Delirium Severity Assessment in a Critical Care Setting",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10845842/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.whodas-12-simple",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "whodas-12-simple",
+      "title": "Оценка ограничений жизнедеятельности WHODAS 2.0 — подсчёт",
+      "shortTitle": "WHODAS 2.0 (12)",
+      "aliases": [
+        "Оценка ограничений жизнедеятельности WHODAS 2.0",
+        "WHODAS 2.0",
+        "WHODAS-12",
+        "WHO Disability Assessment Schedule"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Введите готовые баллы из заполненного бланка. Простая сумма по 12 пунктам с кодировкой 0–4. Чем выше сумма (0–48), тем выраженнее ограничения. Бланки 1–5 и взвешенную шкалу 0–100 здесь не используют.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.whodas-12-simple",
+        "slug": "whodas-12-simple",
+        "title": "Оценка ограничений жизнедеятельности WHODAS 2.0 — подсчёт",
+        "shortTitle": "WHODAS 2.0 (12)",
+        "aliases": [
+          "Оценка ограничений жизнедеятельности WHODAS 2.0",
+          "WHODAS 2.0",
+          "WHODAS-12",
+          "WHO Disability Assessment Schedule"
+        ],
+        "summary": "Введите готовые баллы из заполненного бланка. Простая сумма по 12 пунктам с кодировкой 0–4. Чем выше сумма (0–48), тем выраженнее ограничения. Бланки 1–5 и взвешенную шкалу 0–100 здесь не используют.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Введите готовые баллы из заполненного бланка. Простая сумма по 12 пунктам с кодировкой 0–4. Чем выше сумма (0–48), тем выраженнее ограничения. Бланки 1–5 и взвешенную шкалу 0–100 здесь не используют."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Пункт 1 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Пункт 2 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Пункт 3 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Пункт 4 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Пункт 5 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Пункт 6 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Пункт 7 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Пункт 8 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Пункт 9 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Пункт 10 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item11",
+            "label": "Пункт 11 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item12",
+            "label": "Пункт 12 (готовый балл)",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "WHODAS 2.0 (12)",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "WHO Disability Assessment Schedule 2.0. Simple scoring",
+            "url": "https://www.who.int/classifications/international-classification-of-functioning-disability-and-health/who-disability-assessment-schedule",
+            "reviewedAt": "2026-12-24",
+            "publisher": "ВОЗ",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Введите готовые баллы из заполненного бланка. Простая сумма по 12 пунктам с кодировкой 0–4. Чем выше сумма (0–48), тем выраженнее ограничения. Бланки 1–5 и взвешенную шкалу 0–100 здесь не используют.",
+          "sourceIds": ["whodas-12-simple-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.whodas-12-simple.score",
+            "label": "WHODAS 2.0 (12)",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.whodas-12-simple"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "whodas-12-simple-source-1",
+          "title": "WHO Disability Assessment Schedule 2.0. Simple scoring",
+          "url": "https://www.who.int/classifications/international-classification-of-functioning-disability-and-health/who-disability-assessment-schedule",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.stai-s-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "stai-s-score",
+      "title": "Ситуативная тревожность по Спилбергеру — подсчёт",
+      "shortTitle": "STAI-S",
+      "aliases": [
+        "Ситуативная тревожность по Спилбергеру",
+        "STAI S",
+        "Шкала Спилбергера — Ханина. Ситуативная тревожность"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Сначала пересчитайте обратные пункты по ключу своего бланка. Введите 20 готовых оценок от 1 до 4 только для подшкалы STAI-S. Чем выше сумма (20–80), тем выраженнее тревожность.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.stai-s-score",
+        "slug": "stai-s-score",
+        "title": "Ситуативная тревожность по Спилбергеру — подсчёт",
+        "shortTitle": "STAI-S",
+        "aliases": [
+          "Ситуативная тревожность по Спилбергеру",
+          "STAI S",
+          "Шкала Спилбергера — Ханина. Ситуативная тревожность"
+        ],
+        "summary": "Сначала пересчитайте обратные пункты по ключу своего бланка. Введите 20 готовых оценок от 1 до 4 только для подшкалы STAI-S. Чем выше сумма (20–80), тем выраженнее тревожность.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14 + item15 + item16 + item17 + item18 + item19 + item20",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Сначала пересчитайте обратные пункты по ключу своего бланка. Введите 20 готовых оценок от 1 до 4 только для подшкалы STAI-S. Чем выше сумма (20–80), тем выраженнее тревожность."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Баллы по ключу · 1",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Баллы по ключу · 2",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Баллы по ключу · 3",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Баллы по ключу · 4",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Баллы по ключу · 5",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Баллы по ключу · 6",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Баллы по ключу · 7",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Баллы по ключу · 8",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Баллы по ключу · 9",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Баллы по ключу · 10",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item11",
+            "label": "Баллы по ключу · 11",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item12",
+            "label": "Баллы по ключу · 12",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item13",
+            "label": "Баллы по ключу · 13",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item14",
+            "label": "Баллы по ключу · 14",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item15",
+            "label": "Баллы по ключу · 15",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item16",
+            "label": "Баллы по ключу · 16",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item17",
+            "label": "Баллы по ключу · 17",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item18",
+            "label": "Баллы по ключу · 18",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item19",
+            "label": "Баллы по ключу · 19",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item20",
+            "label": "Баллы по ключу · 20",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "STAI-S",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14 + item15 + item16 + item17 + item18 + item19 + item20",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Clinical Considerations for an Evidence-based Assessment of Anxiety Disorders in Adults",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11541043/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Сначала пересчитайте обратные пункты по ключу своего бланка. Введите 20 готовых оценок от 1 до 4 только для подшкалы STAI-S. Чем выше сумма (20–80), тем выраженнее тревожность.",
+          "sourceIds": ["stai-s-score-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.stai-s-score.score",
+            "label": "STAI-S",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.stai-s-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "stai-s-score-source-1",
+          "title": "Clinical Considerations for an Evidence-based Assessment of Anxiety Disorders in Adults",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11541043/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "stai-s-score-kr-457-3",
+          "kind": "clinical-recommendation",
+          "relation": "interpretation",
+          "title": "Клинические рекомендации «Генерализованное тревожное расстройство», приложение Г5 (Спилбергер — Ханин)",
+          "moduleId": "minimed.clinical.recommendation.457_3",
+          "documentId": "kr.rf.457_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/457_3",
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.stai-t-score",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "stai-t-score",
+      "title": "Личностная тревожность по Спилбергеру — подсчёт",
+      "shortTitle": "STAI-T",
+      "aliases": [
+        "Личностная тревожность по Спилбергеру",
+        "STAI T",
+        "Шкала Спилбергера — Ханина. Личностная тревожность"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Сначала пересчитайте обратные пункты по ключу своего бланка. Введите 20 готовых оценок от 1 до 4 только для подшкалы STAI-T. Чем выше сумма (20–80), тем выраженнее тревожность.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.stai-t-score",
+        "slug": "stai-t-score",
+        "title": "Личностная тревожность по Спилбергеру — подсчёт",
+        "shortTitle": "STAI-T",
+        "aliases": [
+          "Личностная тревожность по Спилбергеру",
+          "STAI T",
+          "Шкала Спилбергера — Ханина. Личностная тревожность"
+        ],
+        "summary": "Сначала пересчитайте обратные пункты по ключу своего бланка. Введите 20 готовых оценок от 1 до 4 только для подшкалы STAI-T. Чем выше сумма (20–80), тем выраженнее тревожность.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14 + item15 + item16 + item17 + item18 + item19 + item20",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Сначала пересчитайте обратные пункты по ключу своего бланка. Введите 20 готовых оценок от 1 до 4 только для подшкалы STAI-T. Чем выше сумма (20–80), тем выраженнее тревожность."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Баллы по ключу · 1",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Баллы по ключу · 2",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Баллы по ключу · 3",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Баллы по ключу · 4",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item5",
+            "label": "Баллы по ключу · 5",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item6",
+            "label": "Баллы по ключу · 6",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item7",
+            "label": "Баллы по ключу · 7",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item8",
+            "label": "Баллы по ключу · 8",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item9",
+            "label": "Баллы по ключу · 9",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item10",
+            "label": "Баллы по ключу · 10",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item11",
+            "label": "Баллы по ключу · 11",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item12",
+            "label": "Баллы по ключу · 12",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item13",
+            "label": "Баллы по ключу · 13",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item14",
+            "label": "Баллы по ключу · 14",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item15",
+            "label": "Баллы по ключу · 15",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item16",
+            "label": "Баллы по ключу · 16",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item17",
+            "label": "Баллы по ключу · 17",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item18",
+            "label": "Баллы по ключу · 18",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item19",
+            "label": "Баллы по ключу · 19",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item20",
+            "label": "Баллы по ключу · 20",
+            "kind": "number",
+            "required": true,
+            "minimum": 1,
+            "maximum": 4,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "STAI-T",
+            "unit": "баллов",
+            "expression": "item1 + item2 + item3 + item4 + item5 + item6 + item7 + item8 + item9 + item10 + item11 + item12 + item13 + item14 + item15 + item16 + item17 + item18 + item19 + item20",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Clinical Considerations for an Evidence-based Assessment of Anxiety Disorders in Adults",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11541043/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "not-applicable",
+          "rules": [],
+          "missingContext": [],
+          "reason": "Сначала пересчитайте обратные пункты по ключу своего бланка. Введите 20 готовых оценок от 1 до 4 только для подшкалы STAI-T. Чем выше сумма (20–80), тем выраженнее тревожность.",
+          "sourceIds": ["stai-t-score-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.stai-t-score.score",
+            "label": "STAI-T",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.stai-t-score"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "stai-t-score-source-1",
+          "title": "Clinical Considerations for an Evidence-based Assessment of Anxiety Disorders in Adults",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11541043/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "stai-t-score-kr-457-3",
+          "kind": "clinical-recommendation",
+          "relation": "interpretation",
+          "title": "Клинические рекомендации «Генерализованное тревожное расстройство», приложение Г5 (Спилбергер — Ханин)",
+          "moduleId": "minimed.clinical.recommendation.457_3",
+          "documentId": "kr.rf.457_3",
+          "url": "https://cr.minzdrav.gov.ru/view-cr/457_3",
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.mdq-screen",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "mdq-screen",
+      "title": "Опросник расстройств настроения — подсчёт",
+      "shortTitle": "MDQ",
+      "aliases": [
+        "Опросник расстройств настроения",
+        "Mood Disorder Questionnaire",
+        "Скрининг биполярного расстройства MDQ"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Оценка по заполненному MDQ. Для положительного скрининга нужны минимум 7 признаков, совпадение во времени и как минимум умеренные затруднения.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.mdq-screen",
+        "slug": "mdq-screen",
+        "title": "Опросник расстройств настроения — подсчёт",
+        "shortTitle": "MDQ",
+        "aliases": [
+          "Опросник расстройств настроения",
+          "Mood Disorder Questionnaire",
+          "Скрининг биполярного расстройства MDQ"
+        ],
+        "summary": "Оценка по заполненному MDQ. Для положительного скрининга нужны минимум 7 признаков, совпадение во времени и как минимум умеренные затруднения.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "≥ 7 из 13 + совпадение по времени + умеренные или серьёзные затруднения",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Оценка по заполненному MDQ. Для положительного скрининга нужны минимум 7 признаков, совпадение во времени и как минимум умеренные затруднения."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Число ответов «да» среди 13 признаков",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 13,
+            "integer": true,
+            "unit": "из 13"
+          },
+          {
+            "id": "concurrent",
+            "label": "Два или более признака отмечались в один и тот же период",
+            "kind": "select",
+            "required": true,
+            "options": [
+              {
+                "value": 0,
+                "label": "Нет"
+              },
+              {
+                "value": 1,
+                "label": "Да"
+              }
+            ]
+          },
+          {
+            "id": "impact",
+            "label": "Затруднения были умеренными или серьёзными",
+            "kind": "select",
+            "required": true,
+            "options": [
+              {
+                "value": 0,
+                "label": "Нет"
+              },
+              {
+                "value": 1,
+                "label": "Да"
+              }
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "Отмечено признаков",
+            "unit": "из 13",
+            "expression": "item1",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [
+          {
+            "when": "score * concurrent * impact >= 7",
+            "message": "Положительный скрининг MDQ. Выполнены все три условия. Требуется клиническая оценка наличия эпизодов мании или гипомании."
+          },
+          {
+            "when": "score >= 0",
+            "message": "Критерии скрининга не выполнены. Как минимум одно из трёх условий MDQ отсутствует."
+          }
+        ],
+        "scoreScales": [],
+        "sources": [
+          {
+            "title": "Tools to Improve Differential Diagnosis of Bipolar Disorder in Primary Care",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2902192/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "verdict",
+          "rules": [
+            {
+              "when": "score * concurrent * impact >= 7",
+              "verdict": {
+                "rangeId": "positive",
+                "title": "Положительный скрининг MDQ",
+                "explanation": "Выполнены все три условия. Требуется клиническая оценка наличия эпизодов мании или гипомании.",
+                "attentionLevel": "low",
+                "sourceIds": ["mdq-screen-source-1"]
+              }
+            },
+            {
+              "when": "score >= 0",
+              "verdict": {
+                "rangeId": "below",
+                "title": "Критерии скрининга не выполнены",
+                "explanation": "Как минимум одно из трёх условий MDQ отсутствует.",
+                "attentionLevel": "none",
+                "sourceIds": ["mdq-screen-source-1"]
+              }
+            }
+          ],
+          "missingContext": [],
+          "sourceIds": ["mdq-screen-source-1"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.mdq-screen.score",
+            "label": "MDQ",
+            "unit": "из 13",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.mdq-screen"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "mdq-screen-source-1",
+          "title": "Tools to Improve Differential Diagnosis of Bipolar Disorder in Primary Care",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2902192/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "minimed.calculator.bars-akathisia",
+      "kind": "calculator",
+      "version": "1.0.0",
+      "slug": "bars-akathisia",
+      "title": "Шкала акатизии Барнса — подсчёт",
+      "shortTitle": "BARS",
+      "aliases": [
+        "Шкала акатизии Барнса",
+        "Barnes Akathisia Rating Scale",
+        "Шкала акатизии Барнеса"
+      ],
+      "bankId": "psychiatry",
+      "bankLabel": "Психиатрия",
+      "category": "screening",
+      "description": "Введите готовые оценки специалиста. Общая оценка акатизии выставляется отдельно от трёх компонентов. Балл 2 и выше по общей оценке указывает на акатизию.",
+      "estimatedMinutes": 1,
+      "audience": "Взрослые, по заполненному бланку",
+      "definition": {
+        "schemaVersion": 2,
+        "id": "minimed.calculator.bars-akathisia",
+        "slug": "bars-akathisia",
+        "title": "Шкала акатизии Барнса — подсчёт",
+        "shortTitle": "BARS",
+        "aliases": [
+          "Шкала акатизии Барнса",
+          "Barnes Akathisia Rating Scale",
+          "Шкала акатизии Барнеса"
+        ],
+        "summary": "Введите готовые оценки специалиста. Общая оценка акатизии выставляется отдельно от трёх компонентов. Балл 2 и выше по общей оценке указывает на акатизию.",
+        "ageScope": {
+          "groups": ["adults"],
+          "basis": "Расчёт по взрослой версии шкалы."
+        },
+        "category": "screening",
+        "clinical": true,
+        "formulaDisplay": "Общая оценка (0–5) без суммирования компонентов",
+        "population": "Взрослые пациенты после клинической оценки по исходной шкале.",
+        "limitations": [
+          "Введите готовые оценки специалиста. Общая оценка акатизии выставляется отдельно от трёх компонентов. Балл 2 и выше по общей оценке указывает на акатизию."
+        ],
+        "inputs": [
+          {
+            "id": "item1",
+            "label": "Объективные проявления",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item2",
+            "label": "Субъективное беспокойство",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item3",
+            "label": "Связанный с беспокойством дистресс",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 3,
+            "integer": true,
+            "unit": "баллов"
+          },
+          {
+            "id": "item4",
+            "label": "Общая клиническая оценка",
+            "kind": "number",
+            "required": true,
+            "minimum": 0,
+            "maximum": 5,
+            "integer": true,
+            "unit": "баллов"
+          }
+        ],
+        "steps": [
+          {
+            "id": "score",
+            "label": "Общая оценка BARS",
+            "unit": "баллов",
+            "expression": "item4",
+            "displayPrecision": 0,
+            "isOutput": true
+          }
+        ],
+        "warnings": [],
+        "interpretations": [
+          {
+            "when": "score >= 2",
+            "message": "Признаки акатизии. Общая клиническая оценка составила не менее 2 баллов."
+          },
+          {
+            "when": "score >= 0",
+            "message": "Ниже порога BARS. Общая оценка 0 или 1."
+          }
+        ],
+        "scoreScales": [
+          {
+            "id": "scale_bars_global",
+            "valueId": "score",
+            "minimum": 0,
+            "maximum": 5,
+            "layout": "proportional",
+            "bands": [
+              {
+                "from": 0,
+                "label": "Ниже порога BARS",
+                "interpretation": 1
+              },
+              {
+                "from": 2,
+                "label": "Признаки акатизии",
+                "interpretation": 0
+              }
+            ]
+          }
+        ],
+        "sources": [
+          {
+            "title": "Rating Scales and Safety Measurements in Bipolar Disorder and Schizophrenia",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5546554/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          },
+          {
+            "title": "The Assessment and Treatment of Antipsychotic-Induced Akathisia",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6299189/",
+            "reviewedAt": "2026-12-24",
+            "publisher": "PubMed Central",
+            "version": "Методика"
+          }
+        ],
+        "evaluation": {
+          "status": "verdict",
+          "rules": [
+            {
+              "when": "score >= 2",
+              "verdict": {
+                "rangeId": "positive",
+                "title": "Признаки акатизии",
+                "explanation": "Общая клиническая оценка составила не менее 2 баллов.",
+                "attentionLevel": "low",
+                "sourceIds": ["bars-akathisia-source-1", "bars-akathisia-source-2"]
+              }
+            },
+            {
+              "when": "score >= 0",
+              "verdict": {
+                "rangeId": "below",
+                "title": "Ниже порога BARS",
+                "explanation": "Общая оценка 0 или 1.",
+                "attentionLevel": "none",
+                "sourceIds": ["bars-akathisia-source-1", "bars-akathisia-source-2"]
+              }
+            }
+          ],
+          "missingContext": [],
+          "sourceIds": ["bars-akathisia-source-1", "bars-akathisia-source-2"]
+        },
+        "observationMappings": [
+          {
+            "metricId": "minimed.calculator.bars-akathisia.score",
+            "label": "BARS",
+            "unit": "баллов",
+            "stepId": "score",
+            "method": "calculator:minimed.calculator.bars-akathisia"
+          }
+        ]
+      },
+      "sources": [
+        {
+          "id": "bars-akathisia-source-1",
+          "title": "Rating Scales and Safety Measurements in Bipolar Disorder and Schizophrenia",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5546554/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
+        },
+        {
+          "id": "bars-akathisia-source-2",
+          "title": "The Assessment and Treatment of Antipsychotic-Induced Akathisia",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6299189/",
+          "kind": "literature",
+          "relation": "methodology",
+          "moduleId": null,
+          "documentId": null,
+          "reviewedAt": "2026-12-24"
         }
       ]
     }

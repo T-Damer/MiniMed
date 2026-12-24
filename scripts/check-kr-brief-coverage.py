@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import unicodedata
 from pathlib import Path
@@ -178,6 +179,7 @@ def main() -> int:
     conditional_editions = 0
     point_count = 0
     pointless = 0
+    missing_points: list[tuple[str, str, str]] = []
     invalid_quotes = 0
     digest_mismatches = 0
     missing_source = 0
@@ -228,10 +230,19 @@ def main() -> int:
                     Path("data/intermediate/kr-brief-drafts") / f"{identity}.json"
                 ).exists()
             }
-            if not chosen or not chosen.issubset(published):
-                errors.append(
-                    f"missing selected evidence in published briefing for {identity}"
-                )
+            if not chosen.intersection(published):
+                errors.append(f"no selected evidence published for {identity}")
+            for stage, section_id, text, quote in sorted(chosen - published):
+                section = source_sections.get(section_id)
+                if (
+                    not section
+                    or not normalize_quote(quote)
+                    or normalize_quote(quote)
+                    not in normalize_quote(strip_html(section[1]))
+                ):
+                    errors.append(f"ungrounded selected quote for {identity}")
+                else:
+                    missing_points.append((identity, text, quote))
         if brief is not None:
             appendix = source_sections.get("doc_b", ("", ""))[1]
             embedded = re.findall(
@@ -360,6 +371,25 @@ def main() -> int:
             elif stage not in valid_by_stage:
                 stage_without_points[stage] += 1
 
+    # A selection may be omitted only when its original quote is grounded above
+    # and the same completeness check used in the compiler rejects it.
+    rejected_count = 0
+    if missing_points:
+        result = subprocess.run(
+            ["bun", "--no-env-file", "scripts/check-kr-draft-fragments.ts"],
+            input=json.dumps([{"text": t, "quote": q} for _, t, q in missing_points]),
+            text=True,
+            stdout=subprocess.PIPE,
+            check=True,
+        )
+        rejected = json.loads(result.stdout)
+        if not isinstance(rejected, list) or len(rejected) != len(missing_points):
+            raise ValueError("Invalid draft completeness result")
+        for (identity, _, _), excluded in zip(missing_points, rejected):
+            if excluded is True:
+                rejected_count += 1
+            else:
+                errors.append(f"missing complete selected evidence for {identity}")
     if missing_files:
         errors.append(f"per-document files missing: {missing_files}")
     if missing_source:
@@ -381,6 +411,7 @@ def main() -> int:
                 "validatedEvidencePoints": point_count,
                 "captionedRecords": caption_count,
                 "editionsWithExplicitConditions": conditional_editions,
+                "incompleteSelectionsExcluded": rejected_count,
                 "invalidEvidencePoints": invalid_quotes,
                 "sourceDigestMismatches": digest_mismatches,
                 "sourceStagesAbsent": stage_absent,

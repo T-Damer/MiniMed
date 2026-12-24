@@ -16,7 +16,7 @@
 import { Database } from 'bun:sqlite';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type {
   CodedAntidoteDictEntry,
@@ -414,37 +414,43 @@ const CLINICAL_SYNONYM_TO_ICD10: readonly (readonly [
   fallbackRu?: string,
 ])[] = [
   [
-    /^артериальн\w*\s+гипертенз|^гипертоническ\w*\s+болезн|^повышенн\w*\s+(артериальн\w*\s+)?давлен|^аг\b/u,
+    /^артериальн\w*\s+гипертенз|^гипертоническ\w*\s+болезн|^повышенн\w*\s+(артериальн\w*\s+)?давлен|^аг(?![а-яёa-z0-9])/u,
     'I10',
   ],
-  [/хроническ\w*\s+сердечн\w*\s+недостаточн|^хсн\b|сердечн\w*\s+недостаточн/u, 'I50'],
+  [/хроническ\w*\s+сердечн\w*\s+недостаточн|^хсн(?![а-яёa-z0-9])|сердечн\w*\s+недостаточн/u, 'I50'],
   [/остр\w*\s+инфаркт\w*\s+миокард|инфаркт\w*\s+миокард/u, 'I21'],
-  [/стенокарди|ишемическ\w*\s+болезн\w*\s+сердц|\bибс\b/u, 'I20'],
+  [/стенокарди|ишемическ\w*\s+болезн\w*\s+сердц|(?<![а-яёa-z0-9])ибс(?![а-яёa-z0-9])/u, 'I20'],
   [/фибрилляц\w*\s+предсерд|мерцательн\w*\s+аритми/u, 'I48'],
   [/тахикарди/u, 'R00.0'],
   [/брадикарди/u, 'R00.1'],
   [/ортостатическ\w*\s+гипотенз/u, 'I95.1'],
   [/артериальн\w*\s+гипотенз|гипотони|снижен\w*\s+ад/u, 'I95'],
   [/удлинен\w*\s+(интервал\w*\s+)?qt/u, 'I45.8'],
-  [/атриовентрикулярн\w*\s+блокад|\bав[-\s]?блокад/u, 'I44'],
-  [/тромбоз\w*\s+глубоких\s+вен|тгв\b/u, 'I80.2'],
-  [/тромбоэмболи\w*\s+легочн|\bтэла\b/u, 'I26'],
-  [/ишемическ\w*\s+инсульт|нарушен\w*\s+мозгов\w*\s+кровообращ|\bонмк\b/u, 'I63'],
+  [/атриовентрикулярн\w*\s+блокад|(?<![а-яёa-z0-9])ав[-\s]?блокад/u, 'I44'],
+  [/тромбоз\w*\s+глубоких\s+вен|(?<![а-яёa-z0-9])тгв(?![а-яёa-z0-9])/u, 'I80.2'],
+  [/тромбоэмболи\w*\s+легочн|(?<![а-яёa-z0-9])тэла(?![а-яёa-z0-9])/u, 'I26'],
+  [
+    /ишемическ\w*\s+инсульт|нарушен\w*\s+мозгов\w*\s+кровообращ|(?<![а-яёa-z0-9])онмк(?![а-яёa-z0-9])/u,
+    'I63',
+  ],
   [/геморрагическ\w*\s+инсульт|внутричерепн\w*\s+кровоизлиян/u, 'I61'],
   [/бронхиальн\w*\s+астм/u, 'J45'],
-  [/\bхобл\b|хроническ\w*\s+обструктивн\w*\s+болезн\w*\s+легк/u, 'J44'],
+  [
+    /(?<![а-яёa-z0-9])хобл(?![а-яёa-z0-9])|хроническ\w*\s+обструктивн\w*\s+болезн\w*\s+легк/u,
+    'J44',
+  ],
   [/пневмони/u, 'J18'],
   [/бронхоспазм/u, 'J98.0'],
-  [/остр\w*\s+респираторн|\bорви\b|\bорз\b/u, 'J06.9'],
+  [/остр\w*\s+респираторн|(?<![а-яёa-z0-9])(?:орви|орз)(?![а-яёa-z0-9])/u, 'J06.9'],
   [/аллергическ\w*\s+ринит/u, 'J30'],
   [/синусит|гайморит/u, 'J01'],
   [/тонзиллит|ангин/u, 'J03'],
   [/остр\w*\s+бронхит/u, 'J20'],
   [/каш[ель]/u, 'R05'],
   [/одышк/u, 'R06.0'],
-  [/сахарн\w*\s+диабет\w*\s*2|сд\s*2/u, 'E11'],
-  [/сахарн\w*\s+диабет\w*\s*1|сд\s*1/u, 'E10'],
-  [/сахарн\w*\s+диабет|\bсд\b/u, 'E14'],
+  [/сахарн\w*\s+диабет\w*\s*2|(?<![а-яёa-z0-9])сд\s*2/u, 'E11'],
+  [/сахарн\w*\s+диабет\w*\s*1|(?<![а-яёa-z0-9])сд\s*1/u, 'E10'],
+  [/сахарн\w*\s+диабет|(?<![а-яёa-z0-9])сд(?![а-яёa-z0-9])/u, 'E14'],
   [/гипогликеми/u, 'E16.2'],
   [/гиперкалиеми/u, 'E87.5'],
   [/гипокалиеми/u, 'E87.6'],
@@ -463,12 +469,12 @@ const CLINICAL_SYNONYM_TO_ICD10: readonly (readonly [
   [/миалги|боль\s+в\s+мышц/u, 'M79.1'],
   [/артралги|боль\s+в\s+сустав/u, 'M25.5'],
   [/рабдомиолиз/u, 'M62.8'],
-  [/язвенн\w*\s+болезн\w*\s+желудк|\bябж\b/u, 'K25'],
-  [/язвенн\w*\s+болезн\w*\s+двенадцатиперстн|\bябдпк\b/u, 'K26'],
-  [/гастроэзофагеальн\w*\s+рефлюкс|\bгэрб\b/u, 'K21'],
+  [/язвенн\w*\s+болезн\w*\s+желудк|(?<![а-яёa-z0-9])ябж(?![а-яёa-z0-9])/u, 'K25'],
+  [/язвенн\w*\s+болезн\w*\s+двенадцатиперстн|(?<![а-яёa-z0-9])ябдпк(?![а-яёa-z0-9])/u, 'K26'],
+  [/гастроэзофагеальн\w*\s+рефлюкс|(?<![а-яёa-z0-9])гэрб(?![а-яёa-z0-9])/u, 'K21'],
   [/гастрит/u, 'K29'],
   [/панкреатит/u, 'K85'],
-  [/желудочно[-\s]кишечн\w*\s+кровотечен|\bжкк\b/u, 'K92.2'],
+  [/желудочно[-\s]кишечн\w*\s+кровотечен|(?<![а-яёa-z0-9])жкк(?![а-яёa-z0-9])/u, 'K92.2'],
   [/печеночн\w*\s+недостаточн/u, 'K72'],
   [/цирроз\w*\s+печен/u, 'K74'],
   [/гепатит/u, 'K75.9'],
@@ -478,12 +484,12 @@ const CLINICAL_SYNONYM_TO_ICD10: readonly (readonly [
   [/боль\s+в\s+живот|абдоминальн\w*\s+бол/u, 'R10'],
   [/тошнот|рвот/u, 'R11'],
   [/сухост\w*\s+во\s+рту|ксеростоми/u, 'R68.2'],
-  [/почечн\w*\s+недостаточн|\bхбп\b|\bхпн\b/u, 'N18'],
-  [/остр\w*\s+почечн\w*\s+недостаточн|\bопн\b|\bопп\b/u, 'N17'],
+  [/почечн\w*\s+недостаточн|(?<![а-яёa-z0-9])(?:хбп|хпн)(?![а-яёa-z0-9])/u, 'N18'],
+  [/остр\w*\s+почечн\w*\s+недостаточн|(?<![а-яёa-z0-9])(?:опн|опп)(?![а-яёa-z0-9])/u, 'N17'],
   [/цистит/u, 'N30'],
   [/пиелонефрит/u, 'N11'],
-  [/инфекц\w*\s+мочевыводящ|\bимп\b/u, 'N39.0'],
-  [/гиперплаз\w*\s+предстательн|\bдгпж\b/u, 'N40'],
+  [/инфекц\w*\s+мочевыводящ|(?<![а-яёa-z0-9])имп(?![а-яёa-z0-9])/u, 'N39.0'],
+  [/гиперплаз\w*\s+предстательн|(?<![а-яёa-z0-9])дгпж(?![а-яёa-z0-9])/u, 'N40'],
   [/задержк\w*\s+моч/u, 'R33'],
   [/головн\w*\s+бол/u, 'R51'],
   [/мигрен/u, 'G43'],
@@ -497,24 +503,30 @@ const CLINICAL_SYNONYM_TO_ICD10: readonly (readonly [
   [/тремор/u, 'R25.1'],
   [/обморок|синкоп/u, 'R55'],
   [/шизофрени/u, 'F20'],
-  [/биполярн\w*\s+аффективн|\bбар\b|маниакальн/u, 'F31'],
+  [/биполярн\w*\s+аффективн|(?<![а-яёa-z0-9])бар(?![а-яёa-z0-9])|маниакальн/u, 'F31'],
   [/депресси|депрессивн/u, 'F32'],
-  [/тревожн\w*\s+расстройств|генерализованн\w*\s+тревог|\bгтр\b/u, 'F41'],
-  [/обсессивно[-\s]компульсивн|\bокр\b/u, 'F42'],
+  [
+    /тревожн\w*\s+расстройств|генерализованн\w*\s+тревог|(?<![а-яёa-z0-9])гтр(?![а-яёa-z0-9])/u,
+    'F41',
+  ],
+  [/обсессивно[-\s]компульсивн|(?<![а-яёa-z0-9])окр(?![а-яёa-z0-9])/u, 'F42'],
   [/паническ\w*\s+расстройств|паническ\w*\s+атак/u, 'F41.0'],
   [/деменц|болезн\w*\s+альцгеймер/u, 'F00'],
   [/суицидальн/u, 'R45.8'],
   [/анафилактическ\w*\s+шок|анафилакси/u, 'T78.2'],
   [/ангионевротическ\w*\s+отек|отек\s+квинке/u, 'T78.3'],
   [
-    /аллергическ\w*\s+реакц|гиперчувствительност|повышенн\w*\s+чувствительност|^аллергия\s+на\b/u,
+    /аллергическ\w*\s+реакц|гиперчувствительност|повышенн\w*\s+чувствительност|^аллергия\s+на(?![а-яёa-z0-9])/u,
     'T78.4',
   ],
   [/крапивниц/u, 'L50'],
-  [/кожный\s+зуд|^зуд\b/u, 'L29'],
+  [/кожный\s+зуд|^зуд(?![а-яёa-z0-9])/u, 'L29'],
   [/кожн\w*\s+сып|^сып[ьи]/u, 'R21'],
-  [/синдром\w*\s+стивенса[-\s]джонсон|\bссд\b/u, 'L51.1'],
-  [/токсическ\w*\s+эпидермальн\w*\s+некролиз|\bтэн\b|синдром\w*\s+лайелл/u, 'L51.2'],
+  [/синдром\w*\s+стивенса[-\s]джонсон|(?<![а-яёa-z0-9])ссд(?![а-яёa-z0-9])/u, 'L51.1'],
+  [
+    /токсическ\w*\s+эпидермальн\w*\s+некролиз|(?<![а-яёa-z0-9])тэн(?![а-яёa-z0-9])|синдром\w*\s+лайелл/u,
+    'L51.2',
+  ],
   [/атопическ\w*\s+дерматит/u, 'L20'],
   [/псориаз/u, 'L40'],
   [/экзем/u, 'L30.9'],
@@ -531,9 +543,9 @@ const CLINICAL_SYNONYM_TO_ICD10: readonly (readonly [
   [/кандидоз/u, 'B37'],
   [/грипп/u, 'J10'],
   [/лихорадк|повышен\w*\s+температур/u, 'R50'],
-  [/болев\w*\s+синдром|^боль\b/u, 'R52'],
+  [/болев\w*\s+синдром|^боль(?![а-яёa-z0-9])/u, 'R52'],
   [/слабост|утомляемост|астени/u, 'R53'],
-  [/периферическ\w*\s+отек|^отек[и]?\b/u, 'R60'],
+  [/периферическ\w*\s+отек|^отек[и]?(?![а-яёa-z0-9])/u, 'R60'],
   [/повышен\w*\s+масс\w*\s+тел|прибавк\w*\s+вес|увеличен\w*\s+масс\w*\s+тел/u, 'R63.5'],
   [/феохромоцитом/u, 'D35.0'],
   [/беременнос/u, 'Z33'],
@@ -556,12 +568,17 @@ const CANONICAL_RECEPTORS: Readonly<Record<string, CodedReceptorDictEntry>> = {
   R_GABA_A: { name: 'ГАМК-А рецепторы', zone: 'ЦНС (тормозные синапсы)' },
   R_GABA_B: { name: 'ГАМК-Б рецепторы', zone: 'ЦНС' },
   R_M_CHOL: { name: 'М-холинорецепторы', zone: 'ЦНС / гладкая мускулатура / железы' },
+  R_N_CHOL: {
+    name: 'N-холинорецепторы',
+    zone: 'Нервно-мышечное соединение / вегетативные ганглии / ЦНС',
+  },
   R_ALPHA1: { name: 'α1-адренорецепторы', zone: 'Сосуды / предстательная железа' },
   R_ALPHA2: { name: 'α2-адренорецепторы', zone: 'ЦНС / пресинаптические окончания' },
   R_BETA1: { name: 'β1-адренорецепторы', zone: 'Миокард / ЮГА почек' },
   R_BETA2: { name: 'β2-адренорецепторы', zone: 'Бронхи / сосуды / матка' },
   R_COX1: { name: 'ЦОГ-1 (циклооксигеназа-1)', zone: 'Тромбоциты / слизистая ЖКТ / почки' },
   R_COX2: { name: 'ЦОГ-2 (циклооксигеназа-2)', zone: 'Очаг воспаления / ЦНС' },
+  R_COX: { name: 'ЦОГ (циклооксигеназа)', zone: 'Периферические ткани / ЦНС' },
   R_ACE: { name: 'АПФ (ангиотензинпревращающий фермент)', zone: 'Эндотелий сосудов / РААС' },
   R_AT1: { name: 'AT1-рецепторы ангиотензина II', zone: 'Сосуды / надпочечники / почки' },
   R_L_CA: { name: 'Кальциевые каналы L-типа', zone: 'Гладкая мускулатура сосудов / миокард' },
@@ -618,7 +635,11 @@ const ATC_INFERRED_RECEPTORS: readonly (readonly [prefix: string, receptors: rea
   ];
 
 const CANONICAL_MONITORING: readonly (readonly [id: string, pattern: RegExp, label: string])[] = [
-  ['M_BP', /артериальн\w*\s+давлен|\bад\b|давлен/u, 'Артериальное давление (АД)'],
+  [
+    'M_BP',
+    /артериальн\w*\s+давлен|(?<![а-яёa-z0-9])ад(?![а-яёa-z0-9])|давлен/u,
+    'Артериальное давление (АД)',
+  ],
   ['M_HR', /чсс|пульс|частот\w*\s+сердечн/u, 'ЧСС / пульс'],
   ['M_ECG', /экг|интервал\w*\s+qt/u, 'ЭКГ (вкл. интервал QTc)'],
   [
@@ -1301,43 +1322,156 @@ function resolveTextbookGroups(atcCodes: readonly string[]): string[] {
   return [...ids];
 }
 
-function matchReceptorId(targetName: string): string | null {
-  const t = normalizeText(targetName);
-  if (/d2|дофамин/u.test(t)) return 'R_D2';
-  if (/5-?ht2a/u.test(t)) return 'R_5HT2A';
-  if (/5-?ht1a/u.test(t)) return 'R_5HT1A';
-  if (/5-?ht3/u.test(t)) return 'R_5HT3';
-  if (/sert|захват\w*\s+серотонин/u.test(t)) return 'R_SERT';
-  if (/\bnet\b|захват\w*\s+норадреналин/u.test(t)) return 'R_NET';
-  if (/h1|н1|гистамин\w*\s*1/u.test(t)) return 'R_H1';
-  if (/h2|н2|гистамин\w*\s*2/u.test(t)) return 'R_H2';
+function normalizeMatchText(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replaceAll('ё', 'е')
+    .replace(/([нh])[ıi]/giu, '$11')
+    .replace(/гамкв/giu, 'гамк-б');
+}
+
+const TARGET_NOISE_RE =
+  /^(?:caution_in|avoid_with|doc_flaws|red_flags|monitoring|stages|pd_effects|pd_targets|regimens|incompat_iv|common_adverse|contraindications|indications|overdose_antidote|pk|high|low|moderate|minimal|none|null|unknown|other)$/iu;
+
+const NON_TARGET_PHRASE_RE =
+  /(?:эффект(?:ы|ов)?\s*$|^(?:подавление\s+овуляции|изменения\s+в\s+эндометрии|повышение\s+вязкости\s+секрета|тиазидный\s+диуретик)$)/iu;
+
+// Reviewed false positives from combination products. Do not exclude all INNs:
+// endogenous proteins such as antithrombin can themselves be legitimate targets.
+const INGREDIENT_LABELS = new Set([
+  'амлодипин',
+  'индапамид',
+  'парацетамол',
+  'лидокаин',
+  'метформин',
+  'фенилэфрин',
+  'неомицин',
+  'тимолол',
+  'метронидазол',
+  'лизиноприл',
+  'гидрохлоротиазид',
+  'глибенкламид',
+  'клотримазол',
+  'валсартан',
+  'бензокаин',
+  'периндоприл',
+  'натамицин',
+  'ибупрофен',
+  'розувастатин',
+  'латанопрост',
+  'метамизол натрия',
+  'нистатин',
+]);
+
+export function isIngredientLabel(label: string): boolean {
+  return INGREDIENT_LABELS.has(label.trim().toLowerCase());
+}
+
+export function matchReceptorIds(targetName: string, zone?: string | null): string[] {
+  const t = normalizeMatchText(normalizeText(targetName));
+  if (!t || TARGET_NOISE_RE.test(t) || NON_TARGET_PHRASE_RE.test(t)) return [];
+  const z = zone ? normalizeMatchText(normalizeText(zone)) : '';
+  const matched: string[] = [];
+
+  if (/(?<![a-zа-яё0-9])[dд][\s_-]*2(?![0-9a-zа-яё])/u.test(t)) matched.push('R_D2');
+  if (/5-?[hн][tт][\s_-]*2[aа](?![0-9a-zа-яё])/u.test(t)) matched.push('R_5HT2A');
+  if (/5-?[hн][tт][\s_-]*1[aа](?![0-9a-zа-яё])/u.test(t)) matched.push('R_5HT1A');
+  if (/5-?[hн][tт][\s_-]*3(?![0-9a-zа-яё])/u.test(t)) matched.push('R_5HT3');
+  if (
+    /sert|обратн\p{L}*\s+захват\p{L}*\s+(?:серотонин|5-?[hн][tт])/u.test(t) ||
+    (/серотонин|5-?[hн][tт]/u.test(t) && /обратн\p{L}*\s+захват/u.test(`${t} ${z}`))
+  ) {
+    matched.push('R_SERT');
+  }
+  if (
+    /(?<![a-z])net(?![a-z])|обратн\p{L}*\s+захват\p{L}*\s+норадреналин/u.test(t) ||
+    (/норадреналин/u.test(t) && /обратн\p{L}*\s+захват/u.test(`${t} ${z}`))
+  ) {
+    matched.push('R_NET');
+  }
+  if (/(?<![a-zа-яё])[hн][\s_-]*1(?![0-9a-zа-яё])|гистамин\p{L}*\s*1(?![0-9])/u.test(t)) {
+    matched.push('R_H1');
+  }
+  if (/(?<![a-zа-яё])[hн][\s_-]*2(?![0-9a-zа-яё])|гистамин\p{L}*\s*2(?![0-9])/u.test(t)) {
+    matched.push('R_H2');
+  }
   // Subtype is not implied by the transmitter name. Russian instructions use
   // А/A for A and Б/В/B for B (including subscript OCR variants).
-  if (/(?:гамк|gaba)[\s_-]*[аa](?![а-яa-z])/u.test(t)) return 'R_GABA_A';
-  if (/(?:гамк|gaba)[\s_-]*[бвbβ](?![а-яa-z])/u.test(t)) return 'R_GABA_B';
-  if (/м-?холин|мускарин/u.test(t)) return 'R_M_CHOL';
-  if (/альфа-?1|α1|a1-?адрен/u.test(t)) return 'R_ALPHA1';
-  if (/альфа-?2|α2|a2-?адрен/u.test(t)) return 'R_ALPHA2';
-  if (/бета-?1|β1|b1-?адрен/u.test(t)) return 'R_BETA1';
-  if (/бета-?2|β2|b2-?адрен/u.test(t)) return 'R_BETA2';
-  if (/цог-?1|cox-?1/u.test(t)) return 'R_COX1';
-  if (/цог-?2|cox-?2|циклооксигеназ/u.test(t)) return 'R_COX2';
-  if (/\bапф\b|\bace\b|ангиотензинпревращ/u.test(t)) return 'R_ACE';
-  if (/at1|ат1|ангиотензин\w*\s*ii/u.test(t)) return 'R_AT1';
-  if (/кальциев\w*\s+канал/u.test(t)) return 'R_L_CA';
-  if (/гмг-?коа|hmg/u.test(t)) return 'R_HMGCR';
-  if (/протонн\w*\s+помп|атфаз/u.test(t)) return 'R_PPI';
-  if (/опиоид|мю-?рецептор/u.test(t)) return 'R_MU_OP';
-  if (/натриев\w*\s+канал/u.test(t)) return 'R_NA_CH';
-  if (/sglt2|нглт-?2/u.test(t)) return 'R_SGLT2';
-  if (/гпп-?1|glp-?1/u.test(t)) return 'R_GLP1';
-  if (/глюкокортикоид/u.test(t)) return 'R_GR';
-  if (/фактор\w*\s+xa|\bxa\b/u.test(t)) return 'R_FXA';
-  if (/тромбин|фактор\w*\s+iia/u.test(t)) return 'R_FIIA';
-  if (/p2y12/u.test(t)) return 'R_P2Y12';
-  if (/nmda|нмда/u.test(t)) return 'R_NMDA';
-  if (/ацетилхолинэстераз/u.test(t)) return 'R_ACHE';
-  return null;
+  if (/(?:гамк|gaba)[\s_-]*[аa](?![а-яa-z0-9])/u.test(t)) matched.push('R_GABA_A');
+  if (/(?:гамк|gaba)[\s_-]*[бвbβ](?![а-яa-z0-9])/u.test(t)) matched.push('R_GABA_B');
+  if (/(?<![а-яё])м(?:\d(?:-\d)?)?-?холин|мускарин/u.test(t)) matched.push('R_M_CHOL');
+  if (/(?<![а-яё])н(?:\d(?:-\d)?)?-?холин|никотинов\p{L}*\s+холинорецептор/u.test(t)) {
+    matched.push('R_N_CHOL');
+  }
+  for (const id of ['R_ALPHA1', 'R_ALPHA2', 'R_BETA1', 'R_BETA2', 'R_COX1', 'R_COX2']) {
+    if (CANONICAL_RECEPTOR_TEXT_RE[id]?.test(t)) matched.push(id);
+  }
+  if (
+    !matched.includes('R_COX1') &&
+    !matched.includes('R_COX2') &&
+    CANONICAL_RECEPTOR_TEXT_RE['R_COX']?.test(t)
+  )
+    matched.push('R_COX');
+  if (/(?<![а-яёa-z0-9])(?:апф|ace)(?![а-яёa-z0-9])|ангиотензинпревращ/u.test(t)) {
+    matched.push('R_ACE');
+  }
+  if (
+    /(?<![а-яёa-z0-9])(?:at|ат)[-\s]?1(?![0-9])|рецептор\p{L}*\s+ангиотензин\p{L}*\s*ii\s*(?:1\s*типа|типа\s*1|(?<![a-zа-яё])1(?![0-9]))/u.test(
+      t,
+    )
+  ) {
+    matched.push('R_AT1');
+  }
+  if (
+    /l[-\s]?тип\p{L}*\s+кальциев|кальциев\p{L}*\s+канал\p{L}*\s+l[-\s]?тип|медленн\p{L}*\s+кальциев\p{L}*\s+канал|бмкк/u.test(
+      t,
+    )
+  ) {
+    matched.push('R_L_CA');
+  }
+  if (/nkcc2|натрия,\s*калия,\s*хлора|na\+\s*\/?\s*k\+\s*\/?\s*2?cl/u.test(`${t} ${z}`)) {
+    matched.push('R_NKCC2');
+  }
+  if (/гмг-?коа|hmg/u.test(t)) matched.push('R_HMGCR');
+  if (/протонн\p{L}*\s+(?:помп|насос)|h\s*[,+/*]?\s*k\s*[,+/*]?\s*-?\s*атфаз/u.test(t)) {
+    matched.push('R_PPI');
+  }
+  if (
+    /(?:(?<![а-яёa-z])[μµ]|(?<![а-яёa-z])mu|(?<![а-яё])мю)[\s_-]*опиоид|мю-?рецептор|(?<![а-яёa-z])[μµ]-?рецептор/u.test(
+      t,
+    )
+  ) {
+    matched.push('R_MU_OP');
+  }
+  if (
+    /(?:натриев\p{L}*\s+канал|na\+?-?канал)/u.test(t) &&
+    !/(?:переносчик|котранспорт|обменник|насос|атфаз)/u.test(t)
+  ) {
+    matched.push('R_NA_CH');
+  }
+  if (
+    /sglt-?2|нглт-?2|натрий[-\s]?зависим\p{L}*\s+переносчик\p{L}*\s+глюкоз\p{L}*\s*2(?![0-9])/u.test(
+      t,
+    )
+  ) {
+    matched.push('R_SGLT2');
+  }
+  if (/гпп-?1|glp-?1/u.test(t)) matched.push('R_GLP1');
+  if (/глюкокортикоид/u.test(t)) matched.push('R_GR');
+  if (/фактор\p{L}*\s+[xх][aа]|(?<![а-яёa-z0-9])f?[xх][aа](?![а-яёa-z0-9])/u.test(t)) {
+    matched.push('R_FXA');
+  }
+  if (/(?<!\p{L})тромбин|фактор\p{L}*\s+[iі]{2}[aа]/u.test(t)) matched.push('R_FIIA');
+  if (/[pр]2[yу]12/u.test(t)) matched.push('R_P2Y12');
+  if (/nmda|нмда/u.test(t)) matched.push('R_NMDA');
+  if (/ацетилхолинэстераз/u.test(t)) matched.push('R_ACHE');
+
+  return [...new Set(matched)];
+}
+
+function matchReceptorId(targetName: string, zone?: string | null): string | null {
+  return matchReceptorIds(targetName, zone)[0] ?? null;
 }
 
 class CodebookBuilder {
@@ -1458,25 +1592,38 @@ class CodebookBuilder {
   }
 
   encodeReceptor(rawTarget: string, zone?: string | null): string {
-    const canonical = matchReceptorId(rawTarget);
+    const canonical = matchReceptorId(rawTarget, zone);
     if (canonical) return canonical;
     const trimmed = rawTarget.trim().replace(/\s+/gu, ' ');
-    const norm = normalizeText(trimmed);
+    const norm = normalizeText(trimmed).replace(
+      /пенициллин[-\s]?связывающ\w*\s+белк\w*\s*\((?:псб|pbp)\)/gu,
+      'пенициллинсвязывающие белки псб',
+    );
     const existing = this.recNormToId.get(norm);
-    if (existing) return existing;
+    if (existing) {
+      if (!this.recDict[existing]?.zone && zone) {
+        const prev = this.recDict[existing];
+        if (prev) this.recDict[existing] = { ...prev, zone };
+      }
+      return existing;
+    }
     const id = `R${this.nextRecId++}`;
     this.recNormToId.set(norm, id);
     this.recDict[id] = { name: trimmed, zone: zone ?? undefined };
     return id;
   }
 
-  encodeEffect(rawEffect: string): CodedEffectEntry | null {
+  encodeReceptors(rawTarget: string, zone?: string | null): string[] {
+    const canonicals = matchReceptorIds(rawTarget, zone);
+    if (canonicals.length > 0) return canonicals;
+    return [this.encodeReceptor(rawTarget, zone)];
+  }
+
+  encodeEffect(rawEffect: string, linkedReceptors?: readonly string[]): CodedEffectEntry | null {
     const trimmed = rawEffect.trim().replace(/\s+/gu, ' ');
     if (trimmed.length < 3) return null;
-    // The extraction has independent effect and drug-target lists. Neither a
-    // co-occurring target nor ATC membership proves a causal effect–target link.
-    // Preserve qualifiers and multi-effect wording instead of collapsing text
-    // into an unqualified, sometimes contradictory, canonical label.
+    // Direct effect-receptor links are attached ONLY when substantiated by an explicit
+    // causal/mechanistic statement in the drug's own instruction (never by ATC or proximity).
     const norm = normalizeText(trimmed);
     const existing = this.effNormToId.get(norm);
     const id = existing ?? `E${this.nextEffId++}`;
@@ -1484,7 +1631,10 @@ class CodebookBuilder {
       this.effNormToId.set(norm, id);
       this.effDict[id] = { ru: trimmed.charAt(0).toUpperCase() + trimmed.slice(1) };
     }
-    return { e: id, confirmed: true };
+    const uniqueRecs = linkedReceptors?.length ? [...new Set(linkedReceptors)] : undefined;
+    return uniqueRecs?.length
+      ? { e: id, r: uniqueRecs, confirmed: true }
+      : { e: id, confirmed: true };
   }
 
   encodeAntidote(raw: string | null | undefined): string[] {
@@ -1600,27 +1750,115 @@ const DANGLING_CONNECTOR_RE =
   /(?:^|\s)(?:и|или|а|но|в|во|на|при|для|с|со|по|к|ко|о|об|от|из|у|до|за|под|над|без|не|ни|между|через|как|что|или\/и|и\/или|[а-яё])$/iu;
 
 const OBVIOUS_CLIPPED_END_RE =
-  /(?:кле|леч|тера|ингиби|заболев|спе|поче|пече|активи|нейролептик|тубероинфундибулярн|гипер|хр|пентилентетраз|достаточ|недостаточ|примене|препара|концентрац|рецепторн|чувствитель|передозиров|взаимодейст|противопоказ|одновремен|продолжитель|длитель|выражен|сердеч|желудоч|дыхатель|артериаль|вегетатив|нежелатель|побоч|беремен|лактац|вскармлива|наруш|повыш|сниж|уменьш|увелич|измен|развит|возникнов|симпто|синдро|реакц|функц|активн|секрец|метабол|вывед|элимин|абсорб|распредел|связыва|удлине|угнете|стимул|блокир|подавл|ингибир|усиле|ослабл)$/iu;
+  /(?:кле|леч|тера|ингиби|заболев|спе|поче|пече|активи|нейролептик|тубероинфундибулярн|гипер|хр|пентилентетраз|достаточ|недостаточ|примене|препара|концентрац|рецепторн|чувствитель|передозиров|взаимодейст|противопоказ|одновремен|продолжитель|длитель|выражен|сердеч|желудоч|дыхатель|артериаль|вегетатив|нежелатель|побоч|беремен|лактац|вскармлива|наруш|повыш|сниж|уменьш|увелич|измен|развит|возникнов|симпто|синдро|реакц|функц|активн|секрец|метабол|вывед|элимин|абсорб|распредел|связыва|удлине|угнете|стимул|блокир|подавл|ингибир|усиле|ослабл|надпочеч|микр|условн|меди|столб|циток|адг|противовосп|продол|репа|поддающе|гранулоци|грибк|нейролепт|серотон|тромбо|инсули|чувств|клеточ|опорн|чайлд-п|карбоангид|адреноре|внутриглаз|антихолин|протромбиназ|цефради|цефалоти)$/iu;
 
+const OBVIOUS_GARBAGE_SINGLE_RE =
+  /^(?:caution_in|avoid_with|doc_flaws|red_flags|monitoring|stages|pd_effects|pd_targets|regimens|incompat_iv|common_adverse|contraindications|indications|overdose_antidote|pk|high|low|moderate|minimal|none|null|unknown|other|ности|ение|арее|фект|ците|атель|атели|ементов|фари|алле|рито|аман|омеп|рифа|цо|гэ|кост|кров|внутриглаз|антихолин|действия|элементов|недель|врача|врачу|фазы|гриб|анти|бета-|соединения)$/iu;
+
+const VALID_TWO_CHAR_ACRONYMS = new Set(['АД', 'СД', 'АГ', 'ИТ', 'ВГ', 'КФ']);
+
+const SOURCE_MD_DIRS_ORDERED: readonly { readonly dir: string; readonly recursive: boolean }[] = [
+  { dir: 'data/intermediate/grls-vlm-ocr', recursive: false },
+  { dir: 'data/intermediate/manufacturer-instructions-m1', recursive: true },
+  { dir: 'data/intermediate/eaeu-sister-instructions', recursive: true },
+  { dir: 'data/intermediate/vaccine-instructions-2026', recursive: false },
+  { dir: 'data/intermediate/grls-herbal-additions', recursive: false },
+  { dir: 'data/intermediate/grls-g1-additions-3', recursive: false },
+  { dir: 'data/intermediate/grls-g1-additions-2', recursive: false },
+  { dir: 'data/intermediate/grls-g1-additions', recursive: false },
+  { dir: 'data/intermediate/grls-render-repair', recursive: false },
+  { dir: 'data/intermediate/grls-garbled-fix', recursive: false },
+  { dir: 'data/intermediate/grls-ocr-cleaned', recursive: false },
+  { dir: 'data/intermediate/grls-instructions-current-123-v2', recursive: false },
+  { dir: 'data/intermediate/grls-instructions-current-116-v2', recursive: false },
+  { dir: 'data/intermediate/grls-instructions-current-sample', recursive: false },
+  { dir: 'data/intermediate/grls-contents-lists', recursive: false },
+  { dir: 'data/intermediate/grls-full-final', recursive: false },
+  { dir: 'data/intermediate/allmed-medications', recursive: false },
+];
+
+let recursiveSourceIndex: Map<string, string> | null = null;
+const rawMarkdownCache = new Map<string, string | null>();
 const instructionTextCache = new Map<string, string | null>();
 
-function readCleanInstructionText(docId: string): string | null {
-  if (instructionTextCache.has(docId)) return instructionTextCache.get(docId) ?? null;
-  if (!/^drug\.rf\.[a-f0-9]+\.instruction$/u.test(docId)) {
-    instructionTextCache.set(docId, null);
+function walkMarkdownFilesForLookup(rootDir: string, recursive: boolean): string[] {
+  if (!existsSync(rootDir)) return [];
+  const out: string[] = [];
+  const stack = [rootDir];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (!cur) continue;
+    for (const entry of readdirSync(cur, { withFileTypes: true })) {
+      const full = join(cur, entry.name);
+      if (entry.isDirectory()) {
+        if (recursive) stack.push(full);
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        out.push(full);
+      }
+    }
+  }
+  return out;
+}
+
+function getRecursiveSourceIndex(): Map<string, string> {
+  if (recursiveSourceIndex) return recursiveSourceIndex;
+  const idx = new Map<string, string>();
+  for (let i = SOURCE_MD_DIRS_ORDERED.length - 1; i >= 0; i -= 1) {
+    const spec = SOURCE_MD_DIRS_ORDERED[i];
+    if (!spec) continue;
+    for (const filePath of walkMarkdownFilesForLookup(spec.dir, spec.recursive)) {
+      const head = readFileSync(filePath, 'utf8').slice(0, 1200);
+      const id =
+        head.match(/^id:\s*["']?([^"'\n]+)["']?/mu)?.[1]?.trim() ?? basename(filePath, '.md');
+      idx.set(id, filePath);
+    }
+  }
+  recursiveSourceIndex = idx;
+  return idx;
+}
+
+function resolveInstructionFilePath(docId: string): string | null {
+  if (!docId || docId.includes('/') || docId.includes('..')) return null;
+  for (const spec of SOURCE_MD_DIRS_ORDERED) {
+    if (!spec.recursive) {
+      const direct = join(spec.dir, `${docId}.md`);
+      if (existsSync(direct)) return direct;
+    }
+  }
+  return getRecursiveSourceIndex().get(docId) ?? null;
+}
+
+function readRawInstructionMarkdown(docId: string): string | null {
+  if (rawMarkdownCache.has(docId)) return rawMarkdownCache.get(docId) ?? null;
+  const file = resolveInstructionFilePath(docId);
+  if (!file) {
+    rawMarkdownCache.set(docId, null);
     return null;
   }
-  const file = join('data/intermediate/grls-full-final', `${docId}.md`);
-  if (!existsSync(file)) {
-    instructionTextCache.set(docId, null);
-    return null;
+  const raw = readFileSync(file, 'utf8');
+  if (rawMarkdownCache.size > 200) {
+    const firstKey = rawMarkdownCache.keys().next().value;
+    if (firstKey !== undefined) rawMarkdownCache.delete(firstKey);
   }
-  const cleaned = readFileSync(file, 'utf8')
+  rawMarkdownCache.set(docId, raw);
+  return raw;
+}
+
+function cleanMarkdownToPlainText(rawMd: string): string {
+  return rawMd
+    .replace(/^---[\s\S]*?---\s*/u, '')
     .replace(/<!--.*?-->/gsu, ' ')
+    .replace(/[\u200b\ufeff\u00ad]/gu, '')
     .replace(/([а-яёА-ЯЁ])-\s*\n\s*([а-яёА-ЯЁ])/gu, '$1$2')
     .replace(/([а-яёА-ЯЁ])- (?=[а-яёА-ЯЁ])/gu, '$1')
     .replace(/\s+/gu, ' ')
     .trim();
+}
+
+function readCleanInstructionText(docId: string): string | null {
+  if (instructionTextCache.has(docId)) return instructionTextCache.get(docId) ?? null;
+  const raw = readRawInstructionMarkdown(docId);
+  const cleaned = raw ? cleanMarkdownToPlainText(raw) : null;
   if (instructionTextCache.size > 200) {
     const firstKey = instructionTextCache.keys().next().value;
     if (firstKey !== undefined) instructionTextCache.delete(firstKey);
@@ -1633,7 +1871,15 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
 
-function hasUnclosedParen(text: string): boolean {
+function yoFold(value: string): string {
+  return value.replaceAll('ё', 'е').replaceAll('Ё', 'Е');
+}
+
+function escapeRegExpYo(value: string): string {
+  return escapeRegExp(value).replace(/[её]/giu, '[её]');
+}
+
+export function hasUnclosedParen(text: string): boolean {
   let depth = 0;
   for (const ch of text) {
     if (ch === '(') depth += 1;
@@ -1643,54 +1889,143 @@ function hasUnclosedParen(text: string): boolean {
   return depth !== 0;
 }
 
+function extractBalancedParenSuffix(tail: string, initialDepth: number): string | null {
+  let depth = initialDepth;
+  const limit = Math.min(tail.length, 220);
+  for (let i = 0; i < limit; i += 1) {
+    const ch = tail[i];
+    if (ch === '\n' && tail[i + 1] === '#') return null;
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) return tail.slice(0, i + 1);
+    }
+  }
+  return null;
+}
+
+function parenDepth(text: string): number {
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth -= 1;
+  }
+  return depth;
+}
+
+function isStandaloneWordInText(word: string, source: string): boolean {
+  const re = new RegExp(`(?<![а-яёa-z0-9])${escapeRegExpYo(word)}(?![а-яёa-z0-9])`, 'iu');
+  return re.test(source);
+}
+
+function resolveSingleClippedWord(token: string, source: string): string | null {
+  if (token.length < 5) return null;
+  const re = new RegExp(
+    `(?<![а-яёa-z0-9])(${escapeRegExpYo(token)}[а-яёa-z-]+)(?![а-яёa-z0-9])`,
+    'giu',
+  );
+  const forms = new Set<string>();
+  let m = re.exec(source);
+  while (m) {
+    const full = m[1];
+    if (full && full.length > token.length) forms.add(full);
+    if (forms.size > 1) return null;
+    m = re.exec(source);
+  }
+  return [...forms][0] ?? null;
+}
+
 /**
  * Systematically repairs LLM-clipped codebook strings using the exact source instruction `.md`
- * (with strict >=2-word anchors) and removes unrecoverable dangling/truncated stubs.
+ * (tracking nested parenthesis depth, ellipsis cuts, dangling connectors, and single-word clips)
+ * and drops unrecoverable dangling/truncated stubs while preserving valid single-word diagnoses.
  */
-function repairClippedCodebookText(raw: string, docId: string): string | null {
+export function repairClippedCodebookText(
+  raw: string,
+  docId: string,
+  sourceOverride?: string | null,
+): string | null {
   let text = raw
-    .replace(/[\u200b\ufeff]/gu, '')
+    .replace(/[\u200b\ufeff\u00ad]/gu, '')
     .replace(/\s+/gu, ' ')
     .trim();
   if (!text) return null;
+  if (TARGET_NOISE_RE.test(text)) return null;
 
+  // Strip LLM truncation annotations before source lookup
+  let hadEllipsis = false;
+  let parenWasAfterEllipsis = false;
+  text = text
+    .replace(/\(\s*(?:текст\s+(?:обрывается|обрезан)|обрыв[^)]*)\s*\)?/giu, () => {
+      hadEllipsis = true;
+      return '';
+    })
+    .trim();
+  if (/(?:\.\.\.|…)\s*\)\s*$/u.test(text)) {
+    hadEllipsis = true;
+    parenWasAfterEllipsis = true;
+    text = text.replace(/\s*(?:\.\.\.|…)\s*\)\s*$/u, '').trim();
+  } else if (/(?:\.\.\.|…)\s*\(?\s*$/u.test(text)) {
+    hadEllipsis = true;
+    text = text.replace(/\s*(?:\.\.\.|…)\s*\(?\s*$/u, '').trim();
+  }
+
+  // Strip leading orphan closing parenthesis (e.g. `") Повышенная чувствительность..."`)
+  if (/^[).,;:\s]+/u.test(text)) {
+    text = text.replace(/^[).,;:\s]+/u, '').trim();
+  }
+  if (!text) return null;
   if (text.startsWith('(') && !text.includes(')')) {
     return null;
   }
 
   text = text.replace(/[,;:/—–-]+\s*$/u, '').trim();
-  if (text.length < 3) return null;
+  if (!text) return null;
+  if (text.length === 2 && !VALID_TWO_CHAR_ACRONYMS.has(text)) return null;
+  if (text.length < 2) return null;
 
-  const source = readCleanInstructionText(docId);
+  const source = sourceOverride !== undefined ? sourceOverride : readCleanInstructionText(docId);
   const unclosed = hasUnclosedParen(text);
   const danglingConnector = DANGLING_CONNECTOR_RE.test(text);
+  const clipped = text;
 
-  if (source && (unclosed || danglingConnector || /[а-яё]$/iu.test(text))) {
+  if (source && (hadEllipsis || unclosed || danglingConnector || /[а-яё]$/iu.test(text))) {
     const tokens = text.match(/[а-яёa-z0-9/.-]+/giu) ?? [];
     if (tokens.length >= 2) {
       const lastToken = tokens[tokens.length - 1] ?? '';
       const anchorSizes = tokens.length >= 3 ? [3, 2] : [2];
       for (const n of anchorSizes) {
         const prefixTokens = tokens.slice(-n, -1);
-        if (prefixTokens.every((t) => t.length <= 2)) continue;
-        const patternStr = `${prefixTokens.map(escapeRegExp).join('[\\s,;:()«»"–—-]+')}[\\s,;:()«»"–—-]+(${escapeRegExp(lastToken)}[а-яёa-z-]*)`;
-        const re = new RegExp(patternStr, 'iu');
+        if (prefixTokens.every((t) => t.length <= 2) && lastToken.length < 5) continue;
+        const patternStr = `${prefixTokens.map(escapeRegExpYo).join('[\\s,;:()«»"–—-]+')}[\\s,;:()«»"–—-]+(${escapeRegExpYo(lastToken)}[а-яёa-z-]*)`;
+        const re = new RegExp(`(?<![\\p{L}\\d])${patternStr}`, 'giu');
         const match = re.exec(source);
-        if (!match) continue;
+        if (!match || re.test(source)) continue;
         const matchedLast = match[1] ?? lastToken;
         const afterIdx = match.index + match[0].length;
-        const tailInSource = source.slice(afterIdx, afterIdx + 120);
+        const tailInSource = source.slice(afterIdx, afterIdx + 240);
 
-        if (matchedLast.length > lastToken.length) {
+        if (
+          matchedLast.length > lastToken.length &&
+          (hadEllipsis ||
+            unclosed ||
+            danglingConnector ||
+            OBVIOUS_CLIPPED_END_RE.test(text) ||
+            !isStandaloneWordInText(lastToken, source))
+        ) {
           const extraWord = matchedLast.slice(lastToken.length);
           let completed = `${text}${extraWord}`;
-          if (hasUnclosedParen(completed)) {
-            const closeIdx = tailInSource.indexOf(')');
-            if (closeIdx >= 0 && closeIdx <= 90) {
-              completed = `${completed}${tailInSource.slice(0, closeIdx + 1)}`;
-            }
+          const depth = parenDepth(completed);
+          if (depth > 0) {
+            const balanced = extractBalancedParenSuffix(tailInSource, depth);
+            if (balanced) completed = `${completed}${balanced}`;
+          } else if (danglingConnector) {
+            const rest = /^(\s+[^.;!\n]{1,100})(?=[.;!\n])/u.exec(tailInSource);
+            if (rest) completed += rest[1];
+          } else if (parenWasAfterEllipsis && tailInSource.trimStart().startsWith(')')) {
+            completed = `${completed})`;
           } else if (
-            /(?:ингибитор\p{L}*|недостаточност\p{L}*|заболеван\p{L}*|лечени\p{L}*|терапи\p{L}*|применен\p{L}*|оболочк\p{L}*)$/iu.test(
+            /(?:ингибитор\p{L}*|недостаточност\p{L}*|заболеван\p{L}*|лечени\p{L}*|терапи\p{L}*|применен\p{L}*|оболочк\p{L}*|чувствительност\p{L}*)$/iu.test(
               completed,
             )
           ) {
@@ -1698,21 +2033,33 @@ function repairClippedCodebookText(raw: string, docId: string): string | null {
               /^(\s+[а-яёa-z0-9-]+(?:\s+[а-яёa-z0-9-]+)?(?:\s*\([^)]{2,55}\))?)/iu.exec(
                 tailInSource,
               );
-            if (phraseMatch && /(?:CYP|QT|МАО|АПФ|АРА|НПВП|СИОЗС|\()/u.test(phraseMatch[1] ?? '')) {
+            if (
+              phraseMatch &&
+              /(?:CYP|QT|МАО|АПФ|АРА|НПВП|СИОЗС|инсулин|воспален|стенк|\()/u.test(
+                phraseMatch[1] ?? '',
+              )
+            ) {
               completed = `${completed}${phraseMatch[1]}`;
             }
           }
           text = completed.replace(/[,;:/—–-]+\s*$/u, '').trim();
           break;
         }
-        if (unclosed) {
-          const closeIdx = tailInSource.indexOf(')');
-          if (closeIdx >= 0 && closeIdx <= 90) {
-            text = `${text}${tailInSource.slice(0, closeIdx + 1)}`.trim();
+        const depthNow = parenDepth(text);
+        if (depthNow > 0) {
+          const balanced = extractBalancedParenSuffix(tailInSource, depthNow);
+          if (balanced) {
+            text = `${text}${balanced}`.trim();
             break;
           }
-        } else if (danglingConnector) {
-          const clauseMatch = /^(\s+[^.;!\n]{3,65}?)(?=[.;!\n]|$)/u.exec(tailInSource);
+        } else if (parenWasAfterEllipsis) {
+          const listTail = /^([^.;!\n)]{1,90}\))/u.exec(tailInSource);
+          if (listTail?.[1]) {
+            text = `${text}${listTail[1]}`.trim();
+            break;
+          }
+        } else if (danglingConnector || hadEllipsis) {
+          const clauseMatch = /^(\s+[^.;!\n]{3,75}?)(?=[.;!\n]|$)/u.exec(tailInSource);
           if (clauseMatch?.[1]) {
             const candidate = `${text}${clauseMatch[1]}`.replace(/[,;:/—–-]+\s*$/u, '').trim();
             if (!hasUnclosedParen(candidate) && !DANGLING_CONNECTOR_RE.test(candidate)) {
@@ -1722,26 +2069,44 @@ function repairClippedCodebookText(raw: string, docId: string): string | null {
           }
         }
       }
+    } else if (tokens.length === 1) {
+      const onlyToken = tokens[0] ?? '';
+      if (hadEllipsis || !isStandaloneWordInText(onlyToken, source)) {
+        const repaired = resolveSingleClippedWord(onlyToken, source);
+        if (repaired) {
+          text = repaired;
+        } else if (hadEllipsis) return null;
+      }
     }
   }
 
-  if (hasUnclosedParen(text)) {
-    const openIdx = text.lastIndexOf('(');
-    if (openIdx >= 8) {
-      text = text
-        .slice(0, openIdx)
-        .replace(/[,;:/—–-]+\s*$/u, '')
-        .trim();
+  if (hadEllipsis && text === clipped) {
+    const boundary = text.lastIndexOf(';');
+    if (boundary < 0) return null;
+    text = text.slice(0, boundary).trim();
+  }
+  // Strip any remaining inline ellipsis parentheticals or drop if ellipsis persists
+  if (/\.\.\.|…/u.test(text)) {
+    const strippedParen = text.replace(/\s*\([^)]*(?:\.\.\.|…)[^)]*\)\s*$/u, '').trim();
+    if (strippedParen && !/\.\.\.|…/u.test(strippedParen) && strippedParen.length >= 6) {
+      text = strippedParen;
     } else {
       return null;
     }
   }
 
+  // Dropping a qualifier may reverse the meaning of an indication or exclusion.
+  if (hasUnclosedParen(text)) return null;
+
   text = text.replace(/[,;:/—–-]+\s*$/u, '').trim();
 
-  if (text.length < 4) return null;
+  if (TARGET_NOISE_RE.test(text)) return null;
+  if (OBVIOUS_GARBAGE_SINGLE_RE.test(text)) return null;
+  if (text.length === 2 && !VALID_TWO_CHAR_ACRONYMS.has(text)) return null;
+  if (text.length < 2) return null;
   if (DANGLING_CONNECTOR_RE.test(text)) return null;
-  if (text.length >= 30 && OBVIOUS_CLIPPED_END_RE.test(text)) return null;
+  if (text.length >= 28 && OBVIOUS_CLIPPED_END_RE.test(text)) return null;
+  if (!/\s/u.test(text) && text.length >= 5 && OBVIOUS_CLIPPED_END_RE.test(text)) return null;
 
   return text;
 }
@@ -1783,11 +2148,62 @@ function canonicalStrengthKey(raw: string): { key: string; sortVal: number; disp
   return { key: `${val}|${unit}|${rest}`, sortVal: val, display: raw.trim() };
 }
 
+function cleanInstructionHeadingAndBody(section: string): string {
+  const nl = section.indexOf('\n');
+  const rawBody = nl >= 0 ? section.slice(nl + 1) : section;
+  return rawBody
+    .replace(/<!--.*?-->/gsu, '')
+    .replace(/[*_`]+/gu, '')
+    .replace(/[\u200b\ufeff\u00ad]/gu, '')
+    .replace(/([а-яёА-ЯЁ])-\s*\n\s*([а-яёА-ЯЁ])/gu, '$1$2')
+    .replace(/\s+/gu, ' ')
+    .replace(/([а-яё])- (?=[а-яё])/giu, '$1-')
+    .trim();
+}
+
+export function extractInstructionSectionBody(
+  docId: string,
+  headingRe: RegExp,
+  rawMarkdownOverride?: string | null,
+): string | undefined {
+  const rawMd =
+    rawMarkdownOverride !== undefined ? rawMarkdownOverride : readRawInstructionMarkdown(docId);
+  if (!rawMd) return undefined;
+  const blocks = rawMd.replace(/^---[\s\S]*?---\s*/u, '').split(/^#{1,6}\s+/mu);
+  const section = blocks.find((block) => headingRe.test(block.trimStart()));
+  if (!section) return undefined;
+  const body = cleanInstructionHeadingAndBody(section);
+  return body || undefined;
+}
+
+export function extractSectionClauses(sectionBody: string, maxItems = 12): string[] {
+  // A range (5 - 10 mg) and semicolons within a qualifier belong to one item.
+  const normalized = sectionBody
+    .replace(/\s*[\u2022\u25CF\u25AA\u25E6]\s+/gu, '\n')
+    .replace(/^\s*-\s+/gmu, '');
+  const out: string[] = [];
+  for (const line of normalized.split(/\n+/u)) {
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i <= line.length; i++) {
+      if (line[i] === '(') depth++;
+      if (line[i] === ')') depth--;
+      if (i !== line.length && (line[i] !== ';' || depth !== 0)) continue;
+      const clause = repairClippedCodebookText(line.slice(start, i), '', '');
+      start = i + 1;
+      if (clause) out.push(clause);
+      if (out.length >= maxItems) return out;
+    }
+  }
+  return out;
+}
+
 /** Recover clipped encoder output (54–60 char cuts) from the same edition's prepared instruction. */
-function fullInstructionSection(
+export function fullInstructionSection(
   rec: RawInklingRecord,
   field: 'indications' | 'contraindications',
   headingRe: RegExp,
+  rawMarkdownOverride?: string | null,
 ): string | undefined {
   const items = rec.data?.[field];
   if (!Array.isArray(items)) return undefined;
@@ -1796,27 +2212,426 @@ function fullInstructionSection(
     (label) =>
       hasUnclosedParen(label) ||
       DANGLING_CONNECTOR_RE.test(label) ||
+      /\.\.\.|…/u.test(label) ||
       (label.length >= 54 &&
         label.length <= 60 &&
         /[а-яё]$/iu.test(label) &&
         !CLIPPED_ENCODER_TAIL_RE.test(label)),
   );
   if (!hasClipped) return undefined;
-  if (!/^drug\.rf\.[a-f0-9]+\.instruction$/u.test(rec.doc_id)) return undefined;
-  const file = join('data/intermediate/grls-full-final', `${rec.doc_id}.md`);
-  if (!existsSync(file)) return undefined;
-  const section = readFileSync(file, 'utf8')
-    .split(/^#{1,6}\s+/mu)
-    .find((block) => headingRe.test(block));
-  if (!section) return undefined;
-  const body = section
-    .slice(section.indexOf('\n'))
-    .replace(/<!--.*?-->/gsu, '')
-    .replace(/([а-яёА-ЯЁ])-\s*\n\s*([а-яёА-ЯЁ])/gu, '$1$2')
+  return extractInstructionSectionBody(rec.doc_id, headingRe, rawMarkdownOverride);
+}
+
+export function extractPharmacodynamicsSection(
+  docId: string,
+  rawMarkdownOverride?: string | null,
+): string | null {
+  const rawMd =
+    rawMarkdownOverride !== undefined ? rawMarkdownOverride : readRawInstructionMarkdown(docId);
+  if (!rawMd) return null;
+  const body = rawMd.replace(/^---[\s\S]*?---\s*/u, '').replace(/<!--.*?-->/gsu, ' ');
+  const sections = body.split(/^#{1,6}\s+/mu);
+  const pdBlocks: string[] = [];
+  for (const block of sections) {
+    const firstLine = block.split('\n')[0]?.trim() ?? '';
+    if (
+      /^(?:\d+(?:\.\d+)?\.?\s*)?(?:Фармакодинами|Фармакологическ\w*\s+(?:действ|свойств)|Механизм\s+действ)/iu.test(
+        firstLine,
+      )
+    ) {
+      const cleaned = cleanInstructionHeadingAndBody(block);
+      if (cleaned) pdBlocks.push(cleaned);
+    }
+  }
+  if (pdBlocks.length > 0) return pdBlocks.join(' ').trim();
+
+  const plain = cleanMarkdownToPlainText(rawMd);
+  const inlineMatch =
+    /(?:Фармакодинамика|Фармакологическое\s+действие|Фармакологические\s+свойства|Механизм\s+действия)[:.\s]+([\s\S]{40,4500}?)(?=\s+(?:Фармакокинетика|Показания\s+к\s+применению|Показания\b|Противопоказания|$))/iu.exec(
+      plain,
+    );
+  return inlineMatch?.[1]?.trim() || null;
+}
+
+const ZONE_ENGLISH_LOCALIZATIONS: Readonly<Record<string, string>> = {
+  cns: 'ЦНС',
+  blood: 'Кровь',
+  kidney: 'Почки',
+  kidneys: 'Почки',
+  liver: 'Печень',
+  heart: 'Сердце',
+  pancreas: 'Поджелудочная железа',
+  'cell wall': 'Клеточная стенка',
+  'distal tubule': 'Дистальные канальцы почек',
+  'platelet aggregation': 'Агрегация тромбоцитов',
+  skin: 'Кожа',
+  bone: 'Костная ткань',
+  brain: 'Головной мозг',
+  myocardium: 'Миокард',
+  lungs: 'Лёгкие',
+  stomach: 'Желудок',
+  intestine: 'Кишечник',
+  cell: 'Клетка',
+  nucleus: 'Клеточное ядро',
+};
+
+export function cleanTargetZone(
+  rawZone: unknown,
+  docId: string,
+  pdText?: string | null,
+): string | null {
+  if (typeof rawZone !== 'string') return null;
+  const trimmed = rawZone
+    .replace(/[\u200b\ufeff\u00ad]/gu, '')
     .replace(/\s+/gu, ' ')
-    .replace(/([а-яё])- (?=[а-яё])/giu, '$1-')
     .trim();
-  return body || undefined;
+  if (!trimmed || TARGET_NOISE_RE.test(trimmed)) return null;
+  const lower = trimmed.toLowerCase();
+  const localized = ZONE_ENGLISH_LOCALIZATIONS[lower];
+  if (localized) return localized;
+  const repaired = repairClippedCodebookText(trimmed, docId, pdText);
+  if (!repaired) return null;
+  const localizedAfter = ZONE_ENGLISH_LOCALIZATIONS[repaired.toLowerCase()];
+  if (localizedAfter) return localizedAfter;
+  if (/^[a-z\s-]+$/iu.test(repaired) && repaired.length <= 4) return null;
+  return repaired;
+}
+
+const EFFECT_ENGLISH_LOCALIZATIONS: Readonly<Record<string, string>> = {
+  analgesic: 'Анальгетический',
+  sedative: 'Седативный',
+  antitussive: 'Противокашлевой',
+  anticoagulant: 'Антикоагулянтный',
+  fibrinolytic: 'Фибринолитический',
+  thrombolytic: 'Тромболитический',
+  'anti-inflammatory': 'Противовоспалительный',
+  antipyretic: 'Жаропонижающий',
+  anxiolytic: 'Анксиолитический',
+  antidepressant: 'Антидепрессивный',
+  antipsychotic: 'Антипсихотический',
+  antihypertensive: 'Гипотензивный',
+  diuretic: 'Диуретический',
+  bronchodilator: 'Бронходилатирующий',
+  hypoglycemic: 'Гипогликемический',
+};
+
+export function cleanEffectLabel(
+  rawEffect: unknown,
+  docId: string,
+  pdText?: string | null,
+): string | null {
+  if (typeof rawEffect !== 'string') return null;
+  const trimmed = rawEffect
+    .replace(/[\u200b\ufeff\u00ad]/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  if (!trimmed) return null;
+  const localized = EFFECT_ENGLISH_LOCALIZATIONS[trimmed.toLowerCase()];
+  if (localized) return localized;
+  return repairClippedCodebookText(trimmed, docId, pdText);
+}
+
+function pickBetterZone(
+  current: string | null | undefined,
+  candidate: string | null,
+): string | null {
+  if (!candidate) return current ?? null;
+  if (!current) return candidate;
+  const curIsGeneric = /^(?:цнс|кровь|ткани|клетки)$/iu.test(current.trim());
+  const candIsGeneric = /^(?:цнс|кровь|ткани|клетки)$/iu.test(candidate.trim());
+  if (curIsGeneric && !candIsGeneric && candidate.length > current.length) return candidate;
+  if (!curIsGeneric && candIsGeneric) return current;
+  return candidate.length > current.length && !hasUnclosedParen(candidate) ? candidate : current;
+}
+
+const PD_TARGET_STOPWORDS = new Set([
+  'рецептор',
+  'рецепторы',
+  'рецепторов',
+  'рецепторам',
+  'рецепторами',
+  'рецепторах',
+  'фермент',
+  'фермента',
+  'ферменты',
+  'канал',
+  'каналы',
+  'каналов',
+  'система',
+  'системы',
+  'клеток',
+  'клетках',
+  'белок',
+  'белки',
+  'типа',
+  'подтипа',
+  'человека',
+  'активность',
+  'связывание',
+  'обратный',
+  'захват',
+  'действие',
+  'синтез',
+]);
+
+const PD_EFFECT_STOPWORDS = new Set([
+  'эффект',
+  'эффекты',
+  'эффектом',
+  'действие',
+  'действием',
+  'активность',
+  'активностью',
+  'свойства',
+  'свойствами',
+  'средство',
+  'препарат',
+  'препарата',
+  'терапии',
+  'лечении',
+  'состояний',
+  'при',
+  'для',
+]);
+
+const CANONICAL_RECEPTOR_TEXT_RE: Readonly<Record<string, RegExp>> = {
+  R_D2: /(?<![a-zа-яё0-9])[dд][\s_-]*2(?![0-9a-zа-яё])/iu,
+  R_5HT2A: /5-?[hн][tт][\s_-]*2[aа](?![0-9a-zа-яё])/iu,
+  R_5HT1A: /5-?[hн][tт][\s_-]*1[aа](?![0-9a-zа-яё])/iu,
+  R_5HT3: /5-?[hн][tт][\s_-]*3(?![0-9a-zа-яё])/iu,
+  R_SERT:
+    /sert|обратн\p{L}*\s+захват\p{L}*\s+(?:серотонин|5-?[hн][tт])|угнетен\p{L}*\s+захват\p{L}*\s+5-?[hн][tт]/iu,
+  R_NET: /(?<![a-z])net(?![a-z])|обратн\p{L}*\s+захват\p{L}*\s+норадреналин/iu,
+  R_H1: /(?<![a-zа-яё])[hн][\s_-]*1(?![0-9a-zа-яё])|гистамин\p{L}*\s*1(?![0-9])/iu,
+  R_H2: /(?<![a-zа-яё])[hн][\s_-]*2(?![0-9a-zа-яё])|гистамин\p{L}*\s*2(?![0-9])/iu,
+  R_GABA_A: /(?:гамк|gaba)[\s_-]*[аa](?![а-яa-z0-9])/iu,
+  R_GABA_B: /(?:гамк|gaba)[\s_-]*[бвbβ](?![а-яa-z0-9])/iu,
+  R_M_CHOL: /(?<![а-яё])м(?:\d(?:-\d)?)?-?холин|мускарин/iu,
+  R_N_CHOL: /(?<![а-яё])н(?:\d(?:-\d)?)?-?холин|никотинов\p{L}*\s+холинорецептор/iu,
+  R_ALPHA1:
+    /(?:\u0430\u043B\u044C\u0444\u0430|\u03B1)[\s_-]*1(?!\d)|(?<![\u0430-\u044F\u0451a-z])a1-?\u0430\u0434\u0440\u0435\u043D/iu,
+  R_ALPHA2:
+    /(?:\u0430\u043B\u044C\u0444\u0430|\u03B1)[\s_-]*2(?!\d|[\s_-]*(?:\u03B4|\u0434\u0435\u043B\u044C\u0442\u0430))|(?<![\u0430-\u044F\u0451a-z])a2-?\u0430\u0434\u0440\u0435\u043D/iu,
+  R_BETA1:
+    /(?:\u0431\u0435\u0442\u0430|\u03B2)[\s_-]*1(?!\d)|(?<![\u0430-\u044F\u0451a-z])b1-?\u0430\u0434\u0440\u0435\u043D/iu,
+  R_BETA2:
+    /(?:\u0431\u0435\u0442\u0430|\u03B2)[\s_-]*2(?!\d)|(?<![\u0430-\u044F\u0451a-z])b2-?\u0430\u0434\u0440\u0435\u043D/iu,
+  R_COX1:
+    /(?<!\p{L})(?:\u0446\u043E\u0433|cox|\u0446\u0438\u043A\u043B\u043E\u043E\u043A\u0441\u0438\u0433\u0435\u043D\u0430\u0437\p{L}*)[\s_-]*1(?!\d)/iu,
+  R_COX2:
+    /(?<!\p{L})(?:\u0446\u043E\u0433|cox|\u0446\u0438\u043A\u043B\u043E\u043E\u043A\u0441\u0438\u0433\u0435\u043D\u0430\u0437\p{L}*)[\s_-]*2(?!\d)/iu,
+  R_COX:
+    /(?<!\p{L})(?:\u0446\u043E\u0433|cox|\u0446\u0438\u043A\u043B\u043E\u043E\u043A\u0441\u0438\u0433\u0435\u043D\u0430\u0437\p{L}*)(?!\p{L}|[\s_-]*\d)/iu,
+  R_ACE: /(?<![а-яёa-z0-9])(?:апф|ace)(?![а-яёa-z0-9])|ангиотензинпревращ/iu,
+  R_AT1:
+    /(?<![а-яёa-z0-9])(?:at|ат)[-\s]?1(?![0-9])|рецептор\p{L}*\s+ангиотензин\p{L}*\s*ii\s*(?:1\s*типа|типа\s*1|(?<![a-zа-яё])1(?![0-9]))/iu,
+  R_L_CA:
+    /l[-\s]?тип\p{L}*\s+кальциев|кальциев\p{L}*\s+канал\p{L}*\s+l[-\s]?тип|медленн\p{L}*\s+кальциев\p{L}*\s+канал|бмкк/iu,
+  R_NKCC2: /nkcc2|натрия,\s*калия,\s*хлора|na\+\s*\/?\s*k\+\s*\/?\s*2?cl/iu,
+  R_NCC: /натрия\s+и\s+хлора|дистальн\p{L}*\s+канальц/iu,
+  R_HMGCR: /гмг-?коа|hmg/iu,
+  R_PPI: /протонн\p{L}*\s+(?:помп|насос)|h\s*[,+/*]?\s*k\s*[,+/*]?\s*-?\s*атфаз/iu,
+  R_MU_OP:
+    /(?:(?<![а-яёa-z])[μµ]|(?<![а-яёa-z])mu|(?<![а-яё])мю)[\s_-]*опиоид|мю-?рецептор|(?<![а-яёa-z])[μµ]-?рецептор/iu,
+  R_NA_CH: /натриев\p{L}*\s+канал|na\+?-?канал/iu,
+  R_SGLT2:
+    /sglt-?2|нглт-?2|натрий[-\s]?зависим\p{L}*\s+переносчик\p{L}*\s+глюкоз\p{L}*\s*2(?![0-9])/iu,
+  R_GLP1: /гпп-?1|glp-?1/iu,
+  R_GR: /глюкокортикоид/iu,
+  R_FXA: /фактор\p{L}*\s+[xх][aа]|(?<![а-яёa-z0-9])f?[xх][aа](?![а-яёa-z0-9])/iu,
+  R_FIIA: /(?<!\p{L})\u0442\u0440\u043E\u043C\u0431\u0438\u043D|фактор\p{L}*\s+[iі]{2}[aа]/iu,
+  R_P2Y12: /[pр]2[yу]12/iu,
+  R_NMDA: /nmda|нмда/iu,
+  R_ACHE: /ацетилхолинэстераз/iu,
+};
+
+const CAUSAL_PD_CLAUSE_RE =
+  /(?:обусловлен|обуславлива|связан[аоы]?\s+с|вследствие|за\s+счет|благодаря|путем|посредством|опосредован|реализуется\s+(?:только\s+)?через|зависит\s+от|привод\p{L}*\s+к|приводя(?![а-яё])|ведет\s+к|влечет\s+за\s+собой|вызыва\p{L}*|обеспечива\p{L}*|определя\p{L}*|препятству\p{L}*|подавля\p{L}*|угнета\p{L}*|блокиру\p{L}*|ингибиру\p{L}*|стимулиру\p{L}*|активиру\p{L}*|повыша\p{L}*|усилива\p{L}*|снижа\p{L}*|уменьша\p{L}*|оказыва\p{L}*|является\s+[^.;]{0,60}?(?:ингибитор|блокатор|агонист|антагонист|модулятор)|-\s+блокад)/iu;
+
+const ANAPHORIC_PD_RE =
+  /^(?:эти|данные|указанные|перечисленные|вышеуказанные)\s+(?:эффекты|свойства|действия|фармакологические\s+свойства)|^(?:этот\s+эффект|данное\s+действие|механизм\s+(?:его\s+|действия))/iu;
+
+const LOCAL_NEGATION_RE =
+  /(?:не\s+(?:связан|обусловлен|снижает|повышает|стимулирует|активирует|влияет|воздействует|связывается|блокирует|ингибирует|усиливает|приводит|вызывает|оказывает|обладает\s+(?:сродством|тропностью|аффинитетом))|отсутствует\s+(?:сродство|влияние)|низк\p{L}*\s+аффинитет\p{L}*\s+к|практически\s+не\s+оказывает)\s*[^.;,]{0,55}$/iu;
+
+function actionPolarity(action: string | undefined): 'positive' | 'negative' | 'neutral' {
+  if (!action) return 'neutral';
+  if (action === 'agonist' || action === 'partial_agonist') return 'positive';
+  if (action === 'antagonist' || action === 'blocker' || action === 'inhibitor') {
+    return 'negative';
+  }
+  return 'neutral';
+}
+
+function clauseDirectionMismatch(
+  clause: string,
+  targetIndex: number,
+  action: string | undefined,
+): boolean {
+  const polarity = actionPolarity(action);
+  if (polarity === 'neutral') return false;
+  const window = clause.slice(
+    Math.max(0, targetIndex - 48),
+    Math.min(clause.length, targetIndex + 40),
+  );
+  const hasNegAction = /(?:блокад|блокиру|антагонист|ингибитор|ингибиру|подавля|угнета)/iu.test(
+    window,
+  );
+  const hasPosAction = /(?:агонист|стимулир|активир)/iu.test(window);
+  if (polarity === 'positive' && hasNegAction && !hasPosAction) return true;
+  if (polarity === 'negative' && hasPosAction && !hasNegAction) return true;
+  return false;
+}
+
+function stemRuWord(word: string): string {
+  const s = normalizeMatchText(word).replace(/[^а-яa-z0-9-]/gu, '');
+  if (s.length <= 4) return s;
+  if (s.length <= 6) return s.slice(0, s.length - 1);
+  return s.slice(0, Math.min(s.length - 2, 8));
+}
+
+function findNonNegatedMatchIndex(clause: string, pattern: RegExp): number {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const re = new RegExp(pattern.source, flags);
+  let m = re.exec(clause);
+  while (m) {
+    const before = clause.slice(Math.max(0, m.index - 80), m.index);
+    if (!LOCAL_NEGATION_RE.test(before)) return m.index;
+    m = re.exec(clause);
+  }
+  return -1;
+}
+
+function targetMatchesClause(
+  clause: string,
+  target: { readonly rid: string; readonly rawTarget: string; readonly action?: string },
+): boolean {
+  const canonicalRe = CANONICAL_RECEPTOR_TEXT_RE[target.rid];
+  if (canonicalRe) {
+    const idx = findNonNegatedMatchIndex(clause, canonicalRe);
+    return idx >= 0 && !clauseDirectionMismatch(clause, idx, target.action);
+  }
+
+  const toks = normalizeMatchText(target.rawTarget)
+    .split(/[\s,/();:«»"]+/u)
+    .map((w) => w.replace(/^-+|-+$/gu, ''))
+    .filter((w) => w.length >= 2 && !PD_TARGET_STOPWORDS.has(w));
+  if (toks.length === 0) return false;
+
+  let hits = 0;
+  let firstIdx = -1;
+  for (const tok of toks) {
+    const stem = stemRuWord(tok);
+    if (stem.length < 2) continue;
+    const isShortSubtype = stem.length <= 3 && /[0-9]/u.test(stem);
+    if (stem.length < 3 && !isShortSubtype) continue;
+    const re = new RegExp(`(?<![а-яa-z0-9])${escapeRegExp(stem)}`, 'iu');
+    const idx = findNonNegatedMatchIndex(clause, re);
+    if (idx >= 0) {
+      hits += 1;
+      if (firstIdx < 0) firstIdx = idx;
+    }
+  }
+  const matched = hits === toks.length;
+  if (!matched) return false;
+  return firstIdx >= 0 ? !clauseDirectionMismatch(clause, firstIdx, target.action) : true;
+}
+
+function effectMatchesClause(clause: string, effectLabel: string): boolean {
+  const toks = normalizeMatchText(effectLabel)
+    .split(/[\s,/();:«»"]+/u)
+    .map((w) => w.replace(/^-+|-+$/gu, ''))
+    .filter((w) => w.length >= 4 && !PD_EFFECT_STOPWORDS.has(w));
+  if (toks.length === 0) return false;
+  let hits = 0;
+  for (const tok of toks) {
+    const stem = stemRuWord(tok);
+    if (stem.length < 4) continue;
+    const re = new RegExp(`(?<![а-яa-z0-9])${escapeRegExp(stem)}`, 'iu');
+    if (findNonNegatedMatchIndex(clause, re) >= 0) hits += 1;
+  }
+  return hits === toks.length;
+}
+
+/**
+ * Recovers ONLY direct, source-confirmed effect -> target links from explicit causal/mechanistic
+ * clauses in the drug's own pharmacodynamics text. Never guesses by ATC or multi-item co-occurrence.
+ */
+export function extractSourceConfirmedEffectTargets(input: {
+  readonly pdText: string | null;
+  readonly targets: readonly {
+    readonly rid: string;
+    readonly rawTarget: string;
+    readonly action?: string;
+  }[];
+  readonly effects: readonly string[];
+}): Map<string, Set<string>> {
+  const links = new Map<string, Set<string>>();
+  if (!input.pdText || input.targets.length === 0 || input.effects.length === 0) return links;
+
+  const uniqueTargets = new Map<
+    string,
+    { readonly rid: string; readonly rawTarget: string; readonly action?: string }
+  >();
+  for (const t of input.targets) {
+    if (!uniqueTargets.has(t.rid)) uniqueTargets.set(t.rid, t);
+  }
+  const targetList = [...uniqueTargets.values()];
+  const uniqueEffects = [...new Set(input.effects)];
+
+  const addLink = (effect: string, rid: string): void => {
+    const key = normalizeText(effect);
+    let set = links.get(key);
+    if (!set) {
+      set = new Set<string>();
+      links.set(key, set);
+    }
+    set.add(rid);
+  };
+
+  const pdNorm = normalizeMatchText(input.pdText);
+  const sentences = pdNorm.split(/(?<=[.!?])\s+/u);
+
+  for (let i = 0; i < sentences.length; i += 1) {
+    const sent = sentences[i] ?? '';
+    const clauses = sent.split(/\s*;\s*|,\s*(?=а\s|тогда как\s|при этом\s|однако\s)/u);
+    for (const clause of clauses) {
+      if (!CAUSAL_PD_CLAUSE_RE.test(clause)) continue;
+      const matchedT = targetList.filter((t) => targetMatchesClause(clause, t));
+      const matchedE = uniqueEffects.filter((e) => effectMatchesClause(clause, e));
+      if (matchedT.length === 1 && matchedE.length >= 1) {
+        const onlyT = matchedT[0];
+        if (onlyT) {
+          for (const eff of matchedE) addLink(eff, onlyT.rid);
+        }
+      } else if (matchedT.length >= 2 && matchedE.length === 1) {
+        const onlyE = matchedE[0];
+        if (
+          onlyE &&
+          /(?:обусловлен|связан|реализуется|через|за счет|путем|механизм)/iu.test(clause)
+        ) {
+          for (const t of matchedT) addLink(onlyE, t.rid);
+        }
+      }
+    }
+
+    if (i > 0 && ANAPHORIC_PD_RE.test(sent) && CAUSAL_PD_CLAUSE_RE.test(sent)) {
+      const prev = sentences[i - 1] ?? '';
+      const matchedT = targetList.filter((t) => targetMatchesClause(sent, t));
+      const matchedE = uniqueEffects.filter((e) => effectMatchesClause(prev, e));
+      if (
+        matchedT.length >= 1 &&
+        matchedE.length >= 1 &&
+        (matchedT.length === 1 || matchedE.length === 1)
+      ) {
+        for (const t of matchedT) {
+          for (const eff of matchedE) addLink(eff, t.rid);
+        }
+      }
+    }
+  }
+
+  return links;
 }
 
 function main(): void {
@@ -1964,6 +2779,7 @@ function main(): void {
     const confirmedTargetMap = new Map<string, CodedTargetEntry>();
     const conflictingTargets = new Set<string>();
     const rawEffects: string[] = [];
+    const confirmedEffectLinks = new Map<string, Set<string>>();
     let bestPk: CompiledDrugPk | null = null;
     let anyVerified = false;
 
@@ -2052,44 +2868,66 @@ function main(): void {
 
       // Clinical arrays
       const formInds: CodedTermRef[] = [];
-      const fullIndication = fullInstructionSection(
-        rec,
-        'indications',
-        /^Показания(?: к применению)?\s*\n/iu,
-      );
-      const labels = fullIndication
-        ? [fullIndication]
-        : Array.isArray(d['indications'])
-          ? (d['indications'] as string[])
-          : [];
-      for (const s of labels) {
-        const cleaned = fullIndication ? s : repairClippedCodebookText(s, rec.doc_id);
-        if (!cleaned) continue;
-        const ref = fullIndication
-          ? builder.verbatimCondition(cleaned)
-          : builder.encodeClinicalTerm(cleaned);
+      const indHeadingRe =
+        /^(?:\d+(?:\.\d+)?\.?\s*)?Показания(?:\s+к\s+применению)?(?:\s*[:\n]|$)/iu;
+      const indSectionBody = extractInstructionSectionBody(rec.doc_id, indHeadingRe);
+      const rawIndLabels = Array.isArray(d['indications']) ? (d['indications'] as string[]) : [];
+      let repairedIndCount = 0;
+      let clippedIndMisses = 0;
+      for (const s of rawIndLabels) {
+        if (typeof s !== 'string') continue;
+        const cleaned = repairClippedCodebookText(s, rec.doc_id, indSectionBody);
+        if (!cleaned) {
+          clippedIndMisses += 1;
+          continue;
+        }
+        repairedIndCount += 1;
+        const ref = builder.encodeClinicalTerm(cleaned);
         if (ref) {
           allIndications.push(ref);
           formInds.push(ref);
         }
       }
-      const fullContra = fullInstructionSection(
-        rec,
-        'contraindications',
-        /^Противопоказания(?: к применению)?\s*\n/iu,
-      );
-      const contraLabels = fullContra
-        ? [fullContra]
-        : Array.isArray(d['contraindications'])
-          ? (d['contraindications'] as string[])
-          : [];
-      for (const s of contraLabels) {
-        const cleaned = fullContra ? s : repairClippedCodebookText(s, rec.doc_id);
-        if (!cleaned) continue;
-        const ref = fullContra
-          ? builder.verbatimCondition(cleaned)
-          : builder.encodeClinicalTerm(cleaned);
+      if (indSectionBody && (repairedIndCount === 0 || clippedIndMisses > 0)) {
+        const fullInd = fullInstructionSection(rec, 'indications', indHeadingRe);
+        if (fullInd) {
+          for (const clause of extractSectionClauses(fullInd, 10)) {
+            const ref = builder.encodeClinicalTerm(clause);
+            if (ref) {
+              allIndications.push(ref);
+              formInds.push(ref);
+            }
+          }
+        }
+      }
+
+      const contraHeadingRe =
+        /^(?:\d+(?:\.\d+)?\.?\s*)?Противопоказания(?:\s+к\s+применению)?(?:\s*[:\n]|$)/iu;
+      const contraSectionBody = extractInstructionSectionBody(rec.doc_id, contraHeadingRe);
+      const rawContraLabels = Array.isArray(d['contraindications'])
+        ? (d['contraindications'] as string[])
+        : [];
+      let repairedContraCount = 0;
+      let clippedContraMisses = 0;
+      for (const s of rawContraLabels) {
+        if (typeof s !== 'string') continue;
+        const cleaned = repairClippedCodebookText(s, rec.doc_id, contraSectionBody);
+        if (!cleaned) {
+          clippedContraMisses += 1;
+          continue;
+        }
+        repairedContraCount += 1;
+        const ref = builder.encodeClinicalTerm(cleaned);
         if (ref) allContras.push(ref);
+      }
+      if (contraSectionBody && (repairedContraCount === 0 || clippedContraMisses > 0)) {
+        const fullContra = fullInstructionSection(rec, 'contraindications', contraHeadingRe);
+        if (fullContra) {
+          for (const clause of extractSectionClauses(fullContra, 10)) {
+            const ref = builder.encodeClinicalTerm(clause);
+            if (ref) allContras.push(ref);
+          }
+        }
       }
       for (const s of Array.isArray(d['caution_in']) ? (d['caution_in'] as string[]) : []) {
         const cleaned = repairClippedCodebookText(s, rec.doc_id);
@@ -2131,42 +2969,70 @@ function main(): void {
         antidoteSet.add(aid);
       }
 
-      // Targets & Effects (preserve source action disagreements instead of guessing)
+      // Targets & Effects (repair from PD source, preserve action disagreements, and link ONLY source-confirmed causal pairs)
+      const pdText = extractPharmacodynamicsSection(rec.doc_id);
+      const recTargets: {
+        readonly rid: string;
+        readonly rawTarget: string;
+        readonly action?: string;
+      }[] = [];
       for (const t of Array.isArray(d['pd_targets'])
         ? (d['pd_targets'] as Record<string, unknown>[])
         : []) {
         if (typeof t?.['target'] !== 'string' || !t['target'].trim()) continue;
-        if (/эффект(?:ы|ов)?\s*$/iu.test(t['target'])) continue;
-        const rawZone = typeof t['zone'] === 'string' ? t['zone'] : null;
-        const cleanedZone = rawZone
-          ? (repairClippedCodebookText(rawZone, rec.doc_id) ?? null)
-          : null;
-        const rid = builder.encodeReceptor(t['target'], cleanedZone);
+        if (NON_TARGET_PHRASE_RE.test(t['target']) || TARGET_NOISE_RE.test(t['target'].trim())) {
+          continue;
+        }
+        const cleanedTarget = repairClippedCodebookText(t['target'], rec.doc_id, pdText);
+        if (!cleanedTarget || hasUnclosedParen(cleanedTarget) || isIngredientLabel(cleanedTarget))
+          continue;
+        const cleanedZone = cleanTargetZone(t['zone'], rec.doc_id, pdText);
+        const rids = builder.encodeReceptors(cleanedTarget, cleanedZone);
         const action = typeof t['action'] === 'string' ? t['action'].trim().toLowerCase() : 'other';
-        const existing = confirmedTargetMap.get(rid);
-        if (!existing) {
-          confirmedTargetMap.set(rid, { r: rid, action, zone: cleanedZone, confirmed: true });
-        } else {
-          // Differences between extracted instructions are not evidence for one preferred action.
-          if (action !== 'other' && existing.action !== 'other' && existing.action !== action) {
-            conflictingTargets.add(rid);
+        for (const rid of rids) {
+          recTargets.push({ rid, rawTarget: cleanedTarget, action });
+          const existing = confirmedTargetMap.get(rid);
+          if (!existing) {
+            confirmedTargetMap.set(rid, { r: rid, action, zone: cleanedZone, confirmed: true });
+          } else {
+            // Differences between extracted instructions are not evidence for one preferred action.
+            if (action !== 'other' && existing.action !== 'other' && existing.action !== action) {
+              conflictingTargets.add(rid);
+            }
+            const resolvedAction = conflictingTargets.has(rid)
+              ? 'other'
+              : existing.action === 'other'
+                ? action
+                : existing.action;
+            confirmedTargetMap.set(rid, {
+              ...existing,
+              action: resolvedAction,
+              zone: pickBetterZone(existing.zone, cleanedZone),
+            });
           }
-          const resolvedAction = conflictingTargets.has(rid)
-            ? 'other'
-            : existing.action === 'other'
-              ? action
-              : existing.action;
-          confirmedTargetMap.set(rid, {
-            ...existing,
-            action: resolvedAction,
-            zone: existing.zone ?? cleanedZone,
-          });
         }
       }
+      const recEffects: string[] = [];
       for (const e of Array.isArray(d['pd_effects']) ? (d['pd_effects'] as string[]) : []) {
-        if (typeof e === 'string' && e.trim()) {
-          const cleaned = repairClippedCodebookText(e, rec.doc_id);
-          if (cleaned) rawEffects.push(cleaned);
+        const cleaned = cleanEffectLabel(e, rec.doc_id, pdText);
+        if (cleaned) {
+          rawEffects.push(cleaned);
+          recEffects.push(cleaned);
+        }
+      }
+      if (pdText && recTargets.length > 0 && recEffects.length > 0) {
+        const recLinks = extractSourceConfirmedEffectTargets({
+          pdText,
+          targets: recTargets,
+          effects: recEffects,
+        });
+        for (const [effKey, rids] of recLinks) {
+          let targetSet = confirmedEffectLinks.get(effKey);
+          if (!targetSet) {
+            targetSet = new Set<string>();
+            confirmedEffectLinks.set(effKey, targetSet);
+          }
+          for (const rid of rids) targetSet.add(rid);
         }
       }
 
@@ -2203,11 +3069,18 @@ function main(): void {
         typeof d['dosage_form'] === 'string' && d['dosage_form'].trim()
           ? d['dosage_form'].trim()
           : '';
+      const repairedFormCandidate = rawFormCandidate
+        ? repairClippedCodebookText(rawFormCandidate, rec.doc_id)
+        : null;
+      const repairedMetaForm = rec.meta_dosage_form?.trim()
+        ? repairClippedCodebookText(rec.meta_dosage_form.trim(), rec.doc_id)
+        : null;
       const rawForm =
-        (rawFormCandidate && !hasUnclosedParen(rawFormCandidate) && rawFormCandidate.length <= 72
-          ? rawFormCandidate
-          : rec.meta_dosage_form?.trim() ||
-            repairClippedCodebookText(rawFormCandidate, rec.doc_id)) || 'Форма не указана';
+        (repairedFormCandidate && repairedFormCandidate.length <= 72
+          ? repairedFormCandidate
+          : null) ||
+        repairedMetaForm ||
+        'Форма не указана';
       let route = typeof d['route'] === 'string' && d['route'].trim() ? d['route'].trim() : 'other';
       if (rawForm === 'Форма не указана' || rawForm === 'не указана') {
         if (route === 'inhaled') route = 'other';
@@ -2314,11 +3187,14 @@ function main(): void {
       }
     }
 
-    // Preserve extracted effects; drug-level receptor targets are a separate list.
+    // Preserve extracted effects; attach ONLY source-confirmed causal target links.
     const effectsSeen = new Set<string>();
     const encodedEffects: CodedEffectEntry[] = [];
     for (const rawEff of rawEffects) {
-      const entry = builder.encodeEffect(rawEff);
+      const linked = [...(confirmedEffectLinks.get(normalizeText(rawEff)) ?? [])].filter((rid) =>
+        confirmedTargetMap.has(rid),
+      );
+      const entry = builder.encodeEffect(rawEff, linked);
       if (!entry || effectsSeen.has(entry.e)) continue;
       effectsSeen.add(entry.e);
       encodedEffects.push(entry);
@@ -2504,6 +3380,10 @@ function main(): void {
     drugsWithAntidotes: compiledDrugs.filter((d) => d.antidotes.length > 0).length,
     drugsWithChildren: compiledDrugs.filter((d) => d.children !== null).length,
     totalEffects,
+    effectsWithTargets: compiledDrugs.reduce(
+      (sum, d) => sum + d.effects.filter((e) => (e.r?.length ?? 0) > 0).length,
+      0,
+    ),
     unconfirmedEffects,
     jsonBytes: statSync(jsonPath).size,
     gzBytes: gzBuf.byteLength,
@@ -2519,4 +3399,4 @@ function main(): void {
   console.log(JSON.stringify(report, null, 2));
 }
 
-main();
+if (import.meta.main) main();

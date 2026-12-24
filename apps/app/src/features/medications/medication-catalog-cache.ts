@@ -1,6 +1,7 @@
 import type { MedicalCore } from '@localmed/contracts';
 import type { AtcSubstance } from '@/features/medications/atc-tree';
 import type { MedicationProduct } from '@/features/medications/medication-record';
+import { registerMemoryConsumer } from '@/state/memory-budget';
 
 export interface MedicationCatalogData {
   readonly products: readonly MedicationProduct[];
@@ -130,6 +131,29 @@ export class MedicationCatalogCache {
     listener(entry.snapshot);
     return () => entry.listeners.delete(listener);
   }
+
+  estimatedBytes(): number {
+    const entry = this.entry;
+    if (!entry || entry.listeners.size > 0) return 0;
+    const count = entry.snapshot.products.length + entry.snapshot.substances.length;
+    return count > 0 ? Math.max(4 * 1024 * 1024, count * 1_500) : 0;
+  }
+
+  evictIdle(): void {
+    const entry = this.entry;
+    if (!entry || entry.listeners.size > 0) return;
+    entry.controller.abort();
+    this.entry = undefined;
+  }
 }
 
 export const medicationCatalogCache = new MedicationCatalogCache();
+
+registerMemoryConsumer({
+  id: 'medication-catalog-cache',
+  priority: 'cache',
+  estimatedBytes: () => medicationCatalogCache.estimatedBytes(),
+  evict: () => {
+    medicationCatalogCache.evictIdle();
+  },
+});

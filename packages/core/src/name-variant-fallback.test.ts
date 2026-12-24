@@ -1,9 +1,12 @@
+import type { SearchResponse } from '@localmed/contracts';
 import {
+  responseNamesQuery,
   spellingCorrection,
   spellingCorrectionAccelerated,
   spellingCorrectionWithCost,
   type WordCorrectionAccelerator,
 } from '@localmed/core/name-variant-fallback';
+import { QueryDocumentIndex } from '@localmed/core/query-document-index';
 import { buildNameVocabulary, correctWord } from '@localmed/search-lexical';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -67,5 +70,105 @@ describe('optional word correction accelerator', () => {
         }),
       ).toEqual(expected);
     }
+  });
+});
+
+describe('responseNamesQuery with exact medication aliases', () => {
+  const index = new QueryDocumentIndex([
+    {
+      id: 'pointer.rivaroxaban',
+      title: 'РИВАРОКСАБАН',
+      shortTitle: 'РИВАРОКСАБАН',
+      sourceType: 'core_catalog_pointer',
+      metadata: {},
+    },
+  ]);
+  const baseResponse = (
+    aliasMatches: readonly string[],
+    matchedBranches: readonly string[],
+  ): SearchResponse => ({
+    requestId: 'r',
+    normalizedQuery: 'ксарелто',
+    elapsedMs: 1,
+    modeUsed: 'lexical',
+    analysis: {
+      originalQuery: 'Ксарелто',
+      normalizedQuery: 'ксарелто',
+      facts: [],
+      branches: [],
+      suggestions: [],
+      warnings: [],
+    },
+    suggestions: [],
+    groups: [
+      {
+        documentId: 'pointer.rivaroxaban',
+        title: 'РИВАРОКСАБАН',
+        bestScore: 1,
+        categories: ['other'],
+        results: [
+          {
+            chunkId: 'c1',
+            documentId: 'pointer.rivaroxaban',
+            documentVersionId: 'v1',
+            sectionId: 's1',
+            anchor: 'a1',
+            title: 'РИВАРОКСАБАН',
+            sectionPath: [],
+            snippet: 'Стандартизированное МНН: РИВАРОКСАБАН.',
+            highlightedRanges: [],
+            lexicalScore: 1,
+            semanticScore: null,
+            finalScore: 1,
+            matchedTerms: ['ксарелто'],
+            matchedBranches: [...matchedBranches],
+            sectionType: 'other',
+            category: 'other',
+          },
+        ],
+      },
+    ],
+    diagnostics: {
+      ftsQuery: '"ксарелто"*',
+      candidateCount: 1,
+      aliasMatches: [...aliasMatches],
+      terms: ['ксарелто'],
+      branches: [],
+      semantic: {
+        status: 'disabled',
+        requestedMode: 'lexical',
+        profileId: null,
+        candidateCount: 0,
+        elapsedMs: 0,
+        fallbackReason: null,
+      },
+    },
+  });
+
+  it('recognizes exact trade-name alias matches and branch labels as already named', () => {
+    expect(
+      responseNamesQuery(
+        baseResponse(['Ксарелто → РИВАРОКСАБАН'], ['Поиск по источникам']),
+        'Ксарелто',
+        index,
+        'exact',
+      ),
+    ).toBe(true);
+    expect(
+      responseNamesQuery(
+        baseResponse([], ['Точное торговое название']),
+        'Ксарелто',
+        index,
+        'exact',
+      ),
+    ).toBe(true);
+    expect(
+      responseNamesQuery(
+        baseResponse(['ксарелто → РИВАРОКСАБАН (возможная опечатка)'], ['Возможная опечатка']),
+        'ксарелт',
+        index,
+        'exact',
+      ),
+    ).toBe(false);
   });
 });

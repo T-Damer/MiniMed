@@ -4,6 +4,7 @@ import type { AppGlyphName } from '@/components/AppGlyph';
 import { PageHeroSky } from '@/components/PageHeroSky';
 import { PageHeroVideo } from '@/components/PageHeroVideo';
 import '@/components/PageHero.css';
+import { backgroundManager } from '@/managers/background-manager';
 import { PULSE_RATE, useFrameHealth } from '@/state/frame-health';
 import { motionRate } from '@/state/motion';
 import { holdLightStatusBar } from '@/state/system-bars';
@@ -54,14 +55,16 @@ function EcgTrace(): JSX.Element {
     if (!trace) return;
     const element = trace;
     let onScreen = true;
+    let appVisible = backgroundManager.visible();
     let resting = false;
     let restTimer: ReturnType<typeof setTimeout> | undefined;
     // Start before zero so a fast boot (< WAKE_THROTTLE_MS) still arms the idle rest timer.
     let lastWake = Number.NEGATIVE_INFINITY;
     const apply = (): void => {
-      element.classList.toggle('page-hero__ecg--paused', !onScreen || resting);
+      element.classList.toggle('page-hero__ecg--paused', !onScreen || !appVisible || resting);
     };
     const wake = (): void => {
+      if (!appVisible) return;
       const now = performance.now();
       if (!resting && now - lastWake < WAKE_THROTTLE_MS) return;
       lastWake = now;
@@ -74,6 +77,18 @@ function EcgTrace(): JSX.Element {
         apply();
       }, ECG_REST_AFTER_MS);
     };
+    const stopBackground = backgroundManager.subscribe((visible) => {
+      appVisible = visible;
+      if (!visible) {
+        if (restTimer !== undefined) clearTimeout(restTimer);
+        restTimer = undefined;
+        resting = true;
+        apply();
+      } else if (onScreen) {
+        resting = true;
+        wake();
+      }
+    });
     const options = { capture: true, passive: true } as const;
     for (const type of WAKE_EVENTS) window.addEventListener(type, wake, options);
     createEffect(() => {
@@ -97,6 +112,7 @@ function EcgTrace(): JSX.Element {
     }
     wake();
     onCleanup(() => {
+      stopBackground();
       observer?.disconnect();
       for (const type of WAKE_EVENTS) window.removeEventListener(type, wake, options);
       if (restTimer !== undefined) clearTimeout(restTimer);

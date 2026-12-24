@@ -17,6 +17,7 @@
  */
 
 import { isConstrainedIosStandalone } from '@/composition/module-shelf-names';
+import { backgroundManager } from '@/managers/background-manager';
 
 const MIB = 1024 * 1024;
 const KIB = 1024;
@@ -452,7 +453,8 @@ export function installMemoryBudgetWatch(options?: {
     } satisfies StoredSessionBreadcrumb);
   };
 
-  const isVisible = (): boolean => (doc ? doc.visibilityState !== 'hidden' : true);
+  const isVisible = (): boolean =>
+    options?.documentTarget ? doc?.visibilityState !== 'hidden' : backgroundManager.visible();
 
   writeSession(isVisible());
 
@@ -476,14 +478,20 @@ export function installMemoryBudgetWatch(options?: {
     void reclaimMemory('pressure');
   };
 
-  doc?.addEventListener('visibilitychange', onVisibilityChange);
+  // On Android/iOS Capacitor shells, `appStateChange(false)` fires on minimize and screen lock
+  // (`Top Sleeping`) even when `visibilitychange` lags. Subscribe only for the default host.
+  const stopBackgroundWatch = options?.documentTarget
+    ? undefined
+    : backgroundManager.subscribe(onVisibilityChange);
+  options?.documentTarget?.addEventListener('visibilitychange', onVisibilityChange);
   win?.addEventListener('pagehide', onPageHide);
   win?.addEventListener('pageshow', onPageShow);
   win?.addEventListener('minimed:memory-pressure', onMemoryPressure);
 
   return () => {
     writeSession(false);
-    doc?.removeEventListener('visibilitychange', onVisibilityChange);
+    stopBackgroundWatch?.();
+    options?.documentTarget?.removeEventListener('visibilitychange', onVisibilityChange);
     win?.removeEventListener('pagehide', onPageHide);
     win?.removeEventListener('pageshow', onPageShow);
     win?.removeEventListener('minimed:memory-pressure', onMemoryPressure);

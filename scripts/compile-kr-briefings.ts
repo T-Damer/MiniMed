@@ -219,7 +219,14 @@ function evidencePoints(lines: readonly string[], stage: SchemeStage) {
       !/^(?:однако|кроме|за исключением|только|при этом)/iu.test(sentences[1] ?? '')
         ? (sentences[0] ?? whole)
         : whole;
-    if (text.length < 8 || text.length > 1700 || quote.length > 3600 || seen.has(text)) continue;
+    if (
+      text.length < 8 ||
+      text.length > 1700 ||
+      quote.length > 3600 ||
+      seen.has(text) ||
+      !isBriefText(text)
+    )
+      continue;
     const signal = stageSignals[stage].test(text);
     if (stage === 'timing' && !signal) continue;
     seen.add(text);
@@ -246,7 +253,7 @@ function classificationPoints(html: string, lines: readonly string[]) {
     /(?:подразделя|делится на|делятся на|разделяют на|различают |выделяют |классифицир|классификац.{0,50}(?:по |включает)|форм[ыау].{0,18}(?:различают|выделяют)|по (?:степени тяжести|течению|этиологии|локализации).{0,50}:)/iu;
   const points: { text: string; quote: string }[] = [];
   const add = (text: string, quote: string) => {
-    if (text.length >= 10 && !points.some((point) => point.text === text))
+    if (text.length >= 10 && isBriefText(text) && !points.some((point) => point.text === text))
       points.push({ text, quote });
   };
   for (const [index, line] of lines.entries()) {
@@ -305,6 +312,12 @@ function classificationPoints(html: string, lines: readonly string[]) {
   return points;
 }
 
+let rejectedDraftQuotes = 0;
+export function completeDraftPoint({ text, quote }: Pick<DraftPoint, 'text' | 'quote'>) {
+  if (!isBriefText(quote)) return null;
+  return { text: isBriefText(text) ? text : quote, quote };
+}
+
 function buildSchemeSections(
   sections: readonly { id?: string; title?: string; content?: string }[],
   draft: readonly DraftPoint[],
@@ -333,6 +346,7 @@ function buildSchemeSections(
         .filter(
           (text) =>
             text.length >= 12 &&
+            isBriefText(text) &&
             !/^(?:уровень убедительности|уровень достоверности|таблица \d|рисунок \d)/iu.test(text),
         );
       const preferred = paragraphs.filter((text) => rule.prefer?.test(text));
@@ -349,16 +363,23 @@ function buildSchemeSections(
       );
       if (authored.length !== explicit.length)
         throw new Error(`Unmatched editorial quote in ${section.id}`);
-      const stageHasDraft = stageDraft.length > 0;
-      const points = authored.length
-        ? authored.map(({ text, quote }) => ({ text, quote }))
+      const complete = authored.map(completeDraftPoint).filter((point) => point !== null);
+      rejectedDraftQuotes += authored.length - complete.length;
+      const stageHasDraft = stageDraft.length > 0 && !authored.length;
+      const points = complete.length
+        ? complete
         : stageHasDraft
           ? []
           : (rule.stage === 'classification'
               ? classificationPoints(section.content, sourceLines)
               : evidencePoints(sourceLines, rule.stage)
             ).filter((point) => normalizedSource.includes(normalizeQuote(point.quote)));
-      if (mapped && rule.stage === 'treatment' && stageHasDraft && additionalTreatment < 2) {
+      if (
+        mapped &&
+        rule.stage === 'treatment' &&
+        stageDraft.length > 0 &&
+        additionalTreatment < 2
+      ) {
         for (const point of evidencePoints(sourceLines, rule.stage)) {
           if (presented.has(point.text) || !normalizedSource.includes(normalizeQuote(point.quote)))
             continue;
@@ -383,7 +404,7 @@ function buildSchemeSections(
           ...(points.length ? { points: points.map(({ text, quote }) => ({ text, quote })) } : {}),
           paragraphs: mapped
             ? [...new Set(paragraphs.filter((text) => chosen.has(text)))]
-            : authored.map((point) => point.quote),
+            : complete.map((point) => point.quote),
         });
     }
   }
@@ -738,6 +759,7 @@ function additionalConditionalPoints(
     const key = normalized(quote);
     if (
       known.has(key) ||
+      !isBriefText(key) ||
       quote.length < 45 ||
       quote.length > 1300 ||
       !/[.!?]$/u.test(quote) ||
@@ -775,10 +797,25 @@ function cleanSentence(s: string): string {
     .replace(/\s+([.,;:])/gu, '$1')
     .replace(/\s+/gu, ' ')
     .trim()
-    .replace(/,?\s+(?:или|и)$/iu, '')
-    .replace(/,$/u, '')
     .replace(/;$/u, '.')
     .trim();
+}
+
+/** A fragment may still be useful in its source, but cannot stand alone on the brief. */
+export function isBriefText(text: string): boolean {
+  const value = text.trim();
+  if (
+    !/\p{L}/u.test(value) ||
+    !/[\p{L}\d)]\p{P}*\s+[\p{L}\d(]/u.test(value) ||
+    /(?:\.\.\.|[…,:]|(?:^|\s)(?:и|или|для|при|на|по|в|к|с|из|не))$/iu.test(value)
+  )
+    return false;
+  let depth = 0;
+  for (const c of value) {
+    if (c === '(') depth++;
+    if (c === ')' && --depth < 0) return false;
+  }
+  return depth === 0;
 }
 
 /**
@@ -789,25 +826,16 @@ function segmentSentences(text: string): string[] {
   const out: string[] = [];
   let start = 0;
   let parenDepth = 0;
-  let parenOpenedAt = -1;
   let bracketDepth = 0;
 
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
     if (ch === '(') {
-      if (parenDepth === 0) parenOpenedAt = i;
       parenDepth += 1;
     } else if (ch === ')' && parenDepth > 0) {
       parenDepth -= 1;
-      if (parenDepth === 0) parenOpenedAt = -1;
     } else if (ch === '[') bracketDepth += 1;
     else if (ch === ']' && bracketDepth > 0) bracketDepth -= 1;
-
-    // Guard against stray unclosed '(' in raw Minzdrav HTML locking parenDepth forever
-    if (parenDepth > 0 && parenOpenedAt >= 0 && i - parenOpenedAt > 280) {
-      parenDepth = 0;
-      parenOpenedAt = -1;
-    }
 
     if (
       parenDepth === 0 &&
@@ -818,7 +846,11 @@ function segmentSentences(text: string): string[] {
       /[А-ЯЁA-Z0-9«(]/u.test(text[i + 2] ?? '')
     ) {
       const tailSlice = text.slice(Math.max(start, i - 14), i + 1);
-      if (ch === '.' && ABBREV_END_RE.test(tailSlice)) continue;
+      if (
+        ch === '.' &&
+        (ABBREV_END_RE.test(tailSlice) || /(?:^|[:;])\s*\d{1,2}\.$/u.test(text.slice(start, i + 1)))
+      )
+        continue;
       const cleaned = cleanSentence(text.slice(start, i + 1));
       if (cleaned.length > 0) out.push(cleaned);
       start = i + 2;
@@ -830,20 +862,14 @@ function segmentSentences(text: string): string[] {
 }
 
 function splitSentences(text: string, maxSentenceLen = 650): string[] {
-  const cleaned = text
+  return text
     .split('\n')
     .map((line) => line.trim())
     .filter(
       (line) => line.length >= 18 && !/^(?:комментари|приложени|таблиц|рис\.|рисунок)/iu.test(line),
     )
-    .join(' ');
-  return segmentSentences(cleaned).filter(
-    (s) =>
-      s.length >= 20 &&
-      s.length <= maxSentenceLen &&
-      !s.endsWith(':') &&
-      s.split('(').length === s.split(')').length,
-  );
+    .flatMap(segmentSentences)
+    .filter((s) => s.length >= 20 && s.length <= maxSentenceLen && isBriefText(s));
 }
 
 /**
@@ -874,13 +900,18 @@ function pickKeyBullets(text: string, maxItems: number, preferredPattern?: RegEx
  * Reduce a long recommendation paragraph to its first 1–2 complete sentences without ever
  * truncating mid-sentence with an ellipsis.
  */
-function summarizeCompleteParagraph(para: string, softCap = 360): string {
+export function summarizeCompleteParagraph(para: string, softCap = 360): string {
   const clean = cleanSentence(para);
   if (clean.length <= softCap) return clean;
-  const sentences = segmentSentences(clean).filter((s) => s.length >= 15);
-  if (sentences.length === 0) return clean;
+  if (/:\s*\d+[.)]\s/u.test(clean)) return clean;
+  const sentences = segmentSentences(clean);
+  if (!sentences[0] || sentences[0].length < 15 || !isBriefText(sentences[0])) return clean;
   const first = sentences[0] as string;
-  if (sentences.length >= 2 && first.length + (sentences[1]?.length ?? 0) + 1 <= softCap + 80) {
+  if (
+    sentences[1] &&
+    isBriefText(sentences[1]) &&
+    first.length + sentences[1].length + 1 <= softCap + 80
+  ) {
     return `${first} ${sentences[1]}`;
   }
   return first;
@@ -1028,6 +1059,16 @@ function detectSectionFlaws(
 
 const UUR_UDD_RE =
   /Уровень\s+убедительности\s+рекомендаций\s*[–—:-]?\s*([ABCАВС])[^.\n]{0,80}?уровень\s+достоверности\s+доказательств\s*[–—:-]?\s*([1-5])/iu;
+
+/** Remove a trailing evidence grade as one block, including any parentheses
+ * that belong to the grade. Preserve qualifiers when prose follows the grade. */
+export function treatmentSummary(para: string): string {
+  const grade = UUR_UDD_RE.exec(para);
+  if (!grade || !/^[\s).;]*$/u.test(para.slice(grade.index + grade[0].length))) {
+    return cleanSentence(para);
+  }
+  return cleanSentence(para.slice(0, grade.index).replace(/[\s(–—-]+$/u, ''));
+}
 
 function normalizeUur(raw: string): string {
   const c = raw.toUpperCase();
@@ -1285,7 +1326,7 @@ function main(): void {
     const cleanNonEmpty = (arr: readonly string[] | undefined): string[] =>
       (arr ?? [])
         .map((x) => cleanSentence(String(x ?? '')))
-        .filter((x) => x.length >= 6 && !x.includes('…'));
+        .filter((x) => x.length >= 6 && !x.includes('…') && isBriefText(x));
 
     // Build first-screen briefing fields (deterministic official sentences first; fill gaps from verified kr.jsonl)
     const defSentences = pickKeyBullets(defText, 2);
@@ -1294,7 +1335,9 @@ function main(): void {
         ? cleanSentence(encoded.definition)
         : '';
     const definition =
-      defSentences.join(' ') || (encodedDef.length >= 20 ? encodedDef : '') || title;
+      defSentences.join(' ') ||
+      (encodedDef.length >= 20 && isBriefText(encodedDef) ? encodedDef : '') ||
+      title;
     const detEpidemiology = pickKeyBullets(
       epiText,
       3,
@@ -1408,7 +1451,7 @@ function main(): void {
       // If a recommendation paragraph introduces a bulleted list (ends with ':'), attach its items
       if (para.endsWith(':')) {
         const listParts: string[] = [];
-        for (let j = i + 1; j < rawTreatLines.length && listParts.length < 4; j += 1) {
+        for (let j = i + 1; j < rawTreatLines.length; j += 1) {
           const next = rawTreatLines[j] ?? '';
           if (UUR_UDD_RE.test(next) || /^(?:комментари|3\.\d)/iu.test(next)) break;
           if (/^(?:[•\-–—*]|\d+[.)]|[а-яё])/u.test(next)) {
@@ -1435,18 +1478,13 @@ function main(): void {
         .map((d) => d.inn)
         .slice(0, 6);
       if (drugsInPara.length === 0 && !uurMatch) continue;
-      const summary = cleanSentence(
-        para
-          .replace(UUR_UDD_RE, '')
-          .replace(/\(\s*\)/gu, '')
-          .trim(),
-      );
-      if (summary.length < 25 || summary.endsWith(':')) continue;
+      const summary = treatmentSummary(para);
+      if (summary.length < 25 || !isBriefText(summary)) continue;
       // Keep the complete source paragraph when a dose occurs, including its population and limits.
       const condensed = /\d\s*(?:мкг|мг|мл|МЕ|ЕД|г\/кг)/iu.test(summary)
         ? summary
         : summarizeCompleteParagraph(summary);
-      if (condensed.endsWith(':')) continue;
+      if (!isBriefText(condensed)) continue;
       const sourceQuote = sourceTreatLines.find(
         (original) => cleanSentence(original) === rawTreatLines[i],
       );
@@ -1492,7 +1530,7 @@ function main(): void {
       for (const row of encoded.treatment_lines) {
         if (treatmentLines.length >= 8) break;
         const summ = cleanSentence(row.summary ?? '');
-        if (summ.length < 8 || summ.includes('…') || summ.endsWith(':')) continue;
+        if (summ.length < 8 || summ.includes('…') || !isBriefText(summ)) continue;
         const drugs = (row.drugs ?? [])
           .map((d) => cleanSentence(d))
           .filter(Boolean)
@@ -1658,6 +1696,7 @@ function main(): void {
   const report = {
     builtAt: pack.builtAt,
     stats: pack.stats,
+    rejectedDraftQuotes,
     ocrGarbledKr: flawRecords.filter((r) => r.flaws.some((f) => f.kind === 'ocr_garbled')).length,
     brokenTableKr: flawRecords.filter((r) => r.flaws.some((f) => f.kind === 'broken_table')).length,
     missingSectionKr: flawRecords.filter((r) => r.flaws.some((f) => f.kind === 'missing_section'))

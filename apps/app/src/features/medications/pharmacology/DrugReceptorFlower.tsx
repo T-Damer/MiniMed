@@ -1,5 +1,4 @@
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import type { AntiseizureProfile } from '@/features/medications/pharmacology/antiseizure-targets';
 import {
@@ -18,8 +17,8 @@ import {
   type ReceptorFamily,
   receptorFamilyOf,
   receptorPetalScale,
-  shortReceptorEffectLabel,
 } from '@/features/medications/pharmacology/drug-pharmacology-schema';
+import { ReceptorReference } from '@/features/medications/pharmacology/ReceptorReference';
 import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor-encyclopedia';
 
 import '@/features/medications/pharmacology/drug-pinned-facts.css';
@@ -86,15 +85,16 @@ function buildFlowerRays(profile: FlowerProfile): readonly FlowerRay[] {
     });
   }
   const items: Omit<FlowerRay, 'angleDeg'>[] = profile.receptors.map((binding, index) => {
-    const shortEff = shortReceptorEffectLabel(binding);
     return {
       id: `rec-${index}`,
       label: binding.receptor.split(' ')[0] ?? binding.receptor,
       subLabel: binding.kiNm
         ? binding.kiNm.replace(/\s*\([^)]*\)/gu, '').trim()
         : AFFINITY_TIER_LABELS[binding.affinity],
-      effectLabel: shortEff.line1,
-      effectSub: shortEff.line2,
+      effectLabel: binding.receptor.split(' ')[0] ?? binding.receptor,
+      effectSub: binding.kiNm
+        ? binding.kiNm.replace(/\s*\([^)]*\)/gu, '').trim()
+        : AFFINITY_TIER_LABELS[binding.affinity],
       family: receptorFamilyOf(binding.receptor),
       scale: receptorPetalScale(binding),
       binding,
@@ -311,7 +311,7 @@ export function DrugReceptorFlower(props: {
           aria-label={
             qualitative()
               ? `Мишени и эффекты: ${props.drugName}`
-              : `Сводка эффектов по силе: ${props.drugName}`
+              : `Сводка мишеней и эффектов: ${props.drugName}`
           }
           aria-pressed={hubSelected()}
           onClick={() =>
@@ -357,7 +357,7 @@ export function DrugReceptorFlower(props: {
         <div class="drug-flower__overview" data-testid="drug-flower-overview">
           <div class="drug-flower__inspector-head">
             <strong class="drug-flower__inspector-title">
-              {qualitative() ? 'Мишени, эффекты и риски' : 'Эффекты по силе (высота лепестков)'}
+              {qualitative() ? 'Мишени, эффекты и риски' : 'Мишени по сродству (высота лепестков)'}
             </strong>
             <Show when={!qualitative()}>
               <span class="drug-flower__inspector-tier">Мишени · {rankedReceptors().length}</span>
@@ -516,32 +516,7 @@ export function DrugReceptorFlower(props: {
                     </button>
                     <Show when={refExpanded()}>
                       <div class="drug-receptor-ref" data-testid="receptor-reference-info">
-                        <div class="drug-receptor-ref__head">
-                          <strong class="drug-receptor-ref__name">{info().fullName}</strong>
-                          <span class="drug-receptor-ref__mech">
-                            <ClinicalTermText text={info().mechanism} />
-                          </span>
-                        </div>
-                        <ul class="drug-receptor-ref__zones">
-                          <For each={info().zones}>
-                            {(entry) => (
-                              <li class="drug-receptor-ref__zone">
-                                <span class="drug-receptor-ref__zone-name">{entry.zone}: </span>
-                                <span class="drug-receptor-ref__zone-role">
-                                  <ClinicalTermText text={entry.role} />
-                                </span>
-                              </li>
-                            )}
-                          </For>
-                        </ul>
-                        <p class="drug-receptor-ref__effect">
-                          <span class="drug-receptor-ref__label">Блокада: </span>
-                          <ClinicalTermText text={info().antagonismEffects} />
-                        </p>
-                        <p class="drug-receptor-ref__effect">
-                          <span class="drug-receptor-ref__label">Активация: </span>
-                          <ClinicalTermText text={info().agonismEffects} />
-                        </p>
+                        <ReceptorReference info={info()} action={ray().binding?.action} />
                       </div>
                     </Show>
                   </div>

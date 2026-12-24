@@ -66,6 +66,7 @@ import { type PastMedication, pastMedRecordId } from '@/features/diary/diary-med
 import type { DiaryEntry, DiaryInvitation } from '@/features/diary/diary-model';
 import { visitRecordId } from '@/features/diary/diary-visit-scales';
 import { mergeInvitations, type PlanMerge } from '@/features/diary/plan-merge';
+import { backgroundManager } from '@/managers/background-manager';
 
 /**
  * What a new plan tells the patient's phone: «tip» when it only adds tips to the plan the phone
@@ -158,8 +159,6 @@ const PRESENCE_MS = 3 * 60_000;
 const OFFLINE_RETRY_MS = 30_000;
 /** A list read this recently is not read again when the doctor comes back to it. */
 const QUIET_REFRESH_MS = 15_000;
-/** The event stream may have missed events while the page was hidden: after this long it is read again. */
-const RETURN_REFRESH_MS = 60_000;
 
 export class DoctorDiaries {
   async sendChat(patientId: string, recordId: string, text: string): Promise<void> {
@@ -452,17 +451,32 @@ export class DoctorDiaries {
     this.offlineAt = this.copyAt;
     this.emit();
     const back = (): void => {
+      if (!backgroundManager.visible()) return;
       this.refresh()
         .then(() => this.connectLive())
         .catch((cause: unknown) => {
           console.warn('Дневники: обновление после возвращения сети не удалось', cause);
         });
     };
-    // Back on the network, or the service up again: whichever comes first.
-    const timer = window.setInterval(back, OFFLINE_RETRY_MS);
+    // Back on the network, or the service up again: whichever comes first, only while visible.
+    let timer: number | undefined;
+    const syncTimer = (visible: boolean): void => {
+      if (visible && timer === undefined) {
+        timer = window.setInterval(back, OFFLINE_RETRY_MS);
+      } else if (!visible && timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    syncTimer(backgroundManager.visible());
+    const stopBg = backgroundManager.subscribe((visible) => {
+      syncTimer(visible);
+      if (visible) back();
+    });
     window.addEventListener('online', back);
     this.stopRetry = () => {
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
+      stopBg();
       window.removeEventListener('online', back);
     };
   }
@@ -515,7 +529,7 @@ export class DoctorDiaries {
     let seen: number | undefined;
     let fullAt = Date.now();
     const tick = async (): Promise<void> => {
-      if (document.visibilityState !== 'visible') return;
+      if (!backgroundManager.visible()) return;
       const n = await diaryChanges(this.api);
       const stale = Date.now() - fullAt >= PRESENCE_MS;
       if ((seen !== undefined && n !== seen) || stale) {
@@ -525,42 +539,71 @@ export class DoctorDiaries {
       seen = n;
     };
     const run = (): void => {
+      if (!backgroundManager.visible()) return;
       tick().catch((cause: unknown) => console.warn('Дневники: опрос не удался', cause));
     };
-    const timer = window.setInterval(run, POLL_MS);
-    document.addEventListener('visibilitychange', run);
+    let timer: number | undefined;
+    const syncTimer = (visible: boolean): void => {
+      if (visible && timer === undefined) {
+        timer = window.setInterval(run, POLL_MS);
+      } else if (!visible && timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    syncTimer(backgroundManager.visible());
+    const stopBg = backgroundManager.subscribe((visible) => {
+      syncTimer(visible);
+      if (visible) run();
+    });
     run();
     this.stopPolling = () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', run);
+      if (timer !== undefined) window.clearInterval(timer);
+      stopBg();
     };
   }
 
   private openStream(): void {
     if (this.events || typeof EventSource === 'undefined') return;
-    const url = `${diaryServiceBase()}/api/events?token=${encodeURIComponent(this.session.token)}`;
-    const events = new EventSource(url);
-    const onPatient = (event: MessageEvent<string>): void => {
-      const data = JSON.parse(event.data) as { patientId?: string };
-      const run = data.patientId ? this.refreshPatient(data.patientId) : this.refresh();
-      run.catch((cause: unknown) => console.warn('Дневники: обновление не удалось', cause));
+    const attach = (): void => {
+      if (this.events || !this.live || !backgroundManager.visible()) return;
+      const url = `${diaryServiceBase()}/api/events?token=${encodeURIComponent(this.session.token)}`;
+      const events = new EventSource(url);
+      const onPatient = (event: MessageEvent<string>): void => {
+        const data = JSON.parse(event.data) as { patientId?: string };
+        const run = data.patientId ? this.refreshPatient(data.patientId) : this.refresh();
+        run.catch((cause: unknown) => console.warn('Дневники: обновление не удалось', cause));
+      };
+      for (const name of ['records', 'alert', 'members', 'invite', 'device']) {
+        events.addEventListener(name, onPatient as EventListener);
+      }
+      // Presence carries the new state itself (no content): patch the summary, no refetch.
+      events.addEventListener('presence', ((event: MessageEvent<string>) => {
+        const parsed = DiaryPresenceEventSchema.safeParse(JSON.parse(event.data));
+        if (parsed.success) this.applyPresence(parsed.data);
+        else console.warn('Дневники: событие присутствия не разобрано');
+      }) as EventListener);
+      this.events = events;
     };
-    for (const name of ['records', 'alert', 'members', 'invite', 'device']) {
-      events.addEventListener(name, onPatient as EventListener);
-    }
-    // Presence carries the new state itself (no content): patch the summary, no refetch.
-    events.addEventListener('presence', ((event: MessageEvent<string>) => {
-      const parsed = DiaryPresenceEventSchema.safeParse(JSON.parse(event.data));
-      if (parsed.success) this.applyPresence(parsed.data);
-      else console.warn('Дневники: событие присутствия не разобрано');
-    }) as EventListener);
-    this.events = events;
-    // Events sent while the page was hidden may never arrive: a list left for a while is read again.
-    const onVisible = (): void => {
-      if (document.visibilityState === 'visible') this.refreshQuietly(RETURN_REFRESH_MS);
+    const detach = (): void => {
+      this.events?.close();
+      this.events = undefined;
     };
-    document.addEventListener('visibilitychange', onVisible);
-    this.stopVisible = () => document.removeEventListener('visibilitychange', onVisible);
+    attach();
+    // Pause SSE while hidden/screen-locked so mobile radio stays asleep; refresh and reconnect on return.
+    const stopBg = backgroundManager.subscribe((visible) => {
+      if (visible) {
+        attach();
+        // Events sent while disconnected cannot be replayed, even on a short absence.
+        this.refreshQuietly(0);
+      } else {
+        detach();
+      }
+    });
+    this.stopVisible = () => {
+      stopBg();
+      detach();
+    };
   }
 
   /** A patient went online/offline or was seen again (live `presence` event). */

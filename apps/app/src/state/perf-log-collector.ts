@@ -531,13 +531,18 @@ function tick(): void {
 
 function startTicks(): void {
   // A first sample soon after the start, then every 15 s; early flush so short reloads persist.
-  const first = setTimeout(tick, 1_000);
+  // Timers pause while the document is hidden so the collector never wakes a backgrounded app.
+  const first = setTimeout(() => {
+    if (document.visibilityState === 'visible') tick();
+  }, 1_000);
   const earlyFlush = setTimeout(() => {
     void flushPerfSession();
   }, EARLY_FLUSH_MS);
-  const timer = setInterval(tick, TICK_MS);
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let flushTimer: ReturnType<typeof setInterval> | undefined;
   let flushIdle: number | undefined;
-  const flushTimer = setInterval(() => {
+  const scheduleFlush = (): void => {
+    if (document.visibilityState !== 'visible') return;
     if (typeof requestIdleCallback !== 'function') {
       void flushPerfSession();
       return;
@@ -549,13 +554,33 @@ function startTicks(): void {
       },
       { timeout: 5000 },
     );
-  }, FLUSH_MS);
+  };
+  const stopIntervals = (): void => {
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+    if (flushTimer !== undefined) clearInterval(flushTimer);
+    flushTimer = undefined;
+    if (flushIdle !== undefined) cancelIdleCallback(flushIdle);
+    flushIdle = undefined;
+  };
+  const startIntervals = (): void => {
+    if (document.visibilityState !== 'visible') return;
+    timer ??= setInterval(tick, TICK_MS);
+    flushTimer ??= setInterval(scheduleFlush, FLUSH_MS);
+  };
+  startIntervals();
   const onVisibility = (): void => {
     const hidden = document.visibilityState === 'hidden';
     push({ t: perfNow(), k: 'vis', n: hidden ? 'hidden' : 'visible', s: screen });
-    if (hidden) void flushPerfSession();
+    if (hidden) {
+      stopIntervals();
+      void flushPerfSession();
+    } else {
+      startIntervals();
+    }
   };
   const onPageHide = (): void => {
+    stopIntervals();
     void flushPerfSession();
   };
   document.addEventListener('visibilitychange', onVisibility);
@@ -564,9 +589,7 @@ function startTicks(): void {
   stopFns.push(() => {
     clearTimeout(first);
     clearTimeout(earlyFlush);
-    clearInterval(timer);
-    clearInterval(flushTimer);
-    if (flushIdle !== undefined) cancelIdleCallback(flushIdle);
+    stopIntervals();
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('beforeunload', onPageHide);

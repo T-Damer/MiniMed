@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  CALCULATOR_SECTIONS,
   calculatorIdsInSection,
   installCalculator,
   installCalculatorSection,
@@ -16,6 +17,7 @@ import {
   CALCULATOR_REGISTRY,
   getCalculatorRegistry,
   registerDownloadedCalculator,
+  searchCalculators,
 } from '@/features/calculators/calculator-registry';
 import { loadToolModuleRecords } from '@/features/calculators/tool-module-test-helpers';
 
@@ -44,6 +46,20 @@ function registerObstetricsCalculators(): void {
 afterEach(() => setDatabaseCalculatorIds([]));
 
 describe('calculator packs', () => {
+  it('lists the psychiatry score tools by abbreviation before downloading their module', () => {
+    const section = CALCULATOR_SECTIONS.find(({ id }) => id === 'screening');
+    expect(section).toBeDefined();
+    for (const [query, slug] of [
+      ['MDQ', 'mdq-screen'],
+      ['BARS', 'bars-akathisia'],
+      ['PANSS', 'panss-score'],
+    ] as const) {
+      expect(calculatorIdsInSection('screening', searchCalculators(query))).toContain(
+        `minimed.calculator.${slug}`,
+      );
+    }
+  });
+
   it('installs a complete section and removes its tools together', () => {
     registerRenalCalculators();
     const registry = getCalculatorRegistry();

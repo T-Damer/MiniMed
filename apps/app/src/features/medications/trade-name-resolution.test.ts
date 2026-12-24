@@ -219,6 +219,10 @@ describe('medication links during a core reload', () => {
     expect(
       indexedTradeNameHint('grls.missing', 'Вальдоксан® 25 мг', codebook, null)?.candidateMnnIds,
     ).toEqual([target]);
+    expect(
+      indexedTradeNameHint('grls.missing', 'Вальдоксан® таблетки 25 мг', codebook, null)
+        ?.candidateMnnIds,
+    ).toEqual([target]);
     expect(indexedTradeNameHint('grls.missing', 'Неизвестный препарат', codebook, null)).toBeNull();
   });
 

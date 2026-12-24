@@ -8,6 +8,7 @@ import type {
   SearchResult,
   SearchResultGroup,
 } from '@localmed/contracts';
+import { EXACT_MEDICATION_ALIAS_LABEL, INFORMAL_MIXTURE_BRANCH_LABEL } from '@localmed/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -1633,5 +1634,55 @@ describe('WHO ICD-11 reference documents', () => {
         'CA23.0 Аллергическая астма, МКБ-11 (ВОЗ)',
       );
     });
+  });
+
+  it('preserves quick exact trade-name and verified informal mixture hits in free search', async () => {
+    const pointer = pointerDocument('rivaroxaban-pointer', 'medication', 'medication');
+    const allmed = document('chlorpromazine', 'allmed_reference');
+    const base = coreWithDocuments([pointer, allmed]);
+    const baseResponse = response();
+    base.search
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          ...baseResponse,
+          partial: true,
+          analysis: { ...baseResponse.analysis, originalQuery: 'Ксарелто' },
+          groups: [
+            {
+              ...searchGroup(pointer.id, [
+                {
+                  ...searchResult(pointer.id, 'Стандартизированное МНН: РИВАРОКСАБАН.'),
+                  matchedBranches: [EXACT_MEDICATION_ALIAS_LABEL],
+                },
+              ]),
+              title: 'РИВАРОКСАБАН',
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          ...baseResponse,
+          analysis: { ...baseResponse.analysis, originalQuery: 'литическая смесь' },
+          groups: [
+            {
+              ...searchGroup(allmed.id, [
+                {
+                  ...searchResult(allmed.id, 'В составе «литических смесей».'),
+                  matchedBranches: [INFORMAL_MIXTURE_BRANCH_LABEL],
+                },
+              ]),
+              title: 'Хлорпромазин',
+            },
+          ],
+        },
+      });
+    const scoped = new ScopedMedicalCore(base.core, 'all');
+    const trade = await scoped.search({ ...request(), query: 'Ксарелто', quick: true });
+    const lytic = await scoped.search({ ...request(), query: 'литическая смесь' });
+    expect(trade.ok && trade.value.groups.map((g) => g.documentId)).toEqual([pointer.id]);
+    expect(lytic.ok && lytic.value.groups.map((g) => g.documentId)).toEqual([allmed.id]);
   });
 });

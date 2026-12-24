@@ -146,10 +146,17 @@ export function indexedTradeNameHint(
     ?.replace(INSTRUCTION_TITLE_SUFFIX, '')
     .replace(/\s*\([^()]*\)\s*$/u, '')
     .trim();
-  const withoutDose = candidate?.replace(/\s+\d[\s\S]*$/u, '');
-  const drug = lookupCompiledDrug(codebook, [candidate, withoutDose], id);
+  const withoutDose = candidate?.replace(/\s+\d[\s\S]*$/u, '').trim();
+  const withoutForm = withoutDose
+    ?.replace(
+      /\s+(?:таблетк\p{L}*|капсул\p{L}*|раствор\p{L}*|суспензи\p{L}*|сироп\p{L}*|маз\p{L}*|гел\p{L}*|крем\p{L}*|спре\p{L}*|капл\p{L}*|порош\p{L}*|ампул\p{L}*|суппозитори\p{L}*|свеч\p{L}*).*$/iu,
+      '',
+    )
+    .trim();
+  const candidates = [candidate, withoutDose, withoutForm];
+  const drug = lookupCompiledDrug(codebook, candidates, id);
   const mnnId = drug && esklpMnnDocumentIdFromInn(drug.inn);
-  const tradeName = [candidate, withoutDose].find(
+  const tradeName = candidates.find(
     (name) =>
       name &&
       drug?.tradeNames.some(

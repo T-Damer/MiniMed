@@ -4,10 +4,17 @@ import '@/components/AudioWaveformPlayer.css';
 
 const BAR_COUNT = 44;
 
-let sharedContext: AudioContext | null = null;
-function audioContext(): AudioContext {
-  if (!sharedContext) sharedContext = new AudioContext();
-  return sharedContext;
+async function decodeAudioBuffer(buffer: ArrayBuffer): Promise<AudioBuffer> {
+  if (typeof OfflineAudioContext !== 'undefined') {
+    const offline = new OfflineAudioContext(1, 1, 8_000);
+    return offline.decodeAudioData(buffer);
+  }
+  const context = new AudioContext();
+  try {
+    return await context.decodeAudioData(buffer);
+  } finally {
+    void context.close().catch(() => undefined);
+  }
 }
 
 /**
@@ -43,7 +50,7 @@ export function AudioWaveformPlayer(props: {
         void (async () => {
           try {
             const buffer = await fetch(src).then((response) => response.arrayBuffer());
-            const decoded = await audioContext().decodeAudioData(buffer);
+            const decoded = await decodeAudioBuffer(buffer);
             if (cancelled) return;
             setDuration(decoded.duration);
             const channel = decoded.getChannelData(0);

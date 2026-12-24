@@ -210,6 +210,13 @@ export const CALCULATOR_SECTIONS: readonly CalculatorSectionDefinition[] = [
     description: 'Дозы, концентрации и правила округления после отдельной проверки источников.',
   },
   {
+    id: 'screening',
+    icon: 'brain',
+    tone: 'purple',
+    title: 'Психиатрия',
+    description: 'Подсчёт баллов по заполненным шкалам и опросникам.',
+  },
+  {
     id: 'obstetrics',
     icon: 'baby',
     tone: 'pink',

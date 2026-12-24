@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import remarkParse from 'remark-parse';
 import { type Processor, unified } from 'unified';
+import { registerMemoryConsumer } from '@/state/memory-budget';
 
 export interface MarkdownOutlineItem {
   readonly anchor: string;
@@ -99,11 +100,46 @@ interface PendingParse {
   readonly reject: (error: Error) => void;
 }
 
+const MARKDOWN_WORKER_IDLE_MS = 30_000;
+const ESTIMATED_MARKDOWN_WORKER_BYTES = 16 * 1024 * 1024;
+
 let markdownWorker: Worker | undefined;
+let markdownIdleTimer: ReturnType<typeof setTimeout> | undefined;
 let nextWorkerRequestId = 0;
 const pendingParses = new Map<number, PendingParse>();
 
+function clearMarkdownIdleTimer(): void {
+  if (markdownIdleTimer !== undefined) {
+    clearTimeout(markdownIdleTimer);
+    markdownIdleTimer = undefined;
+  }
+}
+
+function stopIdleMarkdownWorker(): void {
+  clearMarkdownIdleTimer();
+  if (pendingParses.size > 0) return;
+  markdownWorker?.terminate();
+  markdownWorker = undefined;
+}
+
+function scheduleMarkdownIdleStop(): void {
+  clearMarkdownIdleTimer();
+  if (!markdownWorker || pendingParses.size > 0) return;
+  markdownIdleTimer = setTimeout(() => {
+    markdownIdleTimer = undefined;
+    stopIdleMarkdownWorker();
+  }, MARKDOWN_WORKER_IDLE_MS);
+}
+
+registerMemoryConsumer({
+  id: 'markdown-parser-worker',
+  priority: 'worker',
+  estimatedBytes: () => (markdownWorker ? ESTIMATED_MARKDOWN_WORKER_BYTES : 0),
+  evict: stopIdleMarkdownWorker,
+});
+
 function resetMarkdownWorker(error: Error): void {
+  clearMarkdownIdleTimer();
   markdownWorker?.terminate();
   markdownWorker = undefined;
   for (const pending of pendingParses.values()) pending.reject(error);
@@ -111,6 +147,7 @@ function resetMarkdownWorker(error: Error): void {
 }
 
 function getMarkdownWorker(): Worker {
+  clearMarkdownIdleTimer();
   if (markdownWorker) return markdownWorker;
   const worker = new Worker(new URL('./markdown-parser.worker.ts', import.meta.url), {
     type: 'module',
@@ -120,6 +157,7 @@ function getMarkdownWorker(): Worker {
     const pending = pendingParses.get(response.requestId);
     if (!pending) return;
     pendingParses.delete(response.requestId);
+    if (pendingParses.size === 0) scheduleMarkdownIdleStop();
     if (response.document) {
       pending.resolve(response.document);
     } else {

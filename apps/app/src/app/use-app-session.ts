@@ -28,6 +28,7 @@ import {
   isCoreStartHeld,
   whenCoreStartReleased,
 } from '@/features/setup/setup-state';
+import { backgroundManager } from '@/managers/background-manager';
 import { activeProfile, profileHidesNavigation } from '@/state/app-profile';
 import {
   APP_UPDATE_READY_EVENT,
@@ -669,6 +670,24 @@ function createAppSession(updatePanelOpen: () => boolean) {
   };
 
   let stopMemoryBudgetWatch: (() => void) | undefined;
+  let stopReminderVisibility: (() => void) | undefined;
+
+  const syncReminderTimer = (): void => {
+    const shouldPoll =
+      backgroundManager.visible() &&
+      loadPatientNotes().notes.some((note) => note.reminder?.completedAt === null);
+    if (shouldPoll && reminderTimer === undefined) {
+      reminderTimer = setInterval(refreshDueReminders, 30_000);
+    } else if (!shouldPoll && reminderTimer !== undefined) {
+      clearInterval(reminderTimer);
+      reminderTimer = undefined;
+    }
+  };
+
+  const handleRemindersChanged = (): void => {
+    refreshDueReminders();
+    syncReminderTimer();
+  };
 
   onMount(async () => {
     stopMemoryBudgetWatch = installMemoryBudgetWatch();
@@ -688,13 +707,17 @@ function createAppSession(updatePanelOpen: () => boolean) {
           setAppUpdateError(describeUpdateError(cause, 'Не удалось проверить обновление.'));
         });
     }
-    window.addEventListener(PATIENT_NOTES_EVENT, refreshDueReminders);
+    window.addEventListener(PATIENT_NOTES_EVENT, handleRemindersChanged);
     window.addEventListener(APP_UPDATE_READY_EVENT, handleAppUpdate);
     // The update may have arrived while only the lightweight sign-in was mounted.
     const pending = pendingWebUpdate();
     if (pending) setAppUpdateWorker(pending);
     document.addEventListener('visibilitychange', refreshApkTask);
-    refreshDueReminders();
+    handleRemindersChanged();
+    stopReminderVisibility = backgroundManager.subscribe((visible) => {
+      if (visible) handleRemindersChanged();
+      else syncReminderTimer();
+    });
     // Pending OCR of personal files resumes after the first screen: the ingest brings tesseract
     // and pdf.js, which kept ~0.5 MB of code in front of the search screen (PERF5).
     void afterBootReveal()
@@ -707,7 +730,6 @@ function createAppSession(updatePanelOpen: () => boolean) {
       .then(() => scheduleIdle(() => import('@/features/downloads/restore-downloads')))
       .then(({ restoreDownloadIntents }) => restoreDownloadIntents())
       .catch(() => setAppUpdateError('Не удалось восстановить очередь загрузок.'));
-    reminderTimer = setInterval(refreshDueReminders, 30_000);
     setDownloadedModuleCount(readCachedInstalledModuleCount());
     const bindModuleRuntime = (runtime: ContentModuleRuntime): void => {
       unsubscribeInstalledModules?.();
@@ -831,9 +853,10 @@ function createAppSession(updatePanelOpen: () => boolean) {
   onCleanup(() => {
     disposed = true;
     document.documentElement.classList.remove('platform-android');
-    window.removeEventListener(PATIENT_NOTES_EVENT, refreshDueReminders);
+    window.removeEventListener(PATIENT_NOTES_EVENT, handleRemindersChanged);
     window.removeEventListener(APP_UPDATE_READY_EVENT, handleAppUpdate);
     document.removeEventListener('visibilitychange', refreshApkTask);
+    stopReminderVisibility?.();
     if (reminderTimer) clearInterval(reminderTimer);
     if (bootTimer) clearTimeout(bootTimer);
     if (updateFeedbackTimer) clearTimeout(updateFeedbackTimer);

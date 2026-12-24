@@ -951,6 +951,20 @@
   gap: 0.2rem;
 }
 
+.drug-uni-rec-table__effect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--theme-text);
+  font-size: 0.85rem;
+}
+
+.drug-uni-rec-table__missing {
+  color: var(--theme-text-muted);
+  font-size: 0.8rem;
+}
+
 .drug-uni-rec-table__head {
   display: flex;
   flex-wrap: wrap;

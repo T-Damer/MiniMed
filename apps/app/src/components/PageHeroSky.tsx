@@ -35,10 +35,21 @@ export function PageHeroSky(): JSX.Element {
     const cacheFrame = (): void => {
       try {
         cachedSkyDataUrl = canvas.toDataURL('image/png');
+        if (cachedSkyDataUrl) {
+          canvas.style.backgroundImage = `url("${cachedSkyDataUrl}")`;
+          canvas.style.backgroundSize = 'cover';
+          canvas.style.backgroundPosition = 'center';
+          // Release the WebGL context immediately once the settled sky bitmap is cached.
+          renderer?.dispose();
+          renderer = null;
+        }
       } catch {
         // Ignore readback restrictions; the live WebGL canvas remains visible.
       }
     };
+
+    // Once a sky frame has already settled in this session, reuse the cached image with zero WebGL.
+    if (finished && cachedSkyDataUrl) return;
 
     const schedule = () => {
       const canDraw = visible && !document.hidden && !lost && renderer !== null && width > 0;

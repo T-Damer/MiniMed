@@ -5,6 +5,7 @@ import {
   createInkShaderController,
   type InkShaderController,
 } from '@/components/PageHeroInkShader';
+import { backgroundManager } from '@/managers/background-manager';
 import { subscribeAppPreferences } from '@/state/app-preferences';
 import { isLowEndDevice, watchDevicePower } from '@/state/device-power';
 import { historyRevealVisible } from '@/state/history-reveal';
@@ -186,13 +187,13 @@ export function PageHeroVideo(): JSX.Element {
   onMount(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     setReducedMotion(reduced.matches);
-    setDocHidden(document.hidden);
+    setDocHidden(!backgroundManager.visible());
     const onReduced = (): void => {
       setReducedMotion(reduced.matches);
     };
-    const onVisibility = (): void => {
-      setDocHidden(document.hidden);
-    };
+    const stopBackground = backgroundManager.subscribe((appVisible) => {
+      setDocHidden(!appVisible);
+    });
     const onPrefs = (): void => {
       setMotionOff(motionRate() === 0);
     };
@@ -243,15 +244,14 @@ export function PageHeroVideo(): JSX.Element {
     const stopPower = watchDevicePower((value) => setConserve(value));
     const stopPreferences = subscribeAppPreferences(onPrefs);
     const stopThemeStyle = subscribeThemeStyle((next) => setThemeStyle(next));
-    document.addEventListener('visibilitychange', onVisibility);
     reduced.addEventListener('change', onReduced);
     onCleanup(() => {
       observer.disconnect();
       viewObserver?.disconnect();
+      stopBackground();
       stopPower();
       stopPreferences();
       stopThemeStyle();
-      document.removeEventListener('visibilitychange', onVisibility);
       reduced.removeEventListener('change', onReduced);
     });
   });

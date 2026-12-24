@@ -15,7 +15,11 @@ import type {
   SearchResultGroup,
   SearchSuggestion,
 } from '@localmed/contracts';
-import { exactMedicationPrimary, sharesMedicationSubstance } from '@localmed/core';
+import {
+  exactMedicationPrimary,
+  matchInformalMixtureQuery,
+  sharesMedicationSubstance,
+} from '@localmed/core';
 import { classifyMedicalQueryIntent } from '@localmed/search-lexical';
 import {
   batch,
@@ -126,6 +130,7 @@ import {
 } from '@/features/search/discovery-clinical-titles';
 import { parseDrugClassSafetyQuery } from '@/features/search/drug-class-safety-query';
 import { parseDrugSituationQuery } from '@/features/search/drug-situation-query';
+import { InformalMixtureCard } from '@/features/search/InformalMixtureCard';
 import { icdParentCode, searchTitleForDocument } from '@/features/search/icd-result-title';
 import {
   extractKrAspectBrief,
@@ -3262,6 +3267,28 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
             class="search-results-slot"
             data-testid={props.scope !== 'personal' && response() ? 'search-results' : undefined}
           >
+            <Show
+              when={(() => {
+                if (props.scope === 'personal') return undefined;
+                const mixture = matchInformalMixtureQuery(searchableQuery(query()));
+                if (!mixture) return undefined;
+                const targetId = mixture.relatedDocumentId;
+                const related = targetId
+                  ? contextDocuments().find(
+                      (doc) =>
+                        doc.id === targetId || doc.metadata?.['targetDocumentId'] === targetId,
+                    )
+                  : undefined;
+                return { mixture, relatedDocumentId: related?.id };
+              })()}
+            >
+              {(matched) => (
+                <InformalMixtureCard
+                  mixture={matched().mixture}
+                  relatedDocumentId={matched().relatedDocumentId}
+                />
+              )}
+            </Show>
             <Show
               when={(() => {
                 if (props.scope === 'personal') return undefined;

@@ -1,7 +1,24 @@
 # Current state
 
-> Updated: 23 December 2026
-> Release version: `0.6.186` (public prerelease toward `1.0`)
+> Updated: 24 December 2026
+> Release version: `0.6.187` (public prerelease toward `1.0`)
+
+**0.6.187.** Android lifecycle events suspend hidden work and release reconstructible caches.
+Trade-name lookup can return exact medication matches early. Informal mixtures are separate
+search entries with no implied fixed formulation. The common target reference resolves action
+direction separately from explicit drug-specific evidence. Unknown associations remain visible
+in a separate group. The briefing compiler rejects fragments while retaining the original private
+selections. The release gate checks omitted quotes against the original section and compiler predicate
+and still requires published selected evidence in every edition.
+
+Psychology preview.14 adds four item-level instruments (HAM-A, PCL-5, BPRS-18, SSS-8)
+and eleven score or screening tools. The psychiatric review covered 28 editions in the local catalog.
+Clinical context includes [457_3](https://cr.minzdrav.gov.ru/preview-cr/457_3) Г1, Г5 and Г6
+(HAM-A, STAI, BAI) and [675_2](https://cr.minzdrav.gov.ru/preview-cr/675_2) Г4 (MADRS).
+[753_1](https://cr.minzdrav.gov.ru/preview-cr/753_1) supplies PTSD context only.
+[PCL-5 scoring](https://www.ptsd.va.gov/professional/assessment/adult-sr/ptsd-checklist.asp)
+comes from the instrument source. References in a guideline do not imply an embedded form.
+The remaining instruments still need individual version, scoring and reuse checks.
 
 **0.6.186.** MiniMed and Signum icons move to gold-veined marble (Calacatta Oro for MiniMed with
 an optically centered, shadow-free, circle-safe bag silhouette; Verde Alpi emerald marble with gold

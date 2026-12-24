@@ -164,28 +164,50 @@ function startBrowserNotifications(): () => void {
       shown.add(signature);
     }
   };
-  const handleVisibility = (): void => notifyDue();
-  window.addEventListener(PATIENT_NOTES_EVENT, notifyDue);
-  document.addEventListener('visibilitychange', handleVisibility);
+  const hasPendingReminders = (): boolean =>
+    loadPatientNotes().notes.some((note) => {
+      const reminder = note.reminder;
+      return Boolean(reminder?.notificationEnabled && reminder.completedAt === null);
+    });
   let enabled = loadAppPreferences().notificationsEnabled;
-  let timer = enabled ? window.setInterval(notifyDue, CHECK_INTERVAL_MS) : undefined;
+  let timer: number | undefined;
+  const syncTimer = (): void => {
+    const shouldPoll = enabled && hasPendingReminders();
+    if (shouldPoll && timer === undefined) {
+      timer = window.setInterval(notifyDue, CHECK_INTERVAL_MS);
+    } else if (!shouldPoll && timer !== undefined) {
+      window.clearInterval(timer);
+      timer = undefined;
+    }
+  };
+  const handleNotesChanged = (): void => {
+    syncTimer();
+    notifyDue();
+  };
+  const handleVisibility = (): void => {
+    if (document.visibilityState === 'visible') {
+      syncTimer();
+      notifyDue();
+    }
+  };
+  window.addEventListener(PATIENT_NOTES_EVENT, handleNotesChanged);
+  document.addEventListener('visibilitychange', handleVisibility);
   const unsubscribe = subscribeAppPreferences((preferences) => {
     if (preferences.notificationsEnabled === enabled) return;
     enabled = preferences.notificationsEnabled;
+    syncTimer();
     if (enabled) {
-      timer = window.setInterval(notifyDue, CHECK_INTERVAL_MS);
       notifyDue();
     } else {
-      window.clearInterval(timer);
-      timer = undefined;
       closeActive();
     }
   });
+  syncTimer();
   notifyDue();
   return () => {
-    window.removeEventListener(PATIENT_NOTES_EVENT, notifyDue);
+    window.removeEventListener(PATIENT_NOTES_EVENT, handleNotesChanged);
     document.removeEventListener('visibilitychange', handleVisibility);
-    window.clearInterval(timer);
+    if (timer !== undefined) window.clearInterval(timer);
     unsubscribe();
     closeActive();
   };

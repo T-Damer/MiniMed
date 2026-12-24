@@ -81,11 +81,26 @@ export function responseNamesQuery(
   if (response.identities?.length) return true;
   const words = typedWords(query);
   if (words.length === 0) return true;
+  const exactAliasCanonicals = response.diagnostics.aliasMatches
+    .filter((entry) => !entry.includes('возможная опечатка'))
+    .flatMap((entry) => {
+      const sep = entry.indexOf(' → ');
+      if (sep <= 0) return [];
+      const lhs = entry.slice(0, sep);
+      const rhs = entry.slice(sep + 3);
+      return namesCover([lhs], words, 'exact') ? [typedWords(rhs)] : [];
+    })
+    .filter((canonicalWords) => canonicalWords.length > 0);
   // A title, short title or alias equal to the query is a name whatever the group's title says.
   const exactIds = index.exactIdentityIds(query);
   return response.groups.slice(0, CHECKED_GROUPS).some((group) => {
     if (exactIds.has(group.documentId)) return true;
     if (group.terminologyMatch) return true;
+    if (
+      group.results.some((result) => result.matchedBranches.includes('Точное торговое название'))
+    ) {
+      return true;
+    }
     const metadata = index.byId.get(group.documentId)?.metadata ?? {};
     const aliases = ['declaredAliases', 'navigationAliases'].flatMap((key) => {
       const value = metadata[key];
@@ -93,7 +108,11 @@ export function responseNamesQuery(
         ? value.filter((item): item is string => typeof item === 'string')
         : [];
     });
-    return namesCover([group.title, ...aliases], words, closeness);
+    const candidates = [group.title, ...aliases];
+    return (
+      namesCover(candidates, words, closeness) ||
+      exactAliasCanonicals.some((canonicalWords) => namesCover(candidates, canonicalWords, 'exact'))
+    );
   });
 }
 

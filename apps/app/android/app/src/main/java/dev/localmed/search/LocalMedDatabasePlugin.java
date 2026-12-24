@@ -67,6 +67,30 @@ public final class LocalMedDatabasePlugin extends Plugin {
         return name;
     }
 
+    /** Releases idle SQLite native page caches under Android memory pressure without closing DBs. */
+    public void trimMemory() {
+        openExecutor.execute(() -> {
+            shrinkDatabase(database, databaseLock);
+            for (Map.Entry<String, SQLiteDatabase> entry : databases.entrySet()) {
+                shrinkDatabase(entry.getValue(), lockFor(entry.getKey()));
+            }
+            // Router operations are serialized on openExecutor.
+            if (moduleSearchRouter != null) shrinkDatabase(moduleSearchRouter, moduleSearchRouter);
+        });
+    }
+
+    private static void shrinkDatabase(SQLiteDatabase db, Object lock) {
+        if (db == null) return;
+        synchronized (lock) {
+            if (!db.isOpen()) return;
+            try {
+                db.execSQL("PRAGMA shrink_memory");
+            } catch (RuntimeException ignored) {
+                Log.w("LocalMedDatabase", "Unable to release an idle SQLite page cache.");
+            }
+        }
+    }
+
     private Object lockFor(String name) {
         if (DEFAULT_DATABASE_NAME.equals(name)) return databaseLock;
         return databaseLocks.computeIfAbsent(name, unused -> new Object());

@@ -49,3 +49,67 @@ it.each([
   if (!first) throw new Error('Missing inputs');
   expect(evaluateCalculatorSchema(schema, { ...high, [first]: 1000 }).ok).toBe(false);
 });
+
+it.each([
+  ['madrs-score', 10, 0, 6, 60],
+  ['ymrs-score', 11, 0, 4, 60],
+  ['bai-score', 21, 0, 3, 63],
+  ['bdi-ii-score', 21, 0, 3, 63],
+  ['asrm-score', 5, 0, 4, 20],
+  ['drs-r98-severity', 13, 0, 3, 39],
+  ['whodas-12-simple', 12, 0, 4, 48],
+  ['stai-s-score', 20, 1, 4, 80],
+  ['stai-t-score', 20, 1, 4, 80],
+] as const)('requires every scored item within the bounds of %s', (slug, n, min, max, total) => {
+  const schema = schemas.find((s) => s.slug === slug);
+  if (!schema) throw Error(slug);
+  const scores = (high: boolean) =>
+    Object.fromEntries(
+      Array.from({ length: n }, (_, i) => [
+        'item' + (i + 1),
+        high ? (slug === 'ymrs-score' && [5, 6, 8, 9].includes(i + 1) ? 8 : max) : min,
+      ]),
+    );
+  for (const high of [false, true]) {
+    const result = evaluateCalculatorSchema(schema, scores(high));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.outputs[0]).toMatchObject({ value: high ? total : n * min });
+  }
+  expect(evaluateCalculatorSchema(schema, { ...scores(true), item1: max + 1 }).ok).toBe(false);
+  expect(evaluateCalculatorSchema(schema, { ...scores(true), item1: min - 1 }).ok).toBe(false);
+  expect(evaluateCalculatorSchema(schema, {}).ok).toBe(false);
+});
+
+it('requires all three MDQ criteria and keeps the symptom count', () => {
+  const schema = schemas.find((s) => s.slug === 'mdq-screen');
+  if (!schema) throw Error('MDQ');
+  for (const item1 of [6, 7, 13])
+    for (const concurrent of [0, 1])
+      for (const impact of [0, 1]) {
+        const result = evaluateCalculatorSchema(schema, { item1, concurrent, impact });
+        expect(result.ok).toBe(true);
+        if (!result.ok) continue;
+        expect(result.outputs[0]).toMatchObject({ value: item1 });
+        expect(result.evaluation.verdict?.rangeId).toBe(
+          item1 >= 7 && concurrent && impact ? 'positive' : 'below',
+        );
+        expect(
+          result.warnings.find((warning) => warning.code === 'interpretation')?.message,
+        ).toContain(result.evaluation.verdict?.title);
+      }
+});
+
+it('uses the separate BARS global assessment regardless of the component sum', () => {
+  const schema = schemas.find((s) => s.slug === 'bars-akathisia');
+  if (!schema) throw Error('BARS');
+  for (const item4 of [0, 1, 2, 5]) {
+    const result = evaluateCalculatorSchema(schema, { item1: 3, item2: 3, item3: 3, item4 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) continue;
+    expect(result.outputs[0]).toMatchObject({ value: item4 });
+    expect(result.evaluation.verdict?.rangeId).toBe(item4 >= 2 ? 'positive' : 'below');
+    expect(result.warnings.find((warning) => warning.code === 'interpretation')?.message).toContain(
+      result.evaluation.verdict?.title,
+    );
+  }
+});

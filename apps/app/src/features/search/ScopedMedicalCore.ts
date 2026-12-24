@@ -23,6 +23,7 @@ import type {
   SearchResultGroup,
   SourceScope,
 } from '@localmed/contracts';
+import { EXACT_MEDICATION_ALIAS_LABEL, INFORMAL_MIXTURE_BRANCH_LABEL } from '@localmed/core';
 import {
   hasWordPrefix,
   lightStemRussian,
@@ -231,6 +232,7 @@ function keepExplicitMedicationMatches(response: SearchResponse): SearchResponse
       const title = normalizeSurfaceText(group.title);
       return (
         group.atcMatch !== undefined ||
+        namedByExactMedicationAlias(group) ||
         [...medicationTerms].some((term) => title.includes(term)) ||
         group.results.some((result) =>
           result.matchedTerms.some((term) =>
@@ -333,6 +335,15 @@ function namedBySpelling(group: SearchResultGroup): boolean {
   );
 }
 
+/** The core matched the group's substance directly from an exact trade-name or colloquial alias. */
+function namedByExactMedicationAlias(group: SearchResultGroup): boolean {
+  return group.results.some(
+    (result) =>
+      result.matchedBranches.includes(EXACT_MEDICATION_ALIAS_LABEL) ||
+      result.matchedBranches.includes(INFORMAL_MIXTURE_BRANCH_LABEL),
+  );
+}
+
 /**
  * A catalogue pointer holds only the names of a drug (substance, trade names, forms), so a typed
  * word that one of its fragments matched as itself is a name of the drug. Words the search added by
@@ -394,6 +405,7 @@ function filterMedicationDocuments(
       if (excludeByIntent)
         return titleNamedInQuery(group.title) ||
           namedBySpelling(group) ||
+          namedByExactMedicationAlias(group) ||
           group.atcMatch !== undefined ||
           (isMedicationPointer && listsTypedName(group, queryStems))
           ? [group]

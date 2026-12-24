@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./colloquial-medications": "./src/colloquial-medications.ts",
     "./psy-status": "./src/psy-status/index.ts",
     "./form-fill": "./src/form-fill/index.ts",
     "./mappers": "./src/mappers.ts",

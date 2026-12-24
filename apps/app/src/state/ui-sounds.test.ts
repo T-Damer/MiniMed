@@ -163,4 +163,40 @@ describe('UiSoundController', () => {
     uiSounds.hover({} as Element, 'mouse');
     expect(mockPlayer.play).not.toHaveBeenCalled();
   });
+
+  it('suspends a managed AudioContext after idle silence and immediately on suspendAudio()', async () => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    installLocalStorageMock();
+    const suspend = vi.fn(async () => {
+      fakeContext.state = 'suspended';
+    });
+    const close = vi.fn(async () => {
+      fakeContext.state = 'closed';
+    });
+    const fakeContext = {
+      state: 'running' as AudioContextState,
+      suspend,
+      close,
+    };
+    const FakeAudioContext = vi.fn(function FakeAudioContextImpl() {
+      return fakeContext;
+    });
+    Object.assign(window, { AudioContext: FakeAudioContext });
+
+    const { AUDIO_IDLE_SUSPEND_MS, uiSounds } = await import('@/state/ui-sounds');
+    vi.useFakeTimers();
+    uiSounds.play('press');
+    expect(FakeAudioContext).toHaveBeenCalledTimes(1);
+    expect(suspend).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(AUDIO_IDLE_SUSPEND_MS + 10);
+    expect(suspend).toHaveBeenCalledTimes(1);
+
+    fakeContext.state = 'running';
+    uiSounds.suspendAudio();
+    expect(suspend).toHaveBeenCalledTimes(2);
+    expect(mockPlayer.stopAll).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
 });

@@ -25,11 +25,22 @@ it('requires uppercase for ambiguous short acronyms', () => {
 
 it.each([
   ['SCID-D', 'minimed.assessment.scid-d'],
+  ['PCL-5', 'minimed.assessment.pcl-5'],
+  ['BPRS-18', 'minimed.assessment.bprs-18'],
+  ['SSS-8', 'minimed.assessment.sss-8'],
+  ['Hamilton Anxiety Rating Scale', 'minimed.assessment.hamilton-anxiety'],
+  ['HAM-A', 'minimed.assessment.hamilton-anxiety'],
+  ['Подсчёт HAM-A', 'minimed.calculator.hama-score'],
+  ['MADRS', 'minimed.calculator.madrs-score'],
+  ['Шкала Янга для оценки выраженности маниакальной симптоматики', 'minimed.calculator.ymrs-score'],
+  ['Шкала тревоги А. Бека', 'minimed.calculator.bai-score'],
+  ['STAI-T', 'minimed.calculator.stai-t-score'],
+  ['MDQ', 'minimed.calculator.mdq-screen'],
   ['SCID‑D', 'minimed.assessment.scid-d'],
   ['СКИД-Д', 'minimed.assessment.scid-d'],
   ['Шкала оценки позитивных и негативных симптомов (PANSS)', 'minimed.calculator.panss-score'],
   ['Шкала депрессии Калгари (CDSS)', 'minimed.calculator.cdss-score'],
-  ['Шкала М. Гамильтона для оценки тревоги', 'minimed.calculator.hama-score'],
+  ['Шкала М. Гамильтона для оценки тревоги', 'minimed.assessment.hamilton-anxiety'],
   ['Шкала общего клинического впечатления (CGI)', 'minimed.assessment.cgi-s'],
   ['CGI-I', 'minimed.assessment.cgi-i'],
   [

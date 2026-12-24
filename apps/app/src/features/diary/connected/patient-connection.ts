@@ -131,6 +131,7 @@ import {
   passiveIntradayFingerprint,
   passiveIntradayRecordId,
 } from '@/features/diary/telemetry/passive-intraday';
+import { backgroundManager } from '@/managers/background-manager';
 
 function consentFingerprint(
   at: string | undefined,
@@ -1041,24 +1042,45 @@ export class PatientConnection {
 
   private openStream(onSynced: (status: SyncStatus) => void): () => void {
     if (typeof EventSource === 'undefined') return () => undefined;
-    const events = new EventSource(
-      `${diaryServiceBase()}/api/events?token=${encodeURIComponent(this.connection.token)}`,
-    );
-    events.addEventListener('records', () => {
-      void this.sync().then(onSynced);
+    let events: EventSource | undefined;
+    const attach = (): void => {
+      if (events || this.connection.ended || !backgroundManager.visible()) return;
+      const stream = new EventSource(
+        `${diaryServiceBase()}/api/events?token=${encodeURIComponent(this.connection.token)}`,
+      );
+      stream.addEventListener('records', () => {
+        void this.sync().then(onSynced);
+      });
+      // A carer joined or left, or the key changed: read who has the diary again.
+      stream.addEventListener('members', () => {
+        this.peopleStale = true;
+        void this.sync().then(onSynced);
+      });
+      events = stream;
+    };
+    const detach = (): void => {
+      events?.close();
+      events = undefined;
+    };
+    attach();
+    const stopBg = backgroundManager.subscribe((visible) => {
+      if (visible) {
+        attach();
+        if (!this.connection.ended) void this.sync().then(onSynced);
+      } else {
+        detach();
+      }
     });
-    // A carer joined or left, or the key changed: read who has the diary again.
-    events.addEventListener('members', () => {
-      this.peopleStale = true;
-      void this.sync().then(onSynced);
-    });
-    return () => events.close();
+    return () => {
+      stopBg();
+      detach();
+    };
   }
 
   private pollChanges(onSynced: (status: SyncStatus) => void): () => void {
     let seen: number | undefined;
     const tick = async (): Promise<void> => {
-      if (document.visibilityState !== 'visible' || this.connection.ended) return;
+      if (!backgroundManager.visible() || this.connection.ended) return;
       const n = await diaryChanges(this.api);
       if (seen !== undefined && n !== seen) {
         this.peopleStale = true;
@@ -1067,13 +1089,30 @@ export class PatientConnection {
       seen = n;
     };
     const run = (): void => {
+      if (!backgroundManager.visible() || this.connection.ended) return;
       tick().catch((cause: unknown) => {
         if (!isOffline(cause)) console.warn('Дневник: опрос не удался', cause);
       });
     };
-    const timer = window.setInterval(run, POLL_MS);
+    let timer: number | undefined;
+    const syncTimer = (visible: boolean): void => {
+      if (visible && !this.connection.ended && timer === undefined) {
+        timer = window.setInterval(run, POLL_MS);
+      } else if ((!visible || this.connection.ended) && timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    syncTimer(backgroundManager.visible());
+    const stopBg = backgroundManager.subscribe((visible) => {
+      syncTimer(visible);
+      if (visible) run();
+    });
     run();
-    return () => window.clearInterval(timer);
+    return () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      stopBg();
+    };
   }
 
   /**

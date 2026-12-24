@@ -1,6 +1,7 @@
 import type { StorageHealth } from '@localmed/storage';
 
 import { recordInstallPhase } from '@/features/modules/install-timing';
+import { registerMemoryConsumer } from '@/state/memory-budget';
 
 /**
  * What a module file answers the same way every time it is opened: its health and its whole-pack
@@ -123,6 +124,15 @@ export function createIndexedDbShelfFacts(appVersion: string): ShelfFactsStore {
       cachedRows -= entry.rows;
     }
   };
+  registerMemoryConsumer({
+    id: `module-shelf-facts-memory:${appVersion}`,
+    priority: 'cache',
+    estimatedBytes: () => (cachedRows > 0 ? Math.max(1024 * 1024, cachedRows * 512) : 0),
+    evict: () => {
+      memory.clear();
+      cachedRows = 0;
+    },
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const connect = (): Promise<IDBDatabase> => {

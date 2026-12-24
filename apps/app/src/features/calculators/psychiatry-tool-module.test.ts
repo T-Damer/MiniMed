@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { ToolDefinitionRecordSchema } from '@localmed/contracts';
+import { AssessmentDefinitionSchema, ToolDefinitionRecordSchema } from '@localmed/contracts';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -22,6 +22,13 @@ const NEW_SLUGS = [
   'zung-self-rating-depression',
   'zung-self-rating-anxiety',
   'hamilton-depression-rating-scale',
+] as const;
+
+const PRIORITY_FILLABLE_SLUGS = [
+  'hamilton-anxiety-rating-scale',
+  'pcl-5',
+  'bprs-18',
+  'sss-8',
 ] as const;
 
 function registerModule(): void {
@@ -63,14 +70,18 @@ function answersForTotal(definition: AssessmentDefinition, total: number): Asses
   return answers as AssessmentAnswers;
 }
 
-async function scoreTotal(slug: string, total: number) {
+async function scoreTotal(slug: string, total: number, totalScaleId?: string) {
   const definition = await loadAssessmentDefinition(slug);
   const result = scoreAssessment(definition, answersForTotal(definition, total));
   if (!result.ok) throw new Error(result.error);
+  const targetScale = totalScaleId
+    ? result.value.scores.find((scale) => scale.scaleId === totalScaleId)
+    : result.value.scores[0];
   return {
-    raw: result.value.scores[0]?.rawScore,
+    raw: targetScale?.rawScore,
     range: result.value.evaluation?.verdict?.rangeId,
     explanation: result.value.evaluation?.verdict?.explanation,
+    scores: result.value.scores,
   };
 }
 
@@ -192,6 +203,147 @@ describe('psychiatry questionnaires in the psychology module', () => {
         const scored = await scoreTotal(slug, total);
         expect(scored.raw, `total ${total}`).toBe(total);
         expect(scored.range, `total ${total}`).toBe(range);
+      }
+    });
+  });
+
+  describe('fillable priority psychiatric scales (HAM-A, PCL-5, BPRS-18, SSS-8)', () => {
+    it('validates schemas, observationMappings and honest translation/rights notices', () => {
+      const source = JSON.parse(readFileSync(resolve(process.cwd(), MODULE_FILE), 'utf8')) as {
+        tools: readonly { slug: string }[];
+      };
+      for (const slug of PRIORITY_FILLABLE_SLUGS) {
+        const raw = source.tools.find((tool) => tool.slug === slug);
+        expect(raw, slug).toBeDefined();
+        const record = ToolDefinitionRecordSchema.parse(raw);
+        expect(record.kind).toBe('assessment');
+        expect(record.bankId).toBe('psychiatry');
+        expect(record.sources.length).toBeGreaterThan(0);
+        const parsed = AssessmentDefinitionSchema.parse(record.definition);
+        const mappedScales = new Set(parsed.observationMappings.map((m) => m.scaleId));
+        for (const scale of parsed.scales) {
+          expect(mappedScales.has(scale.id), `${slug}:${scale.id}`).toBe(true);
+        }
+        for (const link of record.sources) {
+          expect(link.title).not.toMatch(/MiniMed/iu);
+        }
+      }
+    });
+
+    it('HAM-A: 14 items (6 psychic + 8 somatic), 0–56, cuts at 7/8, 17/18 and 24/25 (Minzdrav 457_3)', async () => {
+      const slug = 'hamilton-anxiety-rating-scale';
+      const definition = await loadAssessmentDefinition(slug);
+      expect(definition.questions).toHaveLength(14);
+      expect(definition.questions.filter((q) => q.scaleId === 'ham-a-psychic')).toHaveLength(6);
+      expect(definition.questions.filter((q) => q.scaleId === 'ham-a-somatic')).toHaveLength(8);
+      expect(definition.license.notice).toMatch(/не заявляется/u);
+
+      const onlyPsychic = Object.fromEntries(
+        definition.questions.map((q) => [q.id, q.scaleId === 'ham-a-psychic' ? 2 : 0]),
+      ) as AssessmentAnswers;
+      const splitResult = scoreAssessment(definition, onlyPsychic);
+      expect(splitResult.ok).toBe(true);
+      if (splitResult.ok) {
+        const byId = Object.fromEntries(
+          splitResult.value.scores.map((s) => [s.scaleId, s.rawScore]),
+        );
+        expect(byId).toMatchObject({
+          'ham-a-psychic': 12,
+          'ham-a-somatic': 0,
+          'ham-a-total': 12,
+        });
+      }
+
+      const cases: ReadonlyArray<readonly [number, string]> = [
+        [0, 'none'],
+        [7, 'none'],
+        [8, 'mild'],
+        [17, 'mild'],
+        [18, 'moderate'],
+        [24, 'moderate'],
+        [25, 'severe'],
+        [56, 'severe'],
+      ];
+      for (const [total, range] of cases) {
+        const scored = await scoreTotal(slug, total, 'ham-a-total');
+        expect(scored.raw, `HAM-A total ${total}`).toBe(total);
+        expect(scored.range, `HAM-A total ${total}`).toBe(range);
+      }
+    });
+
+    it('PCL-5: 20 items across DSM-5 clusters B/C/D/E, 0–80, cuts at 30/31 and 32/33', async () => {
+      const slug = 'pcl-5';
+      const definition = await loadAssessmentDefinition(slug);
+      expect(definition.questions).toHaveLength(20);
+      expect(definition.questions.filter((q) => q.scaleId === 'pcl5-intrusion')).toHaveLength(5);
+      expect(definition.questions.filter((q) => q.scaleId === 'pcl5-avoidance')).toHaveLength(2);
+      expect(definition.questions.filter((q) => q.scaleId === 'pcl5-cognition-mood')).toHaveLength(
+        7,
+      );
+      expect(definition.questions.filter((q) => q.scaleId === 'pcl5-arousal')).toHaveLength(6);
+      expect(definition.license.notice).toMatch(/валидации данной редакции нет/u);
+
+      const cases: ReadonlyArray<readonly [number, string]> = [
+        [0, 'below-cutoff'],
+        [30, 'below-cutoff'],
+        [31, 'borderline-cutoff'],
+        [32, 'borderline-cutoff'],
+        [33, 'above-cutoff'],
+        [80, 'above-cutoff'],
+      ];
+      for (const [total, range] of cases) {
+        const scored = await scoreTotal(slug, total, 'pcl5-total');
+        expect(scored.raw, `PCL-5 total ${total}`).toBe(total);
+        expect(scored.range, `PCL-5 total ${total}`).toBe(range);
+      }
+    });
+
+    it('BPRS-18: 18 items scored 1–7 (18–126), cuts at 31/32, 40/41 and 52/53 (Leucht 2005)', async () => {
+      const slug = 'bprs-18';
+      const definition = await loadAssessmentDefinition(slug);
+      expect(definition.questions).toHaveLength(18);
+      expect(definition.responseOptions.map((o) => o.value)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(definition.license.notice).toMatch(/без отдельной психометрической валидации/u);
+
+      const cases: ReadonlyArray<readonly [number, string]> = [
+        [18, 'mild'],
+        [31, 'mild'],
+        [32, 'mild-moderate'],
+        [40, 'mild-moderate'],
+        [41, 'moderate'],
+        [52, 'moderate'],
+        [53, 'marked-severe'],
+        [126, 'marked-severe'],
+      ];
+      for (const [total, range] of cases) {
+        const scored = await scoreTotal(slug, total, 'bprs-total');
+        expect(scored.raw, `BPRS-18 total ${total}`).toBe(total);
+        expect(scored.range, `BPRS-18 total ${total}`).toBe(range);
+      }
+    });
+
+    it('SSS-8: 8 items scored 0–4 (0–32), cuts at 3/4, 7/8, 11/12 and 15/16 (Gierk 2014)', async () => {
+      const slug = 'sss-8';
+      const definition = await loadAssessmentDefinition(slug);
+      expect(definition.questions).toHaveLength(8);
+      expect(definition.responseOptions.map((o) => o.value)).toEqual([0, 1, 2, 3, 4]);
+
+      const cases: ReadonlyArray<readonly [number, string]> = [
+        [0, 'minimal'],
+        [3, 'minimal'],
+        [4, 'low'],
+        [7, 'low'],
+        [8, 'medium'],
+        [11, 'medium'],
+        [12, 'high'],
+        [15, 'high'],
+        [16, 'very-high'],
+        [32, 'very-high'],
+      ];
+      for (const [total, range] of cases) {
+        const scored = await scoreTotal(slug, total, 'sss8-total');
+        expect(scored.raw, `SSS-8 total ${total}`).toBe(total);
+        expect(scored.range, `SSS-8 total ${total}`).toBe(range);
       }
     });
   });

@@ -1,5 +1,4 @@
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
-
 import { AppGlyph } from '@/components/AppGlyph';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
@@ -27,6 +26,7 @@ import {
   splitEffectsByCategory,
 } from '@/features/medications/pharmacology/drug-pharmacology-schema';
 import { lookupDrugPharmacology } from '@/features/medications/pharmacology/psychotropic-pharmacology';
+import { ReceptorReference } from '@/features/medications/pharmacology/ReceptorReference';
 import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor-encyclopedia';
 
 import '@/features/medications/pharmacology/drug-pinned-facts.css';
@@ -489,36 +489,9 @@ export function DrugPinnedFacts(props: {
                               </Show>
                               <Show when={info && isOpen()}>
                                 <div class="drug-receptor-ref drug-receptor-ref--in-list">
-                                  <div class="drug-receptor-ref__head">
-                                    <strong class="drug-receptor-ref__name">
-                                      {info?.fullName}
-                                    </strong>
-                                    <span class="drug-receptor-ref__mech">
-                                      <ClinicalTermText text={info?.mechanism ?? ''} />
-                                    </span>
-                                  </div>
-                                  <ul class="drug-receptor-ref__zones">
-                                    <For each={info?.zones ?? []}>
-                                      {(entry) => (
-                                        <li class="drug-receptor-ref__zone">
-                                          <span class="drug-receptor-ref__zone-name">
-                                            {entry.zone}:{' '}
-                                          </span>
-                                          <span class="drug-receptor-ref__zone-role">
-                                            <ClinicalTermText text={entry.role} />
-                                          </span>
-                                        </li>
-                                      )}
-                                    </For>
-                                  </ul>
-                                  <p class="drug-receptor-ref__effect">
-                                    <span class="drug-receptor-ref__label">Блокада: </span>
-                                    <ClinicalTermText text={info?.antagonismEffects ?? ''} />
-                                  </p>
-                                  <p class="drug-receptor-ref__effect">
-                                    <span class="drug-receptor-ref__label">Активация: </span>
-                                    <ClinicalTermText text={info?.agonismEffects ?? ''} />
-                                  </p>
+                                  {info && (
+                                    <ReceptorReference info={info} action={binding.action} />
+                                  )}
                                 </div>
                               </Show>
                             </li>

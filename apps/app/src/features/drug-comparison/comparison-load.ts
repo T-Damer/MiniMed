@@ -8,6 +8,7 @@ import type {
   ComparisonIndexWorkerRequest,
   ComparisonIndexWorkerResponse,
 } from '@/features/drug-comparison/comparison-index.worker';
+import { registerMemoryConsumer } from '@/state/memory-budget';
 import { scheduleMacrotask } from '@/state/yield-task';
 
 /**
@@ -16,7 +17,19 @@ import { scheduleMacrotask } from '@/state/yield-task';
  * `scripts/build-drug-comparison.ts` from the released instruction modules, the ЕСКЛП cards and the
  * ГРЛС register; a generated file, never edited by hand.
  */
+const ESTIMATED_COMPARISON_INDEX_BYTES = 32 * 1024 * 1024;
 let pending: Promise<ComparisonIndex> | undefined;
+let loaded = false;
+
+registerMemoryConsumer({
+  id: 'drug-comparison-index',
+  priority: 'cache',
+  estimatedBytes: () => (loaded ? ESTIMATED_COMPARISON_INDEX_BYTES : 0),
+  evict: () => {
+    pending = undefined;
+    loaded = false;
+  },
+});
 
 export function loadComparisonIndex(): Promise<ComparisonIndex> {
   // The asset is fetched and validated off-thread. The UI receives bounded batches and builds its
@@ -42,8 +55,13 @@ export function loadComparisonIndex(): Promise<ComparisonIndex> {
     })
     .then(inNextTask)
     .then(createComparisonIndexSliced)
+    .then((index) => {
+      loaded = true;
+      return index;
+    })
     .catch((error: unknown) => {
       pending = undefined;
+      loaded = false;
       throw error;
     });
   // Each caller continues in a task of its own: several screens wait for the index, and what they

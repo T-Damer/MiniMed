@@ -40,10 +40,12 @@ import java.io.File
 class LocalMedPerfPlugin : Plugin() {
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
+    private var samplingPaused = false
+    private var generation = 0L
     @Volatile private var latest: JSObject? = null
     private var lastCpuMs = 0L
     private var lastWallMs = 0L
-    private var intervalMs = 5_000L
+    @Volatile private var intervalMs = 5_000L
 
     private val flags by lazy {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -83,15 +85,24 @@ class LocalMedPerfPlugin : Plugin() {
 
     private val tick = object : Runnable {
         override fun run() {
-            latest = try {
+            val run = synchronized(this@LocalMedPerfPlugin) {
+                if (samplingPaused || handler?.looper?.isCurrentThread != true) return
+                generation
+            }
+            val sample = try {
                 takeSample()
             } catch (_: RuntimeException) {
                 latest
             }
-            handler?.postDelayed(this, intervalMs)
+            synchronized(this@LocalMedPerfPlugin) {
+                if (run != generation) return
+                latest = sample
+                handler?.postDelayed(this, intervalMs)
+            }
         }
     }
 
+    @Synchronized
     @PluginMethod
     fun start(call: PluginCall) {
         intervalMs = (call.getInt("intervalMs") ?: 5_000).toLong().coerceIn(1_000L, 60_000L)
@@ -100,11 +111,31 @@ class LocalMedPerfPlugin : Plugin() {
             started.start()
             thread = started
             handler = Handler(started.looper)
-            lastCpuMs = Process.getElapsedCpuTime()
-            lastWallMs = SystemClock.elapsedRealtime()
-            handler?.post(tick)
+            if (!samplingPaused) resumeSampling()
         }
         call.resolve()
+    }
+
+    @Synchronized
+    override fun handleOnStop() {
+        samplingPaused = true
+        generation++
+        handler?.removeCallbacksAndMessages(null)
+    }
+
+    @Synchronized
+    override fun handleOnStart() {
+        if (!samplingPaused) return
+        samplingPaused = false
+        resumeSampling()
+    }
+
+    private fun resumeSampling() {
+        handler?.post {
+            lastCpuMs = Process.getElapsedCpuTime()
+            lastWallMs = SystemClock.elapsedRealtime()
+            tick.run()
+        }
     }
 
     @PluginMethod
@@ -125,7 +156,9 @@ class LocalMedPerfPlugin : Plugin() {
         shutDown()
     }
 
+    @Synchronized
     private fun shutDown() {
+        generation++
         handler?.removeCallbacksAndMessages(null)
         thread?.quitSafely()
         thread = null

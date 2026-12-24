@@ -1,6 +1,7 @@
 package dev.localmed.search;
 
 import android.animation.ValueAnimator;
+import android.content.ComponentCallbacks2;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
@@ -280,6 +281,40 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         applyWidgetRouteIntent(intent);
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // UI_HIDDEN is a lifecycle event, handled by BackgroundManager even without pressure.
+        if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+                && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
+            dispatchMemoryPressureToWebAndNative();
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        dispatchMemoryPressureToWebAndNative();
+    }
+
+    /** Forwards OS memory pressure to the WebView RAM budget and trims native SQLite caches. */
+    private void dispatchMemoryPressureToWebAndNative() {
+        if (getBridge() != null) {
+            com.getcapacitor.PluginHandle handle = getBridge().getPlugin("LocalMedDatabase");
+            if (handle != null && handle.getInstance() instanceof LocalMedDatabasePlugin) {
+                ((LocalMedDatabasePlugin) handle.getInstance()).trimMemory();
+            }
+            WebView webView = getBridge().getWebView();
+            if (webView != null) {
+                webView.post(
+                        () ->
+                                webView.evaluateJavascript(
+                                        "window.dispatchEvent(new Event('minimed:memory-pressure'));",
+                                        null));
+            }
+        }
     }
 
     /** Navigates the WebView to a validated internal hash route requested by the home-screen widget. */

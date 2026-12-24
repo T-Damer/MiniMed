@@ -360,7 +360,7 @@ export function searchCalculators(query: string): readonly CalculatorDefinition[
       toolAgeBadge(calculator.ageScope).label,
       calculator.category,
       ...(calculator.tags ?? []),
-      ...(calculator.state === 'available' ? calculator.aliases : []),
+      ...(calculator.state === 'available' ? [calculator.shortTitle, ...calculator.aliases] : []),
     ]
       .join(' ')
       .toLocaleLowerCase('ru-RU')
