@@ -111,6 +111,7 @@ WebView: `apps/app/**` boot, motion and reader work â€” claude-coordinator (W1â€
 ## In progress
 
 | Since | Agent | Task | Paths |
+| 2026-12-25 10:02 | MED189 | Release Android satchel intro and verify Xiaomi update | release.json, CHANGELOG.md, docs/CURRENT_STATE.md, STATE.md |
 | --- | --- | --- | --- |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
