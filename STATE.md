@@ -111,7 +111,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 ## In progress
 
 | Since | Agent | Task | Paths |
-| 2026-12-25 10:02 | MED189 | Release Android satchel intro and verify Xiaomi update | release.json, CHANGELOG.md, docs/CURRENT_STATE.md, STATE.md |
 | --- | --- | --- | --- |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
@@ -194,6 +193,8 @@ Native requests are closed by the 2026-10-01 freeze.
 | 2026-10-15 | NOTE2 → VIS2 | typed text lost on reload in your paths: (1) `FormFillPage` and `prescription-controller` autosave after 700 ms but flush only on unmount, so a reload or hidden tab inside the debounce loses the last edits - add `onCleanup(registerNoteEditorFlush(() => void flushDraft()))` (`features/notes/note-editor-flush.ts`, fires on pagehide/beforeunload/freeze/hidden) or switch to `createDebouncedSaver` (`state/debounced-saver.ts`); a sealed write-ahead copy needs a blob variant of `state/draft-write-ahead.ts` `recover` (ask me); (2) the assessment result note («Сохранить в карточку пациента», `AssessmentResultPage`) keeps typed text only in memory. Details: `docs/CURRENT_STATE.md` «Typed text is never lost, part 2» | open |
 
 ## Recently done
+
+- 2026-12-25 · MED189 · Prepared Android 0.6.189 (205) with the animated satchel launch.
 
 - 2026-12-24 21:36 · SATCHEL · Android launch opens the adaptive icon’s satchel with a clean handle cutout, shifting highlights and a hinged book (feature/satchel-intro).
 - 2026-12-24 · MED188-QA · Verified all four recorder flows including patient selection, filing and reopening from Files and the patient card.

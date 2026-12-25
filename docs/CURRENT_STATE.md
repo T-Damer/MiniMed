@@ -1,9 +1,9 @@
 # Current state
 
-> Updated: 24 December 2026
-> Release version: `0.6.188` (public prerelease toward `1.0`)
+> Updated: 25 December 2026
+> Release version: `0.6.189` (public prerelease toward `1.0`)
 
-**Unreleased · Android launch.** The system splash opens the satchel from the adaptive icon.
+**0.6.189 · Android launch.** The system splash opens the satchel from the adaptive icon.
 The one-shot WebP runs for 850 ms on Android 12+ and older systems use its first frame.
 Regenerate both from the foreground artwork with `bun scripts/render-satchel.ts` (librsvg and
 libwebp). The app skips the exit delay and fade with system animators disabled. Android 16
