@@ -1,21 +1,21 @@
 # Current state
 
 > Updated: 26 December 2026
-> Release version: `0.6.190` (public prerelease toward `1.0`)
+> Release version: `0.6.191` (public prerelease toward `1.0`)
 
-**Local · Capri on Android.** In an unlocked patient card the doctor can grant the installed
+**0.6.191 · Capri on Android.** In an unlocked patient card the doctor can grant the installed
 Capri client a 15-minute session for that patient. The client can read a snapshot of the last
 note and up to six medication events. Dictation goes to a separate encrypted queue excluded
 from backups. Review it in the unlocked chart before saving. The client cannot read the patient
 directory or queued drafts. Starting another session replaces the previous grant.
 
-**Local · Signum and MiniMed on Android.** Sign-in and demo preparation show a diary during
+**0.6.191 · Signum and MiniMed on Android.** Sign-in and demo preparation show a diary during
 the request. The chat follows the end across keyboard resizes only when already near the end.
 A transparent status cap takes its icon contrast from the visible hero. The standalone plan
 separates the patient preview, link and one-use code. Notes play recorded WebM audio inline.
 Search collapses duplicate definitions. Drug briefs link to the selected instruction or offer its
 module. Each target shows its action and linked effects together. Unknown links remain explicit.
-The compiler retains short source qualifiers for ICD synonyms. No content pack has been published.
+The compiler retains short source qualifiers for ICD synonyms. The Android and browser releases use the same rebuilt drug codebook.
 
 **0.6.190 · Android launch.** The illustrated satchel opens over a closed book.
 The ruby glint peaks near the end of the turn. The Blender file embeds the illustration.

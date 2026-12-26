@@ -112,7 +112,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-26 15:22 | R191 | Publish MiniMed 0.6.191 with Signum and Capri | STATE.md, CHANGELOG.md, release.json, docs/CURRENT_STATE.md, .github/workflows/landing-pages.yml |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -195,7 +194,7 @@ Native requests are closed by the 2026-10-01 freeze.
 
 ## Recently done
 
-- 2026-12-26 15:07 · MED191 · Integrated Capri patient visits from a8d640e49 with the local Signum fixes. Pending confirmation of the remaining agent work before publication.
+- 2026-12-26 15:24 · MED191 · Prepared 0.6.191 (207) with Signum Android fixes, the refreshed drug codebook and Capri patient visits from a8d640e49.
 
 - 2026-12-26 14:54 · SIGNUM-ANDROID · Local Android chat, sign-in, plan transfer, voice notes, definition previews and source-linked medication briefs.
 

@@ -54,7 +54,7 @@ jobs:
           mkdir -p apps/app/public/content
           gh release download clinical-briefings-2026.12.05-r2 --repo "$GITHUB_REPOSITORY" \
             --pattern kr-algorithms.zip --dir apps/app/public/content
-          gh release download v0.6.187 --repo "$GITHUB_REPOSITORY" \
+          gh release download v0.6.191 --repo "$GITHUB_REPOSITORY" \
             --pattern drug-codebook.json.gz --dir apps/app/public/content
           gh release download v0.6.187 --repo "$GITHUB_REPOSITORY" \
             --pattern kr-briefings.json.gz --dir apps/app/public/content
@@ -62,7 +62,7 @@ jobs:
             cd apps/app/public/content
             sha256sum -c <<'SUMS'
           bce2ec84b61d447d2d19536d8b837152c763c0899d8faeae578b8fb5817ccbb1  kr-briefings.json.gz
-          786fc7a6be0f466cb88c46155aa1ec3d37d7970a07fe99ed51d656641a8ac845  drug-codebook.json.gz
+          44678d51e721ee23922cdcbea1522b4e65e8aa458e3caa2a5365f584dfeafc7a  drug-codebook.json.gz
           5703d4d91bd62bad4b55ecf4b4b9cdc9df0f84ebe393fac28279b8ed18c82676  kr-algorithms.zip
           SUMS
             unzip -q kr-algorithms.zip
