@@ -5,7 +5,8 @@ import {
 } from '@/features/medications/pharmacology/receptor-encyclopedia';
 import {
   effectsForTarget,
-  groupTargetEffects,
+  reviewedPharmacology,
+  targetEffectRows,
 } from '@/features/medications/pharmacology/target-effects';
 
 describe('referenceTargetEffect', () => {
@@ -47,7 +48,7 @@ describe('effectsForTarget', () => {
 });
 
 it('separates unknown targets without assuming a subtype or an action', () => {
-  const groups = groupTargetEffects(
+  const rows = targetEffectRows(
     [
       { r: 'unknown', action: 'other', confirmed: true },
       { r: 'family', action: 'other', confirmed: true },
@@ -56,13 +57,10 @@ it('separates unknown targets without assuming a subtype or an action', () => {
     { family: { name: 'Бета-адренорецепторы' } },
     [],
   );
-  expect(groups.map((group) => group.rows.map((row) => row.target.r))).toEqual([
-    ['family', 'R_BETA2'],
-    ['unknown'],
-  ]);
-  expect(groups[0]?.rows[0]?.alternatives).toHaveLength(2);
-  expect(groups[0]?.rows[0]?.reference).toBeUndefined();
-  expect(groups[0]?.rows[1]?.reference).toMatch(/бронх/iu);
+  expect(rows.map((row) => row.target.r)).toEqual(['family', 'R_BETA2', 'unknown']);
+  expect(rows[0]?.alternatives).toHaveLength(2);
+  expect(rows[0]?.reference).toBeUndefined();
+  expect(rows[1]?.reference).toMatch(/бронх/iu);
 });
 
 it('keeps a family-level effect separate from subtype and compound claims', () => {
@@ -77,4 +75,21 @@ it('keeps a family-level effect separate from subtype and compound claims', () =
   expect(referenceTargetEffect('ДНК-гираза', 'inhibitor')).toContain('бактериальной ДНК');
   expect(lookupReceptorInfo('Топоизомераза II')).toBeNull();
   expect(referenceTargetEffect('50S-субъединица рибосом', 'inhibitor')).toContain('белков');
+});
+
+it('shows each target once and never assigns an unlinked effect to it', () => {
+  const reviewed = reviewedPharmacology['тримебутин'];
+  if (!reviewed) throw new Error('Missing reviewed mechanism');
+  for (const targets of [reviewed.targets, []]) {
+    const rows = targetEffectRows(targets, {}, reviewed.effects);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.name).toContain('δ-, μ- и κ-');
+    expect(rows[0]?.effects.map((e) => e.id)).toEqual(['enteric-motility']);
+    expect(rows[0]?.target.action).toBe(targets.length ? 'modulator' : 'unknown');
+  }
+  expect(referenceTargetEffect('Холинэстераза', 'inhibitor')).toContain('расщепление');
+  expect(referenceTargetEffect('Холинэстераза', 'activator')).toBeUndefined();
+  expect(referenceTargetEffect('Синтез клеточной стенки бактерий', 'inhibitor')).not.toContain(
+    'β-лактам',
+  );
 });

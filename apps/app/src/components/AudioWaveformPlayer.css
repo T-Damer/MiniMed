@@ -8,8 +8,8 @@
 
 .audio-waveform__toggle {
   display: grid;
-  width: 1.7rem;
-  height: 1.7rem;
+  width: var(--audio-toggle-size, 1.7rem);
+  height: var(--audio-toggle-size, 1.7rem);
   flex: none;
   place-items: center;
   padding: 0;
@@ -27,7 +27,7 @@
   flex: 1;
   gap: 0.12rem;
   min-width: 0;
-  align-items: flex-end;
+  align-items: center;
   height: 1.9rem;
   padding: 0.15rem 0.3rem;
   border: 0;

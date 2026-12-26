@@ -353,6 +353,18 @@ function EngagedInlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element 
   const [previewLoading, setPreviewLoading] = createSignal(false);
   const [previewError, setPreviewError] = createSignal<string>();
   const ambiguous = () => (props.segment.alternatives?.length ?? 0) > 1;
+  const choiceLabel = (title: string, source: string | undefined, index: number) => {
+    const same = props.segment.alternatives?.filter(
+      (item) => item.title.toLocaleLowerCase('ru') === title.toLocaleLowerCase('ru'),
+    );
+    if (!same || same.length < 2) return title;
+    const detail = source?.startsWith(title + ' · ') ? source.slice(title.length + 3) : source;
+    return detail &&
+      detail !== title &&
+      same.filter((item) => item.preview?.source?.label === source).length === 1
+      ? detail
+      : 'Источник ' + (index + 1);
+  };
   const visibleAlternatives = () =>
     manyChoices()
       ? (props.segment.alternatives?.filter((_item, index) => String(index) === choice()) ?? [])
@@ -553,7 +565,11 @@ function EngagedInlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element 
                         class="document-inline-preview__choice-option"
                         value={String(index())}
                       >
-                        {alternative.title}
+                        {choiceLabel(
+                          alternative.title,
+                          alternative.preview?.source?.label,
+                          index(),
+                        )}
                       </option>
                     )}
                   </For>
@@ -571,7 +587,13 @@ function EngagedInlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element 
                   }}
                 >
                   <div class="document-inline-preview__heading">
-                    <span class="document-inline-preview__meaning-title">{alternative.title}</span>
+                    <span class="document-inline-preview__meaning-title">
+                      {choiceLabel(
+                        alternative.title,
+                        alternative.preview?.source?.label,
+                        manyChoices() ? Number(choice()) : index(),
+                      )}
+                    </span>
                     <PreviewOpenButton
                       label={alternative.title}
                       title={alternative.preview?.source?.label}

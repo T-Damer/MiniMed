@@ -6,6 +6,7 @@ import {
   type JSX,
   on,
   onCleanup,
+  onMount,
   Show,
 } from 'solid-js';
 import { Button } from '@/components/Button';
@@ -136,6 +137,7 @@ export function DoctorPatientChat(props: {
   let log: HTMLDivElement | undefined;
   let frame: number | undefined;
   let nearBottom = true;
+  let measuredHeight = 0;
   const scroll = () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -158,6 +160,18 @@ export function DoctorPatientChat(props: {
       },
     ),
   );
+  // Opening the keyboard, typing a second line or rotating the device resizes the log.
+  // Only follow the last message when the doctor was already reading the end.
+  onMount(() => {
+    if (!log) return;
+    const resize = new ResizeObserver(() => {
+      if (!log?.clientHeight) return;
+      measuredHeight = log.clientHeight;
+      if (nearBottom) log.scrollTop = log.scrollHeight;
+    });
+    resize.observe(log);
+    onCleanup(() => resize.disconnect());
+  });
   onCleanup(() => {
     if (frame !== undefined) cancelAnimationFrame(frame);
   });
@@ -178,6 +192,8 @@ export function DoctorPatientChat(props: {
         ref={log}
         onScroll={(event) => {
           const node = event.currentTarget;
+          // During IME animation WebView can fire scroll before the resize observer.
+          if (node.clientHeight !== measuredHeight) return;
           nearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 100;
         }}
       >

@@ -32,8 +32,21 @@ export type ViewerState =
     }
   | { readonly kind: 'download'; readonly name: string; readonly record: NoteFile };
 
+/** The recorder generates this name. Older Android imports sometimes inferred video from .webm. */
+export function noteFileKind(record: NoteFile) {
+  if (
+    record.blob.type.startsWith('audio/') ||
+    (/^Голос \d{2}-\d{2}-\d{2}\.webm$/iu.test(record.name) &&
+      (!record.mimeType ||
+        record.mimeType === 'video/webm' ||
+        record.mimeType === 'application/octet-stream'))
+  )
+    return 'audio';
+  return attachmentViewerKind(record.mimeType);
+}
+
 export function recordToViewerState(record: NoteFile): ViewerState {
-  const kind = attachmentViewerKind(record.mimeType);
+  const kind = noteFileKind(record);
   if (kind === 'image') {
     return {
       kind: 'image',

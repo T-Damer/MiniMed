@@ -1551,12 +1551,9 @@ class CodebookBuilder {
     for (const [pattern, icd10] of CLINICAL_SYNONYM_TO_ICD10) {
       if (pattern.test(norm)) {
         const code = this.registerIcd10(icd10);
-        const titleNorm = normalizeText(this.usedIcd10[code] ?? '');
-        const hasExtraDetail =
-          trimmed.length > Math.max(titleNorm.length + 14, 34) &&
-          !/^(?:повышенная\s+чувствительность|гиперчувствительность|аллергия\s+на)\b/u.test(norm) &&
-          !/^период грудного вскармливания$/u.test(norm);
-        return hasExtraDetail ? [code, trimmed] : code;
+        // Synonyms are navigation hints. A short qualifier can change the entire meaning
+        // (e.g. lactation used to turn into the Z39.1 encounter title).
+        return [code, trimmed];
       }
     }
 
@@ -2105,6 +2102,12 @@ export function repairClippedCodebookText(
   if (text.length === 2 && !VALID_TWO_CHAR_ACRONYMS.has(text)) return null;
   if (text.length < 2) return null;
   if (DANGLING_CONNECTOR_RE.test(text)) return null;
+  if (
+    /(?:^|\s)(?:назы|в перв(?:ые)?|с другими|одновременное (?:назначение|нана)|на скорость психомоторной|при абдоминаь)$/iu.test(
+      text,
+    )
+  )
+    return null;
   if (text.length >= 28 && OBVIOUS_CLIPPED_END_RE.test(text)) return null;
   if (!/\s/u.test(text) && text.length >= 5 && OBVIOUS_CLIPPED_END_RE.test(text)) return null;
 

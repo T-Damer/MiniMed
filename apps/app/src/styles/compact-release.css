@@ -3718,6 +3718,12 @@ html:root > body {
   background-color: var(--folder-light);
 }
 
+@supports (-webkit-touch-callout: none) {
+  .app-shell__status-cap {
+    --status-probe-color: var(--page-hero-band);
+  }
+}
+
 .app-shell__status-cap {
   display: none;
 }
@@ -3732,7 +3738,8 @@ html:root > body {
   right: 0;
   left: 0;
   height: 6px;
-  background: var(--page-hero-band);
+  /* Keep the measured cap for native icon contrast. Only Safari needs an opaque probe. */
+  background: var(--status-probe-color, transparent);
   pointer-events: none;
 }
 

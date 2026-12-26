@@ -51,6 +51,15 @@ describe('matchReceptorIds', () => {
 });
 
 describe('repairClippedCodebookText', () => {
+  it('drops unfinished warnings when the instruction cannot supply the continuation', () => {
+    for (const text of [
+      'Длительное лечение — не рекомендуется одновременное назы',
+      'Управление транспортными средствами и механизмами в перв',
+      'Длительное лечение — не принимать одновременно с другими',
+    ]) {
+      expect(repairClippedCodebookText(text, 'test.doc', null)).toBeNull();
+    }
+  });
   it('repairs nested unclosed parens from source and never leaves outer paren open', () => {
     const source =
       'Если у Вас экзема (покраснение и высыпания в виде маленьких пузырьков с жидкостью (экзема)), не применяйте препарат.';

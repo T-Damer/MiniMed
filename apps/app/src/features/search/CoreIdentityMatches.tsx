@@ -34,9 +34,11 @@ import {
 import { rankSenses, senseChips } from '@/features/reference/sense-ranking';
 import { coreIdentityModule } from '@/features/search/core-identity-navigation';
 import {
+  abbreviationExpansion,
   definitionFromResults,
   definitionHitHasText,
   definitionPreviewText,
+  otherDefinitionLinks,
   selectDefinitionPreview,
   splitLeadingTerm,
 } from '@/features/search/definition-preview';
@@ -190,6 +192,20 @@ export function CoreIdentityMatches(props: {
     const current = selection();
     return current ? definitionFromResults(props.groups, current.main.title) : undefined;
   });
+  const expansion = createMemo(() => {
+    const current = selection();
+    return current ? abbreviationExpansion(current) : undefined;
+  });
+  const otherLinks = createMemo(() => {
+    const current = selection();
+    return current
+      ? otherDefinitionLinks(
+          current,
+          shown()?.text ?? fromResults()?.text ?? expansion() ?? '',
+          props.groups,
+        )
+      : [];
+  });
   const hint = (): string => {
     const hit = primary();
     if (!hit) return '';
@@ -259,12 +275,19 @@ export function CoreIdentityMatches(props: {
               when={shown()}
               keyed
               fallback={
-                <FallbackText
-                  title={current().main.title}
-                  hint={hint()}
-                  quoted={fromResults()}
-                  loading={details.loading()}
-                />
+                <Show
+                  when={!fromResults() && expansion()}
+                  fallback={
+                    <FallbackText
+                      title={current().main.title}
+                      hint={hint()}
+                      quoted={fromResults()}
+                      loading={details.loading()}
+                    />
+                  }
+                >
+                  {(text) => <DefinitionText text={text()} title={current().main.title} />}
+                </Show>
               }
             >
               {(detail) => <DefinitionText text={detail.text} title={current().main.title} />}
@@ -339,9 +362,9 @@ export function CoreIdentityMatches(props: {
               </ul>
             </Show>
           </article>
-          <Show when={current().also.length > 0}>
+          <Show when={otherLinks().length > 0}>
             <p class="definition-preview__also">
-              <For each={current().also.slice(0, 3)}>
+              <For each={otherLinks().slice(0, 3)}>
                 {(other) => (
                   <button
                     type="button"

@@ -285,8 +285,11 @@
 }
 
 .page.page--hero-clouds {
+  --page-hero-band: #142339;
   position: sticky;
-  top: var(--page-hero-inset-top);
+  /* The measured bleed includes the surface offset. Feeding it back into sticky top
+     shifts the row on every layout pass when Android draws under the status bar. */
+  top: var(--page-hero-pin);
   flex: none;
 }
 

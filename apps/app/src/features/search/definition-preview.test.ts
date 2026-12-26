@@ -1,9 +1,11 @@
 import type { CoreIdentityHit, SearchResultGroup } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  abbreviationExpansion,
   definitionFromResults,
   definitionHitHasText,
   definitionPreviewText,
+  otherDefinitionLinks,
   selectDefinitionPreview,
   splitLeadingTerm,
 } from '@/features/search/definition-preview';
@@ -152,4 +154,19 @@ describe('splitLeadingTerm', () => {
     expect(splitLeadingTerm('Эпилепсиями называют…', 'Эпилепсия')).toBeUndefined();
     expect(splitLeadingTerm('Хроническое заболевание.', 'Эпилепсия')).toBeUndefined();
   });
+});
+
+it('uses one unambiguous expansion while retaining other meanings', () => {
+  const full = 'Генерализованное тревожное расстройство';
+  const hits = [hit('ГТР', 'needs-definition', 'abbrev'), hit(full, 'explicit-definition', 'full')];
+  const selection = selectDefinitionPreview(hits, 'Гтр');
+  if (!selection) throw new Error('Missing preview');
+  expect(abbreviationExpansion(selection)).toEqual(full);
+  expect(otherDefinitionLinks(selection, 'ГТР — ' + full, [])).toEqual([]);
+  const ambiguous = selectDefinitionPreview(
+    [...hits, hit('Г Т Р', 'explicit-definition', 'second')],
+    'ГТР',
+  );
+  if (!ambiguous) throw new Error('Missing preview');
+  expect(abbreviationExpansion(ambiguous)).toBeUndefined();
 });

@@ -1,5 +1,5 @@
 import type { JSX } from 'solid-js';
-import { Show } from 'solid-js';
+import { createUniqueId, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
 import { clinicalRecommendationSourceUrl } from '@/features/modules/clinical-registry-links';
 import { formatModuleBytes } from '@/features/modules/module-display';
@@ -25,6 +25,7 @@ function quotedTitle(title: string): string {
  * left, and on the right a button that carries the size, then the download's own progress.
  */
 export function DocumentModulePointer(props: DocumentModulePointerProps): JSX.Element {
+  const titleId = createUniqueId();
   // The whole file is here and the set is being checked and installed: say so, not «100 %».
   const installing = (): boolean =>
     props.modulePointerPending === true &&
@@ -56,15 +57,11 @@ export function DocumentModulePointer(props: DocumentModulePointerProps): JSX.El
         return (
           <section
             class="document-module-pointer"
-            aria-labelledby="document-module-pointer-title"
+            aria-labelledby={titleId}
             aria-busy={props.modulePointerPending === true}
           >
             <div class="document-module-pointer__row">
-              <p
-                id="document-module-pointer-title"
-                class="document-module-pointer__title"
-                title={module()?.title}
-              >
+              <p id={titleId} class="document-module-pointer__title" title={module()?.title}>
                 <Show
                   when={resolution().state === 'available' ? module() : undefined}
                   fallback={

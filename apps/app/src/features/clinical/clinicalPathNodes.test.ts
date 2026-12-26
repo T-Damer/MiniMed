@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildKrCarePath } from '@/features/clinical/clinicalPathNodes';
+import { buildKrCarePath, carePathDisplayText } from '@/features/clinical/clinicalPathNodes';
 
 describe('clinical pathway branches', () => {
+  it('explains off-label markers and leaves numeric references and hashes intact', () => {
+    expect(carePathDisplayText('Рекомендуется # рисперидон [31]')).toBe(
+      'Рекомендуется (вне инструкции) рисперидон [31]',
+    );
+    expect(carePathDisplayText('#препарат, #12, C#')).toBe('(вне инструкции) препарат, #12, C#');
+  });
   const section = {
     stage: 'treatment' as const,
     sectionId: 'section',

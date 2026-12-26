@@ -22,6 +22,7 @@ import {
   requestContextMenu,
 } from '@/components/AppContextMenu';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import { AudioWaveformPlayer } from '@/components/AudioWaveformPlayer';
 import { Button } from '@/components/Button';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { DateField } from '@/components/DateField';
@@ -56,6 +57,7 @@ import {
 } from '@/features/notes/NoteMarkdownEditor';
 import { NoteRevisionDialog } from '@/features/notes/NoteRevisionDialog';
 import { NoteTemplatesCatalog } from '@/features/notes/NoteTemplatesCatalog';
+import { noteFileKind } from '@/features/notes/note-attachment-viewer-state';
 import { isNoteDrawingFile, isNoteDrawingMime } from '@/features/notes/note-drawing';
 import { flushNoteEditors } from '@/features/notes/note-editor-flush';
 import {
@@ -285,11 +287,51 @@ function inlineFileGlyph(mimeType: string): AppGlyphName {
   }
 }
 
+function TimelineAudio(props: {
+  readonly file: NoteFile;
+  readonly onOpen: () => void;
+}): JSX.Element {
+  let row!: HTMLDivElement;
+  const [mounted, setMounted] = createSignal(false);
+  onMount(() => {
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setMounted(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(row);
+    onCleanup(() => observer.disconnect());
+  });
+  return (
+    <div class="note-voice" ref={row}>
+      <Show when={mounted()}>
+        <AudioWaveformPlayer
+          src={noteFileSrc(props.file)}
+          label={props.file.name}
+          byteLength={props.file.size}
+        />
+      </Show>
+      <Button
+        variant="icon"
+        aria-label={'Открыть запись «' + props.file.name + '»'}
+        title="Открыть запись"
+        icon={<AppGlyph name="arrow-square-out" />}
+        onClick={() => {
+          row.querySelector('audio')?.pause();
+          props.onOpen();
+        }}
+      />
+    </div>
+  );
+}
+
 function NoteInlineFile(props: {
   readonly file: NoteFile;
   readonly onOpen: () => void;
 }): JSX.Element {
-  const kind = (): string => attachmentViewerKind(props.file.mimeType);
+  const kind = (): string => noteFileKind(props.file);
+  if (kind() === 'audio') return <TimelineAudio file={props.file} onOpen={props.onOpen} />;
   const drawing = (): boolean => isNoteDrawingMime(props.file.mimeType);
   const preview = (): string | undefined =>
     props.file.thumbnailDataUrl ?? (kind() === 'image' ? noteFileSrc(props.file) : undefined);
@@ -870,12 +912,12 @@ export function NotesView(props: {
               blob: record.blob,
             } satisfies EditorDrawingAttachment)
           : undefined;
-        const kind = drawing ? 'drawing' : attachmentViewerKind(record.mimeType);
+        const kind = drawing ? 'drawing' : noteFileKind(record);
         return {
           key: `file:${record.id}`,
           name: record.name,
           kind,
-          ...(record.thumbnailDataUrl || kind === 'image'
+          ...((kind !== 'audio' && record.thumbnailDataUrl) || kind === 'image'
             ? { src: record.thumbnailDataUrl ?? noteFileSrc(record) }
             : {}),
           sizeBytes: record.size,

@@ -19,7 +19,7 @@ import {
 } from '@/features/diary/connected/doctor-account';
 import { ServicePrivacyLink } from '@/features/diary/consent/ServicePrivacyLink';
 import { SERVICE_PRIVACY_VERSION } from '@/features/diary/consent/service-privacy';
-import { SignInGarden } from '@/features/diary/dashboard/SignInGarden';
+import { DiaryOpening } from '@/features/diary/dashboard/DiaryOpening';
 import { SpecialtyProfilePicker } from '@/features/onboarding/SpecialtyProfilePicker';
 import { getSpecialtyProfiles, setSpecialtyProfiles } from '@/state/app-preferences';
 import { getClinicianProfile, setClinicianProfile } from '@/state/clinician-profile';
@@ -29,13 +29,13 @@ type Mode = 'login' | 'register' | 'recover';
 const MODES: readonly Mode[] = ['login', 'register', 'recover'];
 
 const HEADLINES: Readonly<Record<Mode, { readonly title: string; readonly lead: string }>> = {
-  login: { title: 'С возвращением!', lead: 'Дневники пациентов уже ждут' },
+  login: { title: 'С возвращением!', lead: 'Дневники пациентов' },
   register: {
     title: 'Добро пожаловать!',
-    lead: 'Пара полей — и можно заводить первого пациента',
+    lead: 'Создание аккаунта врача',
   },
   recover: {
-    title: 'Без паники',
+    title: 'Восстановление доступа',
     lead: 'Код восстановления вернёт доступ к пациентам',
   },
 };
@@ -66,18 +66,6 @@ function Reveal(props: { readonly open: boolean; readonly children: JSX.Element 
     >
       <div class="diary-signin__reveal-body">{props.children}</div>
     </div>
-  );
-}
-
-function Pulse(): JSX.Element {
-  return (
-    <svg class="diary-signin__pulse" viewBox="0 0 240 40" aria-hidden="true">
-      <path
-        class="diary-signin__pulse-line"
-        d="M0 22 H70 L82 22 L90 6 L100 36 L110 14 L118 22 H150 L158 18 L164 22 H240"
-        pathLength="100"
-      />
-    </svg>
   );
 }
 
@@ -229,9 +217,6 @@ export function DoctorSignIn(props: {
       classList={{ 'diary-signin--back': Boolean(props.onBack) }}
       aria-label="Вход в дневники пациентов"
     >
-      <div class="diary-signin__stage">
-        <SignInGarden />
-      </div>
       <Show when={props.onBack}>
         {(back) => (
           <div class="diary-signin__top">
@@ -239,218 +224,236 @@ export function DoctorSignIn(props: {
           </div>
         )}
       </Show>
-      <div class="diary-signin__card">
-        <img
-          class="diary-signin__logo"
-          src={`${import.meta.env.BASE_URL}diaries/icon-192.png`}
-          alt=""
-          width="56"
-          height="56"
-        />
-        <Pulse />
-        <Show when={quick()}>
-          <OverlayDialog open title="Назначить" onClose={() => setQuick(false)}>
-            <QuickPlan
-              core={undefined}
-              pediatric={profiles().includes('minimed.clinical.pediatrics-general.ru')}
+      <div class="diary-signin__stack">
+        <Show when={pending()}>
+          {(kind) => (
+            <DiaryOpening
+              overlay
+              label={kind() === 'demo' ? 'Открываем демо' : 'Открываем дневники'}
             />
-          </OverlayDialog>
-        </Show>
-        <Show when={!recovery()}>
-          <Button class="diary-signin__quick" variant="primary" onClick={() => setQuick(true)}>
-            Назначить без наблюдения
-          </Button>
-        </Show>
-        <Show
-          when={recovery()}
-          fallback={
-            <form class="diary-signin__form" onSubmit={(event) => void submit(event)}>
-              {/* All three headlines share one cell and cross-fade: the card never re-mounts. */}
-              <div class="diary-signin__headlines">
-                <For each={MODES}>
-                  {(each) => (
-                    <div
-                      class="diary-signin__headline diary-signin__headline--stacked"
-                      classList={{
-                        'diary-signin__headline--hidden': mode() !== each,
-                      }}
-                      aria-hidden={mode() === each ? undefined : 'true'}
-                    >
-                      <h1 class="diary-signin__title">{HEADLINES[each].title}</h1>
-                      <p class="diary-signin__lead">{HEADLINES[each].lead}</p>
-                    </div>
-                  )}
-                </For>
-              </div>
-              <Reveal open={mode() !== 'recover'}>
-                <SegmentedControl
-                  label="Вход или регистрация"
-                  stretch
-                  value={mode() === 'register' ? 'register' : 'login'}
-                  options={[
-                    { value: 'login', label: 'Вход' },
-                    { value: 'register', label: 'Регистрация' },
-                  ]}
-                  onChange={choose}
-                />
-              </Reveal>
-              <TextField
-                label={mode() === 'login' ? 'Почта или код доступа' : 'Почта'}
-                // Text, not e-mail: the same field takes «K2CM-R5AG-2M4R».
-                type={mode() === 'login' ? 'text' : 'email'}
-                inputMode="email"
-                autocomplete="username"
-                autocapitalize="off"
-                spellcheck={false}
-                required
-                value={email()}
-                onInput={(event) => setEmail(event.currentTarget.value)}
-              />
-              <Reveal open={mode() === 'register'}>
-                <TextField
-                  label="Как вас подписать для пациентов"
-                  placeholder="Д-р Иванова А. С."
-                  required={mode() === 'register'}
-                  value={name()}
-                  onInput={(event) => setName(event.currentTarget.value)}
-                />
-              </Reveal>
-              <Show when={mode() === 'register'}>
-                <details class="diary-signin__specialty">
-                  <summary>Специальности · {profiles().length}</summary>
-                  <SpecialtyProfilePicker compact selected={profiles()} onChange={setProfiles} />
-                </details>
-              </Show>
-              <Reveal open={mode() === 'register' && signup.latest !== 'open'}>
-                <TextField
-                  label="Код приглашения"
-                  placeholder="Из письма или сообщения"
-                  value={invite()}
-                  onInput={(event) => setInvite(event.currentTarget.value)}
-                />
-              </Reveal>
-              <Reveal open={mode() === 'recover'}>
-                <TextField
-                  label="Код восстановления"
-                  placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-                  required={mode() === 'recover'}
-                  value={code()}
-                  onInput={(event) => setCode(event.currentTarget.value)}
-                />
-              </Reveal>
-              <Reveal open={!byCode()}>
-                <TextField
-                  label={mode() === 'login' ? 'Пароль' : 'Новый пароль (от 8 символов)'}
-                  type="password"
-                  autocomplete={mode() === 'login' ? 'current-password' : 'new-password'}
-                  minLength={8}
-                  required={!byCode()}
-                  value={password()}
-                  onInput={(event) => setPassword(event.currentTarget.value)}
-                />
-              </Reveal>
-              <Reveal open={mode() === 'register' || byCode()}>
-                <Checkbox
-                  label={
-                    <>
-                      Согласен(на) на обработку моих персональных данных по{' '}
-                      <ServicePrivacyLink>Политике</ServicePrivacyLink>
-                    </>
-                  }
-                  hint={byCode() ? 'Нужно при первом входе по этому коду' : undefined}
-                  checked={consent()}
-                  onChange={(event) => setConsent(event.currentTarget.checked)}
-                />
-              </Reveal>
-              <Checkbox
-                label={`Не спрашивать ${byCode() ? 'код' : 'пароль'} снова`}
-                checked={remember()}
-                onChange={(event) => setRemember(event.currentTarget.checked)}
-              />
-              <Show when={error()}>
-                <p class="diary-signin__error" role="alert">
-                  {error()}
-                </p>
-              </Show>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={busy() || !filled()}
-                pending={pending() === 'account'}
-                class="diary-signin__submit"
-              >
-                <Switch>
-                  <Match when={byCode()}>Войти по коду</Match>
-                  <Match when={mode() === 'login'}>Войти</Match>
-                  <Match when={mode() === 'register'}>Создать аккаунт</Match>
-                  <Match when={mode() === 'recover'}>Восстановить доступ</Match>
-                </Switch>
-              </Button>
-              <Reveal open={mode() !== 'register' && !byCode()}>
-                <button
-                  type="button"
-                  class="diary-signin__switch"
-                  onClick={() => choose(mode() === 'recover' ? 'login' : 'recover')}
-                >
-                  {mode() === 'recover' ? 'Вспомнили пароль? Войти' : 'Забыли пароль?'}
-                </button>
-              </Reveal>
-              {/* Pilot invitations gate new doctors only. The shared demo is an existing account. */}
-              <Reveal open={mode() !== 'recover'}>
-                <Button
-                  type="button"
-                  variant={filled() ? 'secondary' : 'primary'}
-                  class="diary-signin__demo"
-                  icon={<AppGlyph name="play" class="diary-signin__demo-icon" />}
-                  disabled={busy()}
-                  pending={pending() === 'demo'}
-                  onClick={() => void openDemo()}
-                >
-                  Демо — без регистрации
-                </Button>
-              </Reveal>
-            </form>
-          }
-        >
-          {(created) => (
-            <div class="diary-signin__form">
-              <div class="diary-signin__headline">
-                <h1 class="diary-signin__title">
-                  <span class="diary-signin__key" aria-hidden="true">
-                    🔑
-                  </span>{' '}
-                  Ваш код восстановления
-                </h1>
-                <p class="diary-signin__lead">
-                  Единственный способ войти без пароля. Сервер не видит ваши данные и восстановить
-                  их не сможет — сохраните код.
-                </p>
-              </div>
-              <p class="diary-signin__code">{created().code}</p>
-              <Button
-                type="button"
-                onClick={() =>
-                  void navigator.clipboard.writeText(created().code).then(() => setCopied(true))
-                }
-              >
-                {copied() ? 'Скопировано ✓' : 'Скопировать'}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                pending={busy()}
-                onClick={() => {
-                  setPending('account');
-                  void Promise.resolve(props.onSignedIn(created().session))
-                    .catch((cause: unknown) => setError(message(cause, 'Дневники не открылись.')))
-                    .finally(() => setPending(undefined));
-                }}
-              >
-                Я сохранил(а) код
-              </Button>
-            </div>
           )}
         </Show>
+        <div
+          class="diary-signin__card"
+          classList={{ 'diary-signin__card--pending': busy() }}
+          inert={busy()}
+        >
+          <Show when={quick()}>
+            <OverlayDialog open title="Назначить" onClose={() => setQuick(false)}>
+              <QuickPlan
+                core={undefined}
+                pediatric={profiles().includes('minimed.clinical.pediatrics-general.ru')}
+              />
+            </OverlayDialog>
+          </Show>
+
+          <Show
+            when={recovery()}
+            fallback={
+              <form class="diary-signin__form" onSubmit={(event) => void submit(event)}>
+                {/* All three headlines share one cell and cross-fade: the card never re-mounts. */}
+                <div class="diary-signin__brand">
+                  <img
+                    class="diary-signin__logo"
+                    src={`${import.meta.env.BASE_URL}diaries/icon-192.png`}
+                    alt="Signum"
+                    width="48"
+                    height="48"
+                  />
+                  <div class="diary-signin__headlines">
+                    <For each={MODES}>
+                      {(each) => (
+                        <div
+                          class="diary-signin__headline diary-signin__headline--stacked"
+                          classList={{
+                            'diary-signin__headline--hidden': mode() !== each,
+                          }}
+                          aria-hidden={mode() === each ? undefined : 'true'}
+                        >
+                          <h1 class="diary-signin__title">{HEADLINES[each].title}</h1>
+                          <p class="diary-signin__lead">{HEADLINES[each].lead}</p>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </div>
+                <Reveal open={mode() !== 'recover'}>
+                  <SegmentedControl
+                    label="Вход или регистрация"
+                    stretch
+                    value={mode() === 'register' ? 'register' : 'login'}
+                    options={[
+                      { value: 'login', label: 'Вход' },
+                      { value: 'register', label: 'Регистрация' },
+                    ]}
+                    onChange={choose}
+                  />
+                </Reveal>
+                <TextField
+                  label={mode() === 'login' ? 'Почта или код доступа' : 'Почта'}
+                  // Text, not e-mail: the same field takes «K2CM-R5AG-2M4R».
+                  type={mode() === 'login' ? 'text' : 'email'}
+                  inputMode="email"
+                  autocomplete="username"
+                  autocapitalize="off"
+                  spellcheck={false}
+                  required
+                  value={email()}
+                  onInput={(event) => setEmail(event.currentTarget.value)}
+                />
+                <Reveal open={mode() === 'register'}>
+                  <TextField
+                    label="Как вас подписать для пациентов"
+                    placeholder="Д-р Иванова А. С."
+                    required={mode() === 'register'}
+                    value={name()}
+                    onInput={(event) => setName(event.currentTarget.value)}
+                  />
+                </Reveal>
+                <Show when={mode() === 'register'}>
+                  <details class="diary-signin__specialty">
+                    <summary>Специальности · {profiles().length}</summary>
+                    <SpecialtyProfilePicker compact selected={profiles()} onChange={setProfiles} />
+                  </details>
+                </Show>
+                <Reveal open={mode() === 'register' && signup.latest !== 'open'}>
+                  <TextField
+                    label="Код приглашения"
+                    placeholder="Из письма или сообщения"
+                    value={invite()}
+                    onInput={(event) => setInvite(event.currentTarget.value)}
+                  />
+                </Reveal>
+                <Reveal open={mode() === 'recover'}>
+                  <TextField
+                    label="Код восстановления"
+                    placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                    required={mode() === 'recover'}
+                    value={code()}
+                    onInput={(event) => setCode(event.currentTarget.value)}
+                  />
+                </Reveal>
+                <Reveal open={!byCode()}>
+                  <TextField
+                    label={mode() === 'login' ? 'Пароль' : 'Новый пароль (от 8 символов)'}
+                    type="password"
+                    autocomplete={mode() === 'login' ? 'current-password' : 'new-password'}
+                    minLength={8}
+                    required={!byCode()}
+                    value={password()}
+                    onInput={(event) => setPassword(event.currentTarget.value)}
+                  />
+                </Reveal>
+                <Reveal open={mode() === 'register' || byCode()}>
+                  <Checkbox
+                    label={
+                      <>
+                        Согласен(на) на обработку моих персональных данных по{' '}
+                        <ServicePrivacyLink>Политике</ServicePrivacyLink>
+                      </>
+                    }
+                    hint={byCode() ? 'Нужно при первом входе по этому коду' : undefined}
+                    checked={consent()}
+                    onChange={(event) => setConsent(event.currentTarget.checked)}
+                  />
+                </Reveal>
+                <Checkbox
+                  label={`Не спрашивать ${byCode() ? 'код' : 'пароль'} снова`}
+                  checked={remember()}
+                  onChange={(event) => setRemember(event.currentTarget.checked)}
+                />
+                <Show when={error()}>
+                  <p class="diary-signin__error" role="alert">
+                    {error()}
+                  </p>
+                </Show>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={busy() || !filled()}
+                  class="diary-signin__submit"
+                >
+                  <Switch>
+                    <Match when={byCode()}>Войти по коду</Match>
+                    <Match when={mode() === 'login'}>Войти</Match>
+                    <Match when={mode() === 'register'}>Создать аккаунт</Match>
+                    <Match when={mode() === 'recover'}>Восстановить доступ</Match>
+                  </Switch>
+                </Button>
+                <Reveal open={mode() !== 'register' && !byCode()}>
+                  <button
+                    type="button"
+                    class="diary-signin__switch"
+                    onClick={() => choose(mode() === 'recover' ? 'login' : 'recover')}
+                  >
+                    {mode() === 'recover' ? 'Вспомнили пароль? Войти' : 'Забыли пароль?'}
+                  </button>
+                </Reveal>
+                {/* Pilot invitations gate new doctors only. The shared demo is an existing account. */}
+                <Reveal open={mode() !== 'recover'}>
+                  <Button
+                    type="button"
+                    variant={demoRequested() && !filled() ? 'primary' : 'secondary'}
+                    class="diary-signin__demo"
+                    icon={<AppGlyph name="play" class="diary-signin__demo-icon" />}
+                    disabled={busy()}
+                    onClick={() => void openDemo()}
+                  >
+                    Демо — без регистрации
+                  </Button>
+                </Reveal>
+                <Button
+                  type="button"
+                  class="diary-signin__quick"
+                  icon={<AppGlyph name="list-checks" />}
+                  variant="quiet"
+                  onClick={() => setQuick(true)}
+                >
+                  Назначить без наблюдения
+                </Button>
+              </form>
+            }
+          >
+            {(created) => (
+              <div class="diary-signin__form">
+                <div class="diary-signin__headline">
+                  <h1 class="diary-signin__title">
+                    <span class="diary-signin__key" aria-hidden="true">
+                      🔑
+                    </span>{' '}
+                    Ваш код восстановления
+                  </h1>
+                  <p class="diary-signin__lead">
+                    Единственный способ войти без пароля. Сервер не видит ваши данные и восстановить
+                    их не сможет — сохраните код.
+                  </p>
+                </div>
+                <p class="diary-signin__code">{created().code}</p>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard.writeText(created().code).then(() => setCopied(true))
+                  }
+                >
+                  {copied() ? 'Скопировано ✓' : 'Скопировать'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  pending={busy()}
+                  onClick={() => {
+                    setPending('account');
+                    void Promise.resolve(props.onSignedIn(created().session))
+                      .catch((cause: unknown) => setError(message(cause, 'Дневники не открылись.')))
+                      .finally(() => setPending(undefined));
+                  }}
+                >
+                  Я сохранил(а) код
+                </Button>
+              </div>
+            )}
+          </Show>
+        </div>
       </div>
     </section>
   );

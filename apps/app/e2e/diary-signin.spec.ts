@@ -156,7 +156,7 @@ test.describe('diary sign-in', () => {
     await consent.check();
     await page.getByRole('button', { name: 'Войти по коду' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Сигнум' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Пациенты' })).toBeVisible();
     await expect(tabBar(page)).toBeVisible();
     // The first use spent the code on sign-up: no e-mail and no name were asked for.
     const [account] = [...service.accounts.values()];
@@ -169,11 +169,34 @@ test.describe('diary sign-in', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await codeField(page).fill(ISSUED_CODE);
     await page.getByRole('button', { name: 'Войти по коду' }).click();
-    await expect(page.getByRole('heading', { name: 'Сигнум' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Пациенты' })).toBeVisible();
     expect(service.calls.filter((path) => path === '/api/auth/register')).toHaveLength(1);
     expect(service.accounts.size).toBe(1);
     // Neither request carried the code itself.
     expect(service.sent.some((text) => text.toUpperCase().includes('K2CM'))).toBe(false);
+  });
+
+  test('keeps login fields when the diary service is unavailable and stops the book', async ({
+    page,
+  }) => {
+    await fakeDiaryService(page);
+    await openSignedOut(page);
+    await codeField(page).fill('test@example.invalid');
+    await passwordRow(page).locator('input').fill('test-only');
+    await page.route('**/api/auth/**', async (route) => {
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Открываем дневники' })
+        .waitFor({ timeout: 5000 });
+      await route.abort();
+    });
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'Нет связи с сервером дневников. Попробуйте ещё раз.',
+    );
+    await expect(page.locator('.diary-opening')).toHaveCount(0);
+    await expect(codeField(page)).toHaveValue('test@example.invalid');
+    await expect(passwordRow(page).locator('input')).toHaveValue('test-only');
   });
 
   test('a code the service did not issue is refused', async ({ page }) => {

@@ -2378,6 +2378,29 @@ export function OfficialDocumentReader(props: OfficialDocumentReaderProps): JSX.
                       displayDocumentTitle(documentValue())
                     }
                     document={documentValue()}
+                    onReadInstruction={
+                      props.medicationProduct?.instructionDocumentId &&
+                      props.onMedicationReadingModeChange &&
+                      props.medicationReadingMode !== 'instruction'
+                        ? () => props.onMedicationReadingModeChange?.('instruction')
+                        : undefined
+                    }
+                    instructionOffer={
+                      <Show
+                        when={props.instructionOffer}
+                        fallback={<DocumentModulePointer {...props} />}
+                      >
+                        {(offer) => (
+                          <InstructionOfferRow
+                            offer={offer()}
+                            pending={props.instructionOfferPending}
+                            progress={props.instructionOfferProgress}
+                            error={props.instructionOfferError}
+                            onInstall={props.onInstallInstructionModule}
+                          />
+                        )}
+                      </Show>
+                    }
                     fullInstructionLoaded={
                       documentValue().sourceType === 'official_drug_instruction' ||
                       (!props.instructionOffer && !props.modulePointer)

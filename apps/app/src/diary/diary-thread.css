@@ -58,6 +58,7 @@
 }
 
 .diary-thread__log {
+  overflow-anchor: none;
   display: grid;
   align-content: start;
   gap: 0.6rem;
@@ -167,7 +168,12 @@
   margin-block-end: 0.125rem;
 }
 
+.app-shell:has(.floating-window-toggle.floating-window-controls__item) {
+  --diary-window-clearance: 3.25rem;
+}
+
 .diary-thread__footer {
+  padding-inline-end: var(--diary-window-clearance, 0px);
   display: grid;
   gap: 0.35rem;
   min-width: 0;

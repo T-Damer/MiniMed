@@ -78,6 +78,37 @@ export function selectDefinitionPreview(
   return { main, also: ordered.filter((_, index) => index !== mainIndex) };
 }
 
+/** Only an exact initialism can stand in for a missing abbreviation card. */
+export function abbreviationExpansion(selection: DefinitionPreviewSelection): string | undefined {
+  const abbreviation = selection.main.title.trim().toLocaleUpperCase('ru');
+  if (!/^[А-ЯЁA-Z]{2,8}$/u.test(abbreviation)) return;
+  const possible = selection.also.filter(
+    (group) =>
+      group.title
+        .match(/[\p{L}]+/gu)
+        ?.map((word) => word[0])
+        .join('')
+        .toLocaleUpperCase('ru') === abbreviation,
+  );
+  return possible.length === 1 ? possible[0]?.title : undefined;
+}
+
+/** Keep distinct meanings, but do not repeat the answer or a result as a separate link. */
+export function otherDefinitionLinks(
+  selection: DefinitionPreviewSelection,
+  text: string,
+  groups: readonly SearchResultGroup[],
+) {
+  const answer = normalizeCoreIdentityName(text);
+  const results = new Set(groups.map((group) => normalizeCoreIdentityName(group.title)));
+  return selection.also.filter(
+    (other) =>
+      !results.has(other.key) &&
+      answer !== other.key &&
+      answer !== normalizeCoreIdentityName(selection.main.title + ' — ' + other.title),
+  );
+}
+
 /**
  * The opening of a definition for a one-paragraph preview: whole sentences up to `limit`
  * characters, otherwise cut at a word with «…». Whitespace is collapsed; nothing is reworded.

@@ -85,8 +85,9 @@ export function topEdgeColor(): string | undefined {
   if (fullscreen) return opaqueBackground(fullscreen);
   const cap = document.querySelector('.app-shell__status-cap');
   if (cap?.getClientRects().length) {
-    const color = opaqueBackground(cap);
-    if (color) return color;
+    // A transparent cap overlays the hero. Its DOM ancestors paint the desk behind it.
+    const color = colorsFor(cap).background;
+    if (color && !TRANSPARENT.test(color)) return color;
   }
   // Pages kept alive behind the current one are hidden: the shown one has a box on screen.
   // The search hero has a transparent status cap while its video is visible. The artwork is

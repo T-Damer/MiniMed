@@ -234,7 +234,9 @@
   --safe-markdown-h3-size: 0.9rem;
   --safe-markdown-small-heading-size: 0.86rem;
   width: 100%;
-  max-height: 12rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 10;
+  -webkit-box-orient: vertical;
   margin: 0;
   overflow: hidden;
   font-size: 0.82rem;
@@ -818,6 +820,19 @@
   gap: 0.5rem;
   margin-top: 0.25rem;
   pointer-events: auto;
+}
+
+.note-voice {
+  --audio-toggle-size: 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  min-height: 3.25rem;
+  background: var(--theme-surface-raised);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel);
 }
 
 .patient-note-record-inline-file {

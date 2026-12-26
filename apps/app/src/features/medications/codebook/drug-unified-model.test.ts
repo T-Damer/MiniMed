@@ -7,6 +7,7 @@ import type {
   MedicalDocument,
 } from '@localmed/contracts';
 import { describe, expect, it } from 'vitest';
+import { briefInstructionSections } from '@/features/medications/codebook/brief-instruction';
 
 import {
   buildConditionTermDetail,
@@ -21,6 +22,7 @@ import {
   findDocumentSectionAnchor,
   findParentSectionAnchor,
   formatIvProtocolLine,
+  formatReceptorAction,
   groupDrugForms,
   localizeRegimenIndication,
   matchKrLinksForIndication,
@@ -28,6 +30,7 @@ import {
   previewClinicalItemText,
   resolveAvoidCombinations,
   safetyLevelFromCodebook,
+  usableBriefText,
 } from '@/features/medications/codebook/drug-unified-model';
 
 const makeForm = (
@@ -223,6 +226,14 @@ describe('drug-unified-model', () => {
       ],
     } as unknown as MedicalDocument;
 
+    expect(briefInstructionSections(doc, 'indications').map((section) => section.anchor)).toEqual([
+      'sec-ind',
+      'sec-contra',
+    ]);
+    expect(briefInstructionSections(doc, 'pk').map((section) => section.anchor)).toEqual([
+      'sec-ind',
+    ]);
+    expect(briefInstructionSections(undefined, 'pk')).toEqual([]);
     expect(findDocumentSectionAnchor(doc, 'indications')).toBe('sec-ind');
     expect(findDocumentSectionAnchor(doc, 'contraindications')).toBe('sec-contra');
 
@@ -624,4 +635,12 @@ describe('drug-unified-model', () => {
     expect(preview.preview.length).toBeGreaterThanOrEqual(160);
     expect(preview.preview.length).toBeLessThan(lipo.length - 100);
   });
+});
+
+it('distinguishes an antagonist and rejects clipped cautions without discarding short terms', () => {
+  expect(formatReceptorAction('selective_antagonist').label).toBe('Антагонист');
+  expect(usableBriefText('Боль')).toBe(true);
+  expect(usableBriefText('Приём в первые')).toBe(false);
+  expect(usableBriefText('Вождение (в первые дни')).toBe(false);
+  expect(usableBriefText('Осторожность в первые дни')).toBe(true);
 });

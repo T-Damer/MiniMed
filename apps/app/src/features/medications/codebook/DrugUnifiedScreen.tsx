@@ -7,6 +7,7 @@ import type {
 } from '@localmed/contracts';
 import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
+import { Button } from '@/components/Button';
 import { HelpSources } from '@/components/HelpSources';
 import { OverlayDialog } from '@/components/OverlayDialog';
 import { loadAtcDirectoryEntries } from '@/features/drug-comparison/comparison-atc-directory';
@@ -37,6 +38,7 @@ import { loadAtcNames } from '@/features/medications/atc-names';
 import { atcCodeFromText } from '@/features/medications/atc-text-links';
 import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
 import { BriefLinkedText } from '@/features/medications/codebook/BriefLinkedText';
+import { briefInstructionSections } from '@/features/medications/codebook/brief-instruction';
 import { ConditionTermPopover } from '@/features/medications/codebook/ConditionTermPopover';
 import { DrugFormModal } from '@/features/medications/codebook/DrugFormModal';
 import {
@@ -77,6 +79,7 @@ import {
   type ResolvedAvoidCombination,
   resolveAvoidCombinations,
   safetyLevelFromCodebook,
+  usableBriefText,
 } from '@/features/medications/codebook/drug-unified-model';
 import { PediatricDrugFacts } from '@/features/medications/codebook/PediatricDrugFacts';
 import { lookupPediatricDrug } from '@/features/medications/codebook/pediatric-guide';
@@ -109,7 +112,10 @@ import {
 import { lookupDrugPharmacology } from '@/features/medications/pharmacology/psychotropic-pharmacology';
 import { ReceptorReference } from '@/features/medications/pharmacology/ReceptorReference';
 import { lookupReceptorInfo } from '@/features/medications/pharmacology/receptor-encyclopedia';
-import { groupTargetEffects } from '@/features/medications/pharmacology/target-effects';
+import {
+  reviewedPharmacology,
+  targetEffectRows,
+} from '@/features/medications/pharmacology/target-effects';
 import { pluralRu } from '@/i18n/labels';
 import { openDocumentOverlay } from '@/state/document-navigation';
 import { buildOfficialDocumentHash } from '@/state/document-route';
@@ -841,6 +847,8 @@ export function DrugUnifiedScreen(props: {
   readonly inn: string;
   readonly document?: MedicalDocument | undefined;
   /** True when the official instruction or full instruction pack for this drug is already loaded. */
+  readonly instructionOffer?: JSX.Element;
+  readonly onReadInstruction?: (() => void) | undefined;
   readonly fullInstructionLoaded?: boolean | undefined;
   readonly compiledDrug?: CompiledDrugRecord | null | undefined;
   readonly dict?: DrugCodebookDictionary | null | undefined;
@@ -1027,19 +1035,32 @@ export function DrugUnifiedScreen(props: {
     if (!d || !refs) return [];
     return cleanAndDedupeCodebookTerms(refs.map((ref) => decodeTermRef(ref, d)));
   };
+  const reviewed = createMemo(
+    () => reviewedPharmacology[props.compiledDrug?.inn.trim().toLocaleLowerCase('ru') ?? ''],
+  );
+  const targets = createMemo(() => reviewed()?.targets ?? props.compiledDrug?.targets ?? []);
   const cbEffects = createMemo(() =>
     !antiseizure() && props.compiledDrug && props.dict
-      ? decodeEffects(props.compiledDrug, props.dict)
+      ? (reviewed()?.effects ??
+        decodeEffects(props.compiledDrug, props.dict).filter((effect) =>
+          usableBriefText(effect.label),
+        ))
       : [],
   );
-  const targetGroups = createMemo(() =>
+  const targetRows = createMemo(() =>
     openModal() === 'receptors' && props.dict && props.compiledDrug
-      ? groupTargetEffects(props.compiledDrug.targets, props.dict.rec, cbEffects())
+      ? targetEffectRows(targets(), props.dict.rec, cbEffects())
       : [],
   );
   const indications = createMemo(() => decodeList(props.compiledDrug?.indications));
   const contraindications = createMemo(() => decodeList(props.compiledDrug?.contraindications));
-  const caution = createMemo(() => decodeList(props.compiledDrug?.caution));
+  const caution = createMemo(() =>
+    decodeList(props.compiledDrug?.caution).filter(
+      (term) =>
+        (term.code !== 'Z39.1' || term.note) &&
+        !/^перед при[её]мом проконсультироваться с врачом[.]?$/iu.test(term.label),
+    ),
+  );
   const adverse = createMemo(() => decodeList(props.compiledDrug?.adverse));
   const redFlags = createMemo(() => decodeList(props.compiledDrug?.redFlags));
   const monitoring = createMemo(() => decodeList(props.compiledDrug?.monitoring));
@@ -1223,7 +1244,7 @@ export function DrugUnifiedScreen(props: {
     const profile = antiseizure();
     if (profile) return profile.targets.length;
     const targetIds = new Set<string>();
-    for (const t of props.compiledDrug?.targets ?? []) targetIds.add(t.r);
+    for (const t of targets()) targetIds.add(t.r);
     for (const e of cbEffects()) {
       for (const r of e.receptors) targetIds.add(r.id);
     }
@@ -1388,10 +1409,7 @@ export function DrugUnifiedScreen(props: {
         value: receptorTargetsCount() > 0 ? String(receptorTargetsCount()) : undefined,
         tone: receptorTargetsCount() > 0 ? 'accent' : 'neutral',
         hasData: receptorTargetsCount() > 0,
-        dashed:
-          !hasPsych &&
-          !antiseizure() &&
-          (props.compiledDrug?.targets ?? []).some((t) => !t.confirmed),
+        dashed: !hasPsych && !antiseizure() && targets().some((t) => !t.confirmed),
         ariaLabel: antiseizure()
           ? `Мишени и эффекты (${receptorTargetsCount()})`
           : `Влияние на рецепторы (${receptorTargetsCount()})`,
@@ -2247,6 +2265,52 @@ export function DrugUnifiedScreen(props: {
           title={modalTitle()}
           onClose={() => setOpenModal(null)}
         >
+          <div class="drug-uni-sources">
+            <Show
+              when={
+                (openModal() === 'effects' || openModal() === 'receptors') && reviewed()?.source
+              }
+            >
+              {(source) => (
+                <a
+                  class="drug-uni-clinical-link"
+                  href={source().url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <AppGlyph name="arrow-square-out" class="drug-uni-clinical-link__icon" />
+                  {source().label}
+                </a>
+              )}
+            </Show>
+            <For each={briefInstructionSections(instructionDoc(), openModal())}>
+              {(section) => (
+                <a
+                  class="drug-uni-clinical-link"
+                  href={buildOfficialDocumentHash(instructionDoc()?.id ?? '', section.anchor)}
+                  onClick={(e) => jumpToAnchor(section.anchor, e)}
+                >
+                  <AppGlyph name="book-open" class="drug-uni-clinical-link__icon" />
+                  {section.title}
+                </a>
+              )}
+            </For>
+            <Show when={!instructionDoc()}>
+              <Show when={props.onReadInstruction} fallback={props.instructionOffer}>
+                {(read) => (
+                  <Button
+                    icon={<AppGlyph name="book-open" />}
+                    onClick={() => {
+                      setOpenModal(null);
+                      afterLayersClosed(read());
+                    }}
+                  >
+                    Открыть инструкцию
+                  </Button>
+                )}
+              </Show>
+            </Show>
+          </div>
           <Show when={openModal() === 'combinations'}>
             <DrugInteractionReference rules={interactionRules()} heading="Важные взаимодействия" />
           </Show>
@@ -2934,136 +2998,95 @@ export function DrugUnifiedScreen(props: {
                 )}
               </Show>
 
-              <Show
-                when={
-                  !psychProfile() && !antiseizure() && (props.compiledDrug?.targets.length ?? 0) > 0
-                }
-              >
+              <Show when={!psychProfile() && !antiseizure() && targetRows().length > 0}>
                 <section class="drug-uni-modal__section">
-                  <For each={targetGroups()}>
-                    {(group) => (
-                      <>
-                        <h3 class="drug-uni-modal__heading">{group.title}</h3>
-                        <ul class="drug-uni-rec-table">
-                          <For each={group.rows}>
-                            {(row) => {
-                              const formattedAction = formatReceptorAction(row.target.action);
-                              return (
-                                <li class="drug-uni-rec-table__item">
-                                  <div class="drug-uni-rec-table__row">
-                                    <div class="drug-uni-rec-table__main">
-                                      <div class="drug-uni-rec-table__head">
-                                        <span class="drug-uni-rec-table__name">
-                                          {row.name ?? 'Мишень без названия'}
-                                        </span>
-                                        <span
-                                          class={`drug-uni-rec-table__action drug-uni-rec-table__action--${formattedAction.tone}`}
-                                        >
-                                          {formattedAction.label}
-                                        </span>
-                                        <Show when={!row.target.confirmed}>
+                  <ul class="drug-uni-rec-table">
+                    <For each={targetRows()}>
+                      {(row) => {
+                        const formattedAction = formatReceptorAction(row.target.action);
+                        return (
+                          <li class="drug-uni-rec-table__item">
+                            <div class="drug-uni-rec-table__row">
+                              <div class="drug-uni-rec-table__main">
+                                <div class="drug-uni-rec-table__head">
+                                  <span class="drug-uni-rec-table__name">
+                                    {row.name ?? 'Мишень без названия'}
+                                  </span>
+                                  <span
+                                    class={`drug-uni-rec-table__action drug-uni-rec-table__action--${formattedAction.tone}`}
+                                  >
+                                    {formattedAction.label}
+                                  </span>
+                                  <Show when={!row.target.confirmed}>
+                                    <span class="drug-uni-badge drug-uni-badge--dashed">
+                                      предположительно
+                                    </span>
+                                  </Show>
+                                </div>
+                                <Show
+                                  when={
+                                    !row.reference &&
+                                    !row.alternatives.length &&
+                                    !row.effects.length
+                                  }
+                                >
+                                  <span class="drug-uni-rec-table__missing">
+                                    В справочнике нет связи с конкретным эффектом.
+                                  </span>
+                                </Show>
+                                <Show when={row.reference}>
+                                  {(effect) => (
+                                    <span class="drug-uni-rec-table__effect">
+                                      <BriefLinkedText text={effect()} />
+                                      <Show when={row.source}>
+                                        {(source) => (
+                                          <a
+                                            class="drug-uni-clinical-link"
+                                            href={source().url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                          >
+                                            <AppGlyph
+                                              name="arrow-square-out"
+                                              class="drug-uni-clinical-link__icon"
+                                            />
+                                            {source().label}
+                                          </a>
+                                        )}
+                                      </Show>
+                                    </span>
+                                  )}
+                                </Show>
+                                <For each={row.alternatives}>
+                                  {(row) => (
+                                    <span class="drug-uni-rec-table__effect">
+                                      <span class="drug-uni-rec-table__missing">
+                                        {row.label} ·{' '}
+                                      </span>
+                                      <BriefLinkedText text={row.text} />
+                                    </span>
+                                  )}
+                                </For>
+
+                                <Show when={row.effects.length}>
+                                  <For each={row.effects}>
+                                    {(effect) => (
+                                      <span class="drug-uni-rec-table__effect">
+                                        <BriefLinkedText text={effect.label} />
+                                        <Show when={!effect.confirmed}>
                                           <span class="drug-uni-badge drug-uni-badge--dashed">
                                             предположительно
                                           </span>
                                         </Show>
-                                      </div>
-                                      <Show when={row.reference}>
-                                        {(effect) => (
-                                          <span class="drug-uni-rec-table__effect">
-                                            <BriefLinkedText text={effect()} />
-                                          </span>
-                                        )}
-                                      </Show>
-                                      <For each={row.alternatives}>
-                                        {(row) => (
-                                          <span class="drug-uni-rec-table__effect">
-                                            <span class="drug-uni-rec-table__missing">
-                                              {row.label} ·{' '}
-                                            </span>
-                                            <BriefLinkedText text={row.text} />
-                                          </span>
-                                        )}
-                                      </For>
-
-                                      <Show when={row.effects.length}>
-                                        <For each={row.effects}>
-                                          {(effect) => (
-                                            <span class="drug-uni-rec-table__effect">
-                                              <BriefLinkedText text={effect.label} />
-                                              <Show when={!effect.confirmed}>
-                                                <span class="drug-uni-badge drug-uni-badge--dashed">
-                                                  предположительно
-                                                </span>
-                                              </Show>
-                                            </span>
-                                          )}
-                                        </For>
-                                      </Show>
-                                    </div>
-                                  </div>
-                                </li>
-                              );
-                            }}
-                          </For>
-                        </ul>
-                      </>
-                    )}
-                  </For>
-                  <Show when={cbEffects().some((effect) => effect.receptors.length === 0)}>
-                    <h3 class="drug-uni-modal__heading">Эффекты препарата</h3>
-                    <ul class="drug-uni-cb-effects">
-                      <For each={cbEffects().filter((effect) => effect.receptors.length === 0)}>
-                        {(effect) => (
-                          <li class="drug-uni-cb-effects__item">
-                            <div class="drug-uni-cb-effects__head">
-                              <BriefLinkedText
-                                text={effect.label}
-                                class="drug-uni-cb-effects__name"
-                              />
-                              <Show when={!effect.confirmed}>
-                                <span class="drug-uni-badge drug-uni-badge--dashed">
-                                  предположительно
-                                </span>
-                              </Show>
+                                      </span>
+                                    )}
+                                  </For>
+                                </Show>
+                              </div>
                             </div>
                           </li>
-                        )}
-                      </For>
-                    </ul>
-                  </Show>
-                </section>
-              </Show>
-
-              <Show
-                when={
-                  !psychProfile() &&
-                  !antiseizure() &&
-                  cbEffects().some((effect) => effect.receptors.length > 0)
-                }
-              >
-                <section class="drug-uni-modal__section">
-                  <h3 class="drug-uni-modal__heading">Связанные эффекты и рецепторы</h3>
-                  <ul class="drug-uni-cb-effects">
-                    <For each={cbEffects().filter((effect) => effect.receptors.length > 0)}>
-                      {(eff) => (
-                        <li class="drug-uni-cb-effects__item">
-                          <div class="drug-uni-cb-effects__head">
-                            <BriefLinkedText text={eff.label} class="drug-uni-cb-effects__name" />
-                            <Show when={!eff.confirmed}>
-                              <span class="drug-uni-badge drug-uni-badge--dashed">
-                                предположительно
-                              </span>
-                            </Show>
-                          </div>
-                          <Show when={eff.receptors.length > 0}>
-                            <div class="drug-uni-cb-effects__recs">
-                              <For each={eff.receptors}>
-                                {(r) => <span class="drug-uni-rec-chip">{r.name}</span>}
-                              </For>
-                            </div>
-                          </Show>
-                        </li>
-                      )}
+                        );
+                      }}
                     </For>
                   </ul>
                 </section>

@@ -1466,6 +1466,19 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
       );
     }),
   );
+  const visibleTitles = createMemo(() => {
+    if (!props.referenceCore) return retainedTitles();
+    const definitions = new Set(
+      visibleIdentities()
+        .filter((hit) => hit.target.type === 'definition')
+        .map((hit) => hit.title.trim().toLocaleLowerCase('ru')),
+    );
+    return retainedTitles().filter(
+      (doc) =>
+        !doc.sourceType.startsWith('definition_reference') ||
+        !definitions.has(doc.title.trim().toLocaleLowerCase('ru')),
+    );
+  });
   const calculatorSchemas = createMemo(() => {
     calculatorPacksRevision();
     return installedCalculatorSchemas();
@@ -3316,10 +3329,10 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
               )}
             </Show>
             <Show when={props.scope !== 'personal'}>{drugClassCard()}</Show>
-            <Show when={retainedTitles().length > 0}>
+            <Show when={visibleTitles().length > 0}>
               <div class="search-results-slot__titles" data-testid="search-instant-titles">
                 <ListGroup class="search-results-section">
-                  <For each={retainedTitles()}>{titleCard}</For>
+                  <For each={visibleTitles()}>{titleCard}</For>
                 </ListGroup>
               </div>
             </Show>
@@ -3487,6 +3500,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
                       !scopeFallback() &&
                       !response()?.identities?.length &&
                       !response()?.sourceScope &&
+                      !matchInformalMixtureQuery(searchableQuery(query())) &&
                       props.scope !== 'personal'
                         ? props.emptyResults
                         : undefined

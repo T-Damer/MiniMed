@@ -25,9 +25,11 @@ export function AudioWaveformPlayer(props: {
   readonly src: string;
   readonly label: string;
   readonly compact?: boolean;
+  readonly byteLength?: number;
 }): JSX.Element {
   const [peaks, setPeaks] = createSignal<readonly number[]>([]);
   const [duration, setDuration] = createSignal(0);
+  const [failed, setFailed] = createSignal(false);
   const [playing, setPlaying] = createSignal(false);
   const [progress, setProgress] = createSignal(0);
   const [hoverFraction, setHoverFraction] = createSignal<number | null>(null);
@@ -42,10 +44,13 @@ export function AudioWaveformPlayer(props: {
     on(
       () => props.src,
       (src) => {
+        setFailed(false);
         setPeaks([]);
         setDuration(0);
         setProgress(0);
         setPlaying(false);
+        // Do not decode long imported files in full just to draw a timeline preview.
+        if ((props.byteLength ?? 0) > 8 * 1024 * 1024) return;
         let cancelled = false;
         void (async () => {
           try {
@@ -65,9 +70,10 @@ export function AudioWaveformPlayer(props: {
               ) {
                 peak = Math.max(peak, Math.abs(channel[offset] ?? 0));
               }
-              next.push(Math.max(0.08, Math.min(1, peak * 1.6)));
+              next.push(peak);
             }
-            setPeaks(next);
+            const highest = Math.max(0.001, ...next);
+            setPeaks(next.map((peak) => Math.max(0.08, peak / highest)));
           } catch {
             if (!cancelled) setPeaks(Array.from({ length: BAR_COUNT }, () => 0.3));
           }
@@ -86,8 +92,10 @@ export function AudioWaveformPlayer(props: {
   const toggle = (): void => {
     if (!audio) return;
     if (audio.paused) {
-      void audio.play();
-      setPlaying(true);
+      void audio.play().catch(() => {
+        setPlaying(false);
+        setFailed(true);
+      });
     } else {
       audio.pause();
       setPlaying(false);
@@ -105,7 +113,7 @@ export function AudioWaveformPlayer(props: {
   const seek = (fraction: number): void => {
     if (!audio) return;
     const total = duration() || audio.duration || 0;
-    if (total > 0) audio.currentTime = fraction * total;
+    if (Number.isFinite(total) && total > 0) audio.currentTime = fraction * total;
     setProgress(fraction);
   };
 
@@ -124,13 +132,22 @@ export function AudioWaveformPlayer(props: {
         ref={(element) => {
           audio = element;
           element.addEventListener('timeupdate', () => {
-            const duration = element.duration || 0;
-            setProgress(duration > 0 ? element.currentTime / duration : 0);
+            const seconds = duration() || element.duration;
+            setProgress(seconds > 0 ? element.currentTime / seconds : 0);
           });
           element.addEventListener('ended', () => {
             setPlaying(false);
             setProgress(0);
           });
+        }}
+        onPlay={() => {
+          setFailed(false);
+          setPlaying(true);
+        }}
+        onPause={() => setPlaying(false)}
+        onDurationChange={(event) => {
+          const seconds = event.currentTarget.duration;
+          if (Number.isFinite(seconds) && seconds > 0) setDuration(seconds);
         }}
         src={props.src}
         preload="metadata"
@@ -149,14 +166,13 @@ export function AudioWaveformPlayer(props: {
         <For each={[...Array(BAR_COUNT).keys()]}>
           {(index) => {
             const position = index / BAR_COUNT;
-            const hover = hoverFraction();
+            const hover = () => hoverFraction();
             return (
               <span
                 class="audio-waveform__bar"
                 classList={{
                   'audio-waveform__bar--active': position <= progress(),
-                  'audio-waveform__bar--seek':
-                    hover !== null && position > progress() && position <= hover,
+                  'audio-waveform__bar--seek': position > progress() && position <= (hover() ?? -1),
                 }}
                 style={{
                   '--bar-height': `${Math.round((peaks()[index] ?? 0.3) * 100)}%`,
@@ -166,7 +182,9 @@ export function AudioWaveformPlayer(props: {
           }}
         </For>
       </button>
-      <span class="audio-waveform__duration">{durationLabel(duration() || 0)}</span>
+      <span class="audio-waveform__duration">
+        {failed() ? 'Ошибка' : duration() ? durationLabel(duration()) : '–:––'}
+      </span>
     </span>
   );
 }

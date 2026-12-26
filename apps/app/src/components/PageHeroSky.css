@@ -1,4 +1,10 @@
 .page-hero-sky {
+  width: 100%;
+  height: 100%;
+  background: #142339 center / cover no-repeat;
+}
+
+.page-hero-sky__canvas {
   display: block;
   width: 100%;
   height: 100%;
@@ -6,6 +12,6 @@
   visibility: hidden;
 }
 
-.page-hero-sky--ready {
+.page-hero-sky__canvas--ready {
   visibility: visible;
 }

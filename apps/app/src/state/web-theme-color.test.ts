@@ -33,10 +33,14 @@ describe('status bar surface watcher', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses the search hero band when the transparent native status cap is hidden', () => {
+  it.each([true, false])('uses the hero under a transparent status cap (visible %s)', (visible) => {
     const band = 'rgb(36, 45, 45)';
     const paper = 'rgb(240, 233, 214)';
-    const cap = { getClientRects: () => [] };
+    const cap = {
+      getClientRects: () => (visible ? [1] : []),
+      getAttribute: () => null,
+      parentElement: { getAttribute: () => null },
+    };
     let readerOpen = false;
     const search = {
       closest: (selector: string) =>
@@ -59,7 +63,7 @@ describe('status bar surface watcher', () => {
       elementFromPoint: () => body,
     });
     vi.stubGlobal('getComputedStyle', (element: unknown) => ({
-      backgroundColor: paper,
+      backgroundColor: element === cap ? 'rgba(0, 0, 0, 0)' : paper,
       getPropertyValue: () => (element === search ? band : ''),
     }));
     expect(topEdgeColor()).toBe(band);

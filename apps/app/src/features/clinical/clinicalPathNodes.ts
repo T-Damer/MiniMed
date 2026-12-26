@@ -1,5 +1,11 @@
 import type { CompiledKrBriefing, KrSchemeSection } from '@localmed/contracts';
 
+// In Russian clinical guidelines a hash before a drug marks use outside the approved
+// instructions. Only expand it for display, preserving the source and its anchors.
+export function carePathDisplayText(text: string): string {
+  return text.replace(/(^|[\s(,;])#\s*(?=\p{L})/gu, '$1(вне инструкции) ');
+}
+
 const phases = [
   { title: 'Оценка', stages: ['diagnostics', 'classification'], glyph: 'list-checks' },
   { title: 'Тактика', stages: ['treatment'], glyph: 'pill' },

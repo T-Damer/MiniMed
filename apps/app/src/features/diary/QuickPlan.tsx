@@ -25,6 +25,7 @@ export default function QuickPlan(props: {
   readonly core: MedicalCore | undefined;
   readonly pediatric: boolean;
 }): JSX.Element {
+  let panel!: HTMLDivElement;
   const [draft, setDraft] = createSignal<Plan>({ title: 'План лечения', note: '', drugs: [] });
   const [options, setOptions] = createSignal<readonly string[]>([]);
   const [age, setAge] = createSignal('');
@@ -65,6 +66,8 @@ export default function QuickPlan(props: {
         setStatus('План не помещается в QR-код. Передайте ссылку.');
       }
       setResult({ link, qr });
+      // The form can be several screens long. Show the new plan from its title and QR margin.
+      panel.scrollIntoView({ block: 'start', behavior: 'instant' });
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Не удалось собрать план.');
     } finally {
@@ -79,20 +82,21 @@ export default function QuickPlan(props: {
       setStatus(error instanceof Error ? error.message : 'Не удалось сохранить шаблон.');
     }
   };
+  const [manualCopy, setManualCopy] = createSignal(false);
   const share = async (url: string, copy: boolean) => {
     try {
+      setManualCopy(false);
       if (!copy && navigator.share) await navigator.share({ url });
       else {
         await navigator.clipboard.writeText(url);
         setStatus('Ссылка скопирована.');
       }
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError'))
-        setStatus('Выделите ссылку и скопируйте её вручную.');
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setManualCopy(true);
     }
   };
   return (
-    <div class="quick-plan">
+    <div ref={panel} class="quick-plan">
       <Show
         when={result()}
         fallback={
@@ -236,28 +240,54 @@ export default function QuickPlan(props: {
       >
         {(r) => (
           <>
-            <strong>{draft().title}</strong>
+            <div class="quick-plan__heading">
+              <strong class="quick-plan__title">{draft().title}</strong>
+              <Button
+                variant="icon"
+                aria-label="Изменить план"
+                title="Изменить план"
+                icon={<AppGlyph name="edit" />}
+                onClick={() => {
+                  setResult(undefined);
+                  setManualCopy(false);
+                  setStatus('');
+                  panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+                }}
+              />
+            </div>
             <Show when={r().qr}>
+              <p class="quick-plan__hint">
+                Пациент или родитель может открыть план, наведя камеру телефона на QR-код.
+              </p>
               <img class="quick-plan__qr" src={r().qr} alt="QR-код плана для семьи" />
             </Show>
             <a class="quick-plan__link" href={r().link} rel="noreferrer" target="_blank">
-              Открыть план семьи
+              <AppGlyph name="eye" class="quick-plan__glyph" /> Как увидит пациент
             </a>
-            <Show when={typeof navigator.share === 'function'}>
-              <Button variant="primary" onClick={() => void share(r().link, false)}>
-                Поделиться
+            <div class="quick-plan__transfer">
+              <Show when={typeof navigator.share === 'function'}>
+                <Button
+                  variant="primary"
+                  icon={<AppGlyph name="share" />}
+                  onClick={() => void share(r().link, false)}
+                >
+                  Поделиться
+                </Button>
+              </Show>
+              <Button icon={<AppGlyph name="copy" />} onClick={() => void share(r().link, true)}>
+                Копировать ссылку
               </Button>
+            </div>
+            <Show when={manualCopy()}>
+              <input
+                class="quick-plan__copy-field"
+                aria-label="Ссылка на план для копирования"
+                readonly
+                value={r().link}
+                onFocus={(event) => event.currentTarget.select()}
+              />
             </Show>
-            <Button onClick={() => void share(r().link, true)}>Копировать ссылку</Button>
             <PlanCodeOffer link={r().link} />
-            <Button
-              onClick={() => {
-                setResult(undefined);
-                setStatus('');
-              }}
-            >
-              Изменить план
-            </Button>
           </>
         )}
       </Show>

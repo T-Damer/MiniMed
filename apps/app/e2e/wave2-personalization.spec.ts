@@ -202,6 +202,10 @@ test.describe('Signum standalone plan', () => {
     await expect(page.getByTestId('ios-pwa-install-banner')).toBeHidden();
     await page.getByTestId('home-hub-patients').click();
     await page.getByText('Назначить без наблюдения').click({ timeout: 6000 });
+    await page.getByRole('button', { name: 'Выбрать шаблон' }).click();
+    const pediatrics = page.getByText('Педиатрия', { exact: true });
+    if (!(await pediatrics.evaluate((label) => label.closest('details')?.open)))
+      await pediatrics.click();
     await page.getByRole('button', { name: 'Самочувствие ребёнка' }).click({ timeout: 7000 });
     await page.getByRole('button', { name: 'Добавить препарат' }).click();
     const field = (name: string) => page.getByLabel(name, { exact: true });
@@ -243,10 +247,10 @@ test.describe('Signum standalone plan', () => {
     );
     expect(
       decoded?.data ===
-        (await page.getByRole('link', { name: 'Открыть план семьи' }).getAttribute('href')),
+        (await page.getByRole('link', { name: 'Как увидит пациент' }).getAttribute('href')),
     ).toBe(true);
     const popup = page.waitForEvent('popup');
-    await page.getByRole('link', { name: 'Открыть план семьи' }).click();
+    await page.getByRole('link', { name: 'Как увидит пациент' }).click();
     const family = await popup;
     await expect(family.getByText(/Запишите изменения и вопросы/u).first()).toBeVisible({
       timeout: 10000,
@@ -265,6 +269,8 @@ test.describe('Signum standalone plan', () => {
     );
     await family.close();
     await page.getByRole('button', { name: 'Изменить план' }).click();
+    await page.getByRole('button', { name: 'Выбрать шаблон' }).click();
+    await page.getByText('Мои шаблоны', { exact: true }).click();
     await page.getByRole('button', { name: 'Пробный план', exact: true }).click();
     await expect(dose).toHaveValue('');
     await expect(field('Препарат')).toHaveValue('Учебный препарат');

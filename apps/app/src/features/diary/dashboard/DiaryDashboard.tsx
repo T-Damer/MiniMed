@@ -37,6 +37,7 @@ import {
 } from '@/features/diary/consent/ServicePrivacyViews';
 import { privacyAcceptanceNeeded } from '@/features/diary/consent/service-privacy';
 import { CuratorStack } from '@/features/diary/dashboard/CuratorStack';
+import { DiaryOpening } from '@/features/diary/dashboard/DiaryOpening';
 import { DiaryPatientPage } from '@/features/diary/dashboard/DiaryPatientPage';
 import { DictatedPlanPage } from '@/features/diary/dashboard/DictatedPlanPage';
 import { DoctorAssistant, DoctorTools } from '@/features/diary/dashboard/DoctorAssistant';
@@ -1068,10 +1069,17 @@ export function DiaryDashboard(props: {
                       when={!doctorLoadError()}
                       fallback={<Button onClick={retryDoctorLoad}>Повторить загрузку</Button>}
                     >
-                      <PatientRowsSkeleton
-                        label="Загружаем дневники"
-                        testId="patient-list-skeleton"
-                      />
+                      <Show
+                        when={demo() === 'initial'}
+                        fallback={
+                          <PatientRowsSkeleton
+                            label="Загружаем дневники"
+                            testId="patient-list-skeleton"
+                          />
+                        }
+                      >
+                        <DiaryOpening label={demoSeeding()?.stage ?? 'Готовим демо-дневники'} />
+                      </Show>
                     </Show>
                   }
                 >
@@ -1151,7 +1159,7 @@ export function DiaryDashboard(props: {
                         <For each={activeIds()}>{(id) => row(id)}</For>
                         <Show
                           when={(() => {
-                            if (demo() !== 'background') return false;
+                            if (demo() !== 'background' || filtering()) return false;
                             const step = demoSeeding();
                             if (!step) return true;
                             if (step.patientId && activeIds().includes(step.patientId))
@@ -1168,10 +1176,9 @@ export function DiaryDashboard(props: {
                             aria-label={demoSeeding()?.stage ?? 'Готовим демо-пациента'}
                             data-testid="demo-patient-skeleton"
                           >
-                            <span class="patient-rows-skeleton__avatar" aria-hidden="true" />
-                            <span class="patient-rows-skeleton__lines" aria-hidden="true">
-                              <span class="page-skeleton__bar" style={{ width: '58%' }} />
-                              <span class="page-skeleton__bar patient-rows-skeleton__meta" />
+                            <span class="diary-dash-row__spinner" aria-hidden="true" />
+                            <span class="diary-dash-row__seeding">
+                              {demoSeeding()?.stage ?? 'Готовим демо-пациента'}
                             </span>
                           </li>
                         </Show>

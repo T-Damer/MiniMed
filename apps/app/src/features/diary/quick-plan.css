@@ -51,15 +51,67 @@
 }
 .quick-plan__qr {
   display: block;
-  width: min(100%, 22rem);
+  width: min(100%, 22rem, max(16rem, 38dvh));
+  aspect-ratio: 1;
   margin: auto;
 }
+.quick-plan__heading,
+.quick-plan__summary,
+.quick-plan__transfer,
 .quick-plan__link {
-  padding: 0.65rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.quick-plan__heading {
+  justify-content: space-between;
+}
+.quick-plan__title,
+.quick-plan__address {
+  overflow-wrap: anywhere;
+}
+.quick-plan__transfer {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.quick-plan__alternative {
+  border-top: 1px solid var(--theme-border);
+}
+.quick-plan__summary {
+  min-height: 3rem;
+  cursor: pointer;
+  list-style: none;
+}
+.quick-plan__summary::-webkit-details-marker {
+  display: none;
+}
+.quick-plan__instructions {
+  display: grid;
+  gap: 0.65rem;
+}
+.quick-plan__glyph {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: none;
+}
+.quick-plan__chevron {
+  margin-inline-start: auto;
+}
+.quick-plan__alternative[open] .quick-plan__chevron {
+  transform: rotate(180deg);
+}
+.quick-plan__address {
+  font-size: 0.9rem;
+  user-select: all;
+}
+.quick-plan__link {
+  justify-content: center;
+  min-height: 2.75rem;
   text-align: center;
   color: var(--theme-text);
 }
 @media (hover: hover) {
+  .quick-plan__summary:hover,
   .quick-plan__link:hover {
     color: var(--theme-accent);
   }
@@ -118,4 +170,13 @@
   .plan-picker__trigger:hover {
     background: var(--theme-surface-muted);
   }
+}
+
+.quick-plan__copy-field {
+  min-width: 0;
+  padding: 0.65rem;
+  color: var(--theme-text);
+  background: var(--theme-surface-raised);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-panel);
 }

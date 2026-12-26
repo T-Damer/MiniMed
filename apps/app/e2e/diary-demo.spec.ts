@@ -67,7 +67,9 @@ test('«Демо» opens a seeded demo account whose demo patients stay, with in
   await expect(demo).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('demo-signin.png') });
   await demo.click();
-  const rows = page.locator('.diary-dash-row');
+  const rows = page
+    .locator('.diary-dash-row')
+    .filter({ has: page.locator('.diary-dash-row__open') });
   await expect(rows).toHaveCount(4, { timeout: 120_000 });
   await page.screenshot({ path: testInfo.outputPath('demo-list.png') });
   const doctorId = () =>
@@ -76,7 +78,7 @@ test('«Демо» opens a seeded demo account whose demo patients stay, with in
     );
   const demoDoctor = await doctorId();
   expect(demoDoctor).toBeTruthy();
-  await expect(page.getByRole('heading', { name: /Сигнум/u })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Пациенты/u })).toBeVisible();
 
   // A demo patient cannot be archived (and so not deleted); the other actions stay.
   const first = rows.first().locator('.diary-dash-row__open');
@@ -88,13 +90,24 @@ test('«Демо» opens a seeded demo account whose demo patients stay, with in
 
   // Marks and reports appear in chat. Weekly summaries and charts live in Monitoring.
   await first.click();
-  await expect(page.getByRole('log', { name: 'Сообщения и отметки' })).toBeVisible();
+  const log = page.getByRole('log', { name: 'Сообщения и отметки' });
+  await expect(log).toBeVisible();
+  const gap = () => log.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
+  await expect.poll(gap).toBeLessThan(2);
+  await page.setViewportSize({ width: 375, height: 510 });
+  await expect.poll(gap).toBeLessThan(2);
+  await log.hover();
+  await page.mouse.wheel(0, -600);
+  await expect.poll(gap).toBeGreaterThan(400);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect.poll(gap).toBeGreaterThan(50);
   await page.getByRole('button', { name: 'Назначения', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Назначения', exact: true })).toBeVisible();
   await expect(page.locator('.diary-thread__plan')).toContainText('Эсциталопрам');
   await page.screenshot({ path: testInfo.outputPath('demo-plan.png') });
   await page.getByRole('button', { name: 'К чату', exact: true }).click();
   await page.getByRole('button', { name: 'Мониторинг', exact: true }).click();
+  await page.getByRole('tab', { name: 'Календарь и сводка' }).click();
   const overview = page.getByTestId('diary-overview');
   // Folded at first (DIARY21: the page fits one screen): its verdict in a line, rows one tap away.
   const fold = overview.getByRole('button', { name: /Статистика/u });
@@ -177,6 +190,7 @@ test('«Демо» opens a seeded demo account whose demo patients stay, with in
   // The fox marks substance use: its craving and amounts are signals and charts too.
   await rows.filter({ hasText: 'Лиса' }).locator('.diary-dash-row__open').click();
   await page.getByRole('button', { name: 'Мониторинг', exact: true }).click();
+  await page.getByRole('tab', { name: 'Календарь и сводка' }).click();
   await expect(overview.locator('[data-signal="craving"]')).toBeVisible({ timeout: 30_000 });
   await overview.locator('[data-signal="craving"]').click();
   await expect(page.locator('#diary-chart-craving .diary-chart')).toBeVisible();

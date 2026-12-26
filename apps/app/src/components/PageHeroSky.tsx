@@ -16,6 +16,7 @@ let cachedSkyDataUrl: string | undefined;
 
 /** A short drift when the band first enters view, then a still sky with zero flicker across routes. */
 export function PageHeroSky(): JSX.Element {
+  let backdrop!: HTMLDivElement;
   let canvas!: HTMLCanvasElement;
   const initialBackdrop = cachedSkyDataUrl;
 
@@ -34,11 +35,12 @@ export function PageHeroSky(): JSX.Element {
 
     const cacheFrame = (): void => {
       try {
-        cachedSkyDataUrl = canvas.toDataURL('image/png');
-        if (cachedSkyDataUrl) {
-          canvas.style.backgroundImage = `url("${cachedSkyDataUrl}")`;
-          canvas.style.backgroundSize = 'cover';
-          canvas.style.backgroundPosition = 'center';
+        const bitmap = canvas.toDataURL('image/png');
+        if (bitmap.startsWith('data:image/png')) {
+          cachedSkyDataUrl = bitmap;
+          backdrop.style.backgroundImage = `url("${cachedSkyDataUrl}")`;
+          // A released opaque WebGL canvas can turn white in Android WebView.
+          canvas.classList.remove('page-hero-sky__canvas--ready');
           // Release the WebGL context immediately once the settled sky bitmap is cached.
           renderer?.dispose();
           renderer = null;
@@ -70,7 +72,7 @@ export function PageHeroSky(): JSX.Element {
       if (progress === 1 || now - lastDraw >= FRAME_MS) {
         const easeOut = 1 - (1 - progress) ** 2;
         renderer.draw(width, height, easeOut);
-        if (lastDraw === -Infinity) canvas.classList.add('page-hero-sky--ready');
+        if (lastDraw === -Infinity) canvas.classList.add('page-hero-sky__canvas--ready');
         lastDraw = now;
         if (progress === 1) cacheFrame();
       }
@@ -103,7 +105,7 @@ export function PageHeroSky(): JSX.Element {
       lost = true;
       renderer = undefined;
       lastDraw = -Infinity;
-      if (!cachedSkyDataUrl) canvas.classList.remove('page-hero-sky--ready');
+      canvas.classList.remove('page-hero-sky__canvas--ready');
       schedule();
     };
     const contextRestored = () => {
@@ -125,19 +127,18 @@ export function PageHeroSky(): JSX.Element {
   });
 
   return (
-    <canvas
-      ref={canvas}
+    <div
+      ref={backdrop}
       class="page-hero-sky"
-      classList={{ 'page-hero-sky--ready': Boolean(initialBackdrop) }}
       style={
         initialBackdrop
           ? {
               'background-image': `url("${initialBackdrop}")`,
-              'background-size': 'cover',
-              'background-position': 'center',
             }
           : undefined
       }
-    />
+    >
+      <canvas ref={canvas} class="page-hero-sky__canvas" />
+    </div>
   );
 }

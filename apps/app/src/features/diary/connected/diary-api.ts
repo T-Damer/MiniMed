@@ -83,11 +83,8 @@ export function createDiaryApi(token: () => string | undefined, base = ''): Diar
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           cache: 'no-store',
         });
-      } catch (cause) {
-        throw new DiaryApiError(
-          0,
-          `Нет связи с сервером дневников. ${cause instanceof Error ? cause.message : ''}`.trim(),
-        );
+      } catch {
+        throw new DiaryApiError(0, 'Нет связи с сервером дневников. Попробуйте ещё раз.');
       }
       const value: unknown = await response.json().catch(() => undefined);
       if (!response.ok) {

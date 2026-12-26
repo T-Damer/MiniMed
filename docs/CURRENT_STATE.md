@@ -3,6 +3,14 @@
 > Updated: 26 December 2026
 > Release version: `0.6.190` (public prerelease toward `1.0`)
 
+**Local · Signum and MiniMed on Android.** Sign-in and demo preparation show a diary during
+the request. The chat follows the end across keyboard resizes only when already near the end.
+A transparent status cap takes its icon contrast from the visible hero. The standalone plan
+separates the patient preview, link and one-use code. Notes play recorded WebM audio inline.
+Search collapses duplicate definitions. Drug briefs link to the selected instruction or offer its
+module. Each target shows its action and linked effects together. Unknown links remain explicit.
+The compiler retains short source qualifiers for ICD synonyms. No content pack has been published.
+
 **0.6.190 · Android launch.** The illustrated satchel opens over a closed book.
 The ruby glint peaks near the end of the turn. The Blender file embeds the illustration.
 The one-shot WebP runs for 850 ms on Android 12+ and older systems use its first frame.

@@ -1,7 +1,7 @@
 import type { CompiledKrBriefing } from '@localmed/contracts';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AppGlyph } from '@/components/AppGlyph';
-import { buildKrCarePath } from '@/features/clinical/clinicalPathNodes';
+import { buildKrCarePath, carePathDisplayText } from '@/features/clinical/clinicalPathNodes';
 import {
   type KrSchemeDocumentSection,
   resolveCarePathReferencedExcerpts,
@@ -86,7 +86,7 @@ export function KrCarePath(props: {
                                               when={referenced()}
                                               fallback={
                                                 <p class="kr-path__statement">
-                                                  {props.renderText(text())}
+                                                  {props.renderText(carePathDisplayText(text()))}
                                                 </p>
                                               }
                                             >
@@ -94,7 +94,9 @@ export function KrCarePath(props: {
                                                 <For each={resolved().paragraphs}>
                                                   {(paragraph) => (
                                                     <p class="kr-path__statement">
-                                                      {props.renderText(paragraph)}
+                                                      {props.renderText(
+                                                        carePathDisplayText(paragraph),
+                                                      )}
                                                     </p>
                                                   )}
                                                 </For>

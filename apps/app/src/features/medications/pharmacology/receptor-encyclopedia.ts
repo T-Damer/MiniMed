@@ -14,6 +14,7 @@ export interface ReceptorZoneRole {
 
 export interface ReceptorReferenceInfo {
   readonly canonical: string;
+  readonly source?: { readonly label: string; readonly url: string };
   readonly code?: string;
   readonly fullName: string;
   readonly neurotransmitter: string;
@@ -1110,6 +1111,51 @@ const RECEPTOR_ENCYCLOPEDIA: readonly (ReceptorReferenceInfo & {
     agonismEffects: 'Не применяется клинически.',
   },
   {
+    canonical: 'Cholinesterase',
+    match: /^холинэстераз[аы]$/iu,
+    fullName: 'Холинэстераза',
+    neurotransmitter: 'Ацетилхолин',
+    mechanism: 'Гидролиз ацетилхолина',
+    zones: [],
+    antagonismEffects:
+      'Замедляется расщепление ацетилхолина, продлевается его действие на холинорецепторы.',
+    agonismEffects: '',
+    source: {
+      label: 'Cholinesterase Inhibitors · NCBI Bookshelf',
+      url: 'https://www.ncbi.nlm.nih.gov/books/NBK544336/',
+    },
+  },
+  {
+    canonical: 'Platelet aggregation',
+    match: /^агрегация тромбоцитов$/iu,
+    fullName: 'Агрегация тромбоцитов',
+    neurotransmitter: '',
+    mechanism: 'Образование тромбоцитарной пробки',
+    zones: [],
+    antagonismEffects:
+      'Тромбоциты хуже соединяются друг с другом, замедляется формирование тромбоцитарной пробки.',
+    agonismEffects: '',
+    source: {
+      label: 'Physiological Haemostasis · NCBI Bookshelf',
+      url: 'https://www.ncbi.nlm.nih.gov/books/NBK534253/',
+    },
+  },
+  {
+    canonical: 'Bacterial cell wall synthesis',
+    match: /^синтез клеточной стенки (?:бактерий|микроорганизмов)$/iu,
+    fullName: 'Синтез клеточной стенки бактерий',
+    neurotransmitter: '',
+    mechanism: 'Построение клеточной стенки',
+    zones: [],
+    antagonismEffects:
+      'Нарушается формирование прочной клеточной стенки, что может привести к лизису чувствительных бактерий.',
+    agonismEffects: '',
+    source: {
+      label: 'Antimicrobial Chemotherapy · NCBI Bookshelf',
+      url: 'https://www.ncbi.nlm.nih.gov/books/NBK7986/',
+    },
+  },
+  {
     canonical: 'PBP',
     match:
       /пенициллин[-\s]?связывающ|\bПСБ\b|\bPBP\b|синтез\s+клеточной\s+стенки\s+(?:бактер|микроорг)/iu,
@@ -1305,6 +1351,11 @@ const codebookNames = new Map<string, string>(
       ['NET (переносчик норадреналина)', 'NET'],
       ['Глюкокортикоидные рецепторы', 'GR'],
       ['Ацетилхолинэстераза', 'AChE'],
+      ['Холинэстераза', 'Cholinesterase'],
+      ['Холинэстеразы', 'Cholinesterase'],
+      ['Агрегация тромбоцитов', 'Platelet aggregation'],
+      ['Синтез клеточной стенки микроорганизмов', 'Bacterial cell wall synthesis'],
+      ['Синтез клеточной стенки бактерий', 'Bacterial cell wall synthesis'],
       ['ДПП-4', 'DPP-4'],
       ['Тромбин (фактор IIa)', 'Thrombin (IIa)'],
     ] as const

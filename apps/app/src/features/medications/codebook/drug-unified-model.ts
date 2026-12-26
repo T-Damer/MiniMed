@@ -146,8 +146,8 @@ export function formatReceptorAction(action: string | null | undefined): Formatt
       if (!norm || norm === 'other' || norm === 'unknown') {
         return { label: 'Взаимодействие', tone: 'neutral' };
       }
-      if (/agonist/u.test(norm)) return { label: 'Агонист', tone: 'agonist' };
       if (/antagonist/u.test(norm)) return { label: 'Антагонист', tone: 'antagonist' };
+      if (/agonist/u.test(norm)) return { label: 'Агонист', tone: 'agonist' };
       if (/inhibit/u.test(norm)) return { label: 'Ингибитор', tone: 'antagonist' };
       if (/block/u.test(norm)) return { label: 'Блокатор', tone: 'antagonist' };
       if (/modulat/u.test(norm)) return { label: 'Модулятор', tone: 'modulator' };
@@ -709,13 +709,28 @@ export function previewClinicalItemText(text: string): {
   };
 }
 
+/** Old packs can contain cut clauses even when there is no longer duplicate to compare against. */
+export function usableBriefText(text: string): boolean {
+  return (
+    !/(?:^|\s)(?:назы|в перв(?:ые)?|с другими|одновременное (?:назначение|нана)|на скорость психомоторной|при абдоминаь)$/iu.test(
+      text.trim(),
+    ) &&
+    !/\([^()]*$/u.test(text) &&
+    !/…|\.\.\./u.test(text)
+  );
+}
+
 /** Deduplicates decoded codebook terms, preferring longer complete labels over truncated prefixes. */
 export function cleanAndDedupeCodebookTerms(terms: readonly DecodedTerm[]): readonly DecodedTerm[] {
   const cleaned = terms
+    .filter((term) => usableBriefText(term.label))
     .map((term) => ({
       ...term,
       label: cleanCodebookLabel(term.label),
-      norm: normalizeTermComparison(term.label),
+      norm: normalizeTermComparison(term.label).replace(
+        'одновременное назначение препарата с ',
+        'одновременное назначение с ',
+      ),
     }))
     .filter((item) => item.label.length > 0 && item.norm.length > 0);
 
