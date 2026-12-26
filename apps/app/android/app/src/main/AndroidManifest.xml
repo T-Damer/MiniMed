@@ -5,6 +5,7 @@
     <uses-sdk tools:overrideLibrary="androidx.health.connect.client" />
 
     <queries>
+        <package android:name="com.damer.capribridge" />
         <package android:name="com.google.android.apps.healthdata" />
         <!-- Wearable companion apps queried locally (zero runtime permissions) to offer wearable sync. -->
         <package android:name="com.mi.health" />
@@ -67,6 +68,11 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+
+        <provider
+            android:name=".GlassesProvider"
+            android:authorities="${applicationId}.glasses"
+            android:exported="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -11,11 +11,13 @@ import {
 } from '@/state/patient-domain';
 import {
   deletePatientVaultNativeKey,
+  glassesAvailable,
   isNativePatientVaultAuthAvailable,
   isNativePatientVaultKeychainAvailable,
   isPatientVaultNativePlatform,
   type NativeKeyProtection,
   nativeVaultErrorCode,
+  patientGlasses,
   retireLegacyPatientVaultKey,
   unwrapPatientVaultKey,
   wrapPatientVaultKey,
@@ -1707,10 +1709,9 @@ export async function deletePatientFromVault(patientId: string): Promise<void> {
   try {
     await withPatientVaultMutation(async () => {
       const snapshot = await readPatientVault();
-      await writeSnapshotAndDeletePatientBlobs(
-        removePatientFromSnapshot(snapshot, patientId),
-        patientId,
-      );
+      const remaining = removePatientFromSnapshot(snapshot, patientId);
+      if (glassesAvailable()) await patientGlasses({ action: 'forget', patient: patientId });
+      await writeSnapshotAndDeletePatientBlobs(remaining, patientId);
       emit(PATIENT_VAULT_EVENT);
     });
   } catch (error) {

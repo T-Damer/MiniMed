@@ -39,6 +39,7 @@ import { formatRecordingDuration } from '@/features/asr/visit-recording';
 import { useConversationRecordings } from '@/features/conversations/ConversationRecordingList';
 import { conversationSession } from '@/features/conversations/conversation-session';
 import { PatientDiaryPanel } from '@/features/diary/PatientDiaryPanel';
+import { GlassesVisit } from '@/features/notes/GlassesVisit';
 import type { NotesRoute } from '@/features/notes/notes-routing';
 import {
   diariesPath,
@@ -1234,6 +1235,17 @@ function PatientDetail(props: {
       >
         <section class="patient-workspace__panel paper-card">
           <Heading depth={2}>Осмотр</Heading>
+          <Show when={panel() === 'visit' && props.profile.id} keyed>
+            {(patient) => (
+              <GlassesVisit
+                patient={patient}
+                name={props.profile.displayName}
+                episode={activeEpisodeId()}
+                snapshot={props.snapshot}
+                onSaved={props.onSnapshot}
+              />
+            )}
+          </Show>
           <Show when={episodes().length > 0}>
             <div class="patient-workspace__episode-list">
               <For each={episodes()}>

@@ -27,6 +27,9 @@ export type NativeVaultErrorCode =
   | 'KEY_INVALIDATED';
 
 interface LocalMedPatientVaultPlugin {
+  glasses(
+    options: GlassesRequest,
+  ): Promise<{ id?: string; text?: string; time?: number; request?: 'record' | 'form' }>;
   isAvailable(): Promise<{ readonly available: boolean; readonly authAvailable?: boolean }>;
   wrapKey(options: {
     readonly keyBase64: string;
@@ -128,4 +131,29 @@ export async function retireLegacyPatientVaultKey(): Promise<boolean> {
 
 export async function deletePatientVaultNativeKey(): Promise<void> {
   if (isPatientVaultNativePlatform()) await nativePatientVault.deleteKey();
+}
+
+export function glassesAvailable(): boolean {
+  return (
+    Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('LocalMedPatientVault')
+  );
+}
+
+interface GlassesRequest {
+  readonly action: 'enable' | 'close' | 'next' | 'ack' | 'forget' | 'consume';
+  readonly patient: string;
+  readonly id?: string;
+  readonly visit?: string;
+  readonly medications?: string;
+}
+
+export async function patientGlasses(request: GlassesRequest) {
+  const value = await nativePatientVault.glasses(request);
+  return value.id && value.time && value.text
+    ? { id: value.id, text: value.text, time: value.time }
+    : undefined;
+}
+
+export async function pendingGlassesAction(patient: string) {
+  return (await nativePatientVault.glasses({ action: 'consume', patient })).request;
 }

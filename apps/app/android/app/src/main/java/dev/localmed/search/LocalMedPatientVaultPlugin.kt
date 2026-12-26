@@ -178,10 +178,54 @@ class LocalMedPatientVaultPlugin : Plugin() {
         }
     }
 
+    @PluginMethod
+    fun glasses(call: PluginCall) {
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked || keyguard.isDeviceLocked || !activity.hasWindowFocus()) {
+            call.reject("Откройте MiniMed на разблокированном телефоне.")
+            return
+        }
+        val patient = call.getString("patient")?.takeIf { it.isNotBlank() } ?: return call.reject("Выберите пациента.")
+        try {
+            val result = JSObject()
+            when (call.getString("action")) {
+                "enable" -> {
+                    val pm = context.packageManager
+                    val uid = pm.getPackageUid(GlassesSession.CLIENT, 0)
+                    GlassesSession.select(uid, patient, call.getString("visit").orEmpty(), call.getString("medications").orEmpty())
+                }
+                "close" -> GlassesSession.revoke()
+                "forget" -> GlassesSession.forget(context, patient)
+                "consume" -> GlassesSession.consume(patient)?.let { result.put("request", it) }
+                "next", "ack" -> {
+                    val remove = if (call.getString("action") == "ack") call.getString("id") else null
+                    val item = GlassesDrafts.next(context, patient, remove)
+                    if (item != null) {
+                        result.put("id", item.getString("id"))
+                        result.put("text", item.getString("text"))
+                        result.put("time", item.getLong("time"))
+                    }
+                }
+                else -> return call.reject("Неизвестная команда.")
+            }
+            call.resolve(result)
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            call.reject("Установите Капри на этот телефон.")
+        } catch (_: java.security.GeneralSecurityException) {
+            call.reject("Ключ черновика недоступен.")
+        } catch (_: java.io.IOException) {
+            call.reject("Не удалось прочитать очередь.")
+        } catch (_: org.json.JSONException) {
+            call.reject("Не удалось прочитать черновик.")
+        }
+    }
+
     /** Deletes every vault key; only for deleting the whole vault. */
     @PluginMethod
     fun deleteKey(call: PluginCall) {
         try {
+            GlassesSession.revoke()
+            GlassesDrafts.clear(context)
             val store = keyStore()
             for (alias in arrayOf(AUTH_KEY_ALIAS, DEVICE_KEY_ALIAS, OLD_KEY_ALIAS)) {
                 if (store.containsAlias(alias)) store.deleteEntry(alias)

@@ -3,6 +3,12 @@
 > Updated: 26 December 2026
 > Release version: `0.6.190` (public prerelease toward `1.0`)
 
+**Local · Capri on Android.** In an unlocked patient card the doctor can grant the installed
+Capri client a 15-minute session for that patient. The client can read a snapshot of the last
+note and up to six medication events. Dictation goes to a separate encrypted queue excluded
+from backups. Review it in the unlocked chart before saving. The client cannot read the patient
+directory or queued drafts. Starting another session replaces the previous grant.
+
 **Local · Signum and MiniMed on Android.** Sign-in and demo preparation show a diary during
 the request. The chat follows the end across keyboard resizes only when already near the end.
 A transparent status cap takes its icon contrast from the visible hero. The standalone plan
