@@ -1,12 +1,12 @@
 # Current state
 
-> Updated: 25 December 2026
+> Updated: 26 December 2026
 > Release version: `0.6.189` (public prerelease toward `1.0`)
 
-**0.6.189 · Android launch.** The system splash opens the satchel from the adaptive icon.
+**Android launch · local change after 0.6.189.** The enamel satchel opens above a closed book.
 The one-shot WebP runs for 850 ms on Android 12+ and older systems use its first frame.
-Regenerate both from the foreground artwork with `bun scripts/render-satchel.ts` (librsvg and
-libwebp). The app skips the exit delay and fade with system animators disabled. Android 16
+Regenerate both from `branding/satchel.blend` with `bun scripts/render-satchel.ts` (Blender 5.2,
+FFmpeg and libwebp). The app skips the exit delay and fade with system animators disabled. Android 16
 can still play the WebP in the system starting window before the app controls it.
 
 **0.6.188.** Android stops listening to power changes on activity stop and refreshes on start.
