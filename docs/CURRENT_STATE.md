@@ -3,7 +3,8 @@
 > Updated: 26 December 2026
 > Release version: `0.6.189` (public prerelease toward `1.0`)
 
-**Android launch · local change after 0.6.189.** The enamel satchel opens above a closed book.
+**Android launch · local change after 0.6.189.** The illustrated satchel opens over a closed book.
+The ruby glint peaks near the end of the turn. The Blender file embeds the illustration.
 The one-shot WebP runs for 850 ms on Android 12+ and older systems use its first frame.
 Regenerate both from `branding/satchel.blend` with `bun scripts/render-satchel.ts` (Blender 5.2,
 FFmpeg and libwebp). The app skips the exit delay and fade with system animators disabled. Android 16
