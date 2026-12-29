@@ -1,4 +1,14 @@
-import { createResource, createSignal, For, type JSX, lazy, Match, Show, Switch } from 'solid-js';
+import {
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  lazy,
+  Match,
+  onMount,
+  Show,
+  Switch,
+} from 'solid-js';
 import { claimFullScreen } from '@/app/full-screen-routes';
 import { AppGlyph } from '@/components/AppGlyph';
 import { Button } from '@/components/Button';
@@ -20,6 +30,7 @@ import {
 import { ServicePrivacyLink } from '@/features/diary/consent/ServicePrivacyLink';
 import { SERVICE_PRIVACY_VERSION } from '@/features/diary/consent/service-privacy';
 import { DiaryOpening } from '@/features/diary/dashboard/DiaryOpening';
+import { takeDirectDemo } from '@/features/diary/dashboard/direct-demo';
 import { SpecialtyProfilePicker } from '@/features/onboarding/SpecialtyProfilePicker';
 import { getSpecialtyProfiles, setSpecialtyProfiles } from '@/state/app-preferences';
 import { getClinicianProfile, setClinicianProfile } from '@/state/clinician-profile';
@@ -45,7 +56,7 @@ const HEADLINES: Readonly<Record<Mode, { readonly title: string; readonly lead: 
  * the demo button in front — one tap and the visitor is in (owner 2026-11-02: no demo tab).
  */
 function demoRequested(): boolean {
-  return new URLSearchParams(window.location.search).has('demo');
+  return new URLSearchParams(window.location.search).get('demo') === '';
 }
 
 function message(cause: unknown, fallback: string): string {
@@ -134,18 +145,23 @@ export function DoctorSignIn(props: {
   };
 
   /** «Демо»: the shared demo account, no e-mail, password or code. */
-  const openDemo = async (): Promise<void> => {
+  const openDemo = async (rememberDevice = true): Promise<void> => {
     setError('');
     if (busy()) return;
     setPending('demo');
     try {
-      await props.onSignedIn(await signInDemo({ rememberDevice: true }));
+      await props.onSignedIn(await signInDemo({ rememberDevice }));
     } catch (cause) {
       setError(message(cause, 'Демо сейчас недоступно.'));
     } finally {
       setPending(undefined);
     }
   };
+
+  // Never remember the temporary shared account or re-enter it on sign-out.
+  onMount(() => {
+    if (takeDirectDemo(window.location.search)) void openDemo(false);
+  });
 
   const submit = async (event: SubmitEvent): Promise<void> => {
     event.preventDefault();

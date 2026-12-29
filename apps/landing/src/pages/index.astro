@@ -32,8 +32,8 @@ const appUrl = `${import.meta.env.BASE_URL.replace(/\/$/u, '')}/app/`;
         <Satchel href={appUrl} />
         <div class="intro__access" id="download">
           <div class="intro__actions">
-            <a class="button" href={appUrl} data-sound="open">Открыть MiniMed <img class="button__icon" src="./icons/arrow-up-right.svg" alt="" width="21" height="21" /></a>
-            <a class="button button--outline" href={ANDROID_APK_URL} title="Скачать MiniMed для Android" data-sound="press"><img class="button__icon" src="./icons/download-simple.svg" alt="" width="21" height="21" /> Скачать APK</a>
+            <a class="button" href={appUrl}>Открыть MiniMed <img class="button__icon" src="./icons/arrow-up-right.svg" alt="" width="21" height="21" /></a>
+            <a class="button button--outline" href={ANDROID_APK_URL} title="Скачать MiniMed для Android"><img class="button__icon" src="./icons/download-simple.svg" alt="" width="21" height="21" /> Скачать APK</a>
           </div>
           <p class="intro__offline">
             <svg class="intro__wireless" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 3l18 18M2 8a16 16 0 0 1 4-2m4-1a16 16 0 0 1 12 3M5 12a11 11 0 0 1 5-2m5 0a11 11 0 0 1 4 2M8.5 16a5 5 0 0 1 7 0M12 20h.01"/></svg>
@@ -51,7 +51,7 @@ const appUrl = `${import.meta.env.BASE_URL.replace(/\/$/u, '')}/app/`;
           <h2 class="signum__title" id="signum-title">Сигнум</h2>
           <p class="signum__description">Ведение пациентов, дневники и&nbsp;чат с&nbsp;врачом</p>
         </div>
-        <a class="button button--paper" href="./signum/" data-sound="open">О Сигнуме <img class="button__icon" src="./icons/arrow-up-right.svg" alt="" width="20" height="20" /></a>
+        <a class="button button--paper" href="./signum/">О Сигнуме <img class="button__icon" src="./icons/arrow-up-right.svg" alt="" width="20" height="20" /></a>
       </aside>
   <script>import "@landing/scripts/demos"; import "@landing/scripts/showcase";</script>
 </Landing>

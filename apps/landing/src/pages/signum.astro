@@ -1,7 +1,12 @@
 ---
 // biome-ignore lint/correctness/noUnusedImports: Astro uses this in the template.
 import Landing from '@landing/components/Landing.astro';
+// biome-ignore lint/correctness/noUnusedImports: Astro template.
+import Satchel from '@landing/components/Satchel.astro';
 import '@landing/styles/signum.css';
+
+// biome-ignore lint/correctness/noUnusedVariables: Astro template.
+const demo = '../app/?profile=diaries&demo=launch#/notes/diaries';
 
 // biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
 const login = 'https://med.1damer.com/';
@@ -15,11 +20,11 @@ const timeline = [
   },
   {
     title: 'Дневник пациента',
-    text: 'Пациент отмечает приём лекарств, записывает симптомы и отвечает на вопросы прямо в браузере.',
+    text: 'Пациент отмечает приём лекарств, симптомы и настроение с телефона, прямо в браузере.',
   },
   {
     title: 'Мониторинг',
-    text: 'Сопоставьте пульс и давление со временем приёма препаратов на графике за 24 или 48 часов.',
+    text: 'Следите за сном, давлением и пульсом. Сопоставляйте показатели со временем приёма лекарств.',
   },
   {
     title: 'Связь с врачом',
@@ -37,26 +42,15 @@ const timeline = [
     <div class="intro__copy">
       <p class="kicker"><svg class="pulse" viewBox="0 0 68 24" aria-hidden="true"><path d="M1 12h16l4-6 6 16 8-20 6 14 4-4h22"/></svg>Дневник лечения</p>
       <h1 class="intro__title journal__title" id="title">На связи<br/><em class="intro__script">между<br/>приёмами<span class="intro__stop">.</span></em></h1>
-      <p class="intro__description">Врач составляет план. Пациент отмечает самочувствие и&nbsp;приём лекарств. Оба видят, что изменилось.</p>
+      <p class="intro__description">Пациент ведёт дневник. Вы видите динамику на графике и можете обсудить изменения прямо в чате.</p>
     </div>
-    <div class="journal__cover">
-      <div class="journal__paper">
-        <p class="journal__date">Среда, 28 октября</p>
-        <p class="journal__heading">Мой дневник</p>
-        <svg class="journal__trace" viewBox="0 0 320 80" fill="none" aria-hidden="true">
-         <path d="M0 20h320M0 40h320M0 60h320" stroke="#d6c6ac" stroke-dasharray="3 4"/>
-         <path d="M4 50C34 50 36 18 56 18S90 39 108 39 138 25 160 25 196 54 212 54 247 35 264 35 294 14 316 14" stroke="#9e4435" stroke-width="2.5"/>
-         {[[4,50],[56,18],[108,39],[160,25],[212,54],[264,35],[316,14]].map(([cx,cy])=><circle cx={cx} cy={cy} r="4" fill="#9e4435"/>)}
-        </svg>
-        {['Лекарства приняты', 'Давление записано', 'Самочувствие отмечено'].map(label=><p class="journal__entry"><span class="journal__check">✓</span>{label}</p>)}
-      </div>
-    </div>
+    <Satchel signum href={demo} />
     <div class="intro__access">
       <div class="intro__actions">
-        <a class="button" href={login} data-sound="open">Я врач ↗</a>
-        <a class="button button--outline" href={patient} data-sound="open">Я пациент ↗</a>
+        <a class="button" href={demo}>Открыть демо ↗</a>
+        <a class="button button--outline" href={patient}>Я пациент ↗</a>
       </div>
-      <p class="intro__offline">У врача есть деморежим без регистрации</p>
+      <p class="intro__offline">Демо без регистрации · общий учебный кабинет</p>
     </div>
   </section>
   <section class="workflow" id="workflow">
@@ -69,11 +63,28 @@ const timeline = [
       </li>)}
     </ol>
   </section>
+  <section class="team" aria-labelledby="team">
+    <div class="conversation">
+      <p class="conversation__label">Дневник · Сегодня</p>
+      <svg class="conversation__chart" viewBox="0 0 320 64" fill="none" aria-hidden="true">
+        <path d="M0 16h320M0 32h320M0 48h320" stroke="currentColor" opacity=".25" stroke-dasharray="3 4"/>
+        <path class="conversation__trace" pathLength="1" d="M4 50C34 50 36 18 56 18S90 39 108 39 138 25 160 25 196 54 212 54 247 35 264 35 294 14 316 14" stroke="currentColor" stroke-width="2.5"/>
+        {[[4,50],[56,18],[108,39],[160,25],[212,54],[264,35],[316,14]].map(([cx,cy])=><circle cx={cx} cy={cy} r="4" fill="currentColor"/>)}
+      </svg>
+      <p class="conversation__note">Сегодня спал восемь часов</p>
+      <p class="conversation__note conversation__note--reply">Как вы себя чувствовали утром?</p>
+    </div>
+    <div class="team__copy">
+      <h2 class="team__title" id="team">Вместе с семьёй<br/><em>и коллегами</em></h2>
+      <p class="workflow__copy">Передайте родственникам план с пояснениями по ссылке или QR-коду. Родители смогут свериться с назначениями на телефоне.</p>
+      <p class="workflow__copy">Пригласите коллегу по почте. Выберите, сможет ли он только читать дневник или ещё и менять план.</p>
+    </div>
+  </section>
   <aside class="signum">
     <div class="signum__copy">
       <h2 class="signum__title">Загляните в кабинет</h2>
-      <p class="signum__description">На странице входа выберите «Демо», чтобы попробовать Сигнум на примере.</p>
+      <p class="signum__description">Откройте дневники учебных пациентов, их графики и переписку.</p>
     </div>
-    <a class="button button--paper" href={login}>Открыть Сигнум ↗</a>
+    <a class="button button--paper" href={demo}>Открыть демо ↗</a>
   </aside>
 </Landing>

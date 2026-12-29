@@ -89,7 +89,7 @@
   }
 }
 @media (hover: hover) {
-  .satchel:hover .satchel__art {
+  .satchel:not(.satchel--signum):hover .satchel__art {
     transform: scale(1.54);
   }
 }
@@ -99,4 +99,38 @@
     width: min(82%, 17rem);
     margin-top: 1rem;
   }
+}
+.satchel__case {
+  grid-template: 100% / 100%;
+  place-content: normal;
+}
+.satchel__model,
+.satchel__art {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.satchel__model,
+.satchel--ready .satchel__art {
+  visibility: hidden;
+}
+.satchel--ready .satchel__model {
+  visibility: visible;
+}
+.satchel--signum .satchel__art {
+  width: 72%;
+  height: 72%;
+  place-self: center;
+  transform: none;
+}
+.satchel--signum .satchel__shadow {
+  width: 33%;
+  margin-bottom: 9%;
+}
+.satchel--signum {
+  background: radial-gradient(circle, #275949 0%, #123e33 41%, #09271f 59%, transparent 59.3%);
+}
+.satchel--signum .satchel__dial {
+  color: #bc955e;
 }

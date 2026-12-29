@@ -1,0 +1,103 @@
+@media (prefers-reduced-motion: no-preference) {
+  .motion--visible.pulse,
+  .motion--visible .conversation__trace {
+    stroke-dasharray: 105;
+    animation: write-trace 0.28s ease-out both;
+  }
+  .motion--visible .conversation__trace {
+    stroke-dasharray: 1;
+    --length: 1;
+  }
+  .motion--visible .figures__number,
+  .motion--visible .directory__link,
+  .motion--visible .conversation__note,
+  .motion--visible .workflow__number {
+    animation: arrive 0.24s cubic-bezier(0.2, 0.7, 0.24, 1) backwards;
+  }
+  .motion--visible .figures__item:nth-child(2) .figures__number,
+  .motion--visible .directory__link:nth-child(3),
+  .workflow__step.motion--visible:nth-child(2) .workflow__number {
+    animation-delay: 60ms;
+  }
+  .motion--visible .figures__item:nth-child(3) .figures__number,
+  .motion--visible .directory__link:nth-child(4),
+  .motion--visible .conversation__note {
+    animation-delay: 120ms;
+  }
+  .motion--visible .figures__item:nth-child(4) .figures__number {
+    animation-delay: 180ms;
+  }
+  .motion--visible .figures__item:nth-child(5) .figures__number,
+  .motion--visible .conversation__note--reply {
+    animation-delay: 240ms;
+  }
+  .workflow__number {
+    display: inline-block;
+  }
+  .workflow__number::after {
+    content: "";
+    display: inline-block;
+    width: 2.5rem;
+    height: 1px;
+    vertical-align: middle;
+    margin-left: 0.65rem;
+    background: var(--rule-ink);
+    transform-origin: left;
+  }
+  .motion--visible .workflow__number::after {
+    animation: rule 0.25s ease-out 0.12s backwards;
+  }
+  .image-demo__canvas,
+  .signum {
+    position: relative;
+    overflow: hidden;
+  }
+  .motion--visible.image-demo__canvas::after,
+  .motion--visible.signum::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(transparent 37%, #9ef3d825 49%, #d0ffe4ac 50%, transparent 50.5%);
+    animation: scan 0.3s ease-in-out both;
+  }
+  .motion--visible.signum::before {
+    background: linear-gradient(115deg, transparent 34%, #f1ca7e26, transparent 66%);
+    animation: glint 0.3s ease-out both;
+  }
+}
+@keyframes write-trace {
+  from {
+    stroke-dashoffset: var(--length, 105);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0.3;
+    transform: translateY(0.8rem);
+  }
+}
+@keyframes rule {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes scan {
+  from {
+    transform: translateY(-60%);
+  }
+  to {
+    transform: translateY(70%);
+  }
+}
+@keyframes glint {
+  from {
+    transform: translateX(-80%);
+  }
+  to {
+    transform: translateX(80%);
+  }
+}

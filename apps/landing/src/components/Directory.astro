@@ -25,7 +25,7 @@ const initial = Math.max(
   <div aria-live="polite" class="directory__pages">
     {specialties.map((s,i)=><div class="directory__topic" hidden={i!==initial} data-topic>
       <p class="directory__caption">Клинические рекомендации · {s.count}</p>
-      {s.examples.map(title=><a class="directory__link" href={Astro.props.appUrl+'#/search?q='+encodeURIComponent(title)} data-sound="open">{title}<span aria-hidden="true">↗</span></a>)}
+      {s.examples.map(title=><a class="directory__link" href={Astro.props.appUrl+'#/search?q='+encodeURIComponent(title)}>{title}<span aria-hidden="true">↗</span></a>)}
     </div>)}
   </div>
 </section>

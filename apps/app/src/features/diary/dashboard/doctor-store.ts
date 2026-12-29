@@ -26,6 +26,7 @@ import {
   seedDemoPatients,
   staleDemoPatients,
 } from '@/features/diary/dashboard/demo-patients';
+import { directDemoRequested } from '@/features/diary/dashboard/direct-demo';
 import { enableDoctorPush, type PushState } from '@/features/diary/dashboard/doctor-push';
 import { reportDoctorTotals } from '@/features/diary/dashboard/doctor-totals-report';
 import { forgetNewPatientDrafts } from '@/features/diary/dashboard/new-patient-drafts';
@@ -249,7 +250,7 @@ function readDoctorDiaries(diaries: DoctorDiaries): void {
       // The kept session expired on the server: back to the sign-in, not a list that never loads.
       if (cause instanceof DiaryApiError && cause.status === 401) {
         console.warn('Дневники: сохранённый вход больше не действует');
-        forgetDoctorSession();
+        forgetDoctorSession(diaries.session);
         stopDoctor();
         return;
       }
@@ -268,6 +269,11 @@ export async function acceptServicePrivacy(): Promise<void> {
 /** Looks for the session kept on this device, once; a found one is started. */
 export function restoreDoctor(): Promise<void> {
   restoring ??= (async () => {
+    // The demo link must never display a clinician's real patients, even on a shared screen.
+    if (directDemoRequested(window.location.search)) {
+      setRestored(true);
+      return;
+    }
     const found = await restoreDoctorSession().catch((cause: unknown) => {
       console.warn('Дневники: сохранённый вход не открылся', cause);
       return undefined;

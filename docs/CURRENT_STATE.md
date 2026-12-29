@@ -1,13 +1,16 @@
 # Current state
 
-> Updated: 29 December 2026
+> Updated: 30 December 2026
 > Release version: `0.6.192` (public prerelease toward `1.0`)
 
-**Web · 29 December 2026.** The offline landing opens MiniMed at `app/` and introduces Signum at
+**Web · 30 December 2026.** The offline landing opens MiniMed at `app/` and introduces Signum at
 `signum/`. Physician and patient links go to the existing diary service. Specialty examples come
 from current recommendation modules. Counts distinguish the core report, the briefing companion
 and tools in the catalog, including calculators. Without the companion the build shows the number
-of current recommendation modules instead. The interactive satchel reuses the Android artwork.
+of current recommendation modules instead. Both pages follow system appearance without sound.
+The WebGL satchel and staff use procedural meshes with static fallbacks and reduced motion.
+The Signum demo link (`?profile=diaries&demo=launch`) opens the shared demo once per page load
+without restoring or replacing a saved doctor session. The existing bare `?demo` link stays manual.
 
 The web shell activates a waiting worker before mounting, with a bounded local check. A build that
 finishes installing after mount waits for a later launch or explicit confirmation. Hiding the tab

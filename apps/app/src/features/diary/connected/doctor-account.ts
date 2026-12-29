@@ -112,8 +112,9 @@ export function hasKeptDoctorSession(): boolean {
   }
 }
 
-export function forgetDoctorSession(): void {
-  localStorage.removeItem(SESSION_KEY);
+export function forgetDoctorSession(session: Pick<DoctorSession, 'token'>): void {
+  // A transient demo or an expired tab must never sign another account out.
+  if (rememberedHere(session)) localStorage.removeItem(SESSION_KEY);
 }
 
 /** The doctor chose «Мой компьютер» for this session: its keys (and offline copy) stay here. */
@@ -422,7 +423,9 @@ export async function recoverAccount(input: {
 }
 
 export async function signOut(session: DoctorSession): Promise<void> {
-  forgetDoctorSession();
-  await dropKeptCopies(session);
+  if (rememberedHere(session)) {
+    forgetDoctorSession(session);
+    await dropKeptCopies(session);
+  }
   await diaryAuth.logout(doctorApi(session));
 }

@@ -1,31 +1,17 @@
-import { createUISFX } from 'uisfx';
+import '@landing/styles/motion.css';
 
-const player = createUISFX({ pack: 'zen', volume: 0.3, enabled: true });
-const soundToggle = document.querySelector<HTMLButtonElement>('[data-sound-toggle]');
-const soundIcon = document.querySelector<HTMLImageElement>('[data-sound-icon]');
-
-soundToggle?.addEventListener('click', () => {
-  const enabled = !player.isEnabled();
-  player.setEnabled(enabled);
-  soundToggle.setAttribute('aria-pressed', String(enabled));
-  if (soundIcon)
-    soundIcon.src = `${import.meta.env.BASE_URL.replace(/\/$/u, '')}/icons/speaker-${enabled ? 'high' : 'slash'}.svg`;
-  if (enabled) player.play('toggle-on');
-});
-
-document.addEventListener('click', (event) => {
-  if (!(event.target instanceof Element)) return;
-  const cue = event.target.closest<HTMLElement>('[data-sound]')?.dataset.sound;
-  if (cue === 'press' || cue === 'open' || cue === 'select') player.play(cue);
-});
-const themeToggle = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
-const updateThemeLabel = () => {
-  const dark = document.documentElement.classList.contains('landing--dark');
-  themeToggle?.setAttribute('aria-pressed', String(dark));
-  if (themeToggle) themeToggle.title = dark ? 'Светлая тема' : 'Тёмная тема';
-};
-themeToggle?.addEventListener('click', () => {
-  document.documentElement.classList.toggle('landing--dark');
-  updateThemeLabel();
-});
-updateThemeLabel();
+// Observe the artwork itself: on phones the heading may be visible well before the illustration.
+if ('IntersectionObserver' in window) {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        entry.target.classList.toggle('motion--visible', entry.isIntersecting);
+      }
+    },
+    { rootMargin: '0px 0px -6% 0px' },
+  );
+  for (const element of document.querySelectorAll(
+    '.pulse,.figures,.directory__pages,.image-demo__canvas,.workflow__step,.conversation,.signum',
+  ))
+    observer.observe(element);
+}

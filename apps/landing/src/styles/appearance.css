@@ -24,9 +24,6 @@
   .navigation {
     gap: 1.3rem;
   }
-  .settings {
-    padding-left: 0.5rem;
-  }
   .intro {
     grid-template-columns: 54% 46%;
   }
@@ -70,14 +67,12 @@
     padding: 0.85rem 0 0.3rem;
   }
   .brand {
+    margin-inline: auto;
     font-size: 1.75rem;
   }
   .brand__mark {
     width: 2.75rem;
     height: 2.75rem;
-  }
-  .settings {
-    border: 0;
   }
   .navigation {
     order: 1;
@@ -202,7 +197,6 @@
   .button,
   .demo__chip,
   .showcase__control,
-  .settings__key,
   .navigation__link,
   .colophon__link {
     transition:
@@ -213,8 +207,7 @@
   }
   .button:active,
   .demo__chip:active,
-  .showcase__control:active,
-  .settings__key:active {
+  .showcase__control:active {
     transform: scale(0.97);
   }
 }
@@ -237,7 +230,6 @@
     color: var(--theme-kicker);
   }
   .showcase__control:not(.showcase__control--active):hover,
-  .settings__key:hover,
   .button--outline:hover {
     background: var(--theme-accent-soft);
   }

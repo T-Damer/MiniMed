@@ -1,15 +1,14 @@
 ---
 // biome-ignore lint/correctness/noUnusedImports: Images used in the template.
 import still from '@application/android/app/src/main/res/drawable-nodpi/splash_animated_bag.webp?url';
-// biome-ignore lint/correctness/noUnusedImports: Images used in the template.
-import opening from '@application/android/app/src/main/res/drawable-nodpi-v31/splash_animated_bag.webp?url';
 import '@landing/styles/satchel.css';
 
 interface Props {
   href: string;
+  signum?: boolean;
 }
 ---
-<a class="satchel" href={Astro.props.href} data-opening={opening} aria-label="Открыть саквояж и перейти в MiniMed" data-sound="open">
+<a class:list={["satchel",{"satchel--signum":Astro.props.signum}]} href={Astro.props.href} data-emblem={Astro.props.signum ? "staff" : "bag"} aria-label={Astro.props.signum ? "Открыть демо Сигнума" : "Открыть саквояж и перейти в MiniMed"}>
   <svg class="satchel__dial" viewBox="0 0 520 520" fill="none" stroke="currentColor" aria-hidden="true">
     <circle cx="260" cy="260" r="229" stroke-width=".7"/>
     <circle cx="260" cy="260" r="221" stroke-dasharray="1 4.786" stroke-width="6"/>
@@ -19,11 +18,13 @@ interface Props {
     <path d="M260 2v16M252 10h16M260 502v16M252 510h16M2 260h16m-8-8v16m492-8h16m-8-8v16"/>
   </svg>
   <span class="satchel__shadow"></span>
-  <span class="satchel__case"><img class="satchel__art" width="720" height="720" src={still} alt="" fetchpriority="high"/></span>
+  <span class="satchel__case"><img class="satchel__art" width="720" height="720" src={Astro.props.signum ? "../staff.svg" : still} alt="" fetchpriority="high"/><canvas class="satchel__model" width="600" height="600" aria-hidden="true"></canvas></span>
+  {!Astro.props.signum && <>
   <svg class="satchel__seal satchel__seal--heart" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 33 6 19C-2 9 12 0 20 11 28 0 42 9 34 19Z M6 19h8l3-5 4 10 3-5h10"/></svg>
   <svg class="satchel__seal satchel__seal--pill" viewBox="0 0 40 40" aria-hidden="true"><g transform="rotate(43 20 20)"><rect x="12" y="3" width="16" height="34" rx="8"/><path d="M12 20h16m-12-7q0-5 4-5"/></g></svg>
   <svg class="satchel__seal satchel__seal--book" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 10Q13 5 4 7v23q9-2 16 3 7-5 16-3V7q-9-2-16 3v23M9 14l6 1m-6 5 6 1m10-6 6-1m-6 7 6-1"/></svg>
   <svg class="satchel__seal satchel__seal--scope" viewBox="0 0 40 40" aria-hidden="true"><path d="M9 6H4v7a9 9 0 0 0 18 0V6h-5m-4 16v3a9 9 0 0 0 18 0v-4M9 4v4m8-4v4"/><circle cx="31" cy="17" r="4"/></svg>
+  </>}
 </a>
 <script>
   import '@landing/scripts/satchel';
