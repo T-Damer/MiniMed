@@ -36,7 +36,10 @@ export function pluralRu(count: number, one: string, few: string, many: string):
   return many;
 }
 
-export function catalogFacts(catalog: CatalogManifest, editions: ClinicalEditions): CatalogFacts {
+export function currentRecommendations<T extends CatalogManifest['modules'][number]>(
+  modules: readonly T[],
+  editions: ClinicalEditions,
+): readonly T[] {
   const replacedModules = new Set(
     editions.codes.flatMap((code) =>
       code.editions.flatMap((edition) =>
@@ -44,11 +47,15 @@ export function catalogFacts(catalog: CatalogManifest, editions: ClinicalEdition
       ),
     ),
   );
+  return modules.filter(
+    (module) =>
+      module.tags.includes(INDIVIDUAL_RECOMMENDATION_TAG) && !replacedModules.has(module.id),
+  );
+}
+
+export function catalogFacts(catalog: CatalogManifest, editions: ClinicalEditions): CatalogFacts {
   return {
-    currentRecommendationModules: catalog.modules.filter(
-      (module) =>
-        module.tags.includes(INDIVIDUAL_RECOMMENDATION_TAG) && !replacedModules.has(module.id),
-    ).length,
+    currentRecommendationModules: currentRecommendations(catalog.modules, editions).length,
     sections: catalog.categories.length,
   };
 }

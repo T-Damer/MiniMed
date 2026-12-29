@@ -21,6 +21,7 @@ import {
 } from '@/features/downloads/native-apk-download';
 import type { InstalledMountProgress } from '@/features/modules/browser-module-runtime';
 import { recordInstallPhase } from '@/features/modules/install-timing';
+import { onboardingOnScreen } from '@/features/onboarding/onboarding-state';
 import { WorkerSearchMedicalCore } from '@/features/search/WorkerSearchMedicalCore';
 import {
   grantCoreDownloadConsent,
@@ -293,7 +294,7 @@ function createAppSession(updatePanelOpen: () => boolean) {
     setAppUpdateUpToDate(false);
     if (announcedUpdateWorker === worker) return;
     announcedUpdateWorker = worker;
-    if (updatePanelOpen()) return;
+    if (updatePanelOpen() || onboardingOnScreen()) return;
     if (Capacitor.getPlatform() === 'web') {
       showWebUpdate(() => activateAnnouncedUpdate());
       return;

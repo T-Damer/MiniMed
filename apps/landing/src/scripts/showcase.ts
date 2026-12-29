@@ -26,9 +26,7 @@ for (const eventName of [
 ]) {
   document.addEventListener(eventName, resetIdle, { capture: true, passive: true });
 }
-document.addEventListener('visibilitychange', resetIdle);
-reducedMotion.addEventListener('change', resetIdle);
-window.setInterval(() => {
+const advance = () => {
   if (reducedMotion.matches || document.hidden || document.querySelector('dialog[open]')) {
     resetIdle();
     return;
@@ -40,16 +38,23 @@ window.setInterval(() => {
   const next = controls[(index + 1) % controls.length];
   if (next) select(next);
   resetIdle();
-}, 1_000);
-
-const themeToggle = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
-const updateThemeLabel = () => {
-  const dark = document.documentElement.classList.contains('landing--dark');
-  themeToggle?.setAttribute('aria-pressed', String(dark));
-  if (themeToggle) themeToggle.textContent = dark ? 'Светлая тема' : 'Тёмная тема';
 };
-themeToggle?.addEventListener('click', () => {
-  document.documentElement.classList.toggle('landing--dark');
-  updateThemeLabel();
-});
-updateThemeLabel();
+let interval: number | undefined;
+let inView = false;
+function syncTimer() {
+  resetIdle();
+  if (interval !== undefined) window.clearInterval(interval);
+  interval =
+    !document.hidden && inView && !reducedMotion.matches
+      ? window.setInterval(advance, 1000)
+      : undefined;
+}
+document.addEventListener('visibilitychange', syncTimer);
+reducedMotion.addEventListener('change', syncTimer);
+const showcase = document.querySelector('[data-showcase]');
+if (showcase) {
+  new IntersectionObserver(([entry]) => {
+    inView = Boolean(entry?.isIntersecting);
+    syncTimer();
+  }).observe(showcase);
+}

@@ -280,6 +280,15 @@
   --page-content-width: 100%;
 }
 
+/* The artwork stays full bleed. Align the header, work surface and floating controls. */
+@media (min-width: 78rem) {
+  .search-workspace-main,
+  .search-mode-tools.route-sticky-chrome--transparent {
+    max-width: 78rem;
+    margin-inline: auto;
+  }
+}
+
 /* Keep the search form in reach alongside the same live results in a wide window. */
 @media (min-width: 60rem) and (min-height: 551px) {
   .search-workspace-main .case-folder {
@@ -317,16 +326,5 @@
   .search-home__mark.search-home__mark--away {
     animation: none;
     opacity: 1;
-  }
-
-  /* The dock lives outside the route. Keep it under the controls only on active search. */
-  :root:has(.app-view.active:not(.app-view--reader-underlay) .search-home) .app-bottom-dock {
-    right: 60%;
-  }
-
-  .search-workspace__results .search-more-below {
-    right: calc(60% + 1rem);
-    bottom: calc(var(--bottom-nav-offset) + 0.375rem);
-    left: auto;
   }
 }

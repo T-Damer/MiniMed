@@ -2,14 +2,14 @@
   margin: 0 0 1rem;
   color: var(--theme-kicker);
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 
 .demo__label {
   display: block;
   margin-bottom: 0.45rem;
   color: var(--theme-text-muted);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
 }
 
 .demo__input {
@@ -40,7 +40,7 @@
   color: var(--theme-text-muted);
   background: transparent;
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
   cursor: pointer;
 }
 
@@ -70,21 +70,20 @@
 .demo-result__kind {
   color: var(--theme-text-muted);
   font-family: var(--font-mono);
-  font-size: 0.625rem;
+  font-size: 0.75rem;
 }
 
 .demo-result__title {
   margin: 0.35rem 0;
   font-family: var(--font-serif);
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   font-weight: 500;
 }
 
-.demo-result__copy,
 .demo__note {
   margin: 0.4rem 0 0;
   color: var(--theme-text-muted);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
   line-height: 1.6;
 }
 
@@ -108,7 +107,7 @@
 
 .image-demo {
   display: grid;
-  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
   align-items: center;
   gap: 1.5rem;
 }
@@ -169,7 +168,7 @@
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--theme-border);
   border-radius: var(--theme-radius-control);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
   cursor: pointer;
 }
 
@@ -236,7 +235,7 @@
 .calculator-demo__steps {
   padding-left: 1.2rem;
   color: var(--theme-text-muted);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
 }
 
 .calculator-demo__step {
@@ -259,7 +258,7 @@
 .survey-demo__result-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.25rem;
+  font-size: 1.5rem;
 }
 
 .card-dialog {

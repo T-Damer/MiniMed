@@ -5,7 +5,7 @@ import { lockNativeSafeBottom } from '@/app/lock-native-safe-bottom';
 import { mountApp } from '@/app/mount-app';
 import { installPressFeedback } from '@/components/press-feedback';
 import { listenForInstallPrompt } from '@/diary/install-state';
-import { registerAppServiceWorker } from '@/state/app-update';
+import { activateBeforeMount, registerAppServiceWorker } from '@/state/app-update';
 import { installChunkRecovery } from '@/state/chunk-recovery';
 import { installMotionManager } from '@/state/motion';
 import { initPerfLog } from '@/state/perf-log';
@@ -77,11 +77,30 @@ document.documentElement.classList.add('scrollbar-themed');
 // A tab that was asked to hand the database to another one opens nothing: the reload released its
 // workers and locks, and this page only offers to take the database back (state/tab-takeover.ts).
 const standby = isStandbyTab();
+const webUpdates =
+  !standby &&
+  !floatingChild &&
+  import.meta.env.PROD &&
+  Capacitor.getPlatform() === 'web' &&
+  'serviceWorker' in navigator;
+function startApp(container: HTMLElement): void {
+  mountApp(container);
+  if (webUpdates) {
+    void registerAppServiceWorker().catch(() => {
+      console.warn('Не удалось проверить обновление приложения.');
+    });
+  }
+}
 if (standby) {
   render(() => <BootScreen onUseHere={resumeFromStandby} />, root);
+} else if (webUpdates && navigator.serviceWorker.controller) {
+  void activateBeforeMount(navigator.serviceWorker).then((activated) => {
+    if (activated) window.location.reload();
+    else startApp(root);
+  });
 } else {
   // The diaries copy mounts its sign-in alone when nobody is in (app/mount-diaries.tsx).
-  mountApp(root);
+  startApp(root);
 }
 const stopNativeSafeBottomLock = standby ? () => undefined : lockNativeSafeBottom();
 const stopReminderNotifications =
@@ -136,11 +155,5 @@ if (import.meta.hot) {
     stopNativeSafeBottomLock();
     stopReminderNotifications();
     stopThemeColor();
-  });
-}
-
-if (!standby && !floatingChild && 'serviceWorker' in navigator && import.meta.env.PROD) {
-  void registerAppServiceWorker().catch(() => {
-    console.warn('Не удалось проверить обновление приложения.');
   });
 }

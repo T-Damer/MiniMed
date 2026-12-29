@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   activateAppUpdate,
+  activateBeforeMount,
   appUpdateVersionFromWorker,
   checkWebAppUpdate,
   formatAppUpdateCheckerStatus,
@@ -141,5 +142,31 @@ describe('Android APK update selection', () => {
       expectedSha256: `sha256:${'a'.repeat(64)}`,
       expectedBytes: 4096,
     });
+  });
+});
+
+describe('browser launch', () => {
+  it('never schedules activation or a late reload after mounting the shell', async () => {
+    const workers = new EventTarget();
+    const postMessage = vi.fn();
+    const waiting = { state: 'installed', postMessage };
+    const registration = { waiting } as unknown as ServiceWorkerRegistration;
+    const source = Object.assign(workers, { getRegistration: async () => registration });
+    const start = activateBeforeMount(source);
+    await Promise.resolve();
+    expect(postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    workers.dispatchEvent(new Event('controllerchange'));
+    await expect(start).resolves.toBe(true);
+
+    postMessage.mockClear();
+    let complete!: (value: ServiceWorkerRegistration) => void;
+    const lookup = new Promise<ServiceWorkerRegistration>((resolve) => {
+      complete = resolve;
+    });
+    source.getRegistration = () => lookup;
+    await expect(activateBeforeMount(source, 1)).resolves.toBe(false);
+    complete(registration);
+    await lookup;
+    expect(postMessage).not.toHaveBeenCalled();
   });
 });

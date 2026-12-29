@@ -1,0 +1,79 @@
+---
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this in the template.
+import Landing from '@landing/components/Landing.astro';
+import '@landing/styles/signum.css';
+
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
+const login = 'https://med.1damer.com/';
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
+const patient = 'https://med.1damer.com/diary/';
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
+const timeline = [
+  {
+    title: 'План лечения',
+    text: 'Назначьте препараты, добавьте опросники и выберите, за чем следить. Передайте план по ссылке или QR-коду.',
+  },
+  {
+    title: 'Дневник пациента',
+    text: 'Пациент отмечает приём лекарств, записывает симптомы и отвечает на вопросы прямо в браузере.',
+  },
+  {
+    title: 'Мониторинг',
+    text: 'Сопоставьте пульс и давление со временем приёма препаратов на графике за 24 или 48 часов.',
+  },
+  {
+    title: 'Связь с врачом',
+    text: 'Обсудите запись в чате. Из сообщения с отметкой можно сразу открыть нужный день.',
+  },
+];
+---
+<Landing signum title="Сигнум — дневники пациентов" description="План лечения, отметки пациента, чат и мониторинг между приёмами.">
+  <Fragment slot="navigation">
+    <a class="navigation__link" href="../">MiniMed</a>
+    <a class="navigation__link" href="#workflow">Как работает</a>
+    <a class="navigation__link" href={login}>Войти ↗</a>
+  </Fragment>
+  <section class="intro journal" aria-labelledby="title">
+    <div class="intro__copy">
+      <p class="kicker"><svg class="pulse" viewBox="0 0 68 24" aria-hidden="true"><path d="M1 12h16l4-6 6 16 8-20 6 14 4-4h22"/></svg>Дневник лечения</p>
+      <h1 class="intro__title journal__title" id="title">На связи<br/><em class="intro__script">между<br/>приёмами<span class="intro__stop">.</span></em></h1>
+      <p class="intro__description">Врач составляет план. Пациент отмечает самочувствие и&nbsp;приём лекарств. Оба видят, что изменилось.</p>
+    </div>
+    <div class="journal__cover">
+      <div class="journal__paper">
+        <p class="journal__date">Среда, 28 октября</p>
+        <p class="journal__heading">Мой дневник</p>
+        <svg class="journal__trace" viewBox="0 0 320 80" fill="none" aria-hidden="true">
+         <path d="M0 20h320M0 40h320M0 60h320" stroke="#d6c6ac" stroke-dasharray="3 4"/>
+         <path d="M4 50C34 50 36 18 56 18S90 39 108 39 138 25 160 25 196 54 212 54 247 35 264 35 294 14 316 14" stroke="#9e4435" stroke-width="2.5"/>
+         {[[4,50],[56,18],[108,39],[160,25],[212,54],[264,35],[316,14]].map(([cx,cy])=><circle cx={cx} cy={cy} r="4" fill="#9e4435"/>)}
+        </svg>
+        {['Лекарства приняты', 'Давление записано', 'Самочувствие отмечено'].map(label=><p class="journal__entry"><span class="journal__check">✓</span>{label}</p>)}
+      </div>
+    </div>
+    <div class="intro__access">
+      <div class="intro__actions">
+        <a class="button" href={login} data-sound="open">Я врач ↗</a>
+        <a class="button button--outline" href={patient} data-sound="open">Я пациент ↗</a>
+      </div>
+      <p class="intro__offline">У врача есть деморежим без регистрации</p>
+    </div>
+  </section>
+  <section class="workflow" id="workflow">
+    <h2 class="contents__title">От назначения до следующей встречи</h2>
+    <ol class="workflow__steps">
+      {timeline.map((step,i)=><li class="workflow__step">
+        <span class="workflow__number">0{i+1}</span>
+        <h3 class="workflow__title">{step.title}</h3>
+        <p class="workflow__copy">{step.text}</p>
+      </li>)}
+    </ol>
+  </section>
+  <aside class="signum">
+    <div class="signum__copy">
+      <h2 class="signum__title">Загляните в кабинет</h2>
+      <p class="signum__description">На странице входа выберите «Демо», чтобы попробовать Сигнум на примере.</p>
+    </div>
+    <a class="button button--paper" href={login}>Открыть Сигнум ↗</a>
+  </aside>
+</Landing>

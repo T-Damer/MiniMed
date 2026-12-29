@@ -1,6 +1,5 @@
 import { Capacitor } from '@capacitor/core';
 
-import { applyWhenQuiet } from '@/state/auto-update';
 import { getAndroidInstallSource } from '@/state/native-update';
 
 import { RELEASE_VERSION } from '../../../../release';
@@ -241,7 +240,7 @@ function browserUpdateCheckPage(): UpdateCheckPage {
 /**
  * Asks the server for a new service worker when the page is shown or the network returns, at most
  * every {@link APP_UPDATE_RECHECK_MS}. A found update installs in the background and is announced
- * through the usual `statechange`; `registerAppServiceWorker` then applies it when the page is quiet.
+ * through the usual `statechange`; `registerAppServiceWorker` leaves it waiting until the next launch.
  */
 export function watchForAppUpdates(
   registration: UpdateCheckTarget,
@@ -259,20 +258,46 @@ export function watchForAppUpdates(
   });
 }
 
+/** Only a locally installed update may hold the boot surface. Never wait for the network. */
+export function activateBeforeMount(
+  workers: Pick<
+    ServiceWorkerContainer,
+    'getRegistration' | 'addEventListener' | 'removeEventListener'
+  >,
+  timeoutMs = 1500,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const changed = (): void => finish(true);
+    const finish = (activated: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      workers.removeEventListener('controllerchange', changed);
+      resolve(activated);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    void workers
+      .getRegistration()
+      .then((registration) => {
+        if (settled) return;
+        const waiting = registration?.waiting;
+        if (waiting?.state !== 'installed') return finish(false);
+        workers.addEventListener('controllerchange', changed);
+        waiting.postMessage({ type: 'SKIP_WAITING' });
+      })
+      .catch((cause: unknown) => {
+        console.warn('Не удалось применить обновление перед запуском.', cause);
+        finish(false);
+      });
+  });
+}
+
 export async function registerAppServiceWorker(): Promise<void> {
   if (Capacitor.getPlatform() !== 'web') return;
   const registration = await navigator.serviceWorker.register(`./sw.js?v=${RELEASE_VERSION}`);
-  // A new build applies itself (DIARY21): at start, or when the page is next hidden; the «Обновить»
-  // row stays for the meantime.
-  const arrived = (worker: ServiceWorker): void => {
-    if (!navigator.serviceWorker.controller) return;
-    let applying = false;
-    applyWhenQuiet(() => {
-      applying = true;
-      if (worker.state === 'installed') activateAppUpdate(worker);
-    });
-    if (!applying) announceUpdate(worker);
-  };
+  // Once mounted, never reload a live page, including on visibility changes.
+  const arrived = (worker: ServiceWorker): void => announceUpdate(worker);
   if (registration.waiting) arrived(registration.waiting);
   let observed: ServiceWorker | null = null;
   const observeInstalling = (): void => {

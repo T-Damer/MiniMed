@@ -1,0 +1,102 @@
+.satchel {
+  grid-area: 1 / 2 / 3 / 3;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 33rem);
+  aspect-ratio: 1;
+  position: relative;
+  isolation: isolate;
+  color: var(--rule-ink);
+  background: radial-gradient(circle, #cfa75f38, transparent 66%);
+  border-radius: 50%;
+}
+.satchel__dial,
+.satchel__case,
+.satchel__shadow {
+  grid-area: 1 / 1;
+  width: 100%;
+  transform: translate(var(--dx, 0px), var(--dy, 0px));
+}
+.satchel__dial {
+  opacity: 0.78;
+  transform: translate(calc(var(--dx, 0px) * -0.5), calc(var(--dy, 0px) * -0.5));
+}
+.satchel__case {
+  aspect-ratio: 1;
+  overflow: hidden;
+  display: grid;
+  place-content: center;
+}
+.satchel__art {
+  width: 100%;
+  height: auto;
+  transform: scale(1.48);
+  pointer-events: none;
+}
+.satchel__shadow {
+  background: radial-gradient(ellipse closest-side, #4f341c50, transparent);
+  width: 72%;
+  height: 10%;
+  align-self: end;
+  margin-bottom: 14%;
+}
+.satchel__seal {
+  position: absolute;
+  width: 7%;
+  padding: 2.4%;
+  background: var(--theme-surface);
+  border: 1px solid var(--rule-ink);
+  border-radius: 50%;
+  box-shadow:
+    0 3px 0 var(--theme-border),
+    0 8px 14px #39210614;
+  stroke: var(--theme-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  transform: translate(calc(var(--dx, 0px) * 1.6), calc(var(--dy, 0px) * 1.6));
+}
+.satchel__seal--heart {
+  top: 9%;
+  left: 14%;
+  stroke: var(--theme-kicker);
+}
+.satchel__seal--scope {
+  top: 17%;
+  right: 7%;
+}
+.satchel__seal--book {
+  bottom: 18%;
+  left: 7%;
+}
+.satchel__seal--pill {
+  bottom: 11%;
+  right: 14%;
+  stroke: var(--theme-kicker);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .satchel__case,
+  .satchel__dial,
+  .satchel__shadow,
+  .satchel__seal {
+    transition: transform 0.2s ease-out;
+  }
+  .satchel__art {
+    transition: transform 0.22s ease;
+  }
+}
+@media (hover: hover) {
+  .satchel:hover .satchel__art {
+    transform: scale(1.54);
+  }
+}
+@media (max-width: 740px) {
+  .satchel {
+    grid-area: auto;
+    width: min(82%, 17rem);
+    margin-top: 1rem;
+  }
+}

@@ -1,128 +1,57 @@
 ---
-import '../styles/global.css';
-import '../styles/demos.css';
-import '../styles/appearance.css';
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this in the template.
+import Directory from '@landing/components/Directory.astro';
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this in the template.
+import FeatureShowcase from '@landing/components/FeatureShowcase.astro';
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this in the template.
+import Landing from '@landing/components/Landing.astro';
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this in the template.
+import Satchel from '@landing/components/Satchel.astro';
+import '@landing/styles/demos.css';
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this in the template.
+import { ANDROID_APK_URL } from '@release';
 
-import { ANDROID_APK_URL, GITHUB_REPOSITORY_URL } from '../../../../release';
-// biome-ignore lint/correctness/noUnusedImports: Astro renders this component in the template.
-import FeatureShowcase from '../components/FeatureShowcase.astro';
-
-// biome-ignore lint/correctness/noUnusedVariables: Astro consumes these values in the template.
-const githubUrl = import.meta.env.PUBLIC_GITHUB_URL ?? GITHUB_REPOSITORY_URL;
-// biome-ignore lint/correctness/noUnusedVariables: Astro consumes these values in the template.
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
 const appUrl = `${import.meta.env.BASE_URL.replace(/\/$/u, '')}/app/`;
-// biome-ignore lint/correctness/noUnusedVariables: Astro consumes this value in the template.
-const apkUrl = ANDROID_APK_URL;
-// biome-ignore lint/correctness/noUnusedVariables: Astro consumes this value in the template.
-const pageUrl = new URL(import.meta.env.BASE_URL, Astro.site).toString();
-// biome-ignore lint/correctness/noUnusedVariables: Astro consumes this value in the template.
-const ogImageUrl = new URL(
-  `${import.meta.env.BASE_URL.replace(/\/$/u, '')}/og-minimed.png`,
-  Astro.site,
-).toString();
 ---
-
-<!doctype html>
-<html lang="ru" class="landing">
-  <head>
-    <meta charset="utf-8" />
-    <script is:inline>document.documentElement.classList.toggle('landing--dark', window.matchMedia('(prefers-color-scheme: dark)').matches);</script>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <script is:inline>
-      // Safari may ignore the viewport zoom limit.
-      for (const type of ['gesturestart', 'gesturechange']) {
-        document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
-      }
-    </script>
-    <meta
-      name="description"
-      content="MiniMed — локальный медицинский поиск по клиническим рекомендациям, инструкциям и нормативным документам."
-    />
-    <meta name="theme-color" content="#f3ecd9" />
-    <link rel="icon" href="./favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png" />
-    <!-- OG previews -->
-    <meta property="og:type" content="website" />
-    <meta property="og:locale" content="ru_RU" />
-    <meta property="og:site_name" content="MiniMed" />
-    <meta property="og:title" content="MiniMed — локальное рабочее место врача" />
-    <meta
-      property="og:description"
-      content="Локальный медицинский поиск по клиническим рекомендациям, инструкциям и нормативным документам."
-    />
-    <meta property="og:url" content={pageUrl} />
-    <meta property="og:image" content={ogImageUrl} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta
-      property="og:image:alt"
-      content="MiniMed — локальный медицинский поиск по источникам"
-    />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="MiniMed — локальное рабочее место врача" />
-    <meta
-      name="twitter:description"
-      content="Клинические рекомендации, препараты и документы — рядом даже без сети."
-    />
-    <meta name="twitter:image" content={ogImageUrl} />
-    <title>MiniMed — локальное рабочее место врача</title>
-  </head>
-  <body class="landing__body">
-    <a class="skip-link" href="#main">Перейти к содержимому</a>
-    <main class="landing__main" id="main">
-      <article class="sheet" id="top">
-        <div class="sheet__meta">
-          <span class="sheet__label">MiniMed</span>
-          <div class="sheet__settings"><button class="sound-toggle" type="button" aria-pressed="false" data-theme-toggle>Тёмная тема</button>
-          <button class="sound-toggle sound-toggle--enabled" type="button" aria-pressed="true" aria-label="Звуки интерфейса" data-sound-toggle>
-            <img class="sound-toggle__icon" src="./icons/speaker-high.svg" alt="" width="20" height="20" data-sound-icon />
-            <span data-sound-label>Звук вкл.</span>
-          </button></div>
+<Landing title="MiniMed — офлайн-справочник для врача" description="Медицинская база, книги, заметки, калькуляторы и просмотр КТ и МРТ. Работает без интернета после загрузки.">
+  <Fragment slot="navigation">
+    <a class="navigation__link" href="#specialties">Специальности</a>
+    <a class="navigation__link" href="#capabilities">Попробовать</a>
+    <a class="navigation__link" href="./signum/">Сигнум <img class="arrow" src="./icons/arrow-up-right.svg" alt="" width="16" height="16"/></a>
+  </Fragment>
+      <section class="intro" aria-labelledby="title">
+        <div class="intro__copy">
+          <p class="kicker">
+            <svg class="pulse" viewBox="0 0 68 24" aria-hidden="true"><path d="M1 12h16l4-6 6 16 8-20 6 14 4-4h22"/></svg>
+            Работает офлайн
+          </p>
+          <h1 class="intro__title" id="title">Второй мозг<br /><em class="intro__script">для врача<span class="intro__stop">.</span></em></h1>
+          <p class="intro__description">Клинические рекомендации, лекарства, книги и&nbsp;ваши записи в&nbsp;одном поиске. КТ, МРТ и&nbsp;сохранённые новости доступны без сети.</p>
         </div>
-        <section class="intro" aria-labelledby="title">
-          <div class="intro__identity">
-            <img class="intro__mark" src="./favicon.png" alt="" width="64" height="64" />
-            <h1 class="intro__title" id="title">MiniMed</h1>
+        <Satchel href={appUrl} />
+        <div class="intro__access" id="download">
+          <div class="intro__actions">
+            <a class="button" href={appUrl} data-sound="open">Открыть MiniMed <img class="button__icon" src="./icons/arrow-up-right.svg" alt="" width="21" height="21" /></a>
+            <a class="button button--outline" href={ANDROID_APK_URL} title="Скачать MiniMed для Android" data-sound="press"><img class="button__icon" src="./icons/download-simple.svg" alt="" width="21" height="21" /> Скачать APK</a>
           </div>
-          <p class="intro__description">Оффлайн медицинский справочник</p>
-        </section>
-
-        <FeatureShowcase />
-
-        <section class="access" id="download" aria-labelledby="access-title">
-          <div class="access__heading">
-            <h2 class="access__title" id="access-title">Загрузить или пользоваться</h2>
-          </div>
-          <div class="access__options">
-            <article class="access-option">
-              <span class="access-option__label">На телефоне</span>
-              <h3 class="access-option__title">Android</h3>
-              <p class="access-option__description">Установите приложение из APK-файла.</p>
-              <a class="button" href={apkUrl} data-sound="press">Скачать APK <img class="button__icon button__icon--light" src="./icons/download-simple.svg" alt="" width="20" height="20" /></a>
-            </article>
-            <article class="access-option access-option--browser">
-              <span class="access-option__label">На компьютере и телефоне</span>
-              <h3 class="access-option__title">MiniMed</h3>
-              <p class="access-option__description">База знаний и поиск в браузере.</p>
-              <a class="button button--outline" href={appUrl} data-sound="open">Открыть MiniMed <img class="button__icon" src="./icons/arrow-up-right.svg" alt="" width="20" height="20" /></a>
-            </article>
-            <article class="access-option">
-              <span class="access-option__label">Для врача</span>
-              <h3 class="access-option__title">Сигнум</h3>
-              <p class="access-option__description">Дневники пациентов, чат и мониторинг.</p>
-              <a class="button button--outline" href="https://med.1damer.com/" data-sound="open">Открыть Сигнум <img class="button__icon" src="./icons/arrow-up-right.svg" alt="" width="20" height="20" /></a>
-            </article>
-          </div>
-        </section>
-
-        <footer class="sheet__footer"><p class="sheet__disclaimer">MiniMed — справочно-поисковая система.<br />Не заменяет решение врача.</p><a class="text-link" href={githubUrl} data-sound="press">GitHub ↗</a></footer>
-      </article>
-    </main>
-    <script>
-      import '../scripts/landing';
-      import '../scripts/demos';
-      import '../scripts/showcase';
-    </script>
-  </body>
-</html>
+          <p class="intro__offline">
+            <svg class="intro__wireless" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 3l18 18M2 8a16 16 0 0 1 4-2m4-1a16 16 0 0 1 12 3M5 12a11 11 0 0 1 5-2m5 0a11 11 0 0 1 4 2M8.5 16a5 5 0 0 1 7 0M12 20h.01"/></svg>
+            Загрузите нужные разделы один раз
+          </p>
+        </div>
+      </section>
+      <Directory appUrl={appUrl} />
+      <FeatureShowcase />
+      <aside class="signum" aria-labelledby="signum-title">
+        <svg class="signum__symbol" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+          <path d="M32 17Q22 10 5 13v37q16-3 27 4 11-7 27-4V13q-15-3-27 4Zm0 0v9m0 15v13M10 33h10l4-6 6 12 7-18 5 12h11"/>
+        </svg>
+        <div class="signum__copy">
+          <h2 class="signum__title" id="signum-title">Сигнум</h2>
+          <p class="signum__description">Ведение пациентов, дневники и&nbsp;чат с&nbsp;врачом</p>
+        </div>
+        <a class="button button--paper" href="./signum/" data-sound="open">О Сигнуме <img class="button__icon" src="./icons/arrow-up-right.svg" alt="" width="20" height="20" /></a>
+      </aside>
+  <script>import "@landing/scripts/demos"; import "@landing/scripts/showcase";</script>
+</Landing>

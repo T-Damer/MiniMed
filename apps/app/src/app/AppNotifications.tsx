@@ -2,6 +2,7 @@ import { type JSX, onCleanup, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { Toaster, toast } from 'solid-sonner';
 import { afterBootReveal } from '@/app/boot-surface';
+import { onboardingOnScreen } from '@/features/onboarding/onboarding-state';
 import {
   APP_UPDATE_READY_EVENT,
   type AppUpdateReadyDetail,
@@ -14,7 +15,7 @@ export const UPDATE_TOAST_ID = 'app-update-ready';
 export function showWebUpdate(activate: () => void): void {
   toast('Новая версия готова', {
     id: UPDATE_TOAST_ID,
-    description: 'Обновится автоматически, когда вы свернёте приложение.',
+    description: 'Обновление установится при следующем запуске.',
     duration: Number.POSITIVE_INFINITY,
     action: { label: 'Обновить сейчас', onClick: activate },
   });
@@ -36,7 +37,8 @@ export function AppNotifications(props: { readonly beforeSession?: boolean }): J
     const showReceipt = async (): Promise<void> => {
       if (document.visibilityState !== 'visible') return;
       document.removeEventListener('visibilitychange', showReceipt);
-      if (await takeAppUpdateNotice()) toast.success('Приложение обновлено');
+      if ((await takeAppUpdateNotice()) && !onboardingOnScreen())
+        toast.success('Приложение обновлено');
     };
     let disposed = false;
     onCleanup(() => {

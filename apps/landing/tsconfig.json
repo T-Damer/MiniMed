@@ -1,3 +1,11 @@
 {
-  "extends": "astro/tsconfigs/strict"
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "paths": {
+      "@landing/*": ["./src/*"],
+      "@catalog/*": ["../app/src/features/modules/*"],
+      "@application/*": ["../app/*"],
+      "@release": ["../../release.ts"]
+    }
+  }
 }

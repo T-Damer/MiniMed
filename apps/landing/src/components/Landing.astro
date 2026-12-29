@@ -1,0 +1,78 @@
+---
+import '@landing/styles/global.css';
+import '@landing/styles/appearance.css';
+import { GITHUB_REPOSITORY_URL } from '@release';
+
+interface Props {
+  title: string;
+  description: string;
+  signum?: boolean;
+}
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
+const { title, description, signum } = Astro.props;
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
+const name = signum ? 'Сигнум' : 'MiniMed';
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
+const base = import.meta.env.BASE_URL.replace(/\/$/u, '');
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
+const githubUrl = import.meta.env.PUBLIC_GITHUB_URL ?? GITHUB_REPOSITORY_URL;
+---
+<!doctype html>
+<html lang="ru" class="landing">
+  <head>
+    <meta charset="utf-8" />
+    <script is:inline>document.documentElement.classList.toggle('landing--dark', window.matchMedia('(prefers-color-scheme: dark)').matches);</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <script is:inline>
+      // Safari may ignore the viewport zoom limit.
+      for (const type of ['gesturestart', 'gesturechange']) {
+        document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+      }
+    </script>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#faf6ea" />
+    <link rel="icon" href={base + (signum ? "/signum-icon.png" : "/favicon.ico")} sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href={base + (signum ? "/signum-icon.png" : "/favicon-32.png")} />
+    <link rel="icon" type="image/png" sizes="64x64" href={base + (signum ? "/signum-icon.png" : "/favicon-64.png")} />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:site_name" content={name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={Astro.url.href} />
+    <meta property="og:image" content={new URL(base + (signum ? '/signum-icon.png' : '/og-minimed.png'), Astro.site).href} />
+    <meta name="twitter:card" content={signum ? 'summary' : 'summary_large_image'} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <title>{title}</title>
+  </head>
+  <body class="landing__body">
+    <a class="skip-link" href="#main">Перейти к содержимому</a>
+    <header class="masthead wrap" id="top">
+      <a class="brand" href="#top">
+        <img class="brand__mark" src={base + (signum ? "/signum-icon.png" : "/favicon-128.png")} alt="" width="52" height="52" />
+        {name}
+      </a>
+      <nav class="navigation" aria-label="Основное меню">
+        <slot name="navigation" />
+      </nav>
+      <div class="settings">
+        <button class="settings__key" type="button" aria-pressed="true" aria-label="Звуки интерфейса" title="Звуки интерфейса" data-sound-toggle>
+          <img class="settings__speaker" src={base + "/icons/speaker-high.svg"} alt="" width="22" height="22" data-sound-icon />
+        </button>
+        <button class="settings__key" type="button" aria-pressed="false" aria-label="Тёмная тема" data-theme-toggle>
+          <svg class="settings__symbol settings__symbol--moon" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg>
+          <svg class="settings__symbol settings__symbol--sun" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+      </div>
+    </header>
+    <main class="wrap" id="main"><slot /></main>
+    <footer class="colophon wrap">
+      <a class="colophon__link" href={githubUrl} data-sound="open">GitHub ↗</a>
+      <a class="colophon__link" href="#top">Наверх ↑</a>
+    </footer>
+    <script>
+      import '@landing/scripts/landing';
+    </script>
+  </body>
+</html>

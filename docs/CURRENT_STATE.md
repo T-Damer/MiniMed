@@ -3,6 +3,17 @@
 > Updated: 29 December 2026
 > Release version: `0.6.192` (public prerelease toward `1.0`)
 
+**Web · 29 December 2026.** The offline landing opens MiniMed at `app/` and introduces Signum at
+`signum/`. Physician and patient links go to the existing diary service. Specialty examples come
+from current recommendation modules. Counts distinguish the core report, the briefing companion
+and tools in the catalog, including calculators. Without the companion the build shows the number
+of current recommendation modules instead. The interactive satchel reuses the Android artwork.
+
+The web shell activates a waiting worker before mounting, with a bounded local check. A build that
+finishes installing after mount waits for a later launch or explicit confirmation. Hiding the tab
+no longer triggers a reload. Search and its header are capped at 78rem on wide screens and the
+bottom dock is centered on the viewport.
+
 **0.6.192 · Signum on Android and the web.** The base MiniMed URL opens the full reference even after a
 Signum visit. The landing page links separately to med.1damer.com for Signum. Explicit
 `?profile=diaries` links, installed shortcuts and the dedicated GitVerse build keep their

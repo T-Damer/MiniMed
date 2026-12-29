@@ -1,0 +1,40 @@
+---
+// biome-ignore lint/correctness/noUnusedImports: Astro uses this in the template.
+import { figures, specialties } from '@landing/data/directory';
+import '@landing/styles/directory.css';
+
+interface Props {
+  appUrl: string;
+}
+// biome-ignore lint/correctness/noUnusedVariables: Astro uses this in the template.
+const initial = Math.max(
+  0,
+  specialties.findIndex((s) => s.id === 'minimed.clinical.cardiology-vascular.ru'),
+);
+---
+<ul class="figures" aria-label="База MiniMed">
+  {figures.map(f=><li class="figures__item"><strong class="figures__number">{f.value}</strong>{f.label}</li>)}
+</ul>
+<section class="directory" id="specialties" aria-label="Специальности">
+  <div class="directory__pick">
+    <h2 class="directory__title">По вашей<br/>специальности</h2>
+    <select class="directory__select" aria-label="Выберите специальность" data-specialty>
+      {specialties.map((s,i)=><option selected={i===initial}>{s.title}</option>)}
+    </select>
+  </div>
+  <div aria-live="polite" class="directory__pages">
+    {specialties.map((s,i)=><div class="directory__topic" hidden={i!==initial} data-topic>
+      <p class="directory__caption">Клинические рекомендации · {s.count}</p>
+      {s.examples.map(title=><a class="directory__link" href={Astro.props.appUrl+'#/search?q='+encodeURIComponent(title)} data-sound="open">{title}<span aria-hidden="true">↗</span></a>)}
+    </div>)}
+  </div>
+</section>
+<script>
+ const select = document.querySelector<HTMLSelectElement>('[data-specialty]');
+ const topics = document.querySelectorAll<HTMLElement>('[data-topic]');
+ if(select){
+   const choose = () => topics.forEach((topic,i)=>{topic.hidden=i!==select.selectedIndex});
+   select.addEventListener('change',choose);
+   window.addEventListener('pageshow',choose);
+ }
+</script>

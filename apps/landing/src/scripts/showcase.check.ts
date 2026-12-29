@@ -23,12 +23,19 @@ const document = {
   hidden: false,
   documentElement: { classList: { contains: () => false } },
   querySelectorAll: (selector: string) => (selector === '[data-feature]' ? controls : []),
-  querySelector: (selector: string) => (selector === 'dialog[open]' && modalOpen ? {} : null),
+  querySelector: (selector: string) =>
+    selector === '[data-showcase]' || (selector === 'dialog[open]' && modalOpen) ? {} : null,
   addEventListener: (event: string, callback: () => void) => listeners.set(event, callback),
 };
 const motion = { matches: false, addEventListener() {} };
 runInNewContext(ts.transpile(readFileSync(new URL('./showcase.ts', import.meta.url), 'utf8')), {
   document,
+  IntersectionObserver: class {
+    constructor(private readonly notify: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe() {
+      this.notify([{ isIntersecting: true }]);
+    }
+  },
   performance: { now: () => now },
   window: {
     matchMedia: () => motion,
