@@ -1127,6 +1127,14 @@ export function ensureBundledCore(
   });
 }
 
+/** A fresh browser with just the discovery core has no installed tool definitions to restore. */
+export function hasInstalledAddons(): boolean {
+  const registry = new PersistentInstalledModuleRegistry(
+    new WebStorageInstalledModuleRegistryPersistence(window.localStorage),
+  );
+  return registry.list().some((module) => module.moduleId !== CORE_MODULE_ID);
+}
+
 function createRegistry(): PersistentInstalledModuleRegistry {
   const registry = new PersistentInstalledModuleRegistry(
     new WebStorageInstalledModuleRegistryPersistence(window.localStorage),

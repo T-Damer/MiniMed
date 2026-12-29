@@ -364,8 +364,9 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     const module = icd11Module();
     return module && downloads.installedIds([module]).has(module.id) ? module : undefined;
   });
+  const needsDownloadOffers = createMemo(() => browsingIcd11() || Boolean(catalogQuery().trim()));
   createEffect(() => {
-    if (props.active && browsingIcd11()) untrack(downloads.refresh);
+    if (props.active && needsDownloadOffers()) untrack(downloads.refresh);
   });
   const catalogOnly = createMemo(() => {
     if (scope() === 'calculators' || scope() === 'assessments' || scope() === 'personal')
@@ -777,9 +778,10 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     },
     {
       id: APP_TOOL_IDS.diaries,
-      title: 'Дневники пациентов',
+      title: 'Signum',
       kindLabel: 'Пациенты и формы',
       icon: 'heartbeat',
+      iconUrl: `${import.meta.env.BASE_URL}diaries/icon-192.png`,
       ageScope: APP_FEATURE_AGE_SCOPE,
       href: diariesPath(),
     },
@@ -870,6 +872,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     catalogRetryTick();
     const core = props.navigationCore ?? props.baseCore;
     if (!needsCatalog() || !core) return;
+    untrack(downloads.refresh);
     if (coreIsBaseOnly()) {
       let current = true;
       void props.onOpenInstalledCatalog().catch((cause: unknown) => {

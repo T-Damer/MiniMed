@@ -24,6 +24,10 @@ function display(emblem: HTMLAnchorElement, canvas: HTMLCanvasElement) {
     y += (dy - y) * 0.21;
     const scroll = moving ? Math.max(0, -emblem.getBoundingClientRect().top) / innerHeight : 0;
     const turn = (snake ? -0.07 : -0.11) + enter * 0.59 + x * 0.38 - scroll * 0.55 - open * 0.32;
+    if (moving) {
+      emblem.style.setProperty('--dx', `${x * 22}px`);
+      emblem.style.setProperty('--dy', `${y * 18}px`);
+    }
     draw(turn, (snake ? 0.04 : 0.15) + y * 0.15 + open * 0.23, open);
     emblem.classList.add('satchel--ready');
     if (opening && fraction >= 1) {
@@ -66,16 +70,20 @@ function display(emblem: HTMLAnchorElement, canvas: HTMLCanvasElement) {
     draw = renderer(canvas, snake);
     schedule();
   });
-  emblem.addEventListener('pointermove', (event) => {
-    if (!motion.matches || event.pointerType === 'touch') return;
-    const rect = emblem.getBoundingClientRect();
-    dx = (event.clientX - rect.left) / rect.width - 0.5;
-    dy = (event.clientY - rect.top) / rect.height - 0.5;
-    emblem.style.setProperty('--dx', `${dx * 22}px`);
-    emblem.style.setProperty('--dy', `${dy * 18}px`);
+  const follow = (event: PointerEvent) => {
+    if (!visible || document.hidden || !motion.matches || event.pointerType === 'touch') return;
+    const rect = snake ? emblem.getBoundingClientRect() : undefined;
+    dx = (event.clientX - (rect?.left ?? 0)) / (rect?.width ?? innerWidth) - 0.5;
+    dy = (event.clientY - (rect?.top ?? 0)) / (rect?.height ?? innerHeight) - 0.5;
     schedule();
-  });
-  emblem.addEventListener('pointerleave', reset);
+  };
+  if (snake) {
+    emblem.addEventListener('pointermove', follow);
+    emblem.addEventListener('pointerleave', reset);
+  } else {
+    window.addEventListener('pointermove', follow, { passive: true });
+    window.addEventListener('blur', reset);
+  }
   emblem.addEventListener('click', (e) => {
     if (
       snake ||

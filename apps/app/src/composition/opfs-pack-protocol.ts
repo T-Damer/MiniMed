@@ -14,6 +14,8 @@ import type { IntegrityScan } from '@localmed/storage-sqlite';
 import type { EncodedModuleIndex } from '@/features/modules/encoded-index-reader';
 import type { EpochInstallPhase } from '@/features/modules/install-timing';
 
+export const CORE_OPFS_POOL = 'minimed-sah-core';
+
 export type OpfsPackWorkerMethod =
   | 'reference'
   | 'initialize'

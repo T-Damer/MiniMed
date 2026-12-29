@@ -15,6 +15,7 @@ export interface QuickTool {
   readonly title: string;
   readonly kindLabel: string;
   readonly icon: AppGlyphName;
+  readonly iconUrl?: string;
   /** Who the tool is for: the age filter of «Все инструменты» and the tool row read it. */
   readonly ageScope: ToolAgeScope;
   readonly href?: string;

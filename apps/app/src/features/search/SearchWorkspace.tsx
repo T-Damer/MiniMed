@@ -83,6 +83,7 @@ import {
 import { MedicationSafetyCard } from '@/features/medication-safety/MedicationSafetyCard';
 import { parseSafetyQuery } from '@/features/medication-safety/safety-query';
 import { prepareInstalledSubstanceReader } from '@/features/medications/installed-substance-reader';
+import { hasInstalledAddons } from '@/features/modules/browser-module-runtime';
 import { CLINICAL_REGISTRY_URL } from '@/features/modules/clinical-registry-links';
 import { loadedModuleCatalog, loadModuleCatalog } from '@/features/modules/module-catalog-state';
 import { getContentModuleRuntime } from '@/features/modules/module-runtime-service';
@@ -405,9 +406,12 @@ function whenIdle(): Promise<void> {
 function refreshDownloadedCalculatorDefinitions(): Promise<void> {
   if (downloadedCalculatorRefresh) return downloadedCalculatorRefresh;
   downloadedCalculatorRefresh = (async () => {
-    const runtime = getContentModuleRuntime(await loadModuleCatalog());
-    await runtime.whenLocalPackagedModulesReady();
-    const definitions = await runtime.listInstalledToolDefinitions();
+    // Don't instantiate the entire release catalog to discover that no tools are installed.
+    const runtime = hasInstalledAddons()
+      ? getContentModuleRuntime(await loadModuleCatalog())
+      : undefined;
+    await runtime?.whenLocalPackagedModulesReady();
+    const definitions = (await runtime?.listInstalledToolDefinitions()) ?? [];
     clearDownloadedCalculators();
     definitions.forEach(registerDownloadedCalculator);
     setDatabaseCalculatorIds(

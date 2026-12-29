@@ -239,6 +239,20 @@ self.onmessage = async (event: MessageEvent<OpfsPackWorkerRequest>): Promise<voi
       return;
     }
 
+    if (message.method === 'listAliases') {
+      const part: unknown[] = [];
+      for (const alias of store.iterateAliases()) {
+        part.push(alias);
+        if (part.length < RESULT_PAGE_ROWS) continue;
+        self.postMessage({ id: message.id, part } satisfies OpfsPackWorkerResponse);
+        part.length = 0;
+        await yieldWorkerTask();
+      }
+      if (part.length) self.postMessage({ id: message.id, part } satisfies OpfsPackWorkerResponse);
+      self.postMessage({ id: message.id, result: [] } satisfies OpfsPackWorkerResponse);
+      return;
+    }
+
     const method = store[message.method].bind(store) as (
       ...args: readonly unknown[]
     ) => Promise<unknown>;

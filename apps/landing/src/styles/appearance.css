@@ -191,7 +191,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .directory__topic,
-  .showcase-panel {
+  .showcase-panel:not(.showcase-panel--inactive) {
     animation: appear 200ms ease-out;
   }
   .button,

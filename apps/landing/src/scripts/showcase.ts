@@ -9,7 +9,17 @@ const select = (control: HTMLButtonElement) => {
     button.setAttribute('aria-pressed', String(selected));
     button.classList.toggle('showcase__control--active', selected);
   }
-  for (const panel of panels) panel.hidden = panel.dataset.featurePanel !== control.dataset.feature;
+  for (const panel of panels) {
+    panel.inert = panel.dataset.featurePanel !== control.dataset.feature;
+    panel.classList.toggle('showcase-panel--inactive', panel.inert);
+  }
+  const book = document.querySelector('.field-book');
+  if (!reducedMotion.matches && book) {
+    for (const animation of book.getAnimations({ subtree: true })) {
+      animation.currentTime = 0;
+      animation.play();
+    }
+  }
 };
 for (const control of controls) control.addEventListener('click', () => select(control));
 const resetIdle = () => {

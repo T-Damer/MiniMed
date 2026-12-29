@@ -1520,18 +1520,31 @@ export class SqliteMedicalStore implements MedicalStore {
   }
 
   public async listAliases(): Promise<readonly AliasRecord[]> {
+    return Array.from(this.iterateAliases());
+  }
+
+  /** The OPFS worker transfers one page at a time without retaining an entire second dictionary. */
+  public *iterateAliases(): Generator<AliasRecord> {
     this.assertInitialized();
     // An alias-index walk randomly rereads rows beyond the OPFS cache; scan once, then sort.
-    return queryRows(
-      this.database,
+    const statement = this.database.prepare(
       'SELECT id, canonical_term, alias, category, weight FROM aliases NOT INDEXED ORDER BY alias',
-    ).map((row) => ({
-      id: readString(row, 'id'),
-      canonicalTerm: readString(row, 'canonical_term'),
-      alias: readString(row, 'alias'),
-      category: readNullableString(row, 'category'),
-      weight: readNumber(row, 'weight'),
-    }));
+    );
+    try {
+      const row: SqlRow = {};
+      while (statement.step()) {
+        statement.get(row);
+        yield {
+          id: readString(row, 'id'),
+          canonicalTerm: readString(row, 'canonical_term'),
+          alias: readString(row, 'alias'),
+          category: readNullableString(row, 'category'),
+          weight: readNumber(row, 'weight'),
+        };
+      }
+    } finally {
+      statement.finalize();
+    }
   }
 
   public async listEmbeddingProfiles(): Promise<readonly EmbeddingProfile[]> {

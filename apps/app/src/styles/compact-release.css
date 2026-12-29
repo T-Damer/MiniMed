@@ -89,6 +89,12 @@ body:has(.app-view.active:not(.app-view--reader-underlay) .search-home) {
   background: var(--page-hero-band);
 }
 
+@media (min-width: 60rem) {
+  body:has(.app-view.active:not(.app-view--reader-underlay) .search-home) {
+    background: var(--search-frame);
+  }
+}
+
 /* The video lives behind the live page, so the same frame is exposed by the drawer. */
 .app-shell:has(.app-view.active:not(.app-view--reader-underlay) .search-home) {
   z-index: 1;

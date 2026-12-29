@@ -113,11 +113,17 @@ export function PageHeroVideo(): JSX.Element {
   };
 
   const cleanTheme = () => themeStyle() === 'clean';
-  const shown = () => !cleanTheme() && (visible() || historyRevealVisible());
+  // Only the compact drawer reveals the animated backdrop behind the search sheet.
+  const desktop = matchMedia('(min-width: 60rem)');
+  const [compact, setCompact] = createSignal(!desktop.matches);
+  const onLayout = () => setCompact(!desktop.matches);
+  desktop.addEventListener('change', onLayout);
+  onCleanup(() => desktop.removeEventListener('change', onLayout));
+  const revealed = () => compact() && historyRevealVisible();
+  const shown = () => !cleanTheme() && (visible() || revealed());
   const canRunShader = () =>
     !cleanTheme() && !lowEnd && !docHidden() && !reducedMotion() && !motionOff() && !conserve();
-  const shouldAnimate = () =>
-    canRunShader() && shown() && (historyRevealVisible() || homeBurstActive());
+  const shouldAnimate = () => canRunShader() && shown() && (revealed() || homeBurstActive());
 
   createEffect(() => {
     const onHome = visible();

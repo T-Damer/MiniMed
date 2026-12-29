@@ -133,7 +133,11 @@ export function Onboarding(props: OnboardingProps): JSX.Element {
   const fullDownload = useFullDownload(
     props.onContentChanged,
     () => props.coreReady,
-    () => startedWithoutCore && coreDownloadMayStart(state()),
+    () => {
+      const current = state();
+      // Skipping the tour releases the core gate, but never shows the download plan.
+      return startedWithoutCore && current.kind === 'intro' && current.phase === 'core';
+    },
   );
   const fullSize = (): string | undefined => {
     const total = fullDownload.plan()?.totalBytes;

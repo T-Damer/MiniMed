@@ -1,0 +1,50 @@
+---
+import '@landing/styles/fieldBook.css';
+---
+<div class="field-book" aria-hidden="true">
+  <svg class="field-book__drawing" viewBox="0 0 320 110" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <defs>
+      <linearGradient id="book-paper">
+        <stop stop-color="#efd29a"/><stop offset=".17" stop-color="#fff2cb"/><stop offset=".76" stop-color="#fff9e7"/><stop offset="1" stop-color="#dfbc80"/>
+      </linearGradient>
+      <g id="book-leaf">
+        <path d="M0 0Q-16 -2 -21 -18Q-4 -16 0 0" fill="#69917a" stroke="#355449"/>
+        <path d="M0 0L-16 -14M-5 -5L-7 -11M-8 -7L-14 -8" stroke="#e0c885" stroke-width=".8"/>
+      </g>
+      <g id="book-sprig">
+        <path d="M108 87Q43 77 35 37M79 78Q49 76 28 65M72 74Q56 51 62 30" stroke="#ae8748" stroke-width="2"/>
+        <use href="#book-leaf" transform="translate(38 46) rotate(19)"/>
+        <use href="#book-leaf" transform="translate(46 59) rotate(70) scale(.8)"/>
+        <use href="#book-leaf" transform="translate(46 59) rotate(-35)"/>
+        <use href="#book-leaf" transform="translate(38 70) rotate(-40) scale(.82)"/>
+        <use href="#book-leaf" transform="translate(62 53) rotate(65) scale(.7)"/>
+        <use href="#book-leaf" transform="translate(63 42) rotate(29) scale(.8)"/>
+        <use href="#book-leaf" transform="translate(65 74) rotate(-67) scale(.85)"/>
+        <path d="M74 78Q36 91 30 83T39 80" stroke="#b48b51" stroke-width="1.3"/>
+        <g fill="#b35039" stroke="#8e382a">
+          <circle cx="35" cy="32" r="3.4"/><circle cx="42" cy="36" r="2.7"/>
+          <circle cx="62" cy="27" r="3"/>
+        </g>
+      </g>
+      <g id="book-page">
+        <path d="M160 95Q126 79 74 90L85 32Q131 23 160 41" fill="#174e3f" stroke="#133a31" stroke-width="3"/>
+        <path d="M160 91Q126 76 80 85L91 25Q135 18 160 37" fill="#e1bd80" stroke="#a27c46" stroke-width="1.5"/>
+        <path d="M83 81Q125 72 158 88M84 77Q121 67 158 85" stroke="#fff2cb" stroke-width="1.4"/>
+        <path d="M160 83Q126 63 85 74L99 19Q134 12 160 34Z" fill="url(#book-paper)" stroke="#a27c46" stroke-width="1.4"/>
+      </g>
+    </defs>
+    <g class="field-book__branch"><use href="#book-sprig"/></g>
+    <g transform="translate(320 0) scale(-1 1)"><g class="field-book__branch"><use href="#book-sprig"/></g></g>
+    <path d="M146 90Q160 105 174 90" fill="#164b3d" stroke="#b48b51" stroke-width="3"/>
+    <use href="#book-page"/><use href="#book-page" transform="translate(320 0) scale(-1 1)"/>
+    <path d="M195 69L201 96L208 88L216 92L209 69" fill="#a43829" stroke="#78261f"/>
+    <path d="M118 28H126V35H133V43H126V50H118V43H111V35H118Z" fill="#ac3a2a"/>
+    <path d="M97 56Q124 50 147 63M96 62Q123 56 139 65" stroke="#a88450" stroke-width="1.5"/>
+    <g stroke="#876842" stroke-width="1.5">
+      <path class="field-book__line" pathLength="1" d="M173 37Q193 23 218 29M173 44Q189 33 207 34"/>
+      <path class="field-book__line field-book__line--pulse" pathLength="1" stroke="#ad3a2c" stroke-width="2" d="M172 57L184 53L189 46L195 59L201 38L207 49L214 47L225 48"/>
+      <path class="field-book__line field-book__line--last" pathLength="1" d="M173 69Q193 55 225 59M195 63Q208 60 226 64"/>
+    </g>
+    <path class="field-book__turn" d="M160 83Q126 63 85 74L99 19Q134 12 160 34Z" fill="url(#book-paper)" stroke="#ac894c"/>
+  </svg>
+</div>

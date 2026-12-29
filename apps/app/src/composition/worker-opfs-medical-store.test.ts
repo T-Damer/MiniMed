@@ -319,7 +319,7 @@ describe('WorkerOpfsMedicalStore', () => {
       url: 'https://example.test/content/core.db',
       databaseName: 'core.db',
       fetchTimeoutMs: 180_000,
-      poolName: 'minimed-sah-core-listings',
+      poolName: 'minimed-sah-core',
     };
     const firstPromise = WorkerOpfsMedicalStore.open(options);
     const worker = workers[0];
@@ -335,7 +335,7 @@ describe('WorkerOpfsMedicalStore', () => {
     };
 
     const navigation = [{ id: 'doc-1' }];
-    const firstList = first.listNavigationDocuments();
+    const firstList = first.listSearchDocuments();
     // The rebuilt core leases the same owner even while the listing is still in flight.
     const second = await WorkerOpfsMedicalStore.open(options);
     const secondList = second.listNavigationDocuments();

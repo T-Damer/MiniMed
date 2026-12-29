@@ -384,7 +384,7 @@ export function App(): JSX.Element {
       // an iOS Home-Screen PWA (`navigator.standalone`), where WebApp Jetsam limits are tighter.
       const isIosStandalone =
         (navigator as Navigator & { readonly standalone?: boolean }).standalone === true;
-      if (isIosStandalone || !getMemoryPolicy().eagerWarmModules) return;
+      if (!session.isNativeShell || isIosStandalone || !getMemoryPolicy().eagerWarmModules) return;
       const warm = (): void => {
         void import('@/features/medications/codebook/drug-codebook-load').then((m) =>
           m.loadDrugCodebook(),
@@ -523,6 +523,9 @@ export function App(): JSX.Element {
     // A profile without a search core has nothing to wait for: its tabs warm up at once.
     const searchless = Boolean(activeProfile()?.skipSearchCore);
     if (
+      // The browser already caches the chunks offline. Import on hover or navigation so
+      // visiting Search doesn't instantiate the PDF reader, notes, and module catalog.
+      !session.isNativeShell ||
       navViewsPrefetched ||
       !(session.ready() || onboardingVisible() || searchless) ||
       embeddedFloatingWindow

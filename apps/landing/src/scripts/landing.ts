@@ -11,7 +11,7 @@ if ('IntersectionObserver' in window) {
     { rootMargin: '0px 0px -6% 0px' },
   );
   for (const element of document.querySelectorAll(
-    '.pulse,.figures,.directory__pages,.image-demo__canvas,.workflow__step,.conversation,.signum',
+    '.pulse,.field-book,.figures,.directory__pages,.image-demo__canvas,.workflow__step,.conversation,.signum',
   ))
     observer.observe(element);
 }

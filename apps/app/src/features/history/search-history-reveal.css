@@ -35,7 +35,7 @@
 
 /* The video stays in the viewport behind the transformed live page. */
 :root.search-history-reveal-surface {
-  background: var(--history-reveal-background) !important;
+  background: var(--history-frame, var(--history-reveal-background)) !important;
 }
 
 .search-history-reveal-surface .app-shell,
@@ -270,6 +270,97 @@
 .search-history-drawer-backdrop.search-history-drawer-backdrop--reveal.closing
 .search-history-panel--reveal {
   animation: none;
+}
+
+.search-history-panel__heading {
+  display: none;
+}
+
+/* On a desktop keep the query, results and navigation at their original coordinates. */
+@media (min-width: 60rem) {
+  :root.search-history-reveal-surface {
+    --history-frame: var(--search-frame);
+  }
+
+  .search-history-reveal-surface .app-shell,
+  .search-history-reveal-surface .app-bottom-dock {
+    clip-path: none;
+    border-radius: 0;
+    transition: none;
+    translate: none;
+    scale: none;
+    will-change: auto;
+  }
+
+  .search-history-drawer-backdrop.search-history-drawer-backdrop--reveal {
+    background: rgb(12 23 22 / 32%);
+    opacity: 0;
+  }
+
+  .search-history-reveal .search-history-drawer-backdrop--reveal,
+  .search-history-reveal-dragging .search-history-drawer-backdrop--reveal {
+    opacity: 1;
+  }
+
+  .search-history-drawer-backdrop--reveal .search-history-panel--reveal {
+    inset-block: 1rem;
+    left: max(1rem, (100% - var(--search-board-width)) / 2 - var(--history-reveal-width) - 1rem);
+    border: 1px solid var(--theme-border);
+    border-radius: 1.25rem;
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 28%);
+    background: linear-gradient(155deg, #314646, var(--history-reveal-background) 65%);
+    translate: -1.25rem 0;
+  }
+
+  .search-history-panel--reveal::before {
+    content: none;
+  }
+
+  .search-history-panel__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 0.875rem 0.25rem 1.5rem;
+    font: 600 1.25rem var(--font-serif);
+  }
+
+  .search-history-panel__close {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    background: transparent;
+    border: 1px solid var(--theme-border);
+    border-radius: 50%;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .search-history-panel__close-icon {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  @media (hover: hover) {
+    .search-history-panel__close:hover {
+      background: var(--theme-hover-surface);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion="off"]) .search-history-drawer-backdrop--reveal {
+      transition: opacity var(--motion-base) var(--motion-ease-out);
+    }
+  }
+
+  @starting-style {
+    .search-history-reveal .search-history-drawer-backdrop--reveal {
+      opacity: 0;
+    }
+    .search-history-reveal .search-history-drawer-backdrop--reveal .search-history-panel--reveal {
+      translate: -1.25rem 0;
+    }
+  }
 }
 
 /* The item's own view timeline tracks the nearest scrollport. Fully visible rows are at rest;

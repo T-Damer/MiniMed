@@ -70,6 +70,17 @@ function createFileDrop(tool: () => QuickTool | undefined) {
   };
 }
 
+function QuickToolIcon(props: { readonly tool: QuickTool; readonly class: string }): JSX.Element {
+  return (
+    <Show
+      when={props.tool.iconUrl}
+      fallback={<AppGlyph name={props.tool.icon} class={props.class} />}
+    >
+      {(url) => <img class={`${props.class} quick-tool-logo`} src={url()} alt="" />}
+    </Show>
+  );
+}
+
 /** One pinned tool; a tool no longer in the catalog stays visible and marked unavailable. */
 function QuickToolRow(props: {
   readonly entry: ResolvedToolRef;
@@ -105,7 +116,7 @@ function QuickToolRow(props: {
             disabled={Boolean(tool().unavailableReason)}
             onClick={() => props.onOpen(tool())}
           >
-            <AppGlyph name={tool().icon} class="quick-tool-row__icon" />
+            <QuickToolIcon tool={tool()} class="quick-tool-row__icon" />
             <span class="quick-tool-row__copy">
               <span class="quick-tool-row__title">{tool().title}</span>
               <span class="quick-tool-row__meta">
@@ -139,7 +150,7 @@ function QuickToolChip(props: { readonly tool: QuickTool }): JSX.Element {
         title={props.tool.unavailableReason}
         onClick={() => openQuickTool(props.tool)}
       >
-        <AppGlyph name={props.tool.icon} class="search-quick-access__chip-icon" />
+        <QuickToolIcon tool={props.tool} class="search-quick-access__chip-icon" />
         <span class="search-quick-access__chip-label">{props.tool.title}</span>
       </button>
     </li>
@@ -228,6 +239,7 @@ export function SearchQuickAccess(props: {
     resolveToolRefs(
       itemCollections()
         .favorites.filter((item) => item.kind === 'tool')
+        .reverse()
         .map((item) => item.id),
       toolsById(),
     ),

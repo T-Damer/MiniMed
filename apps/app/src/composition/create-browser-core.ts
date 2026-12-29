@@ -15,6 +15,7 @@ import { readBoundedResponse } from '@/composition/bounded-response';
 import { withCalmCoreErrors } from '@/composition/calm-core-errors';
 import { ANDROID_CORE_DOWNLOAD } from '@/composition/core-download';
 import { createRegisteredExternalMedicalCore } from '@/composition/external-medical-core';
+import { CORE_OPFS_POOL } from '@/composition/opfs-pack-protocol';
 import { loadPreparedDiscoveryNames } from '@/composition/prepared-name-index-loader';
 import { withKeptListings } from '@/composition/store-listing-memo';
 import { WorkerOpfsMedicalStore } from '@/composition/worker-opfs-medical-store';
@@ -339,7 +340,7 @@ async function openRequiredCoreFromOpfs(
         url,
         databaseName,
         fetchTimeoutMs: OPFS_PACK_FETCH_TIMEOUT_MS,
-        poolName: 'minimed-sah-core',
+        poolName: CORE_OPFS_POOL,
       },
       undefined,
       onWaitingForOtherTab,
@@ -356,7 +357,7 @@ async function openRequiredCoreFromOpfs(
         url,
         databaseName,
         fetchTimeoutMs: OPFS_PACK_FETCH_TIMEOUT_MS,
-        poolName: 'minimed-sah-core',
+        poolName: CORE_OPFS_POOL,
       },
       downloadUi
         ? {
@@ -782,13 +783,6 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
   try {
     const contentBaseUrl = getPackagedContentBaseUrl();
     const report = await readPackReport(contentBaseUrl);
-    const prepared = startWithBase
-      ? loadPreparedDiscoveryNames(
-          contentBaseUrl,
-          fallbackCoreUrl ? ANDROID_CORE_DOWNLOAD.checksum : report.outputChecksum,
-          platform === 'android',
-        )
-      : undefined;
     const coreStore = await createRequiredWebCoreStore(
       contentBaseUrl,
       fallbackCoreUrl,
@@ -796,6 +790,14 @@ async function openBrowserCore(downloadUi?: CoreDownloadUi, onDiscoveryReady?: (
       fallbackCoreUrl || isFloatingWindowRuntime() ? undefined : downloadUi,
       downloadUi?.onWaitingForOtherTab,
     );
+    // Download approval may never be given. Decode names only once the core can answer.
+    const prepared = startWithBase
+      ? loadPreparedDiscoveryNames(
+          contentBaseUrl,
+          fallbackCoreUrl ? ANDROID_CORE_DOWNLOAD.checksum : report.outputChecksum,
+          platform === 'android',
+        )
+      : undefined;
     const companions = mounts
       ? await createPackagedCompanionStores(contentBaseUrl, { includeMedications: false })
       : undefined;

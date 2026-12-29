@@ -71,7 +71,7 @@ export function useSearchSectionDownloads(open: Accessor<boolean>, connect: () =
   const reportError = (cause: unknown): void => {
     setError(cause instanceof Error ? cause.message : 'Не удалось проверить локальные пакеты.');
   };
-  /** Startup loads the catalog on idle; a menu or download request needs it right away. */
+  /** A search, source picker or download request needs the full release catalog. */
   const ensureRuntime = (): void => {
     if (runtime()) return;
     void loadModuleCatalog().then(getContentModuleRuntime).catch(reportError);

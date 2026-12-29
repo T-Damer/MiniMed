@@ -236,7 +236,9 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
       const shell = document.querySelector('.app-shell');
       dragStartFraction =
         swipeMode === 'close' && shell
-          ? Math.max(0, Math.min(1, shell.getBoundingClientRect().left / dragWidth))
+          ? window.matchMedia('(min-width: 60rem)').matches
+            ? 1
+            : Math.max(0, Math.min(1, shell.getBoundingClientRect().left / dragWidth))
           : 0;
       fraction = dragStartFraction;
       setDragging(true);
@@ -361,6 +363,17 @@ export function SearchHistoryPanel(props: SearchHistoryPanelProps): JSX.Element 
               tabIndex={-1}
             >
               <div class="search-history-panel__status" aria-hidden="true" />
+              <div class="search-history-panel__heading">
+                Недавние запросы
+                <button
+                  type="button"
+                  class="search-history-panel__close"
+                  aria-label="Закрыть историю"
+                  onClick={close}
+                >
+                  <AppGlyph name="close" class="search-history-panel__close-icon" />
+                </button>
+              </div>
               <div class="search-history-panel__scroll">
                 <div class="search-history-panel-body" ref={scrollBody}>
                   <Show

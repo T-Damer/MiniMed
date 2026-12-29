@@ -27,6 +27,24 @@ afterEach(async () => {
 });
 
 describe('SqliteMedicalStore', () => {
+  it('streams sorted alias rows and releases the cursor on early exit', async () => {
+    const store = await SqliteMedicalStore.create();
+    stores.push(store);
+    const aliases = Array.from({ length: 1025 }, (_, index) => ({
+      id: `alias-${index}`,
+      alias: `name-${String(index).padStart(4, '0')}`,
+      canonicalTerm: `term-${index}`,
+      category: index % 2 === 0 ? 'medication' : null,
+      weight: 1,
+    }));
+    await store.initialize({ ...CORE_SLICE_PACK, aliases: [...aliases].reverse() });
+    const first = store.iterateAliases();
+    expect(first.next().value).toEqual(aliases[0]);
+    first.return(undefined);
+    expect([...store.iterateAliases()]).toEqual(aliases);
+    expect(await store.listAliases()).toEqual(aliases);
+  });
+
   it('reads a bounded title page in ID order without carrying document metadata', async () => {
     const store = await SqliteMedicalStore.create();
     stores.push(store);

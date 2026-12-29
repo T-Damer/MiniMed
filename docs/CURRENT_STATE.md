@@ -9,13 +9,23 @@ from current recommendation modules. Counts distinguish the core report, the bri
 and tools in the catalog, including calculators. Without the companion the build shows the number
 of current recommendation modules instead. Both pages follow system appearance without sound.
 The WebGL satchel and staff use procedural meshes with static fallbacks and reduced motion.
+The satchel follows the pointer across the viewport. The examples share a single grid track with
+inactive panels inert. A finite page turn and pen strokes accompany a change of example.
 The Signum demo link (`?profile=diaries&demo=launch`) opens the shared demo once per page load
 without restoring or replacing a saved doctor session. The existing bare `?demo` link stays manual.
 
 The web shell activates a waiting worker before mounting, with a bounded local check. A build that
 finishes installing after mount waits for a later launch or explicit confirmation. Hiding the tab
-no longer triggers a reload. Search and its header are capped at 78rem on wide screens and the
-bottom dock is centered on the viewport.
+no longer triggers a reload. The search sheet and artwork share a 78rem maximum width. The
+bottom dock stays centered. At 60rem and above history overlays the stationary page. Narrower
+screens retain the swipe reveal. Quick tools show the latest pin first and use the Signum logo
+for the diary shortcut.
+
+In a browser the search home defers other tabs until navigation or pointer intent. Skipping the
+tour no longer builds a download plan. Names decode once the core opens. The OPFS core shares
+the navigation projection with search and streams alias pages through a SQLite cursor. Optional
+packs keep their compact search projection. This reduces allocations, without a guaranteed
+150 MiB ceiling for a renderer with a loaded search index.
 
 **0.6.192 · Signum on Android and the web.** The base MiniMed URL opens the full reference even after a
 Signum visit. The landing page links separately to med.1damer.com for Signum. Explicit

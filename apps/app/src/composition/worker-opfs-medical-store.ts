@@ -30,6 +30,7 @@ import type {
   OpfsPackWorkerRequest,
   OpfsPackWorkerResponse,
 } from '@/composition/opfs-pack-protocol';
+import { CORE_OPFS_POOL } from '@/composition/opfs-pack-protocol';
 import { recordEpochInstallPhase } from '@/features/modules/install-timing';
 import { perfSpan } from '@/state/perf-log';
 import { nextMacrotask, scheduleMacrotask } from '@/state/yield-task';
@@ -280,6 +281,9 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
   }
 
   public listSearchDocuments(): Promise<readonly SearchDocumentDescriptor[]> {
+    // A browser search also needs the core's navigation metadata for links and title hits.
+    // Share that superset even when search gets there first. Leave optional packs compact.
+    if (this.shared?.poolName === CORE_OPFS_POOL) return this.listNavigationDocuments();
     // 20 000 descriptors: a core rebuilt after an install read and decoded them again (seconds of
     // the main thread on a phone, performance log 0.6.104).
     return this.listing('listSearchDocuments');

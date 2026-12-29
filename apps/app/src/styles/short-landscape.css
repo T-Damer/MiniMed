@@ -9,7 +9,7 @@
 }
 
 @media (orientation: landscape) and (min-width: 640px) and (max-height: 550px) {
-  .app-main > .app-view:has(.search-home, .user-library-page, .news-page, .news-viewer) {
+  .app-main > .app-view:has(.user-library-page, .news-page, .news-viewer) {
     max-width: none;
   }
 
@@ -275,17 +275,26 @@
   }
 }
 
-.app-view:has(.search-home) {
-  --page-board-width: 100%;
-  --page-content-width: 100%;
+:root {
+  --search-board-width: 78rem;
+  --search-frame: color-mix(in srgb, var(--theme-background) 78%, var(--page-hero-band));
 }
 
-/* The artwork stays full bleed. Align the header, work surface and floating controls. */
-@media (min-width: 78rem) {
-  .search-workspace-main,
-  .search-mode-tools.route-sticky-chrome--transparent {
-    max-width: 78rem;
-    margin-inline: auto;
+.app-view:has(.search-home) {
+  --page-board-width: min(100%, var(--search-board-width));
+  --page-content-width: var(--page-board-width);
+  margin-inline: auto;
+}
+
+.page-hero-video-layer {
+  max-width: var(--search-board-width);
+  margin-inline: auto;
+}
+
+@media (min-width: 60rem) {
+  .page-hero-video-layer {
+    bottom: auto;
+    height: min(100dvh, 16rem);
   }
 }
 

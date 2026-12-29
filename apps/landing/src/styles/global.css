@@ -259,7 +259,20 @@
 .showcase__control--active .showcase__icon {
   filter: var(--landing-inverse);
 }
+/* Intrinsic track sizing reserves the tallest example, including at large text sizes. */
+.showcase-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.showcase-panel--inactive {
+  visibility: hidden;
+}
+
 .showcase__stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
   padding: clamp(1.2rem, 2.5vw, 2.25rem);
   background: var(--theme-surface-raised);
   border: 1px solid var(--theme-border);

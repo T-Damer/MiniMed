@@ -2,6 +2,8 @@
 import editions from '@catalog/catalog.clinical-editions.json';
 import catalog from '@catalog/catalog.preview.json';
 // biome-ignore lint/correctness/noUnusedImports: Astro template data.
+import FieldBook from '@landing/components/FieldBook.astro';
+// biome-ignore lint/correctness/noUnusedImports: Astro template data.
 import calculator from '@landing/data/calculator.json';
 import {
   catalogFacts,
@@ -24,6 +26,7 @@ const libraryItems = [
 ---
 
 <section class="contents" id="capabilities" aria-label="Попробуйте возможности MiniMed">
+  <FieldBook />
   <h2 class="contents__title">Попробуйте MiniMed</h2>
   <div class="showcase" data-showcase>
     <div class="showcase__controls" role="group" aria-label="Выберите пример">
@@ -34,7 +37,7 @@ const libraryItems = [
       <button class="showcase__control showcase__control--wide" type="button" aria-pressed="false" aria-controls="feature-survey" data-feature="survey"><img class="showcase__icon" src="./icons/note-pencil.svg" alt="" width="24" height="24" /><span>Опросник</span></button>
     </div>
     <div class="showcase__stage">
-      <section class="showcase-panel" id="feature-search" data-feature-panel="search" aria-label="Пример поиска" hidden>
+      <section class="showcase-panel showcase-panel--inactive" id="feature-search" data-feature-panel="search" aria-label="Пример поиска" inert>
         <label class="demo__label" for="demo-query">Поиск по трём примерам</label>
         <div class="demo__search"><img class="demo__search-icon" src="./icons/magnifying-glass.svg" alt="" width="20" height="20" /><input class="demo__input demo__input--search" id="demo-query" type="search" value="пневмония" placeholder="Название документа или препарата" autocomplete="off" maxlength="120" data-demo-query /></div>
         <div class="demo__suggestions" role="group" aria-label="Примеры запросов">{cards.map((card) => (<button class="demo__chip" type="button" data-demo-query-value={card.query}>{card.query}</button>))}</div>
@@ -44,11 +47,11 @@ const libraryItems = [
         </div>
         {cards.map((card, index) => (<dialog class="card-dialog" id={`card-${index}`} aria-labelledby={`card-title-${index}`}><div class="card-dialog__top"><span class="demo__caption">{card.label}</span><form method="dialog"><button class="demo__chip card-dialog__close" type="submit" aria-label="Закрыть карточку" title="Закрыть"><img class="card-dialog__close-icon" src="./icons/x.svg" alt="" width="24" height="24" /></button></form></div><h2 class="card-dialog__title" id={`card-title-${index}`}>{card.title}</h2><p class="demo__note">Скопировано из базы MiniMed · {card.version}</p>{card.chunks.map((chunk) => (<section class="card-dialog__section"><h3 class="card-dialog__heading">{chunk.title}</h3><p class="card-dialog__text">{chunk.text}</p></section>))}<a class="text-link" href={card.sourceUrl} target="_blank" rel="noreferrer">Официальный источник ↗</a></dialog>))}
       </section>
-      <section class="showcase-panel" id="feature-library" data-feature-panel="library" aria-label="Библиотека" hidden>
+      <section class="showcase-panel showcase-panel--inactive" id="feature-library" data-feature-panel="library" aria-label="Библиотека" inert>
         <h3 class="showcase-panel__title">Книги, новости и записи</h3><p class="showcase-panel__copy">Читайте сохранённые новости и книги EPUB и FB2 без сети.</p>
         <ul class="showcase-panel__items">{libraryItems.map((item) => (<li class="showcase-panel__item">{item}</li>))}<li class="showcase-panel__item">Свои книги и подборки новостей</li><li class="showcase-panel__item">Личные заметки и напоминания</li></ul>
       </section>
-      <section class="showcase-panel" id="feature-tools" data-feature-panel="tools" aria-label="Пример калькулятора" hidden>
+      <section class="showcase-panel showcase-panel--inactive" id="feature-tools" data-feature-panel="tools" aria-label="Пример калькулятора" inert>
         <p class="demo__caption">Клинический калькулятор</p><h3 class="showcase-panel__title">{calculator.title}</h3>
         <div class="demo__fields demo__fields--pair">{calculator.inputs.map((input, index) => (<label class="demo__field"><span class="demo__label">{input.label}, {input.unit}</span><input class="demo__input" type="number" min={input.minimum} max={input.maximum} step="any" value={index === 0 ? 170 : 65} inputmode="decimal" data-demo-calculator-input={input.id} /></label>))}</div>
         <output class="demo__result" aria-live="polite" data-demo-calculator-result>1,75 м²</output>
@@ -62,7 +65,7 @@ const libraryItems = [
           <div class="image-demo__controls"><p class="demo__caption">Листайте срезы</p><div class="demo__suggestions" role="group" aria-label="Тип исследования"><button class="demo__chip demo__chip--selected" type="button" aria-pressed="true" data-demo-modality="mri">МРТ</button><button class="demo__chip" type="button" aria-pressed="false" data-demo-modality="ct">КТ</button></div><label class="demo__label" for="demo-slice">Срез <output data-demo-slice-label>3 / 5</output></label><input class="image-demo__range" id="demo-slice" type="range" min="1" max="5" value="3" step="1" data-demo-slice /><p class="demo__note">Открывайте DICOM и NIfTI без сети. Добавляйте пометки и печатайте нужные срезы.</p></div>
         </div>
       </section>
-      <section class="showcase-panel" id="feature-survey" data-feature-panel="survey" aria-label="Пример заполнения опроса" hidden>
+      <section class="showcase-panel showcase-panel--inactive" id="feature-survey" data-feature-panel="survey" aria-label="Пример заполнения опроса" inert>
         <p class="demo__caption">Опрос за одну минуту</p><h3 class="showcase-panel__title">{questionnaire.title}</h3>
         <p class="demo__note">{questionnaire.audience}. Ответьте на оба вопроса.</p>
         <form class="survey-demo" data-demo-survey>
