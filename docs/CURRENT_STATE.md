@@ -1,9 +1,9 @@
 # Current state
 
 > Updated: 29 December 2026
-> Release version: `0.6.191` (public prerelease toward `1.0`)
+> Release version: `0.6.192` (public prerelease toward `1.0`)
 
-**Web · 29 December 2026.** The base MiniMed URL opens the full reference even after a
+**0.6.192 · Signum on Android and the web.** The base MiniMed URL opens the full reference even after a
 Signum visit. The landing page links separately to med.1damer.com for Signum. Explicit
 `?profile=diaries` links, installed shortcuts and the dedicated GitVerse build keep their
 diary identity. Monitoring plots 24 or 48 hours left to right, with events below, normalized
