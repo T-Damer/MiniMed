@@ -1,4 +1,4 @@
-/* Vertical PK–Vitals Timeline Showcase (clinician / research panel).
+/* Horizontal PK–Vitals Timeline Showcase (clinician / research panel).
  * Strict BEM classes, zero descendant element selectors, zero idle infinite animations,
  * hover rules wrapped in @media (hover: hover), full light/dark theme contrast. */
 
@@ -10,23 +10,26 @@
   --pk-track-5: #b84a39;
   --pk-track-6: #2a7c7c;
   --pk-vitals-hr: #c53a42;
-  --pk-vitals-bp: #2d66b3;
+  --pk-vitals-bp: #206e77;
   --pk-sleep-band: rgba(74, 108, 160, 0.08);
 }
 
-:root[data-theme="dark"] {
-  --pk-track-1: #6cb0f5;
-  --pk-track-2: #e39d52;
-  --pk-track-3: #6cc48c;
-  --pk-track-4: #be8ce0;
-  --pk-track-5: #e68273;
-  --pk-track-6: #63c4c4;
-  --pk-vitals-hr: #f06e75;
-  --pk-vitals-bp: #6fa6f2;
-  --pk-sleep-band: rgba(125, 168, 232, 0.11);
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pk-track-1: #6cb0f5;
+    --pk-track-2: #e39d52;
+    --pk-track-3: #6cc48c;
+    --pk-track-4: #be8ce0;
+    --pk-track-5: #e68273;
+    --pk-track-6: #63c4c4;
+    --pk-vitals-hr: #f06e75;
+    --pk-vitals-bp: #71cbca;
+    --pk-sleep-band: rgba(125, 168, 232, 0.11);
+  }
 }
-
 .pk-timeline {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -185,6 +188,8 @@
 .pk-timeline__drug-pill {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   gap: 0.4rem;
   padding: 0.35rem 0.65rem;
   border-radius: 0.75rem;
@@ -282,10 +287,8 @@
   align-items: center;
   gap: 0.5rem;
   min-height: 2.35rem;
-  padding: 0.4rem 0.75rem;
-  border-radius: 0.75rem;
-  background: var(--theme-surface-elevated, var(--theme-surface));
-  border: 1px solid var(--theme-border);
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--theme-border);
   font-size: 0.8125rem;
   color: var(--theme-text);
 }
@@ -307,39 +310,39 @@
   color: var(--theme-text-muted);
 }
 
-/* Main two-column vertical showcase */
-.pk-timeline__stage {
-  display: grid;
-  grid-template-columns: minmax(210px, 1.05fr) minmax(240px, 1fr);
-  gap: 0.75rem;
-  align-items: start;
-}
-
-@media (max-width: 720px) {
-  .pk-timeline__stage {
-    grid-template-columns: 1fr;
-  }
-}
-
 .pk-timeline__canvas-card {
   position: relative;
   border-radius: 1rem;
   background: var(--theme-surface-elevated, var(--theme-surface));
   border: 1px solid var(--theme-border);
-  padding: 0.6rem 0.5rem 0.65rem;
+  padding: 0.9rem 1rem 0;
+  background-color: var(--theme-surface-raised);
   overflow: hidden;
   touch-action: pan-y;
 }
 
 .pk-timeline__canvas-head {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
   align-items: center;
-  padding: 0 0.4rem 0.35rem;
+  padding-bottom: 0.5rem;
   font-size: 0.75rem;
   color: var(--theme-text-muted);
 }
 
+.pk-timeline__metric {
+  color: var(--theme-text);
+  font-weight: 600;
+}
+.pk-timeline__canvas-head-bp {
+  color: var(--pk-vitals-bp);
+  font-weight: 600;
+}
+.pk-timeline__pulse-label {
+  fill: var(--pk-vitals-hr);
+  font-size: 11px;
+}
 .pk-timeline__canvas-head-hr {
   color: var(--pk-vitals-hr);
   font-weight: 600;
@@ -358,10 +361,14 @@
   stroke-width: 1;
   stroke-opacity: 0.65;
 }
+.pk-timeline__grid-line--day {
+  stroke: var(--theme-text-muted);
+  stroke-dasharray: 4 3;
+}
 
 .pk-timeline__hour-label {
   fill: var(--theme-text-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -422,7 +429,7 @@
   stroke-opacity: 0.6;
 }
 
-/* Right column: chronological events & notes */
+/* Chronological events & notes */
 .pk-timeline__events {
   display: flex;
   flex-direction: column;
@@ -447,12 +454,19 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
   gap: 0.45rem;
 }
 
+.pk-timeline__event-date {
+  display: block;
+  font-weight: 400;
+  font-size: 0.74rem;
+}
 .pk-timeline__event-card {
+  height: 100%;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
@@ -573,7 +587,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0;
 }
 
 .monitoring-mode-bar__tabs {
@@ -613,6 +627,75 @@
   height: 1rem;
 }
 
+@media (max-width: 760px) {
+  .pk-timeline__canvas-card {
+    padding: 0.75rem 0.55rem 0;
+  }
+  .monitoring-mode-bar__tabs {
+    width: 100%;
+  }
+  .monitoring-mode-bar__tab {
+    flex: 1 1 auto;
+    padding: 0.4rem;
+    justify-content: center;
+  }
+  .pk-timeline__toolbar {
+    padding: 0.55rem;
+  }
+  .pk-timeline__controls {
+    display: contents;
+  }
+  .pk-timeline__nav {
+    order: -2;
+    flex-wrap: wrap;
+  }
+  .pk-timeline__chip {
+    padding-inline: 0.45rem;
+  }
+  .pk-timeline__export-btn {
+    order: -1;
+    justify-content: center;
+    margin-left: auto;
+    min-width: 2.4rem;
+    min-height: 2.4rem;
+  }
+  .pk-timeline__export-label {
+    display: none;
+  }
+  .pk-timeline__seg {
+    margin-right: auto;
+  }
+  .pk-timeline__nav {
+    flex: 1 1 calc(100% - 3rem);
+  }
+  .pk-timeline__nav-btn {
+    min-width: 2rem;
+  }
+  .pk-timeline__day-label {
+    padding-inline: 0;
+  }
+  .pk-timeline__seg-btn {
+    padding-inline: 0.5rem;
+  }
+  .pk-timeline__chips {
+    gap: 0.22rem;
+  }
+  .pk-timeline__drug-pill {
+    padding: 0.25rem 0.4rem;
+  }
+  .pk-timeline__canvas-head {
+    gap: 0.35rem 0.6rem;
+  }
+}
+@media (max-width: 360px) {
+  .pk-timeline__chip,
+  .pk-timeline__seg-btn {
+    padding-inline: 0.3rem;
+  }
+  .monitoring-mode-bar__glyph {
+    display: none;
+  }
+}
 @media (hover: hover) {
   .pk-timeline__nav-btn:hover:not(:disabled),
   .pk-timeline__today-btn:hover,

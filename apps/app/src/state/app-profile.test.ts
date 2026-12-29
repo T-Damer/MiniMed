@@ -24,22 +24,26 @@ Object.defineProperty(globalThis, 'window', {
   configurable: true,
 });
 
-afterEach(() => resetProfileCache());
+afterEach(() => {
+  memory.clear();
+  resetProfileCache();
+});
 
 describe('app profiles', () => {
-  it('turns on from the address, is remembered, and turns off', () => {
+  it('keeps the full app separate from diary links and legacy saved profiles', () => {
+    memory.set('minimed.app-profile.v1', 'diaries');
     expect(activeProfile('')).toBeUndefined();
     resetProfileCache();
     expect(activeProfile('?profile=diaries')?.home).toBe('#/notes/diaries/chat');
     resetProfileCache();
-    expect(activeProfile('')?.id).toBe('diaries');
+    expect(activeProfile('')).toBeUndefined();
     resetProfileCache();
     expect(activeProfile('?profile=off')).toBeUndefined();
     resetProfileCache();
     expect(activeProfile('')).toBeUndefined();
   });
 
-  it('opens a shared calculator link over a remembered profile, and remembers nothing', () => {
+  it('opens a shared calculator link without changing the next launch', () => {
     expect(activeProfile('?profile=diaries')?.id).toBe('diaries');
     resetProfileCache();
     const shared = activeProfile('?share=tool');
@@ -48,8 +52,7 @@ describe('app profiles', () => {
     expect(profileAllows('#/calculators/minimed.calculator.ciwa-ar?tremor=4', shared)).toBe(true);
     expect(profileAllows('#/notes/diaries', shared)).toBe(false);
     resetProfileCache();
-    // The device keeps the profile it had: the link did not replace it.
-    expect(activeProfile('')?.id).toBe('diaries');
+    expect(activeProfile('')).toBeUndefined();
     resetProfileCache();
     activeProfile('?profile=off');
   });

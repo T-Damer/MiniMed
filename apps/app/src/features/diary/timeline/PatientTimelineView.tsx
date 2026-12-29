@@ -14,9 +14,7 @@ import { diaryPrintHtml, printHtmlInFrame } from '@/features/diary/diary-print';
 import {
   buildPkTimeline,
   interpolateTrackLevel,
-  MS_PER_HOUR,
   PK_PHASE_LABEL,
-  type PkDrugTrack,
 } from '@/features/diary/pk/pk-engine';
 import {
   evaluateTimelineInteractions,
@@ -28,8 +26,8 @@ import {
   buildTimelineVitalsTrace,
   hrAtTimestamp,
   summarizeTimelinePhaseVitals,
-  type TimelineHrPoint,
 } from '@/features/diary/pk/pk-vitals-correlation';
+import { TimelineChart } from '@/features/diary/timeline/TimelineChart';
 import {
   buildTimelineMarkdownReport,
   buildTimelinePrintHtml,
@@ -88,7 +86,7 @@ function downloadText(content: string, filename: string, mime: string): void {
 }
 
 /**
- * First-class vertical PK–vitals timeline showcase for the clinician/researcher patient panel.
+ * Horizontal PK–vitals timeline for the clinician/researcher patient panel.
  * Renders normalized population PK curves with [t½_min, t½_max] uncertainty envelopes alongside
  * opt-in 15-min intraday HR/BP traces (workouts dimmed & excluded from phase averages), overlap
  * interaction advisories, readout-only CYP notes, and chronological diary entries.
@@ -145,7 +143,7 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
   const totalAdvisories = (): number =>
     interactions().pharmacodynamic.length + interactions().metabolicReadouts.length;
 
-  // Build chronological right-lane cards (doses + notes/wellbeing/vitals entries).
+  // Build chronological event cards (doses + notes/wellbeing/vitals entries).
   const chronologicalItems = createMemo((): readonly ChronologicalItem[] => {
     const { startMs, endMs } = windowBounds();
     const colorByItem = new Map<string, string>();
@@ -155,7 +153,7 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
     const items: ChronologicalItem[] = [];
     for (const entry of props.results.entries) {
       const atMs = Date.parse(entry.at);
-      if (!Number.isFinite(atMs) || atMs < startMs || atMs > endMs) continue;
+      if (!Number.isFinite(atMs) || atMs < startMs || atMs >= endMs) continue;
       const mark = doseValue(entry);
       if (mark) {
         const event = timeline().allEvents.find((ev) => ev.id === entry.id);
@@ -199,142 +197,30 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
     return items.toSorted((a, b) => a.atMs - b.atMs);
   });
 
-  // Vertical SVG coordinate geometry.
-  const svgWidth = 340;
-  const svgHeight = (): number => (spanHours() === 48 ? 1040 : 680);
-  const padTop = 18;
-  const padBottom = 18;
-  const padLeft = 44;
-  const padRight = 14;
-  const plotW = svgWidth - padLeft - padRight;
-
-  const yOf = (ms: number): number => {
-    const { startMs, endMs } = windowBounds();
-    const plotH = svgHeight() - padTop - padBottom;
-    const ratio = Math.min(1, Math.max(0, (ms - startMs) / Math.max(1, endMs - startMs)));
-    return padTop + ratio * plotH;
-  };
-
-  const xPkOf = (normLevel: number): number => {
-    // 0% sits at padLeft; 100% reaches ~88% of plotW so uncertainty highs stay inside bounds.
-    return padLeft + Math.min(1.12, Math.max(0, normLevel)) * (plotW * 0.85);
-  };
-
-  const xHrOf = (bpm: number): number => {
-    const [low, high] = vitals().hrAxis;
-    const ratio = Math.min(1, Math.max(0, (bpm - low) / Math.max(1, high - low)));
-    return padLeft + ratio * plotW;
-  };
-
-  const hourTicks = createMemo(() => {
-    const { startMs, endMs } = windowBounds();
-    const step = spanHours() === 48 ? 6 : 3;
-    const ticks: { readonly ms: number; readonly label: string }[] = [];
-    for (let ms = startMs; ms <= endMs; ms += step * MS_PER_HOUR) {
-      ticks.push({ ms, label: fmtClock(ms) });
-    }
-    return ticks;
-  });
-
-  // Sleep background bands along vertical time axis.
-  const sleepBands = createMemo(() => {
-    const bands: { readonly startMs: number; readonly endMs: number }[] = [];
-    let openStart: number | undefined;
-    let lastMs = 0;
-    for (const pt of vitals().points) {
-      if (pt.inSleep) {
-        if (openStart === undefined) openStart = pt.atMs - 7.5 * 60_000;
-        lastMs = pt.atMs + 7.5 * 60_000;
-      } else if (openStart !== undefined) {
-        bands.push({ startMs: openStart, endMs: lastMs });
-        openStart = undefined;
-      }
-    }
-    if (openStart !== undefined) bands.push({ startMs: openStart, endMs: lastMs });
-    return bands;
-  });
-
-  const buildTrackPaths = (track: PkDrugTrack) => {
-    if (!track.modeled || track.samples.length < 2) return undefined;
-    const medianPath = track.samples
-      .map(
-        (s, i) => `${i === 0 ? 'M' : 'L'}${xPkOf(s.median).toFixed(1)},${yOf(s.atMs).toFixed(1)}`,
-      )
-      .join(' ');
-    const highPts = track.samples.map(
-      (s) => `${xPkOf(s.high).toFixed(1)},${yOf(s.atMs).toFixed(1)}`,
-    );
-    const lowPts = [...track.samples]
-      .reverse()
-      .map((s) => `${xPkOf(s.low).toFixed(1)},${yOf(s.atMs).toFixed(1)}`);
-    return { medianPath, bandPoints: [...highPts, ...lowPts].join(' ') };
-  };
-
-  const hrSegments = createMemo(() => {
-    const segments: {
-      readonly x1: number;
-      readonly y1: number;
-      readonly x2: number;
-      readonly y2: number;
-      readonly workout: boolean;
-    }[] = [];
-    const singles: TimelineHrPoint[] = [];
-    for (const run of vitals().runs) {
-      if (run.length === 1 && run[0]) {
-        singles.push(run[0]);
-        continue;
-      }
-      for (let i = 1; i < run.length; i += 1) {
-        const prev = run[i - 1];
-        const curr = run[i];
-        if (!prev || !curr) continue;
-        segments.push({
-          x1: xHrOf(prev.meanBpm),
-          y1: yOf(prev.atMs),
-          x2: xHrOf(curr.meanBpm),
-          y2: yOf(curr.atMs),
-          workout: prev.inWorkout || curr.inWorkout,
-        });
-      }
-    }
-    return { segments, singles };
-  });
-
-  // Live scrub readout at `scrubMs` (or `referenceNowMs` when not actively scrubbing).
   const scrubReadout = createMemo(() => {
     const activeMs = scrubMs();
     if (activeMs === undefined) return undefined;
-    const drugs = timeline()
-      .tracks.filter((t) => t.modeled)
-      .map((t) => {
-        const level = interpolateTrackLevel(t, activeMs);
-        return {
-          name: t.drugName,
-          colorToken: t.colorToken,
-          pct: level ? Math.round(level.median * 100) : 0,
-        };
-      })
-      .filter((d) => d.pct >= 3);
-    const hr = hrAtTimestamp(vitals(), activeMs);
+    const drugs = showCurves()
+      ? timeline()
+          .tracks.filter((t) => t.modeled)
+          .map((t) => {
+            const level = interpolateTrackLevel(t, activeMs);
+            return {
+              name: t.drugName,
+              colorToken: t.colorToken,
+              pct: level ? Math.round(level.median * 100) : 0,
+            };
+          })
+          .filter((d) => d.pct >= 3)
+      : [];
+    const hr = showVitals() ? hrAtTimestamp(vitals(), activeMs) : undefined;
+    const pressure = showVitals()
+      ? vitals().bpPoints.find((point) => Math.abs(point.atMs - activeMs) < 7.5 * 60000)
+      : undefined;
     const resting = vitals().restingHr;
     const delta = hr && resting !== undefined ? Math.round(hr.meanBpm - resting) : undefined;
-    return { atMs: activeMs, drugs, hr, delta };
+    return { atMs: activeMs, drugs, hr, delta, pressure };
   });
-
-  const updateScrubFromPointer = (event: PointerEvent): void => {
-    const svg = event.currentTarget as SVGSVGElement;
-    const rect = svg.getBoundingClientRect();
-    if (rect.height <= 0) return;
-    const relY = (event.clientY - rect.top) / rect.height;
-    const plotTopFrac = padTop / svgHeight();
-    const plotBottomFrac = (svgHeight() - padBottom) / svgHeight();
-    const clamped = Math.min(
-      1,
-      Math.max(0, (relY - plotTopFrac) / Math.max(0.01, plotBottomFrac - plotTopFrac)),
-    );
-    const { startMs, endMs } = windowBounds();
-    setScrubMs(Math.round(startMs + clamped * (endMs - startMs)));
-  };
 
   const makeExportPayload = () => ({
     patientLabel: props.patientLabel,
@@ -369,7 +255,7 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
   const isToday = (): boolean => selectedDay() === today();
 
   return (
-    <section class="pk-timeline" aria-label="Вертикальный таймлайн приёма и витальных">
+    <section class="pk-timeline" aria-label="Мониторинг приёма препаратов и показателей">
       {/* Compact control bar */}
       <div class="pk-timeline__toolbar">
         <div class="pk-timeline__nav">
@@ -385,6 +271,7 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
             ‹
           </button>
           <span class="pk-timeline__day-label" data-testid="timeline-day-label">
+            {spanHours() === 48 ? `${fmtDayShort(addDays(selectedDay(), -1))} – ` : ''}
             {fmtDayShort(selectedDay())}
           </span>
           <button
@@ -419,7 +306,11 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
               type="button"
               class="pk-timeline__seg-btn"
               classList={{ 'pk-timeline__seg-btn--active': spanHours() === 24 }}
-              onClick={() => setSpanHours(24)}
+              aria-pressed={spanHours() === 24}
+              onClick={() => {
+                setScrubMs(undefined);
+                setSpanHours(24);
+              }}
             >
               24 ч
             </button>
@@ -427,7 +318,11 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
               type="button"
               class="pk-timeline__seg-btn"
               classList={{ 'pk-timeline__seg-btn--active': spanHours() === 48 }}
-              onClick={() => setSpanHours(48)}
+              aria-pressed={spanHours() === 48}
+              onClick={() => {
+                setScrubMs(undefined);
+                setSpanHours(48);
+              }}
             >
               48 ч
             </button>
@@ -438,6 +333,7 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
               type="button"
               class="pk-timeline__chip"
               classList={{ 'pk-timeline__chip--active': showCurves() }}
+              aria-pressed={showCurves()}
               onClick={() => setShowCurves((prev) => !prev)}
             >
               Кривые
@@ -446,6 +342,7 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
               type="button"
               class="pk-timeline__chip"
               classList={{ 'pk-timeline__chip--active': showVitals() }}
+              aria-pressed={showVitals()}
               onClick={() => setShowVitals((prev) => !prev)}
             >
               Пульс и АД
@@ -454,6 +351,7 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
               type="button"
               class="pk-timeline__chip"
               classList={{ 'pk-timeline__chip--active': showNotes() }}
+              aria-pressed={showNotes()}
               onClick={() => setShowNotes((prev) => !prev)}
             >
               Заметки
@@ -464,53 +362,14 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
             type="button"
             class="pk-timeline__export-btn"
             data-testid="timeline-export-btn"
+            aria-label="Отчёт"
             onClick={() => setExportOpen(true)}
           >
             <AppGlyph name="printer" class="pk-timeline__glyph" />
-            <span>Отчёт</span>
+            <span class="pk-timeline__export-label">Отчёт</span>
           </button>
         </div>
       </div>
-
-      {/* Active drug tracks summary pills */}
-      <Show when={timeline().tracks.length > 0}>
-        <section class="pk-timeline__strip" aria-label="Препараты в окне">
-          <For each={timeline().tracks}>
-            {(track) => (
-              <div class="pk-timeline__drug-pill">
-                <span
-                  class="pk-timeline__drug-dot"
-                  style={{ background: `var(${track.colorToken})` }}
-                  aria-hidden="true"
-                />
-                <span class="pk-timeline__drug-name">
-                  {track.drugName}
-                  {track.formLabel ? ` (${track.formLabel})` : ''}
-                </span>
-                <span class="pk-timeline__drug-meta">
-                  {track.modeled
-                    ? `${Math.round((track.levelAtNow ?? 0) * 100)}% · ${PK_PHASE_LABEL[track.phaseAtNow]}`
-                    : 'маркер'}
-                </span>
-              </div>
-            )}
-          </For>
-        </section>
-      </Show>
-
-      {/* Descriptive phase–vitals correlation chips (workouts excluded) */}
-      <Show when={correlationOverviews().length > 0}>
-        <section class="pk-timeline__corr-strip" aria-label="Корреляция пульса с фазами приёма">
-          <For each={correlationOverviews()}>
-            {(ov) => (
-              <span class="pk-timeline__corr-chip">
-                <span class="pk-timeline__corr-dot" aria-hidden="true" />
-                <strong>{ov.drugName}:</strong> {ov.summaryText}
-              </span>
-            )}
-          </For>
-        </section>
-      </Show>
 
       {/* Overlap-aware PD advisories + readout-only CYP modulation notes */}
       <Show when={totalAdvisories() > 0}>
@@ -547,335 +406,208 @@ export function PatientTimelineView(props: PatientTimelineViewProps): JSX.Elemen
         </section>
       </Show>
 
-      {/* Live scrubber readout bar */}
-      <div class="pk-timeline__scrub-bar" aria-live="polite">
-        <Show
-          when={scrubReadout()}
-          fallback={
-            <span class="pk-timeline__scrub-hint">
-              Проведите по вертикальной шкале, чтобы увидеть срез уровня препарата и пульса в любой
-              час
-              {vitals().restingHr !== undefined
-                ? ` · пульс покоя ${Math.round(vitals().restingHr ?? 0)} уд/мин`
-                : ''}
-            </span>
-          }
-        >
-          {(readout) => (
-            <>
-              <span class="pk-timeline__scrub-time">{fmtClock(readout().atMs)}</span>
-              <For each={readout().drugs}>
-                {(drug) => (
-                  <span class="pk-timeline__scrub-item">
-                    <span
-                      class="pk-timeline__drug-dot"
-                      style={{ background: `var(${drug.colorToken})` }}
-                      aria-hidden="true"
-                    />
-                    {drug.name} ~{drug.pct}%
-                  </span>
-                )}
-              </For>
-              <Show when={readout().hr}>
-                {(hr) => (
-                  <span class="pk-timeline__scrub-item">
-                    <span class="pk-timeline__corr-dot" aria-hidden="true" />
-                    {Math.round(hr().meanBpm)} уд/мин
-                    {readout().delta !== undefined
-                      ? ` (${(readout().delta ?? 0) > 0 ? '+' : ''}${readout().delta})`
-                      : ''}
-                    {hr().inWorkout ? ' · тренировка' : ''}
-                  </span>
-                )}
-              </Show>
-            </>
-          )}
-        </Show>
-      </div>
-
-      {/* Main vertical split showcase */}
-      <div class="pk-timeline__stage">
+      <Show when={showCurves() || showVitals()}>
         <div class="pk-timeline__canvas-card">
           <div class="pk-timeline__canvas-head">
-            <span>Оценочный профиль (0–100%)</span>
+            <Show when={showCurves()}>
+              <span class="pk-timeline__metric">Профиль препарата, %</span>
+            </Show>
             <Show when={showVitals() && vitals().points.length > 0}>
-              <span class="pk-timeline__canvas-head-hr">
-                Пульс {vitals().hrAxis[0]}–{vitals().hrAxis[1]} уд/мин
-              </span>
+              <span class="pk-timeline__canvas-head-hr">Пульс, уд/мин</span>
+            </Show>
+            <Show when={showVitals() && vitals().bpPoints.length > 0}>
+              <span class="pk-timeline__canvas-head-bp">АД, мм рт. ст.</span>
             </Show>
           </div>
-          <svg
-            class="pk-timeline__svg"
-            viewBox={`0 0 ${svgWidth} ${svgHeight()}`}
-            role="img"
-            aria-label="Вертикальный график оценочных кривых препаратов и пульса"
-            onPointerDown={updateScrubFromPointer}
-            onPointerMove={(event) => {
-              if (event.buttons > 0 || event.pointerType === 'mouse') {
-                updateScrubFromPointer(event);
-              }
-            }}
-            onPointerLeave={() => setScrubMs(undefined)}
-          >
-            {/* Sleep tint bands */}
-            <Show when={showVitals()}>
-              <For each={sleepBands()}>
-                {(band) => (
-                  <rect
-                    class="pk-timeline__sleep-band"
-                    x={padLeft}
-                    y={yOf(band.startMs)}
-                    width={plotW}
-                    height={Math.max(2, yOf(band.endMs) - yOf(band.startMs))}
-                  />
-                )}
-              </For>
-            </Show>
-
-            {/* Horizontal hour gridlines */}
-            <For each={hourTicks()}>
-              {(tick) => (
-                <>
-                  <line
-                    class="pk-timeline__grid-line"
-                    x1={padLeft}
-                    y1={yOf(tick.ms)}
-                    x2={svgWidth - padRight}
-                    y2={yOf(tick.ms)}
-                  />
-                  <text
-                    class="pk-timeline__hour-label"
-                    x={padLeft - 6}
-                    y={yOf(tick.ms) + 3.5}
-                    text-anchor="end"
-                  >
-                    {tick.label}
-                  </text>
-                </>
-              )}
-            </For>
-
-            {/* Resting HR reference vertical dashed line */}
-            <Show when={showVitals() && vitals().restingHr !== undefined}>
-              <line
-                class="pk-timeline__resting-line"
-                x1={xHrOf(vitals().restingHr ?? 65)}
-                y1={padTop}
-                x2={xHrOf(vitals().restingHr ?? 65)}
-                y2={svgHeight() - padBottom}
-              />
-            </Show>
-
-            {/* PK curves + uncertainty envelopes */}
-            <Show when={showCurves()}>
+          {/* Active drug tracks summary pills */}
+          <Show when={showCurves() && timeline().tracks.length > 0}>
+            <section class="pk-timeline__strip" aria-label="Препараты в окне">
               <For each={timeline().tracks}>
-                {(track) => {
-                  const paths = () => buildTrackPaths(track);
-                  return (
-                    <>
-                      <Show when={paths()}>
-                        {(p) => (
-                          <>
-                            <polygon
-                              points={p().bandPoints}
-                              fill={`var(${track.colorToken})`}
-                              fill-opacity="0.14"
-                            />
-                            <path
-                              d={p().medianPath}
-                              fill="none"
-                              stroke={`var(${track.colorToken})`}
-                              stroke-width="2.2"
-                              stroke-linejoin="round"
-                            />
-                          </>
-                        )}
-                      </Show>
-                      <For each={track.events}>
-                        {(ev) => (
-                          <circle
-                            cx={padLeft + 4}
-                            cy={yOf(ev.atMs)}
-                            r={ev.state === 'skipped' ? 3.5 : 4.5}
-                            fill={
-                              ev.state === 'skipped'
-                                ? 'var(--theme-danger, #b83c3c)'
-                                : `var(${track.colorToken})`
-                            }
-                            stroke="var(--theme-surface-elevated, var(--theme-surface))"
-                            stroke-width="1.5"
-                          />
-                        )}
-                      </For>
-                    </>
-                  );
-                }}
-              </For>
-            </Show>
-
-            {/* Intraday HR trace (broken at gaps, workouts dimmed & dashed) + BP range bars */}
-            <Show when={showVitals()}>
-              <For each={hrSegments().segments}>
-                {(seg) => (
-                  <line
-                    class={
-                      seg.workout
-                        ? 'pk-timeline__hr-line pk-timeline__hr-line--workout'
-                        : 'pk-timeline__hr-line'
-                    }
-                    x1={seg.x1}
-                    y1={seg.y1}
-                    x2={seg.x2}
-                    y2={seg.y2}
-                  />
+                {(track) => (
+                  <div class="pk-timeline__drug-pill">
+                    <span
+                      class="pk-timeline__drug-dot"
+                      style={{ background: `var(${track.colorToken})` }}
+                      aria-hidden="true"
+                    />
+                    <span class="pk-timeline__drug-name">
+                      {track.drugName}
+                      {track.formLabel ? ` (${track.formLabel})` : ''}
+                    </span>
+                    <span class="pk-timeline__drug-meta">
+                      {track.modeled
+                        ? `${Math.round((track.levelAtNow ?? 0) * 100)}% · ${PK_PHASE_LABEL[track.phaseAtNow]}`
+                        : 'маркер'}
+                    </span>
+                  </div>
                 )}
               </For>
-              <For each={hrSegments().singles}>
-                {(pt) => (
-                  <circle
-                    class="pk-timeline__hr-dot"
-                    cx={xHrOf(pt.meanBpm)}
-                    cy={yOf(pt.atMs)}
-                    r="3"
-                    opacity={pt.inWorkout ? '0.35' : '0.9'}
-                  />
-                )}
-              </For>
-              <For each={vitals().bpPoints}>
-                {(bp) => {
-                  const y = yOf(bp.atMs);
-                  const xDia =
-                    padLeft + ((Math.min(180, Math.max(40, bp.diastolic)) - 40) / 140) * plotW;
-                  const xSys =
-                    padLeft + ((Math.min(180, Math.max(40, bp.systolic)) - 40) / 140) * plotW;
-                  return (
-                    <>
-                      <line class="pk-timeline__bp-bar" x1={xDia} y1={y} x2={xSys} y2={y} />
-                      <circle class="pk-timeline__bp-dot" cx={xDia} cy={y} r="3" />
-                      <circle class="pk-timeline__bp-dot" cx={xSys} cy={y} r="3" />
-                    </>
-                  );
-                }}
-              </For>
-            </Show>
+            </section>
+          </Show>
 
-            {/* Current time line when viewing today */}
+          <TimelineChart
+            timeline={timeline()}
+            vitals={vitals()}
+            now={windowBounds().nowMs}
+            selected={scrubMs()}
+            onSelect={setScrubMs}
+            showCurves={showCurves()}
+            showVitals={showVitals()}
+          />
+          {/* Live scrubber readout bar */}
+          <div class="pk-timeline__scrub-bar" aria-live="polite">
             <Show
-              when={
-                windowBounds().nowMs >= windowBounds().startMs &&
-                windowBounds().nowMs <= windowBounds().endMs
+              when={scrubReadout()}
+              fallback={
+                <span class="pk-timeline__scrub-hint">
+                  Выберите время на графике
+                  {showVitals() && vitals().restingHr !== undefined
+                    ? ` · пульс покоя ${Math.round(vitals().restingHr ?? 0)} уд/мин`
+                    : ''}
+                </span>
               }
             >
-              <>
-                <line
-                  class="pk-timeline__now-line"
-                  x1={padLeft}
-                  y1={yOf(windowBounds().nowMs)}
-                  x2={svgWidth - padRight}
-                  y2={yOf(windowBounds().nowMs)}
-                />
-                <text
-                  class="pk-timeline__now-label"
-                  x={svgWidth - padRight - 2}
-                  y={yOf(windowBounds().nowMs) - 4}
-                  text-anchor="end"
-                >
-                  Сейчас
-                </text>
-              </>
-            </Show>
-
-            {/* Interactive scrub line */}
-            <Show when={scrubMs() !== undefined}>
-              <line
-                class="pk-timeline__scrub-line"
-                x1={padLeft}
-                y1={yOf(scrubMs() ?? windowBounds().startMs)}
-                x2={svgWidth - padRight}
-                y2={yOf(scrubMs() ?? windowBounds().startMs)}
-              />
-            </Show>
-          </svg>
-        </div>
-
-        {/* Right lane: chronological cards */}
-        <div class="pk-timeline__events">
-          <div class="pk-timeline__events-head">
-            <h2 class="pk-timeline__events-title">
-              События и заметки ({chronologicalItems().length})
-            </h2>
-            <Show when={props.onEditDay}>
-              {(onEditDay) => (
-                <Button variant="quiet" onClick={() => onEditDay()(selectedDay())}>
-                  {props.canEdit ? 'Открыть день' : 'Просмотр дня'}
-                </Button>
+              {(readout) => (
+                <>
+                  <span class="pk-timeline__scrub-time">
+                    {spanHours() === 48
+                      ? `${fmtDayShort(dayKey(new Date(readout().atMs)))} · `
+                      : ''}
+                    {fmtClock(readout().atMs)}
+                  </span>
+                  <For each={readout().drugs}>
+                    {(drug) => (
+                      <span class="pk-timeline__scrub-item">
+                        <span
+                          class="pk-timeline__drug-dot"
+                          style={{ background: `var(${drug.colorToken})` }}
+                          aria-hidden="true"
+                        />
+                        {drug.name} ~{drug.pct}%
+                      </span>
+                    )}
+                  </For>
+                  <Show when={readout().pressure}>
+                    {(bp) => (
+                      <span class="pk-timeline__canvas-head-bp">
+                        {bp().systolic}/{bp().diastolic} мм рт. ст. · {fmtClock(bp().atMs)}
+                      </span>
+                    )}
+                  </Show>
+                  <Show when={readout().hr}>
+                    {(hr) => (
+                      <span class="pk-timeline__scrub-item">
+                        <span class="pk-timeline__corr-dot" aria-hidden="true" />
+                        {Math.round(hr().meanBpm)} уд/мин
+                        {readout().delta !== undefined
+                          ? ` (${(readout().delta ?? 0) > 0 ? '+' : ''}${readout().delta})`
+                          : ''}
+                        {hr().inWorkout ? ' · тренировка' : ''}
+                      </span>
+                    )}
+                  </Show>
+                </>
               )}
             </Show>
           </div>
-          <Show
-            when={chronologicalItems().length > 0}
-            fallback={
-              <EmptyState
-                compact
-                glyph="calendar"
-                title="За этот период нет записей"
-                text="Выберите другой день на шкале времени."
-              />
-            }
-          >
-            <ul class="pk-timeline__events-list">
-              <For each={chronologicalItems()}>
-                {(item) => (
-                  <li>
-                    <button
-                      type="button"
-                      class="pk-timeline__event-card"
-                      classList={{
-                        'pk-timeline__event-card--skipped': item.skipped === true,
-                        'pk-timeline__event-card--focused':
-                          scrubMs() !== undefined &&
-                          Math.abs((scrubMs() ?? 0) - item.atMs) < 900_000,
-                      }}
-                      onMouseEnter={() => setScrubMs(item.atMs)}
-                      onClick={() => {
-                        setScrubMs(item.atMs);
-                        if (item.entry && props.onCorrectEntry && props.canEdit) {
-                          props.onCorrectEntry(item.entry);
-                        }
-                      }}
-                    >
-                      <span class="pk-timeline__event-time">{fmtClock(item.atMs)}</span>
-                      <span class="pk-timeline__event-body">
-                        <span class="pk-timeline__event-title">
-                          <Show when={item.colorVar}>
-                            {(color) => (
-                              <span
-                                class="pk-timeline__drug-dot"
-                                style={{
-                                  background: `var(${color()})`,
-                                  display: 'inline-block',
-                                  'margin-right': '0.35rem',
-                                }}
-                                aria-hidden="true"
-                              />
-                            )}
-                          </Show>
-                          {item.title}
-                        </span>
-                        <Show when={item.meta}>
-                          {(meta) => <span class="pk-timeline__event-meta">{meta()}</span>}
-                        </Show>
-                        <Show when={item.note}>
-                          {(note) => <span class="pk-timeline__event-note">«{note()}»</span>}
-                        </Show>
-                      </span>
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
+        </div>
+      </Show>
+      {/* Descriptive phase–vitals correlation chips (workouts excluded) */}
+      <Show when={showVitals() && correlationOverviews().length > 0}>
+        <section class="pk-timeline__corr-strip" aria-label="Корреляция пульса с фазами приёма">
+          <For each={correlationOverviews()}>
+            {(ov) => (
+              <span class="pk-timeline__corr-chip">
+                <span class="pk-timeline__corr-dot" aria-hidden="true" />
+                <strong>{ov.drugName}:</strong> {ov.summaryText}
+              </span>
+            )}
+          </For>
+        </section>
+      </Show>
+
+      <div class="pk-timeline__events">
+        <div class="pk-timeline__events-head">
+          <h2 class="pk-timeline__events-title">
+            События и заметки ({chronologicalItems().length})
+          </h2>
+          <Show when={props.onEditDay}>
+            {(onEditDay) => (
+              <Button variant="quiet" onClick={() => onEditDay()(selectedDay())}>
+                {props.canEdit ? 'Открыть день' : 'Просмотр дня'}
+              </Button>
+            )}
           </Show>
         </div>
+        <Show
+          when={chronologicalItems().length > 0}
+          fallback={
+            <EmptyState
+              compact
+              glyph="calendar"
+              title="За этот период нет записей"
+              text="Выберите другой день на шкале времени."
+            />
+          }
+        >
+          <ul class="pk-timeline__events-list">
+            <For each={chronologicalItems()}>
+              {(item) => (
+                <li>
+                  <button
+                    type="button"
+                    class="pk-timeline__event-card"
+                    classList={{
+                      'pk-timeline__event-card--skipped': item.skipped === true,
+                      'pk-timeline__event-card--focused':
+                        scrubMs() !== undefined && Math.abs((scrubMs() ?? 0) - item.atMs) < 900_000,
+                    }}
+                    onMouseEnter={() => setScrubMs(item.atMs)}
+                    onClick={() => {
+                      setScrubMs(item.atMs);
+                      if (item.entry && props.onCorrectEntry && props.canEdit) {
+                        props.onCorrectEntry(item.entry);
+                      }
+                    }}
+                  >
+                    <span class="pk-timeline__event-time">
+                      {fmtClock(item.atMs)}
+                      <Show when={spanHours() === 48}>
+                        <span class="pk-timeline__event-date">
+                          {fmtDayShort(dayKey(new Date(item.atMs)))}
+                        </span>
+                      </Show>
+                    </span>
+                    <span class="pk-timeline__event-body">
+                      <span class="pk-timeline__event-title">
+                        <Show when={item.colorVar}>
+                          {(color) => (
+                            <span
+                              class="pk-timeline__drug-dot"
+                              style={{
+                                background: `var(${color()})`,
+                                display: 'inline-block',
+                                'margin-right': '0.35rem',
+                              }}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </Show>
+                        {item.title}
+                      </span>
+                      <Show when={item.meta}>
+                        {(meta) => <span class="pk-timeline__event-meta">{meta()}</span>}
+                      </Show>
+                      <Show when={item.note}>
+                        {(note) => <span class="pk-timeline__event-note">«{note()}»</span>}
+                      </Show>
+                    </span>
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
       </div>
 
       {/* Overlap advisories & CYP readout dialog */}

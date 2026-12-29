@@ -300,13 +300,25 @@
     0 8px 28px rgb(25 44 34 / 12%);
 }
 .doctor-chat__form:focus-within {
-  outline: 2px solid var(--theme-accent);
+  border-color: var(--theme-accent);
+  box-shadow:
+    0 0 0 3px var(--theme-accent-soft),
+    var(--chat-shadow);
+}
+.doctor-chat__input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.doctor-chat__input::placeholder {
+  color: var(--theme-text-muted);
+  opacity: 1;
 }
 .doctor-chat__input {
   flex: 1;
   min-width: 0;
   font: inherit;
   font-size: max(16px, 1rem);
+  min-height: 2.5rem;
   background: transparent;
   border: none;
   color: inherit;
@@ -377,6 +389,12 @@
   flex-shrink: 0;
 }
 @media (hover: hover) {
+  .doctor-chat__input:enabled:hover {
+    box-shadow: none;
+  }
+  .doctor-chat__form:hover {
+    border-color: var(--theme-accent);
+  }
   .doctor-chat__link:hover,
   .doctor-tools__row:hover,
   .doctor-chat__chip:not(.doctor-chat__chip--focus):hover,

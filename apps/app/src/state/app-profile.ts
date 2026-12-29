@@ -8,11 +8,9 @@ import type { SettingsPageId } from '@/features/settings/settings-pages';
 /**
  * App profiles: a narrowed app for one job (owner 2026-10-27: «disable navigation except the
  * selected route; with one route, no bottom bar»; later: a limited, subtle bottom bar anyway).
- * `?profile=<id>` turns one on and is remembered on this device, so a home-screen shortcut keeps
- * it; `?profile=off` turns it off. A profile is declared data: the shell reads its fields and
- * never branches on its id.
+ * Profile links and installed shortcuts select their own app. The base URL always opens
+ * MiniMed, even on devices with a legacy saved choice.
  */
-const STORAGE_KEY = 'minimed.app-profile.v1';
 
 /** A bar item: the tab it lights and the address it opens (a tab's own home may be outside the profile). */
 export interface AppProfileNavItem extends RootViewItem {
@@ -110,7 +108,7 @@ export const APP_PROFILES: readonly AppProfile[] = [
 /**
  * The shared-tool view (CALCLINK, owner 2026-11-08): `?share=tool` opens one calculator sent as a
  * link — no bottom bar, no first-run tour, no search core. It holds for this page only: it is never
- * remembered, and neither a remembered profile nor a build's locked one takes the link over (the
+ * remembered, and a locked build does not take the link over (the
  * owner's link to CHA₂DS₂-VASc opened «Дневники», the profile his device remembered).
  */
 export const SHARED_TOOL_PROFILE: AppProfile = {
@@ -137,15 +135,6 @@ export function settingShown(id: SettingsRowId): boolean {
   return !activeProfile()?.hiddenSettings?.includes(id);
 }
 
-function storage(): Storage | undefined {
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The active profile: from the address when given there, else the one remembered. */
 export function activeProfile(search = window.location.search): AppProfile | undefined {
   if (cached !== undefined) return cached ?? undefined;
   if (new URLSearchParams(search).get('share') === 'tool') {
@@ -158,14 +147,7 @@ export function activeProfile(search = window.location.search): AppProfile | und
     return locked;
   }
   const requested = new URLSearchParams(search).get('profile');
-  if (requested === 'off') {
-    storage()?.removeItem(STORAGE_KEY);
-    cached = null;
-    return undefined;
-  }
-  const id = requested ?? storage()?.getItem(STORAGE_KEY) ?? undefined;
-  const profile = APP_PROFILES.find((candidate) => candidate.id === id);
-  if (profile && requested) storage()?.setItem(STORAGE_KEY, profile.id);
+  const profile = APP_PROFILES.find((candidate) => candidate.id === requested);
   cached = profile ?? null;
   return profile;
 }

@@ -1,7 +1,13 @@
 # Current state
 
-> Updated: 26 December 2026
+> Updated: 29 December 2026
 > Release version: `0.6.191` (public prerelease toward `1.0`)
+
+**Web · 29 December 2026.** The base MiniMed URL opens the full reference even after a
+Signum visit. The landing page links separately to med.1damer.com for Signum. Explicit
+`?profile=diaries` links, installed shortcuts and the dedicated GitVerse build keep their
+diary identity. Monitoring plots 24 or 48 hours left to right, with events below, normalized
+medication levels on the left and pulse and pressure on the right. The print layout is unchanged.
 
 **0.6.191 · Capri on Android.** In an unlocked patient card the doctor can grant the installed
 Capri client a 15-minute session for that patient. The client can read a snapshot of the last

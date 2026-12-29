@@ -36,22 +36,12 @@
     <link rel="apple-touch-icon" sizes="192x192" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <script>
-      // The diaries-only app (`?profile=diaries`, remembered by state/app-profile.ts) installs and
-      // shows as itself: its own manifest, favicon, title and boot icon (public/diaries/). A build
-      // for one job (VITE_APP_PROFILE, the GitVerse copy) is always that profile.
+      // Keep boot identity in sync with activeProfile. Installed shortcuts carry their own URL.
       (() => {
         const locked = '%VITE_APP_PROFILE%';
-        let profile = locked.startsWith('%')
-          ? new URLSearchParams(location.search).get('profile')
-          : locked;
-        if (!profile) {
-          try {
-            profile = localStorage.getItem('minimed.app-profile.v1');
-          } catch {
-            profile = null;
-          }
-        }
-        if (profile !== 'diaries') return;
+        const params = new URLSearchParams(location.search);
+        const profile = !locked || locked.startsWith('%') ? params.get('profile') : locked;
+        if (profile !== 'diaries' || params.get('share') === 'tool') return;
         document.documentElement.dataset.appIdentity = 'diaries';
         const set = (selector, href) => {
           for (const link of document.querySelectorAll(selector)) link.href = href;

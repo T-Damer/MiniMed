@@ -250,10 +250,15 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL('./#/notes/diaries', self.registration.scope).href;
+  const target = new URL('./index.html?profile=diaries#/notes/diaries', self.registration.scope)
+    .href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
-      const open = windows.find((client) => client.url.startsWith(self.registration.scope));
+      const open = windows.find(
+        (client) =>
+          client.url.startsWith(self.registration.scope) &&
+          new URL(client.url).searchParams.get('profile') === 'diaries',
+      );
       if (open) {
         open.navigate(target);
         return open.focus();

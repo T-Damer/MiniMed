@@ -127,7 +127,7 @@
 
 .access__options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
@@ -329,6 +329,12 @@
   }
 }
 
+@media (max-width: 760px) {
+  .access__options {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 560px) {
   .landing__main {
     padding: 0;
@@ -358,10 +364,6 @@
 
   .intro__break {
     display: none;
-  }
-
-  .access__options {
-    grid-template-columns: 1fr;
   }
 
   .access__heading {
