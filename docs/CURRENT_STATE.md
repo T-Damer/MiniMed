@@ -1,7 +1,14 @@
 # Current state
 
-> Updated: 30 December 2026
-> Release version: `0.6.192` (public prerelease toward `1.0`)
+> Updated: 31 December 2026
+> Release version: `0.6.193` (public prerelease toward `1.0`)
+
+**0.6.193 · Спектр антибиотиков.** Search and «Препараты» open a bundled, searchable
+transcription of the undated teaching poster «Антимикробные препараты». Each of its 63 rows
+and 64 columns opens as a brief with links to the opposite axis. The original signs, including
+zero and insufficient data, are separate. The help lists authors and symbols. The app ships no
+photograph and derives no treatment recommendations from this table. Textured headers now reach
+the top edge without a grey strip (see [the chrome contract](NATIVE_STICKY_CHROME.md)).
 
 **Web · 30 December 2026.** The offline landing opens MiniMed at `app/` and introduces Signum at
 `signum/`. Physician and patient links go to the existing diary service. Specialty examples come

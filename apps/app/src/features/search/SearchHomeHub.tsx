@@ -3,6 +3,7 @@ import { batch, createMemo, createSignal, For, type JSX, lazy, Show } from 'soli
 import { AppGlyph, type AppGlyphName } from '@/components/AppGlyph';
 import type { ListTileTone } from '@/components/ListRow';
 import { OverlayDialog } from '@/components/OverlayDialog';
+import { SPECTRUM_TOOL } from '@/features/antimicrobial-spectrum/spectrum-tool';
 import { ASSESSMENT_SPECIALTIES } from '@/features/assessments/assessment-catalog';
 import {
   specialtyPath,
@@ -283,6 +284,14 @@ export function buildHomeHubGroupSheet(
             href: PRESCRIPTION_TOOL.href,
           },
           {
+            id: 'antimicrobial-spectrum',
+            toolId: SPECTRUM_TOOL.id,
+            icon: SPECTRUM_TOOL.icon,
+            title: SPECTRUM_TOOL.title,
+            description: SPECTRUM_TOOL.description,
+            href: SPECTRUM_TOOL.href,
+          },
+          {
             id: 'comparison',
             toolId: DRUG_COMPARISON_TOOL.id,
             icon: 'scales',
@@ -402,8 +411,8 @@ export function SearchHomeHub(props: {
     });
   };
 
-  const displayedSheet = (): HomeHubGroupSheet =>
-    buildHomeHubGroupSheet(displayedGroup(), {
+  const groupSheet = (group: HomeHubGroupId): HomeHubGroupSheet =>
+    buildHomeHubGroupSheet(group, {
       experimentalEnabled: experimentalModulesEnabled(),
       specialtyProfiles: props.specialtyProfiles,
       calculatorCount: catalogCounts().calculators,
@@ -417,6 +426,7 @@ export function SearchHomeHub(props: {
     return counts;
   });
 
+  const displayedSheet = (): HomeHubGroupSheet => groupSheet(displayedGroup());
   const orderedCards = createMemo(() => rankHomeHubCardsByProfile(props.specialtyProfiles));
   const analogCount = () => (experimentalModulesEnabled() ? 3 : 2);
   const analogDesc = () =>
@@ -541,10 +551,13 @@ export function SearchHomeHub(props: {
               </span>
             </span>
             <span class="search-home-hub__title">Препараты</span>
-            <HubCount count={9} forms={['инструмент', 'инструмента', 'инструментов']} />
+            <HubCount
+              count={groupSheet('medications').items.length}
+              forms={['инструмент', 'инструмента', 'инструментов']}
+            />
             <span class="search-home-hub__desc">
-              Поиск · Наркология · Детская психофармакология · Таблица · Карточки · Рецепт ·
-              Сравнение · Совместимость · АТХ
+              Поиск · Наркология · Детская психофармакология · Таблица · Карточки · Рецепт · Спектр
+              антибиотиков · Сравнение · Совместимость · АТХ
             </span>
           </button>
         );

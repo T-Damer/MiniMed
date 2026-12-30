@@ -99,6 +99,7 @@ export const COMPACT_ROOT_VIEWS: readonly RootViewItem[] = [
 /** Tools opened from search that live under the notes routes: the bar keeps «Поиск» lit for them. */
 const SEARCH_TOOL_NOTES_ROUTES = [
   '#/notes/drug-interactions',
+  '#/notes/antimicrobial-spectrum',
   '#/notes/drug-comparison',
   '#/notes/vaccination',
   '#/notes/skin-photo',

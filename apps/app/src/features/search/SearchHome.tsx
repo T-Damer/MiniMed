@@ -25,6 +25,7 @@ import { ReleaseLinks } from '@/components/ReleaseLinks';
 import { SheetPopover } from '@/components/SheetPopover';
 import { useStickySurface } from '@/components/sticky-surface';
 import { CORE_DOWNLOAD_SIZE_LABEL } from '@/composition/core-download';
+import { SPECTRUM_TOOL } from '@/features/antimicrobial-spectrum/spectrum-tool';
 import { ASSESSMENT_PACKS_EVENT } from '@/features/assessments/assessment-packs';
 import { CALCULATOR_PACKS_EVENT } from '@/features/calculators/calculator-packs';
 import {
@@ -718,6 +719,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
       group: 'reference',
       href: MEDICATION_FLASHCARDS_HASH,
     },
+    { ...SPECTRUM_TOOL, group: 'reference' },
     {
       id: DRUG_COMPARISON_TOOL.id,
       title: DRUG_COMPARISON_TOOL.title,

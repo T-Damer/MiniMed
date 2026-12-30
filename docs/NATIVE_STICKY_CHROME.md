@@ -63,7 +63,9 @@ the same through `ScreenHeader` (inner screens get the plain band). Readers keep
   overlays with `display: none`, not `opacity: 0`. With nothing pinned it uses the body's background
   colour for the top strip, and always for the strip under its bottom toolbar: the body is the
   desks' yellow, and a real fixed 6 px element in the band colour (`app-shell__status-cap`, not a
-  pseudo-element) colours the top while a band is shown.
+  pseudo-element) colours the top on flat bands. Marble and cloud bands already paint to the top.
+  Hide the cap over these in browsers so the web theme follows the band. Keep its measured height
+  with a transparent fill in the native shell for light status icons.
 - Every `Page` route has a hero (`app/page-heroes.ts`); readers keep their own chrome.
 - Do not add a second pinned bar: the header's own row is the bar.
 

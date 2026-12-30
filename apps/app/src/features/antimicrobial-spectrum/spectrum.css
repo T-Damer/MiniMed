@@ -1,0 +1,53 @@
+.spectrum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  padding-bottom: calc(var(--theme-bottom-nav-clearance, 5rem) + 1rem);
+  color: var(--theme-text);
+}
+
+.spectrum__name {
+  margin: 0;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.spectrum__label {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.spectrum__legend {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.spectrum__key {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.spectrum__mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 3.2rem;
+  min-height: 1.8rem;
+  border-radius: var(--theme-radius-control, 0.75rem);
+  background: var(--theme-surface-muted);
+  color: var(--theme-text);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.spectrum__mark--active {
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent-text, var(--theme-accent));
+}
+
+.spectrum__mark--empty {
+  background: transparent;
+  color: var(--theme-text-muted);
+}

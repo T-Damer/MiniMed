@@ -472,6 +472,12 @@ function deferEnrichment(
   }, 0);
 }
 
+const SpectrumWorkspace = lazy(() =>
+  import('@/features/antimicrobial-spectrum/SpectrumWorkspace').then((module) => ({
+    default: module.SpectrumWorkspace,
+  })),
+);
+
 /** «Календарь прививок» ships its 100 KB of transcribed tables only when it is opened. */
 const DrugComparisonWorkspace = lazy(() =>
   import('@/features/drug-comparison/DrugComparisonWorkspace').then((module) => ({
@@ -1043,6 +1049,10 @@ export function NotesView(props: {
     const current = route();
     return current.kind === 'vaccination' ? current : null;
   });
+  const spectrumRoute = createMemo(() => {
+    const current = route();
+    return current.kind === 'antimicrobial-spectrum' ? current : null;
+  });
   const drugComparisonRoute = createMemo(() => {
     const current = route();
     return current.kind === 'drug-comparison' ? current : null;
@@ -1570,6 +1580,13 @@ export function NotesView(props: {
               initialPart={current().part}
               onBack={() => navigateBack(notesPath())}
             />
+          </Suspense>
+        )}
+      </Show>
+      <Show when={props.active && spectrumRoute()} keyed>
+        {(current) => (
+          <Suspense fallback={<PageSkeleton fallbackHash="#/search" />}>
+            <SpectrumWorkspace query={current.query} />
           </Suspense>
         )}
       </Show>

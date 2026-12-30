@@ -3844,3 +3844,19 @@ html:root > body {
 ) > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
   display: none;
 }
+
+/* Textured headers paint the entire top edge, including the area behind status icons.
+   Web theme colour falls through to the visible hero. Native still observes the cap's
+   size to select light icons, so leave its geometry intact there. */
+.app-shell:not(.app-shell--native):has(
+  .app-view.active:not(.app-view--reader-underlay) :is(.page--hero-marble, .page--hero-clouds)
+) > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
+  display: none;
+}
+
+.app-shell--native:has(
+    .app-view.active:not(.app-view--reader-underlay) :is(.page--hero-marble, .page--hero-clouds)
+  )
+  > .app-shell__status-cap:not(.app-shell__status-cap--suppressed) {
+  background: transparent;
+}

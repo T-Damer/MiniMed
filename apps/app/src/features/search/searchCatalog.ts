@@ -6,6 +6,7 @@ import {
 } from '@localmed/contracts';
 import { createTimeSlicer } from '@localmed/search-lexical';
 import type { AppGlyphName } from '@/components/AppGlyph';
+import { SPECTRUM_TOOL } from '@/features/antimicrobial-spectrum/spectrum-tool';
 import {
   ASSESSMENT_SPECIALTIES,
   getAssessmentCatalog,
@@ -211,6 +212,7 @@ export function searchCatalogTools(): readonly SearchCatalogTool[] {
       href: DRUG_INTERACTION_TOOL.href,
       ageScope: DRUG_INTERACTION_TOOL.ageScope,
     },
+    { ...SPECTRUM_TOOL, scope: 'calculators', group: 'medication' },
     // The same drugs side by side: registry rows and quoted instruction sections.
     {
       id: DRUG_COMPARISON_TOOL.id,

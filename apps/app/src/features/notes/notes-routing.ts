@@ -31,6 +31,7 @@ export type NotesRoute =
       /** «Новый пациент» continued from this draft (`new-patient-drafts.ts`). */
       readonly draft?: string;
     }
+  | { readonly kind: 'antimicrobial-spectrum'; readonly query: string }
   | { readonly kind: 'vaccination'; readonly part?: string }
   | { readonly kind: 'skin-photo' }
   /** «Психический статус»; `recordingId` (`rec`) fills it from that conversation recording. */
@@ -179,6 +180,7 @@ export function readNotesRoute(
     const params = new URLSearchParams(query);
     return { kind: 'drug-interactions', names: params.getAll('d'), cards: params.getAll('c') };
   }
+  if (parts[1] === 'antimicrobial-spectrum') return { kind: 'antimicrobial-spectrum', query };
   if (parts[1] === 'drug-comparison') {
     const params = new URLSearchParams(query);
     return { kind: 'drug-comparison', names: params.getAll('d'), drugs: params.getAll('c') };
