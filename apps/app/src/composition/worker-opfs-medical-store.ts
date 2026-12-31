@@ -22,7 +22,11 @@ import type {
   VectorScore,
   VectorSearchRequest,
 } from '@localmed/storage';
-import type { IntegrityScan, SqliteIntegrityReport } from '@localmed/storage-sqlite';
+import type {
+  IntegrityScan,
+  SqliteIntegrityReport,
+  SqliteMedicalStore,
+} from '@localmed/storage-sqlite';
 import type {
   OpfsPackWorkerCallArgs,
   OpfsPackWorkerLockStatus,
@@ -36,7 +40,9 @@ import { recordEpochInstallPhase } from '@/features/modules/install-timing';
 import { perfSpan } from '@/state/perf-log';
 import { nextMacrotask, scheduleMacrotask } from '@/state/yield-task';
 
-type WorkerMethods = MedicalStore & LookupAliasSource;
+type WorkerMethods = MedicalStore &
+  LookupAliasSource &
+  Pick<SqliteMedicalStore, 'listNavigationDetails'>;
 type WorkerResult<M extends OpfsPackWorkerMethod> = Awaited<
   ReturnType<NonNullable<WorkerMethods[Extract<M, keyof WorkerMethods>]>>
 >;
@@ -88,6 +94,7 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
   private leaseClosed = false;
   private leaseCount = 1;
   private closing: Promise<void> | undefined;
+  private lookupList: Promise<readonly DocumentRecord[]> | undefined;
   private spelling:
     | { readonly key: string; readonly pending: Promise<readonly AliasRecord[]> }
     | undefined;
@@ -264,6 +271,7 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
     if (seed !== undefined) {
       this.owner.listings.clear();
       this.owner.spelling = undefined;
+      this.owner.lookupList = undefined;
     }
     return this.call('initialize', seed === undefined ? [] : [seed]);
   }
@@ -295,7 +303,7 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
   public listSearchDocuments(): Promise<readonly SearchDocumentDescriptor[]> {
     // A browser search also needs the core's navigation metadata for links and title hits.
     // Share that superset even when search gets there first. Leave optional packs compact.
-    if (this.shared?.poolName === CORE_OPFS_POOL) return this.listNavigationDocuments();
+    if (this.shared?.poolName === CORE_OPFS_POOL) return this.listNavigationDocuments('lookup');
     // 20 000 descriptors: a core rebuilt after an install read and decoded them again (seconds of
     // the main thread on a phone, performance log 0.6.104).
     return this.listing('listSearchDocuments');
@@ -311,8 +319,40 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
     return this.call('listDocumentTitles', [request]);
   }
 
-  public listNavigationDocuments(): Promise<readonly DocumentRecord[]> {
-    return this.listing('listNavigationDocuments');
+  public listNavigationDocuments(projection?: 'lookup'): Promise<readonly DocumentRecord[]> {
+    const owner = this.owner;
+    if (
+      projection !== 'lookup' ||
+      this.shared?.poolName !== CORE_OPFS_POOL ||
+      owner.listings.has('listNavigationDocuments')
+    )
+      return this.listing('listNavigationDocuments');
+    if (!owner.lookupList) {
+      const pending = owner.call('listNavigationDocuments', ['lookup']);
+      owner.lookupList = pending;
+      void pending.catch(() => {
+        if (owner.lookupList === pending) owner.lookupList = undefined;
+      });
+    }
+    return owner.lookupList.then(nextTask);
+  }
+
+  /** Keep the list held by an in-flight search immutable. Only rows with reader data need a copy. */
+  private async withNavigationDetails(
+    list: Promise<readonly DocumentRecord[]>,
+  ): Promise<readonly DocumentRecord[]> {
+    const [documents, details] = await Promise.all([list, this.call('listNavigationDetails', [])]);
+    const byId = new Map(details.map((row) => [row.id, row.metadata]));
+    const enriched = documents.map((document) => {
+      const fields = byId.get(document.id);
+      if (!fields) return document;
+      const metadata = { ...document.metadata, ...fields };
+      delete metadata['definitionLink'];
+      delete metadata['linkedMedicationIds'];
+      return { ...document, metadata };
+    });
+    if (this.lookupList === list) this.lookupList = undefined;
+    return enriched;
   }
 
   public listInstructionDocuments(
@@ -503,11 +543,13 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
     }
     if (!pending) {
       pending =
-        method === 'listDocuments' ||
-        method === 'listNavigationDocuments' ||
-        method === 'listSearchDocuments'
-          ? this.readCatalog(method)
-          : this.call(method, []);
+        method === 'listNavigationDocuments' && owner.lookupList
+          ? owner.withNavigationDetails(owner.lookupList)
+          : method === 'listDocuments' ||
+              method === 'listNavigationDocuments' ||
+              method === 'listSearchDocuments'
+            ? this.readCatalog(method)
+            : this.call(method, []);
       owner.listings.set(method, pending);
       // Callers still receive the failure through `pending`; only the cache entry is dropped.
       const cached = pending;
@@ -555,6 +597,7 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
       this.worker.terminate();
       this.listings.clear();
       this.spelling = undefined;
+      this.lookupList = undefined;
     }
     if (
       this.shared &&

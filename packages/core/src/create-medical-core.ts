@@ -1446,6 +1446,7 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
   let navigationDocumentsPromise:
     | Promise<Result<readonly MedicalDocumentSummary[], LocalMedError>>
     | undefined;
+  let lookupDocumentsPromise: typeof navigationDocumentsPromise;
   let documentSummariesPromise:
     | Promise<Result<readonly MedicalDocumentSummary[], LocalMedError>>
     | undefined;
@@ -1461,6 +1462,7 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       documentIndexBuild = undefined;
       documentSummariesPromise = undefined;
       navigationDocumentsPromise = undefined;
+      lookupDocumentsPromise = undefined;
       searchDocumentsPromise = undefined;
       queryDocumentIndex = undefined;
       terminologyIndex = undefined;
@@ -2941,21 +2943,31 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       return result;
     },
 
-    async listNavigationDocuments() {
-      navigationDocumentsPromise ??= (async () => {
+    async listNavigationDocuments(projection) {
+      const ready = await ensureInitialized();
+      if (!ready.ok) return err(ready.error);
+      const lookup = projection === 'lookup' && !navigationDocumentsPromise;
+      const load = async (): Promise<Result<readonly MedicalDocumentSummary[], LocalMedError>> => {
         try {
-          const ready = await ensureInitialized();
-          if (!ready.ok) return err(ready.error);
           const documents = await (options.store.listNavigationDocuments
-            ? options.store.listNavigationDocuments()
+            ? options.store.listNavigationDocuments(lookup ? 'lookup' : undefined)
             : options.store.listDocuments());
           return ok(await mapSliced(documents, toDocumentSummary));
         } catch (error) {
           return err(asLocalMedError(error));
         }
-      })();
-      const result = await navigationDocumentsPromise;
-      if (!result.ok) navigationDocumentsPromise = undefined;
+      };
+      const pending = (lookup ? lookupDocumentsPromise : navigationDocumentsPromise) ?? load();
+      if (lookup) lookupDocumentsPromise = pending;
+      else navigationDocumentsPromise = pending;
+      const result = await pending;
+      if (
+        (result.ok && navigationDocumentsPromise === pending) ||
+        (!result.ok && lookupDocumentsPromise === pending)
+      )
+        lookupDocumentsPromise = undefined;
+      if (!result.ok && navigationDocumentsPromise === pending)
+        navigationDocumentsPromise = undefined;
       await ownTask();
       return result;
     },
@@ -3255,6 +3267,7 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       documentIndexBuild = undefined;
       documentSummariesPromise = undefined;
       navigationDocumentsPromise = undefined;
+      lookupDocumentsPromise = undefined;
       searchDocumentsPromise = undefined;
       queryDocumentIndex = undefined;
       terminologyIndex = undefined;

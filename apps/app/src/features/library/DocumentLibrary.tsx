@@ -134,7 +134,7 @@ export function DocumentLibrary(props: DocumentLibraryProps): JSX.Element {
     const pending = new AbortController();
     setError(undefined);
     void (async () => {
-      const result = await (core.listNavigationDocuments?.() ?? core.listDocuments());
+      const result = await (core.listNavigationDocuments?.('lookup') ?? core.listDocuments());
       if (pending.signal.aborted) return;
       if (!result.ok) {
         setError(result.error.message);

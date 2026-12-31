@@ -24,7 +24,7 @@ export type DocumentInlineLinkKind = 'document' | 'medication' | 'recommendation
 
 export interface DocumentLinkPreview {
   readonly title: string;
-  readonly definition: string;
+  readonly definition: string | Pick<MedicalDocumentSummary, 'id' | 'versionId' | 'sourceChecksum'>;
   readonly source?: {
     readonly label: string;
     readonly documentId: string;
@@ -488,50 +488,40 @@ function matchFoldedPhraseAt(text: string, start: number, folded: string): numbe
   return textIndex;
 }
 
-/** Collects phrases into the index of a matcher, a few at a time or all at once. */
-function createMatcherIndex(): {
-  readonly add: (link: DocumentLinkPhrase) => void;
-  readonly finish: () => DocumentLinkMatcher;
-} {
+function linkBuckets(links: readonly DocumentLinkPhrase[]) {
   const buckets = new Map<string, IndexedDocumentLink[]>();
-  return {
-    add(link) {
-      const folded = foldPhrase(link.phrase);
-      if (folded.length < PREFIX_LENGTH) return;
-      const prefix = folded.slice(0, PREFIX_LENGTH);
-      const bucket = buckets.get(prefix) ?? [];
-      const exactCase =
-        readerAcronymCase(link.phrase) ??
-        (/^[\p{Lu}]{3}$/u.test(link.phrase) ? link.phrase : undefined);
-      bucket.push({
-        documentId: link.documentId,
-        linkKind: link.kind,
-        folded,
-        title: link.title ?? link.preview?.title ?? link.phrase,
-        ...(exactCase ? { exactCase } : {}),
-        ...(link.preview ? { preview: link.preview } : {}),
-      });
-      buckets.set(prefix, bucket);
-    },
-    finish() {
-      for (const bucket of buckets.values()) {
-        bucket.sort((left, right) => right.folded.length - left.folded.length);
-      }
-      return matcherOverBuckets(buckets);
-    },
-  };
+  for (const link of links) {
+    const folded = foldPhrase(link.phrase);
+    if (folded.length < PREFIX_LENGTH) continue;
+    const prefix = folded.slice(0, PREFIX_LENGTH);
+    const bucket = buckets.get(prefix) ?? [];
+    const exactCase =
+      readerAcronymCase(link.phrase) ??
+      (/^[\p{Lu}]{3}$/u.test(link.phrase) ? link.phrase : undefined);
+    bucket.push({
+      documentId: link.documentId,
+      linkKind: link.kind,
+      folded,
+      title: link.title ?? link.preview?.title ?? link.phrase,
+      ...(exactCase ? { exactCase } : {}),
+      ...(link.preview ? { preview: link.preview } : {}),
+    });
+    buckets.set(prefix, bucket);
+  }
+  for (const bucket of buckets.values()) {
+    bucket.sort((left, right) => right.folded.length - left.folded.length);
+  }
+  return buckets;
 }
 
 export function createDocumentLinkMatcher(
   links: readonly DocumentLinkPhrase[],
 ): DocumentLinkMatcher {
-  const index = createMatcherIndex();
-  for (const link of links) index.add(link);
-  return index.finish();
+  return matcherOverBuckets(linkBuckets(links));
 }
 
 function matcherOverBuckets(
-  buckets: ReadonlyMap<string, readonly IndexedDocumentLink[]>,
+  buckets: Pick<ReadonlyMap<string, readonly IndexedDocumentLink[]>, 'get' | 'size'>,
 ): DocumentLinkMatcher {
   const matcherFor = (
     excluded: ((documentId: string) => boolean) | undefined,
@@ -678,37 +668,64 @@ export function prepareDocumentLinkMatcher(
   return running;
 }
 
+// Most searches use a handful of prefixes. Keep only references to candidates and resolve
+// meanings, previews and source anchors for prefixes actually encountered in the text.
+const MAX_CACHED_PREFIXES = 256;
+function linkDirectory() {
+  const byId = new Map<string, MedicalDocumentSummary>();
+  const byPrefix = new Map<string, MedicalDocumentSummary[]>();
+  const cache = new Map<string, readonly IndexedDocumentLink[]>();
+  return {
+    add(document: MedicalDocumentSummary) {
+      byId.set(document.id, document);
+      if (!LINKABLE_SOURCE_TYPES.has(document.sourceType)) return;
+      for (const phrase of documentPhraseCandidates(document)) {
+        const prefix = foldPhrase(phrase).slice(0, PREFIX_LENGTH);
+        if (prefix.length !== PREFIX_LENGTH) continue;
+        const bucket = byPrefix.get(prefix);
+        if (!bucket) byPrefix.set(prefix, [document]);
+        else if (bucket.at(-1) !== document) bucket.push(document);
+      }
+    },
+    finish() {
+      return matcherOverBuckets({
+        size: byPrefix.size,
+        get(prefix) {
+          const documents = byPrefix.get(prefix);
+          if (!documents) return undefined;
+          const ready = cache.get(prefix);
+          if (ready) return ready;
+          const collector = createLinkPhraseCollector(byId, undefined, prefix);
+          for (const document of documents) collector.add(document);
+          const links = linkBuckets(collector.finish()).get(prefix) ?? [];
+          if (cache.size >= MAX_CACHED_PREFIXES) {
+            const oldest = cache.keys().next();
+            if (!oldest.done) cache.delete(oldest.value);
+          }
+          cache.set(prefix, links);
+          return links;
+        },
+      });
+    },
+  };
+}
+
 async function buildDocumentLinkMatcherInSlices(
   documents: readonly MedicalDocumentSummary[],
   yieldNow: () => Promise<void>,
 ): Promise<void> {
-  {
-    const collector = createLinkPhraseCollector(documents);
-    for (let next = 0; next < documents.length; ) {
-      const sliceEnd = performance.now() + PREPARE_SLICE_MS;
-      while (next < documents.length && performance.now() < sliceEnd) {
-        const document = documents[next];
-        if (document) collector.add(document);
-        next += 1;
-      }
-      await yieldNow();
-      if (matchersByDocuments.has(documents)) return;
+  const directory = linkDirectory();
+  for (let next = 0; next < documents.length; ) {
+    const sliceEnd = performance.now() + PREPARE_SLICE_MS;
+    const limit = Math.min(next + 768, documents.length);
+    while (next < limit && performance.now() < sliceEnd) {
+      const document = documents[next++];
+      if (document) directory.add(document);
     }
-    const links = collector.finish();
     await yieldNow();
-    const index = createMatcherIndex();
-    for (let next = 0; next < links.length; ) {
-      const sliceEnd = performance.now() + PREPARE_SLICE_MS;
-      while (next < links.length && performance.now() < sliceEnd) {
-        const link = links[next];
-        if (link) index.add(link);
-        next += 1;
-      }
-      await yieldNow();
-      if (matchersByDocuments.has(documents)) return;
-    }
-    if (!matchersByDocuments.has(documents)) matchersByDocuments.set(documents, index.finish());
+    if (matchersByDocuments.has(documents)) return;
   }
+  matchersByDocuments.set(documents, directory.finish());
 }
 
 const preparing = new WeakMap<readonly MedicalDocumentSummary[], Promise<void>>();
@@ -724,7 +741,9 @@ export function documentLinkMatcherFor(
 ): DocumentLinkMatcher {
   let matcher = matchersByDocuments.get(documents);
   if (!matcher) {
-    matcher = createDocumentLinkMatcher(buildDocumentLinkPhrases(documents));
+    const directory = linkDirectory();
+    for (const document of documents) directory.add(document);
+    matcher = directory.finish();
     matchersByDocuments.set(documents, matcher);
   }
   if (!currentDocumentId) return matcher;
@@ -821,17 +840,28 @@ function documentLinkPreview(
   document: MedicalDocumentSummary,
   documents: ReadonlyMap<string, MedicalDocumentSummary>,
 ): DocumentLinkPreview | undefined {
-  const value = document.metadata?.['canonicalDefinition'];
+  const compact = document.metadata?.['definitionLink'];
+  const value = document.metadata?.['canonicalDefinition'] ?? compact;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const definition = (value as Record<string, unknown>)['text'];
-  if (typeof definition !== 'string' || !definition.trim()) return undefined;
+  const text = (value as Record<string, unknown>)['text'];
+  const definition =
+    value === compact
+      ? {
+          id: document.id,
+          versionId: document.versionId,
+          ...(document.sourceChecksum ? { sourceChecksum: document.sourceChecksum } : {}),
+        }
+      : typeof text === 'string'
+        ? text.trim()
+        : undefined;
+  if (!definition) return undefined;
   const source = value as Record<string, unknown>;
   const sourceId = source['sourceDocumentId'];
   const anchor = source['sourceAnchor'];
   const section = source['sourceSectionTitle'];
   return {
     title: document.title,
-    definition: definition.trim(),
+    definition,
     ...(typeof sourceId === 'string' && typeof anchor === 'string'
       ? {
           source: {
@@ -861,15 +891,14 @@ const LINKABLE_SOURCE_TYPES: ReadonlySet<string> = new Set([
 
 /** Collects the link phrases of a document list, a few documents at a time or all at once. */
 function createLinkPhraseCollector(
-  documents: readonly MedicalDocumentSummary[],
+  documentsById: ReadonlyMap<string, MedicalDocumentSummary>,
   currentDocumentId?: string,
+  prefix?: string,
 ): {
   readonly add: (document: MedicalDocumentSummary) => void;
   readonly finish: () => readonly DocumentLinkPhrase[];
 } {
   const candidatesByPhrase = new Map<string, Map<string, DocumentLinkPhrase>>();
-  const documentsById = new Map(documents.map((document) => [document.id, document]));
-
   return {
     add(document) {
       const pointerTarget = document.metadata?.['targetDocumentId'];
@@ -888,7 +917,7 @@ function createLinkPhraseCollector(
         documentLinkPreview(document, documentsById) ?? documentLinkPreview(target, documentsById);
       for (const phrase of documentPhraseCandidates(document)) {
         const key = foldPhrase(phrase);
-        if (!key) continue;
+        if (!key || (prefix && !key.startsWith(prefix))) continue;
         const candidates = candidatesByPhrase.get(key) ?? new Map();
         const existing = candidates.get(target.id);
         if (!existing || (!existing.preview && preview)) {
@@ -930,7 +959,10 @@ export function buildDocumentLinkPhrases(
   documents: readonly MedicalDocumentSummary[],
   currentDocumentId?: string,
 ): readonly DocumentLinkPhrase[] {
-  const collector = createLinkPhraseCollector(documents, currentDocumentId);
+  const collector = createLinkPhraseCollector(
+    new Map(documents.map((doc) => [doc.id, doc])),
+    currentDocumentId,
+  );
   for (const document of documents) collector.add(document);
   return collector.finish();
 }

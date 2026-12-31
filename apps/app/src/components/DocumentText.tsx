@@ -7,6 +7,7 @@ import {
   For,
   type JSX,
   lazy,
+  onCleanup,
   onMount,
   Show,
   Suspense,
@@ -33,6 +34,7 @@ import {
   createDocumentLinkMatcher,
   type DocumentLinkMatcher,
   type DocumentLinkPhrase,
+  type DocumentLinkPreview,
   type DocumentTextBlock,
   type LinkedTextSegment,
   parseDocumentText,
@@ -43,6 +45,7 @@ import {
   loadMedicationLinkSummary,
   type MedicationLinkSummary,
 } from '@/features/library/medication-link-preview';
+import { readLinkDefinition } from '@/features/library/navigation-details';
 import { hasActiveReaderSelection } from '@/features/library/reader-selection-range';
 import { segmentReaderToolLinks } from '@/features/library/reader-tool-links';
 import type { ResolvedReferenceImage } from '@/features/library/reference-image-assets';
@@ -252,6 +255,57 @@ function ClampedDefinition(props: { readonly text: string; readonly class?: stri
         </button>
       </Show>
     </>
+  );
+}
+
+function InlineDefinition(props: {
+  readonly core: MedicalCore | undefined;
+  readonly definition: DocumentLinkPreview['definition'];
+  readonly clamp?: boolean;
+}): JSX.Element {
+  const [text, setText] = createSignal<string | null>();
+  createEffect(() => {
+    const definition = props.definition;
+    if (typeof definition === 'string') {
+      setText(definition);
+      return;
+    }
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    setText(undefined);
+    void readLinkDefinition(props.core, definition).then(
+      (value) => {
+        if (current) setText(value ?? null);
+      },
+      (cause: unknown) => {
+        console.warn(
+          'Не удалось загрузить определение.',
+          cause instanceof Error ? cause.name : 'unexpected',
+        );
+        if (current) setText(null);
+      },
+    );
+  });
+  return (
+    <Show
+      when={text()}
+      fallback={
+        <p class="document-inline-preview__definition" role="status">
+          {text() === null ? 'Не удалось открыть определение.' : 'Открываем определение…'}
+        </p>
+      }
+    >
+      {(value) => (
+        <Show
+          when={props.clamp}
+          fallback={<p class="document-inline-preview__definition">{value()}</p>}
+        >
+          <ClampedDefinition text={value()} />
+        </Show>
+      )}
+    </Show>
   );
 }
 
@@ -602,14 +656,11 @@ function EngagedInlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element 
                   </div>
                   <Show when={alternative.preview}>
                     {(preview) => (
-                      <Show
-                        when={visibleAlternatives().length > 1}
-                        fallback={
-                          <p class="document-inline-preview__definition">{preview().definition}</p>
-                        }
-                      >
-                        <ClampedDefinition text={preview().definition} />
-                      </Show>
+                      <InlineDefinition
+                        core={props.core}
+                        definition={preview().definition}
+                        clamp={visibleAlternatives().length > 1}
+                      />
                     )}
                   </Show>
                 </div>
@@ -617,7 +668,7 @@ function EngagedInlineDocumentLink(props: InlineDocumentLinkProps): JSX.Element 
             </For>
           </Show>
           <Show when={!ambiguous() && props.segment.preview}>
-            {(preview) => <p class="document-inline-preview__definition">{preview().definition}</p>}
+            {(preview) => <InlineDefinition core={props.core} definition={preview().definition} />}
           </Show>
           <Show when={!ambiguous() && !props.segment.preview && needsDocumentPreview()}>
             <Show when={previewError()}>

@@ -173,6 +173,7 @@ describe('SqliteMedicalStore', () => {
           publisher: 'Красота и медицина',
           linkedMnnDocumentId: 'esklp.mnn.test',
           canonicalDefinition: { text: 'Определение', sourceDocumentId: document.id },
+          clinicalMedicationLinks: [{ mnnDocumentId: 'esklp.mnn.test', sourceAnchor: 'chapter#1' }],
           unrelated: 'x'.repeat(4096),
         },
       })),
@@ -205,8 +206,26 @@ describe('SqliteMedicalStore', () => {
         linkedMnnDocumentId: 'esklp.mnn.test',
       });
     }
+    const lookup = await store.listNavigationDocuments('lookup');
+    const details = new Map(
+      (await store.listNavigationDetails()).map((row) => [row.id, row.metadata]),
+    );
     const navigation = await store.listNavigationDocuments();
     expect(navigation).toHaveLength(seed.documents.length);
+    expect(
+      lookup.map((row) => {
+        const { definitionLink, linkedMedicationIds, ...metadata } = row.metadata;
+        expect(definitionLink).toMatchObject({ sourceDocumentId: row.id });
+        expect(linkedMedicationIds).toEqual(['esklp.mnn.test']);
+        return { ...row, metadata: { ...metadata, ...details.get(row.id) } };
+      }),
+    ).toEqual(navigation);
+    for (const row of lookup) {
+      expect(row.metadata).not.toHaveProperty('canonicalDefinition');
+      expect(row.metadata).not.toHaveProperty('clinicalMedicationLinks');
+      expect(row.metadata['navigationAliases']).toEqual(metadata.navigationAliases);
+      expect(row.metadata['classificationParentTitle']).toBe('Непосредственная группа');
+    }
     for (const document of navigation) {
       const original = seed.documents.find((entry) => entry.id === document.id);
       expect(document.title).toBe(original?.title);

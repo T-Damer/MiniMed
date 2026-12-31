@@ -338,7 +338,7 @@ describe('WorkerOpfsMedicalStore', () => {
     const firstList = first.listSearchDocuments();
     // The rebuilt core leases the same owner even while the listing is still in flight.
     const second = await WorkerOpfsMedicalStore.open(options);
-    const secondList = second.listNavigationDocuments();
+    const secondList = second.listNavigationDocuments('lookup');
     const searchList = second.listSearchDocuments();
     expect(calls('listNavigationDocuments')).toHaveLength(1);
     expect(calls('listSearchDocuments')).toHaveLength(0);
@@ -346,8 +346,15 @@ describe('WorkerOpfsMedicalStore', () => {
     await expect(firstList).resolves.toEqual(navigation);
     await expect(secondList).resolves.toBe(await firstList);
     await expect(searchList).resolves.toBe(await firstList);
-    await expect(second.listNavigationDocuments()).resolves.toBe(await firstList);
-    await expect(second.listSearchDocuments()).resolves.toBe(await firstList);
+    expect(calls('listNavigationDocuments')[0]?.[0].args).toEqual(['lookup']);
+    const reader = second.listNavigationDocuments();
+    expect(calls('listNavigationDetails')).toHaveLength(1);
+    const metadata = { canonicalDefinition: { text: 'definition' } };
+    answerLast('listNavigationDetails', [{ id: 'doc-1', metadata }]);
+    await expect(reader).resolves.toEqual([{ id: 'doc-1', metadata }]);
+    await expect(firstList).resolves.toEqual(navigation);
+    await expect(second.listSearchDocuments()).resolves.toBe(await reader);
+    await expect(first.listNavigationDocuments()).resolves.toBe(await reader);
 
     const full = [{ id: 'doc-1', metadata: { extra: 'full' } }];
     const fullFirst = first.listDocuments();

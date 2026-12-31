@@ -261,6 +261,7 @@ self.onmessage = async (event: MessageEvent<OpfsPackWorkerRequest>): Promise<voi
       Array.isArray(result) &&
       (message.method === 'listDocuments' ||
         message.method === 'listNavigationDocuments' ||
+        message.method === 'listNavigationDetails' ||
         message.method === 'listSearchDocuments')
     ) {
       await sendCatalogRows(message.id, result, message.method === 'listDocuments');

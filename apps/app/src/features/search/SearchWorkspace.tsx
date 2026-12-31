@@ -504,7 +504,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     let current = true;
     const available = documents
       ? Promise.resolve({ ok: true as const, value: documents })
-      : (core.listNavigationDocuments?.() ?? core.listDocuments());
+      : (core.listNavigationDocuments?.('lookup') ?? core.listDocuments());
     void available.then((result) => {
       if (!current || !result.ok || contextDocuments().length > 0) return;
       setContextDocuments(result.value);
@@ -578,8 +578,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         if (!pending.signal.aborted) setTitleLookup({ index, words, scope, core, hits });
       });
   });
-  // The matcher over every document name is built when the browser is idle, not in the task that
-  // receives the list: that task already builds the home catalog (1.7 s in one piece at phone speed).
+  // Search meanings use names only. An open excerpt additionally needs definition previews.
   const linkDocuments = createDeferred(() => (response() ? contextDocuments() : undefined), {
     timeoutMs: 2000,
   });
@@ -2621,7 +2620,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     const documents = props.navigationDocuments;
     const available = documents
       ? { ok: true as const, value: documents }
-      : await (core.listNavigationDocuments?.() ?? core.listDocuments());
+      : await (core.listNavigationDocuments?.('lookup') ?? core.listDocuments());
     if (generation !== searchGeneration || searchableQuery(query()) !== trimmed) return;
     if (available.ok) setContextDocuments(available.value);
     else setError(available.error.message);

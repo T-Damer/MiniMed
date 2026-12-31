@@ -108,8 +108,8 @@ export interface MedicalStore {
   initialize(seed?: ContentPackSeed): Promise<StorageHealth>;
   getHealth(): Promise<StorageHealth>;
   listDocuments(): Promise<readonly DocumentRecord[]>;
-  /** Document labels plus aliases, pointer targets and definition previews; excludes extraction metadata. */
-  listNavigationDocuments?(): Promise<readonly DocumentRecord[]>;
+  /** Lookup lists retain titles, routing and ranking fields, but may omit reader previews and evidence. */
+  listNavigationDocuments?(projection?: 'lookup'): Promise<readonly DocumentRecord[]>;
   listInstructionDocuments?(registrations: readonly string[]): Promise<readonly DocumentRecord[]>;
   /** Optional narrow projection for cross-pack validation without loading document metadata. */
   listDocumentIdentities?(): Promise<readonly DocumentIdentity[]>;

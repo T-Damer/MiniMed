@@ -85,11 +85,13 @@ export class RetirableMedicalCore implements MedicalCore {
     return this.route((core) => core.listDocuments());
   }
 
-  public listNavigationDocuments(): Promise<
-    Result<readonly MedicalDocumentSummary[], LocalMedError>
-  > {
+  public listNavigationDocuments(
+    projection?: 'lookup',
+  ): Promise<Result<readonly MedicalDocumentSummary[], LocalMedError>> {
     return this.route((core) =>
-      core.listNavigationDocuments ? core.listNavigationDocuments() : core.listDocuments(),
+      core.listNavigationDocuments
+        ? core.listNavigationDocuments(projection)
+        : core.listDocuments(),
     );
   }
 

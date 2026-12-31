@@ -47,13 +47,11 @@ import {
   rememberDocumentSummaries,
 } from '@/features/library/document-title-hints';
 import { MedicalImageViewerSkeleton } from '@/features/library/MedicalImageViewerSkeleton';
+import { loadClinicalMedicationLinks } from '@/features/library/navigation-details';
 import { tidyScannedDocument } from '@/features/library/scan-text-tidy';
 import { migrateLegacyUserDocumentHash } from '@/features/library/user-library-routing';
 import { allmedMatchesProduct } from '@/features/medications/allmed-matching';
-import {
-  type ClinicalMedicationLink,
-  parseClinicalMedicationLinks,
-} from '@/features/medications/clinical-medication-links';
+import type { ClinicalMedicationLink } from '@/features/medications/clinical-medication-links';
 import {
   loadDrugCodebook,
   peekDrugCodebook,
@@ -492,7 +490,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
   };
 
   const listDocuments = async (core: MedicalCore): Promise<readonly MedicalDocumentSummary[]> => {
-    const list = await (core.listNavigationDocuments?.() ?? core.listDocuments());
+    const list = await (core.listNavigationDocuments?.('lookup') ?? core.listDocuments());
     if (!list.ok) throw new Error(list.error.message);
     rememberDocumentSummaries(list.value);
     return list.value;
@@ -1350,7 +1348,7 @@ export function DocumentPageHost(props: DocumentPageHostProps): JSX.Element {
           }
         }
         const nextClinicalLinks = selectedMedicationProduct?.mnnDocumentId
-          ? parseClinicalMedicationLinks(listed, selectedMedicationProduct.mnnDocumentId)
+          ? await loadClinicalMedicationLinks(core, listed, selectedMedicationProduct.mnnDocumentId)
           : [];
         const supplements = await loadTradeNameSupplements(
           core,

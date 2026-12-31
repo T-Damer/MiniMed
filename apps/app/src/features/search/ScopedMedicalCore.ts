@@ -819,11 +819,11 @@ export class ScopedMedicalCore implements MedicalCore {
     return this.base.listDocuments();
   }
 
-  public listNavigationDocuments(): Promise<
-    Result<readonly MedicalDocumentSummary[], LocalMedError>
-  > {
+  public listNavigationDocuments(
+    projection?: 'lookup',
+  ): Promise<Result<readonly MedicalDocumentSummary[], LocalMedError>> {
     return this.base.listNavigationDocuments
-      ? this.base.listNavigationDocuments()
+      ? this.base.listNavigationDocuments(projection)
       : this.base.listDocuments();
   }
 

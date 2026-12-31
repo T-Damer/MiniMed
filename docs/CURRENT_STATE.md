@@ -38,8 +38,19 @@ the database and the same query runs again when it becomes available.
 On the browser OPFS core, ordinary lookup indexes alias heads in the SQLite worker, retrieves
 candidate rows by rowid and retains the drug vocabulary for spelling. Validation checks alias
 IDs shared with other packs. Clinical analysis and large add-on dictionaries (over 1,024 distinct
-extra alias IDs) still use full listings. Navigation metadata remains shared across searches.
-The browser renderer has no guaranteed 150 MiB ceiling.
+extra alias IDs) still use full listings.
+
+Browser search, the document list and the reader share a compact navigation projection. SQLite
+returns definition destinations and related substance IDs. Opening an inline definition reads the
+matching document summary. A drug card requests only the recommendations naming the selected
+substance. Both check the version and any supplied checksum before using the quotation. Full
+navigation lists, including the condition catalog, still have their complete metadata. When a
+compact list is already present, the OPFS core supplies the missing fields separately.
+
+Inline links index candidate documents by three-character prefix. Up to 256 resolved groups per
+document list are cached. The original case rules, alternative meanings, source anchors and
+exclusion of the current document family apply on cache misses too. The browser renderer has no
+guaranteed 150 MiB ceiling.
 
 **0.6.192 · Signum on Android and the web.** The base MiniMed URL opens the full reference even after a
 Signum visit. The landing page links separately to med.1damer.com for Signum. Explicit

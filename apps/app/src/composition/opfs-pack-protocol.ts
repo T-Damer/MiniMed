@@ -26,6 +26,7 @@ export type OpfsPackWorkerMethod =
   | 'lookupCoreIdentities'
   | 'listSearchDocuments'
   | 'listNavigationDocuments'
+  | 'listNavigationDetails'
   | 'listDocumentTitles'
   | 'listInstructionDocuments'
   | 'listDocuments'
@@ -116,7 +117,8 @@ export type OpfsPackWorkerCallArgs = {
   readonly listCoreIdentityNames: readonly [];
   readonly lookupCoreIdentities: readonly [query: string];
   readonly listSearchDocuments: readonly [];
-  readonly listNavigationDocuments: readonly [];
+  readonly listNavigationDocuments: readonly [projection?: 'lookup'];
+  readonly listNavigationDetails: readonly [];
   readonly listDocumentTitles: readonly [request: DocumentTitlePageRequest];
   readonly listInstructionDocuments: readonly [registrations: readonly string[]];
   readonly listDocuments: readonly [];

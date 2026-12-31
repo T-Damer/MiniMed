@@ -440,15 +440,12 @@ const SEARCH_METADATA_FIELDS = [
   'standardizedInn',
   'tradeName',
 ] as const;
-const NAVIGATION_METADATA_FIELDS = [
+const LOOKUP_METADATA_FIELDS = [
   ...SEARCH_METADATA_FIELDS,
-  'canonicalDefinition',
   'classificationParentTitle',
   'keywords',
   'primaryModuleId',
   'moduleIds',
-  'definitionPreviewAnchor',
-  'terminologyMentionAnchors',
   // Whom a recommendation is written for («Взрослые», «Дети»): two recommendations of one name
   // differ by it, and a result card has to say which is which.
   'ageCategories',
@@ -461,13 +458,24 @@ const NAVIGATION_METADATA_FIELDS = [
   'fetchedAt',
   // A scan is a worse «instruction of the substance» than a text of its own.
   'ocr',
+] as const;
+const READER_METADATA_FIELDS = [
+  'canonicalDefinition',
+  'definitionPreviewAnchor',
+  'terminologyMentionAnchors',
   'clinicalMedicationLinks',
 ] as const;
+const NAVIGATION_METADATA_FIELDS = [...LOOKUP_METADATA_FIELDS, ...READER_METADATA_FIELDS] as const;
 
 // The navigation list uses the immediate parent title for ICD labels. Ancestors belong to the reader.
-const NAVIGATION_METADATA_PATHS = NAVIGATION_METADATA_FIELDS.map((key) =>
-  key === 'classificationParentTitle' ? "'$.classificationPath[0].title'" : `'$.${key}'`,
-).join(', ');
+function metadataPaths(fields: readonly string[]): string {
+  return fields
+    .map((key) =>
+      key === 'classificationParentTitle' ? "'$.classificationPath[0].title'" : `'$.${key}'`,
+    )
+    .join(', ');
+}
+const NAVIGATION_METADATA_PATHS = metadataPaths(NAVIGATION_METADATA_FIELDS);
 
 function toAlias(row: SqlRow): AliasRecord {
   return {
@@ -478,6 +486,19 @@ function toAlias(row: SqlRow): AliasRecord {
     weight: readNumber(row, 'weight'),
   };
 }
+
+// A reader needs the exact destination before the first tap. Leave prose and evidence in SQLite.
+const LOOKUP_LINKS = `
+  CASE WHEN json_type(d.metadata_json, '$.canonicalDefinition.text') = 'text'
+    AND length(trim(json_extract(d.metadata_json, '$.canonicalDefinition.text'))) > 0
+    THEN json_extract(d.metadata_json, '$.canonicalDefinition.sourceDocumentId',
+      '$.canonicalDefinition.sourceAnchor', '$.canonicalDefinition.sourceSectionTitle')
+    END AS definition_link,
+  CASE WHEN json_array_length(d.metadata_json, '$.clinicalMedicationLinks') > 0
+    THEN (SELECT json_group_array(DISTINCT json_extract(link.value,'$.mnnDocumentId'))
+      FROM json_each(d.metadata_json,'$.clinicalMedicationLinks') link
+      WHERE link.type = 'object' AND json_type(link.value,'$.mnnDocumentId') = 'text')
+    END AS linked_medications,`;
 
 function projectedMetadata(row: SqlRow, keys: readonly string[]): Record<string, unknown> {
   const values: unknown = JSON.parse(readString(row, 'metadata_fields'));
@@ -490,6 +511,18 @@ function projectedMetadata(row: SqlRow, keys: readonly string[]): Record<string,
     if (value === null || value === undefined) continue;
     metadata[key] =
       key === 'calculationRequired' || key === 'notLegalAdvice' ? value === true : value;
+  }
+  if (typeof row['definition_link'] === 'string') {
+    const source: unknown = JSON.parse(row['definition_link']);
+    if (!Array.isArray(source) || source.length !== 3) throw new Error('Invalid definition link.');
+    metadata['definitionLink'] = {
+      sourceDocumentId: source[0],
+      sourceAnchor: source[1],
+      sourceSectionTitle: source[2],
+    };
+  }
+  if (typeof row['linked_medications'] === 'string') {
+    metadata['linkedMedicationIds'] = parseJsonStringArray(row['linked_medications']);
   }
   return metadata;
 }
@@ -1379,19 +1412,41 @@ export class SqliteMedicalStore implements MedicalStore {
     return rows.map((row) => ({ id: readString(row, 'id'), title: readString(row, 'title') }));
   }
 
-  public async listNavigationDocuments(): Promise<readonly DocumentRecord[]> {
+  /** Complete an existing lookup list without reading its titles, versions or search metadata again. */
+  public async listNavigationDetails(): Promise<
+    readonly Pick<DocumentRecord, 'id' | 'metadata'>[]
+  > {
     this.assertInitialized();
+    const rows = await listDocumentRows(
+      this.database,
+      `
+      SELECT d.rowid AS doc_rowid, d.id, d.title,
+        json_extract(d.metadata_json, ${metadataPaths(READER_METADATA_FIELDS)}) AS metadata_fields
+      FROM documents d
+    `,
+      (row) => ({
+        id: readString(row, 'id'),
+        metadata: projectedMetadata(row, READER_METADATA_FIELDS),
+      }),
+    );
+    return rows.filter((row) => Object.keys(row.metadata).length);
+  }
+
+  public async listNavigationDocuments(projection?: 'lookup'): Promise<readonly DocumentRecord[]> {
+    this.assertInitialized();
+    const fields = projection === 'lookup' ? LOOKUP_METADATA_FIELDS : NAVIGATION_METADATA_FIELDS;
     return listDocumentRows(
       this.database,
       `
       SELECT d.rowid AS doc_rowid, d.id, d.content_pack_id, d.title, d.short_title, d.source_type,
         d.status, d.specialty_json,
-        json_extract(d.metadata_json, ${NAVIGATION_METADATA_PATHS}) AS metadata_fields,
+        ${projection === 'lookup' ? LOOKUP_LINKS : ''}
+        json_extract(d.metadata_json, ${metadataPaths(fields)}) AS metadata_fields,
         dv.id AS version_id, dv.version_label, dv.effective_from, dv.effective_to,
         dv.source_checksum, dv.extracted_at
       FROM documents d JOIN document_versions dv ON dv.id = d.current_version_id
     `,
-      toDocument,
+      (row) => toDocument(row, fields),
     );
   }
 

@@ -901,7 +901,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     if (untrack(listedDocuments) === undefined) setCatalogLoading(true);
     const pending = new AbortController();
     const end = perfSpan('navigation.catalog');
-    void (core.listNavigationDocuments?.() ?? core.listDocuments())
+    void (core.listNavigationDocuments?.('lookup') ?? core.listDocuments())
       .then(async (result) => {
         if (pending.signal.aborted) return;
         if (result.ok) {

@@ -30,7 +30,7 @@ Statuses: `[ ]` todo, `[~]` in progress (agent, time), `[x]` done (commit), `[!]
 
 | # | Status | Owner | Item |
 | --- | --- | --- | --- |
-| NAVMEM | [~] 13:31 | nav-memory | Reduce navigation and cross-link memory without slowing offline search. |
+| NAVMEM | [x] 13:49 | nav-memory | Compact navigation and on-demand cross-link previews. |
 | SQLWEB | [x] 13:22 | sqlite-web | Selective SQLite alias reads and name search without the installed core. |
 | R184 | [x] 20:48 | signum-paper | Release Signum and MiniMed 0.6.184. |
 | SIGQ | [x] 20:34 | signum-paper | Refine Signum paper texture and quiet the form background. |
@@ -114,7 +114,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-31 13:31 | nav-memory | NAVMEM browser navigation indexes and cross-links | packages/{contracts,core,storage,storage-sqlite,search-lexical}, apps/app/src/{components/DocumentText.tsx,composition,features/search,features/library}, tests, docs/CURRENT_STATE.md |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -196,6 +195,8 @@ Native requests are closed by the 2026-10-01 freeze.
 | 2026-10-15 | NOTE2 → VIS2 | typed text lost on reload in your paths: (1) `FormFillPage` and `prescription-controller` autosave after 700 ms but flush only on unmount, so a reload or hidden tab inside the debounce loses the last edits - add `onCleanup(registerNoteEditorFlush(() => void flushDraft()))` (`features/notes/note-editor-flush.ts`, fires on pagehide/beforeunload/freeze/hidden) or switch to `createDebouncedSaver` (`state/debounced-saver.ts`); a sealed write-ahead copy needs a blob variant of `state/draft-write-ahead.ts` `recover` (ask me); (2) the assessment result note («Сохранить в карточку пациента», `AssessmentResultPage`) keeps typed text only in memory. Details: `docs/CURRENT_STATE.md` «Typed text is never lost, part 2» | open |
 
 ## Recently done
+
+- 2026-12-31 13:49 · NAVMEM · Shared lookup lists, on-demand inline definitions and medication references, bounded link index.
 
 - 2026-12-31 13:22 · SQLWEB · Selective OPFS search and an offline name catalog before the core opens.
 

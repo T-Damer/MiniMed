@@ -292,11 +292,13 @@ export class MultiMedicalStore implements MedicalStore {
       .toSorted((left, right) => compareText(left.title, right.title));
   }
 
-  public async listNavigationDocuments(): Promise<readonly DocumentRecord[]> {
+  public async listNavigationDocuments(projection?: 'lookup'): Promise<readonly DocumentRecord[]> {
     this.assertInitialized();
     const inputs = await Promise.all(
       this.activeMounts().map(({ store }) =>
-        store.listNavigationDocuments ? store.listNavigationDocuments() : store.listDocuments(),
+        store.listNavigationDocuments
+          ? store.listNavigationDocuments(projection)
+          : store.listDocuments(),
       ),
     );
     // Tens of thousands of titles: sorted in slices, and not again while the mounted stores hand
