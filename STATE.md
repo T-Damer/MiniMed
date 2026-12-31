@@ -30,6 +30,7 @@ Statuses: `[ ]` todo, `[~]` in progress (agent, time), `[x]` done (commit), `[!]
 
 | # | Status | Owner | Item |
 | --- | --- | --- | --- |
+| SQLWEB | [~] 13:04 | sqlite-web | Selective browser SQLite reads with search latency and parity checks. |
 | R184 | [x] 20:48 | signum-paper | Release Signum and MiniMed 0.6.184. |
 | SIGQ | [x] 20:34 | signum-paper | Refine Signum paper texture and quiet the form background. |
 | SIGP | [x] 19:59 | signum-paper | Signum sign-in artwork, pilot demo access and visible PWA updates. |
@@ -112,6 +113,7 @@ WebView: `apps/app/**` boot, motion and reader work â€” claude-coordinator (W1â€
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
+| 2026-12-31 13:04 | sqlite-web | SQLWEB selective browser search loading | packages/{core,storage,storage-sqlite}, apps/app/src/{composition,features/search}, tests, docs/CURRENT_STATE.md |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
