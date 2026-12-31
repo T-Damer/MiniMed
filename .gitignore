@@ -112,6 +112,8 @@ apps/app/public/content/core.db
 apps/app/public/content/core.db.restoring
 /apps/app/public/content/core-name-index.json.gz
 /apps/app/public/content/core-name-index.json.gz.building
+/apps/app/public/content/offline-catalog.json.gz
+/apps/app/public/content/offline-catalog.json.gz.building
 apps/app/public/content/drug-codebook.json.gz
 apps/app/public/content/kr-briefings.json.gz
 /apps/app/public/content/kr-briefings/

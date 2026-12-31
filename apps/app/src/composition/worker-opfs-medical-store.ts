@@ -14,6 +14,7 @@ import type {
   LexicalHit,
   LexicalMatch,
   LexicalSearchRequest,
+  LookupAliasSource,
   MedicalStore,
   SearchDocumentDescriptor,
   StorageHealth,
@@ -34,6 +35,11 @@ import { CORE_OPFS_POOL } from '@/composition/opfs-pack-protocol';
 import { recordEpochInstallPhase } from '@/features/modules/install-timing';
 import { perfSpan } from '@/state/perf-log';
 import { nextMacrotask, scheduleMacrotask } from '@/state/yield-task';
+
+type WorkerMethods = MedicalStore & LookupAliasSource;
+type WorkerResult<M extends OpfsPackWorkerMethod> = Awaited<
+  ReturnType<NonNullable<WorkerMethods[Extract<M, keyof WorkerMethods>]>>
+>;
 
 type PendingCall = {
   readonly resolve: (result: unknown) => void;
@@ -82,6 +88,9 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
   private leaseClosed = false;
   private leaseCount = 1;
   private closing: Promise<void> | undefined;
+  private spelling:
+    | { readonly key: string; readonly pending: Promise<readonly AliasRecord[]> }
+    | undefined;
   private readonly listings = new Map<PackListingMethod, Promise<unknown>>();
 
   private constructor(
@@ -252,7 +261,10 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
   }
 
   public initialize(seed?: ContentPackSeed): Promise<StorageHealth> {
-    if (seed !== undefined) this.owner.listings.clear();
+    if (seed !== undefined) {
+      this.owner.listings.clear();
+      this.owner.spelling = undefined;
+    }
     return this.call('initialize', seed === undefined ? [] : [seed]);
   }
 
@@ -342,6 +354,28 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
 
   public getChunkWindow(chunkId: string, radius: number): Promise<readonly ChunkRecord[]> {
     return this.call('getChunkWindow', [chunkId, radius]);
+  }
+
+  public get lookupAliases(): LookupAliasSource | undefined {
+    if (this.shared?.poolName !== CORE_OPFS_POOL) return undefined;
+    return {
+      spellingAliases: (reserved) => {
+        const key = JSON.stringify(reserved);
+        const owner = this.owner;
+        if (owner.spelling?.key === key) return owner.spelling.pending;
+        const pending = owner.call('spellingAliases', [reserved]).catch((cause: unknown) => {
+          if (owner.spelling?.pending === pending) owner.spelling = undefined;
+          throw cause;
+        });
+        owner.spelling = { key, pending };
+        return pending;
+      },
+      selectAliases: (query) => this.call('selectAliases', [query]),
+    };
+  }
+
+  public aliasesById(ids: readonly string[]): Promise<readonly AliasRecord[]> {
+    return this.call('aliasesById', [ids]);
   }
 
   public lookupAliasTerms(spellings: readonly string[]): Promise<readonly string[]> {
@@ -511,10 +545,8 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
   private call<M extends Exclude<OpfsPackWorkerMethod, 'inspectIntegrity'>>(
     method: M,
     args: OpfsPackWorkerCallArgs[M],
-  ): Promise<Awaited<ReturnType<NonNullable<MedicalStore[Extract<M, keyof MedicalStore>]>>>> {
-    return this.owner.request('call', method, args) as Promise<
-      Awaited<ReturnType<NonNullable<MedicalStore[Extract<M, keyof MedicalStore>]>>>
-    >;
+  ): Promise<WorkerResult<M>> {
+    return this.owner.request('call', method, args) as Promise<WorkerResult<M>>;
   }
 
   private shutdown(error: Error): void {
@@ -522,6 +554,7 @@ export class WorkerOpfsMedicalStore implements MedicalStore {
       this.connectionClosed = true;
       this.worker.terminate();
       this.listings.clear();
+      this.spelling = undefined;
     }
     if (
       this.shared &&

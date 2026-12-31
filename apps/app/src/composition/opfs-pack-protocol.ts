@@ -37,6 +37,9 @@ export type OpfsPackWorkerMethod =
   | 'getChunksBySection'
   | 'getChunk'
   | 'getChunkWindow'
+  | 'spellingAliases'
+  | 'selectAliases'
+  | 'aliasesById'
   | 'lookupAliasTerms'
   | 'listAliases'
   | 'listEmbeddingProfiles'
@@ -125,6 +128,9 @@ export type OpfsPackWorkerCallArgs = {
   readonly getChunksBySection: readonly [sectionId: string];
   readonly getChunk: readonly [id: string];
   readonly getChunkWindow: readonly [chunkId: string, radius: number];
+  readonly spellingAliases: readonly [reserved: readonly string[]];
+  readonly selectAliases: readonly [query: string];
+  readonly aliasesById: readonly [ids: readonly string[]];
   readonly lookupAliasTerms: readonly [spellings: readonly string[]];
   readonly listAliases: readonly [];
   readonly listEmbeddingProfiles: readonly [];

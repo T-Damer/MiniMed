@@ -138,6 +138,7 @@ import {
   type KrAspectBriefSnippet,
   krOfficialIdFromDocumentId,
 } from '@/features/search/kr-aspect-brief';
+import { OfflineCatalogResults } from '@/features/search/OfflineCatalogResults';
 import {
   documentMatchesSearchScope,
   inferSearchScope,
@@ -1222,6 +1223,7 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
     if (
       doseIndex() ||
       doseIndexLoading ||
+      props.searchAllowed === false ||
       props.scope === 'personal' ||
       props.scope === 'legal' ||
       (trimmed.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) < 2
@@ -3233,6 +3235,16 @@ export function SearchWorkspace(props: SearchWorkspaceProps): JSX.Element {
         <div class="search-workspace__results">
           <Show when={!props.catalogAfterResults}>{catalog()}</Show>
 
+          <Show
+            when={
+              props.active !== false &&
+              props.scope === 'all' &&
+              props.searchAllowed === false &&
+              !props.core
+            }
+          >
+            <OfflineCatalogResults query={searchableQuery(query())} onChoose={applyCorrection} />
+          </Show>
           <PersonalNoteMatches query={searchableQuery(query())} scope={props.scope} />
 
           <Show when={error() === SEARCH_QUERY_EMPTY_ERROR}>

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
+import { expandAliases } from '@localmed/search-lexical';
 import { embedPortableText, PORTABLE_HASH_PROFILE } from '@localmed/search-semantic';
 import { CORE_SLICE, CORE_SLICE_PACK } from '@localmed/test-fixtures';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +28,48 @@ afterEach(async () => {
 });
 
 describe('SqliteMedicalStore', () => {
+  it('selects only relevant SQLite ids without changing exact, ambiguous, typo or suffix expansion', async () => {
+    const store = await SqliteMedicalStore.create();
+    stores.push(store);
+    const aliases = [
+      'Астма',
+      'астма',
+      'Бронхиальная астма',
+      'Клапан эндопротеза',
+      'Тест-лекарство',
+      'ОАК',
+      'на',
+      'Термин',
+      'Иное',
+    ].map((alias, i) => ({
+      id: 'row-' + i,
+      alias,
+      canonicalTerm: i === 7 ? 'Известное имя' : 'Название ' + i,
+      category: i === 4 ? 'medication' : 'diagnosis',
+      weight: 1,
+    }));
+    await store.initialize({ ...CORE_SLICE_PACK, aliases });
+    expect(await store.aliasesById(['row-7', 'nonexistent'])).toEqual([aliases[7]]);
+    await expect(store.selectAliases('Астма')).rejects.toThrow('not ready');
+    expect(await store.spellingAliases(['термин'])).toEqual([aliases[7], aliases[4]]);
+    const all = await store.listAliases();
+    for (const query of [
+      'Астма',
+      'астмма',
+      'бронхиальная астма',
+      'эндопротеза',
+      'тест лекарство',
+      'ОАК',
+      'на',
+      'имя',
+    ]) {
+      const { aliases: subset } = await store.selectAliases(query);
+      expect(subset.length).toBeLessThan(all.length);
+      expect(expandAliases(query, subset)).toEqual(expandAliases(query, all));
+    }
+    expect((await store.selectAliases('Известное имя')).knownNonDrug).toBe(true);
+    expect((await store.selectAliases('тест-лекарство')).knownNonDrug).toBe(false);
+  });
   it('streams sorted alias rows and releases the cursor on early exit', async () => {
     const store = await SqliteMedicalStore.create();
     stores.push(store);

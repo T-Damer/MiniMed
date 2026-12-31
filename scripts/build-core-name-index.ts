@@ -5,10 +5,91 @@ import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { SearchDocumentDescriptor } from '@localmed/contracts';
 import {
+  type CatalogKind,
+  type CatalogRow,
+  catalogRow,
+  OFFLINE_CATALOG_FILE,
+  readOfflineCatalog,
+} from '@localmed/core/offline-catalog';
+import {
   buildPreparedNameIndex,
   PREPARED_NAME_INDEX_FILE,
   readPreparedNameIndex,
 } from '@localmed/core/prepared-name-index';
+
+/** Build a standalone name catalog. Only exact canonical titles bind an alias to a document. */
+function buildOfflineRows(db: Database): CatalogRow[] {
+  const names = new Map<string, string[]>();
+  for (const { canonical_term, alias, category } of db
+    .query<{ canonical_term: string; alias: string; category: string | null }, []>(
+      'SELECT canonical_term,alias,category FROM aliases ORDER BY alias,rowid',
+    )
+    .all()) {
+    const key =
+      (category === 'medication'
+        ? 'medication'
+        : category === 'clinical-recommendation'
+          ? 'clinical'
+          : 'reference') +
+      '#' +
+      canonical_term;
+    const list = names.get(key) ?? [];
+    list.push(alias);
+    names.set(key, list);
+  }
+  const rows: CatalogRow[] = [];
+  const documents = db
+    .query<{ id: string; title: string; short_title: string | null; fields: string }, []>(
+      `SELECT id,title,short_title,json_extract(metadata_json,'$.catalogFamily','$.mkbCode','$.icd10Codes',
+    '$.keywords','$.declaredAliases','$.navigationAliases','$.standardizedInn','$.nameLat','$.tradeName') fields
+    FROM documents ORDER BY id`,
+    )
+    .all();
+  for (const doc of documents) {
+    const fields: unknown[] = JSON.parse(doc.fields);
+    const [family, code] = fields;
+    const kind: CatalogKind =
+      family === 'medication'
+        ? 'medication'
+        : family === 'clinical'
+          ? 'clinical-recommendation'
+          : code
+            ? 'icd10'
+            : 'reference';
+    const labels = [doc.short_title, ...fields.slice(1).flat()].filter(
+      (value): value is string => typeof value === 'string',
+    );
+    rows.push(
+      catalogRow(doc.id, doc.title, kind, [
+        ...labels,
+        ...(names.get(String(family) + '#' + doc.title) ?? []),
+      ]),
+    );
+  }
+  const identities = db
+    .query<
+      { target_id: string; module_id: string; title: string; kind: string; names: string },
+      []
+    >(
+      `SELECT t.target_id,t.module_id,t.title,t.kind,json_group_array(i.name) AS names
+    FROM core_identity_targets t JOIN core_identities i USING(target_id,module_id)
+    GROUP BY t.target_id,t.module_id ORDER BY t.target_id,t.module_id`,
+    )
+    .all();
+  for (const entry of identities) {
+    rows.push(
+      catalogRow(
+        entry.module_id + '#' + entry.target_id,
+        entry.title,
+        ['term', 'abbreviation', 'syndrome', 'symptom'].includes(entry.kind)
+          ? 'definition'
+          : 'reference',
+        JSON.parse(entry.names),
+      ),
+    );
+  }
+  return rows;
+}
 
 const content = resolve(import.meta.dirname, '../apps/app/public/content');
 const report: { outputChecksum: string } = JSON.parse(
@@ -59,6 +140,15 @@ try {
   const artifact = buildPreparedNameIndex(report.outputChecksum, documents, identityNames);
   if (!readPreparedNameIndex(artifact, report.outputChecksum))
     throw new Error('Invalid generated name index');
+  const catalog = { edition: report.outputChecksum, rows: buildOfflineRows(database) };
+  readOfflineCatalog(catalog, report.outputChecksum);
+  const catalogFile = resolve(content, OFFLINE_CATALOG_FILE);
+  const compressedCatalog = gzipSync(JSON.stringify(catalog));
+  await writeFile(catalogFile + '.building', compressedCatalog);
+  await rename(catalogFile + '.building', catalogFile);
+  console.log(
+    `Offline catalog: ${catalog.rows.length} entries, ${compressedCatalog.byteLength} compressed bytes`,
+  );
   const output = resolve(content, PREPARED_NAME_INDEX_FILE);
   const temporary = output + '.building';
   try {

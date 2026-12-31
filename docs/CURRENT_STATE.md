@@ -29,10 +29,17 @@ screens retain the swipe reveal. Quick tools show the latest pin first and use t
 for the diary shortcut.
 
 In a browser the search home defers other tabs until navigation or pointer intent. Skipping the
-tour no longer builds a download plan. Names decode once the core opens. The OPFS core shares
-the navigation projection with search and streams alias pages through a SQLite cursor. Optional
-packs keep their compact search projection. This reduces allocations, without a guaranteed
-150 MiB ceiling for a renderer with a loaded search index.
+tour no longer builds a download plan. Before the core opens, all-source search uses a separate
+edition-checked catalog of titles, drug names, ICD-10 codes, keywords and term identities. It is
+built with the core name index and precached with the app. Its worker starts on input and stops
+when the full core connects. Choosing a name fills the field. Full-text retrieval still requires
+the database and the same query runs again when it becomes available.
+
+On the browser OPFS core, ordinary lookup indexes alias heads in the SQLite worker, retrieves
+candidate rows by rowid and retains the drug vocabulary for spelling. Validation checks alias
+IDs shared with other packs. Clinical analysis and large add-on dictionaries (over 1,024 distinct
+extra alias IDs) still use full listings. Navigation metadata remains shared across searches.
+The browser renderer has no guaranteed 150 MiB ceiling.
 
 **0.6.192 · Signum on Android and the web.** The base MiniMed URL opens the full reference even after a
 Signum visit. The landing page links separately to med.1damer.com for Signum. Explicit

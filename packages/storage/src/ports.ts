@@ -85,7 +85,21 @@ export interface DocumentTitlePageRequest {
 
 export type DocumentTitleRow = Pick<DocumentRecord, 'id' | 'title'>;
 
+/** The global drug spelling vocabulary is stable. Expansion needs only the current query's rows. */
+export interface LookupAliasSelection {
+  readonly aliases: readonly AliasRecord[];
+  readonly knownNonDrug: boolean;
+}
+
+export interface LookupAliasSource {
+  spellingAliases(reserved: readonly string[]): Promise<readonly AliasRecord[]>;
+  selectAliases(query: string): Promise<LookupAliasSelection>;
+}
+
 export interface MedicalStore {
+  /** A SQLite pack has unique alias ids. Test only possible overlaps with other packs. */
+  aliasesById?(ids: readonly string[]): Promise<readonly AliasRecord[]>;
+  readonly lookupAliases?: LookupAliasSource | undefined;
   listDocumentTitles?(request: DocumentTitlePageRequest): Promise<readonly DocumentTitleRow[]>;
   lookupCoreIdentities?(query: string): Promise<readonly CoreIdentityHit[]>;
   /** Every distinct exact source name of `core_identities`: words a misspelt query is corrected to. */

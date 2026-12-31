@@ -19,6 +19,11 @@ import {
   parseJsonStringArray,
   type SectionRecord,
 } from '@localmed/domain';
+import {
+  AliasRowIndex,
+  medicationSpellingParts,
+  normalizeTransientSurfaceText,
+} from '@localmed/search-lexical';
 import type {
   DocumentIdentity,
   DocumentTitlePageRequest,
@@ -26,6 +31,7 @@ import type {
   LexicalHit,
   LexicalMatch,
   LexicalSearchRequest,
+  LookupAliasSelection,
   MedicalStore,
   SearchDocumentDescriptor,
   StorageHealth,
@@ -463,6 +469,16 @@ const NAVIGATION_METADATA_PATHS = NAVIGATION_METADATA_FIELDS.map((key) =>
   key === 'classificationParentTitle' ? "'$.classificationPath[0].title'" : `'$.${key}'`,
 ).join(', ');
 
+function toAlias(row: SqlRow): AliasRecord {
+  return {
+    id: readString(row, 'id'),
+    canonicalTerm: readString(row, 'canonical_term'),
+    alias: readString(row, 'alias'),
+    category: readNullableString(row, 'category'),
+    weight: readNumber(row, 'weight'),
+  };
+}
+
 function projectedMetadata(row: SqlRow, keys: readonly string[]): Record<string, unknown> {
   const values: unknown = JSON.parse(readString(row, 'metadata_fields'));
   if (!Array.isArray(values) || values.length !== keys.length)
@@ -841,6 +857,7 @@ export class SqliteMedicalStore implements MedicalStore {
   private embeddingProfiles: readonly EmbeddingProfile[] | undefined;
   private readonly vectorIndexes = new Map<string, VectorIndex>();
   private readonly compactText: CompactTextReader;
+  private aliasIndex: { readonly rows: AliasRowIndex; readonly nonDrugs: Set<string> } | undefined;
 
   public async reference(request: DefinitionReferenceRequest): Promise<DefinitionReferenceReply> {
     if (!this.initialized || !this.database.pointer)
@@ -1011,6 +1028,7 @@ export class SqliteMedicalStore implements MedicalStore {
   }
 
   private installSeed(seed: ContentPackSeed): void {
+    this.aliasIndex = undefined;
     this.embeddingProfiles = undefined;
     this.vectorIndexes.clear();
     const existingChecksum = this.database.selectValue(
@@ -1519,6 +1537,70 @@ export class SqliteMedicalStore implements MedicalStore {
     return rows.map((row) => readString(row, 'canonical_term'));
   }
 
+  public async aliasesById(ids: readonly string[]): Promise<readonly AliasRecord[]> {
+    this.assertInitialized();
+    return this.readAliases('id', ids);
+  }
+
+  private readAliases(column: 'rowid' | 'id', keys: readonly (string | number)[]): AliasRecord[] {
+    if (!keys.length) return [];
+    return queryRows(
+      this.database,
+      `SELECT id,canonical_term,alias,category,weight FROM aliases
+       WHERE ${column} IN (SELECT value FROM json_each(?)) ORDER BY alias,rowid`,
+      [JSON.stringify(keys)],
+    ).map(toAlias);
+  }
+
+  /** One sequential pass. Only drug names and possible collisions with built-in names leave
+   * the worker. The lookup index holds integer rowids, not a second copy of every alias record. */
+  public async spellingAliases(reserved: readonly string[]): Promise<readonly AliasRecord[]> {
+    this.assertInitialized();
+    const rows = new AliasRowIndex();
+    const nonDrugs = new Set<string>();
+    const protectedNames = new Set(reserved.map(normalizeTransientSurfaceText));
+    const result: AliasRecord[] = [];
+    const statement = this.database.prepare(
+      'SELECT rowid, id, canonical_term, alias, category, weight FROM aliases NOT INDEXED ORDER BY alias,rowid',
+    );
+    let remaining = 1024;
+    try {
+      const row: SqlRow = {};
+      while (statement.step()) {
+        statement.get(row);
+        if (--remaining === 0) {
+          await yieldToEventLoop();
+          remaining = 1024;
+        }
+        const normalized = normalizeTransientSurfaceText(readString(row, 'alias'));
+        if (normalized.length < 2) continue;
+        rows.add(readNumber(row, 'rowid'), normalized);
+        if (row['category'] !== 'medication') {
+          nonDrugs.add(normalized);
+          nonDrugs.add(normalizeTransientSurfaceText(readString(row, 'canonical_term')));
+          if (!protectedNames.has(normalized)) continue;
+        }
+        result.push(toAlias(row));
+      }
+    } finally {
+      statement.finalize();
+    }
+    this.aliasIndex = { rows, nonDrugs };
+    return result;
+  }
+
+  public async selectAliases(query: string): Promise<LookupAliasSelection> {
+    this.assertInitialized();
+    if (!this.aliasIndex) throw new Error('Alias vocabulary is not ready.');
+    const { rows, nonDrugs } = this.aliasIndex;
+    const normalized = normalizeTransientSurfaceText(query);
+    return {
+      aliases: this.readAliases('rowid', rows.candidates(query)),
+      knownNonDrug:
+        nonDrugs.has(normalized) || nonDrugs.has(medicationSpellingParts(normalized).subject),
+    };
+  }
+
   public async listAliases(): Promise<readonly AliasRecord[]> {
     return Array.from(this.iterateAliases());
   }
@@ -1534,13 +1616,7 @@ export class SqliteMedicalStore implements MedicalStore {
       const row: SqlRow = {};
       while (statement.step()) {
         statement.get(row);
-        yield {
-          id: readString(row, 'id'),
-          canonicalTerm: readString(row, 'canonical_term'),
-          alias: readString(row, 'alias'),
-          category: readNullableString(row, 'category'),
-          weight: readNumber(row, 'weight'),
-        };
+        yield toAlias(row);
       }
     } finally {
       statement.finalize();
@@ -2034,6 +2110,7 @@ export class SqliteMedicalStore implements MedicalStore {
   }
 
   public async close(): Promise<void> {
+    this.aliasIndex = undefined;
     this.compactText.reset();
     if (this.database.isOpen()) this.database.close();
     this.initialized = false;

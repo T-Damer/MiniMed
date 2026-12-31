@@ -1,7 +1,13 @@
 import type { TextRange } from '@localmed/contracts';
 import type { AliasRecord } from '@localmed/domain';
 import { isLookupMetaToken } from './lookup-subject';
-import { isCloseToken, MIN_FUZZY_TOKEN_LENGTH, normalizeSurfaceText, tokenize } from './normalize';
+import {
+  isCloseToken,
+  MIN_FUZZY_TOKEN_LENGTH,
+  normalizeSurfaceText,
+  tokenize,
+  tokenizeNormalizedSurfaceText,
+} from './normalize';
 import type { TimeSlicer } from './time-slice';
 
 export type AliasMatchType = 'exact' | 'fuzzy';
@@ -157,16 +163,56 @@ function prepareAlias(alias: AliasRecord): PreparedAlias {
   };
 }
 
-function indexAliasHeads(item: PreparedAlias, heads: AliasHeads): void {
-  const tokens = [item.tokens[0]];
-  if (
-    item.tokens.length === 2 &&
-    (item.tokens[1]?.length ?? 0) >= MIN_FUZZY_FINAL_ALIAS_TOKEN_LENGTH
-  ) {
-    tokens.push(item.tokens[1]);
+/** A phrase match must contain its first significant token, except the device suffix rule.
+ * Tokenless phrases can still match exactly and must be checked separately. */
+function aliasHeadTokens(words: readonly string[]): readonly string[] {
+  const head = words[0];
+  if (!head) return [];
+  const last = words[1];
+  return words.length === 2 && last && last.length >= MIN_FUZZY_FINAL_ALIAS_TOKEN_LENGTH
+    ? [head, last]
+    : [head];
+}
+
+/** A compact filter for SQLite row ids. It can overselect, never decide a match or its rank. */
+export class AliasRowIndex {
+  private readonly heads = new Map<number, Map<string, number[]>>();
+  private readonly tokenless: number[] = [];
+
+  public add(rowId: number, normalized: string): void {
+    const tokens = aliasHeadTokens(tokenizeNormalizedSurfaceText(normalized));
+    if (!tokens.length) this.tokenless.push(rowId);
+    for (const token of tokens) {
+      let bucket = this.heads.get(token.length);
+      if (!bucket) {
+        bucket = new Map();
+        this.heads.set(token.length, bucket);
+      }
+      const rows = bucket.get(token);
+      if (rows) rows.push(rowId);
+      else bucket.set(token, [rowId]);
+    }
   }
-  for (const token of tokens) {
-    if (!token) continue;
+
+  public candidates(query: string): readonly number[] {
+    const ids = new Set(this.tokenless);
+    for (const word of new Set(tokenize(query))) {
+      if (word.length < MIN_FUZZY_TOKEN_LENGTH || isLookupMetaToken(word)) {
+        for (const id of this.heads.get(word.length)?.get(word) ?? []) ids.add(id);
+        continue;
+      }
+      for (let length = word.length - 2; length <= word.length + 2; length++) {
+        for (const [token, rows] of this.heads.get(length) ?? []) {
+          if (isCloseToken(token, word)) for (const id of rows) ids.add(id);
+        }
+      }
+    }
+    return [...ids];
+  }
+}
+
+function indexAliasHeads(item: PreparedAlias, heads: AliasHeads): void {
+  for (const token of aliasHeadTokens(item.tokens)) {
     let bucket = heads.get(token.length);
     if (!bucket) {
       bucket = new Map();

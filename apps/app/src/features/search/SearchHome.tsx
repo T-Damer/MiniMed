@@ -365,7 +365,9 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     const module = icd11Module();
     return module && downloads.installedIds([module]).has(module.id) ? module : undefined;
   });
-  const needsDownloadOffers = createMemo(() => browsingIcd11() || Boolean(catalogQuery().trim()));
+  const needsDownloadOffers = createMemo(
+    () => browsingIcd11() || Boolean(props.baseCore && catalogQuery().trim()),
+  );
   createEffect(() => {
     if (props.active && needsDownloadOffers()) untrack(downloads.refresh);
   });
@@ -1082,6 +1084,7 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
     if (
       (currentScope === 'all' || currentScope === 'guidelines') &&
       !specialty() &&
+      props.baseCore &&
       shouldAutoEnableRazbor(trimmed) &&
       allowSection('diagnosis')
     ) {
@@ -1589,7 +1592,9 @@ export function SearchHome(props: SearchHomeProps): JSX.Element {
                 data-testid="search-core-download-bar"
                 data-tour="section-picker"
               >
-                <span class="search-home-status__label">Основная база</span>
+                <span class="search-home-status__label">
+                  {catalogQuery().trim() ? 'Поиск по тексту' : 'Основная база'}
+                </span>
                 <Show when={props.onDownloadCore}>
                   {(download) => (
                     <Button

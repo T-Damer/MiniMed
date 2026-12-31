@@ -11,6 +11,7 @@
     "./mappers": "./src/mappers.ts",
     "./query-document-index": "./src/query-document-index.ts",
     "./prepared-name-index": "./src/prepared-name-index.ts",
+    "./offline-catalog": "./src/offline-catalog.ts",
     "./name-variant-fallback": "./src/name-variant-fallback.ts",
     "./document-siblings": "./src/document-siblings.ts"
   },

@@ -115,6 +115,43 @@ async function store(value: ContentPackSeed): Promise<InMemoryMedicalStore> {
 }
 
 describe('MultiMedicalStore', () => {
+  it('checks overlapping ids without reading the full base and preserves mount order and clinical fallback', async () => {
+    const base = await store(seed({ packId: 'base', documentId: 'a', term: 'астма' }));
+    const other = await store(seed({ packId: 'other', documentId: 'b', term: 'астма' }));
+    const rows = await base.listAliases();
+    const check = vi.fn(async (ids: readonly string[]) =>
+      rows.filter((row) => ids.includes(row.id)),
+    );
+    Object.assign(base, {
+      aliasesById: check,
+      lookupAliases: {
+        spellingAliases: async () => rows,
+        selectAliases: async () => ({ aliases: rows, knownNonDrug: false }),
+      },
+    });
+    const full = vi.spyOn(base, 'listAliases');
+    const combined = new MultiMedicalStore([
+      { moduleId: 'core', store: base, required: true },
+      { moduleId: 'other', store: other, searchWeight: 1.12 },
+    ]);
+    await combined.initialize();
+    expect(check).toHaveBeenCalledWith(['alias.b']);
+    const selection = await combined.lookupAliases?.selectAliases('астма');
+    expect(full).not.toHaveBeenCalled();
+    expect(selection?.aliases).toEqual(await combined.listAliases());
+    expect(full).toHaveBeenCalledOnce();
+    const conflictingSeed = seed({ packId: 'conflicting', documentId: 'c', term: 'иное' });
+    const conflict = await store({
+      ...conflictingSeed,
+      aliases: conflictingSeed.aliases.map((row) => ({ ...row, id: 'alias.a' })),
+    });
+    await expect(combined.addMount({ moduleId: 'conflict', store: conflict })).rejects.toThrow(
+      'Conflicting alias ID',
+    );
+    expect(await combined.lookupAliases?.selectAliases('астма')).toEqual(selection);
+    await combined.setEnabled('other', false);
+    expect((await combined.lookupAliases?.selectAliases('астма'))?.aliases).toEqual(rows);
+  });
   it('prunes only excluded index revisions and keeps scoped and fallback searches intact', async () => {
     const known = await store(seed({ packId: 'known', documentId: 'known.doc', term: 'одышка' }));
     const updated = await store(

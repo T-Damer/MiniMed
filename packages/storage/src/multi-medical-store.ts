@@ -16,6 +16,7 @@ import type {
   LexicalHit,
   LexicalMatch,
   LexicalSearchRequest,
+  LookupAliasSource,
   MedicalStore,
   SearchDocumentDescriptor,
   StorageHealth,
@@ -126,6 +127,10 @@ export class MultiMedicalStore implements MedicalStore {
   private initialized = false;
   private readonly mountedSizes = new Map<InternalMount, number>();
   private documentOwners = new Map<string, InternalMount>();
+  private selectiveAliases: LookupAliasSource | undefined;
+  public get lookupAliases(): LookupAliasSource | undefined {
+    return this.selectiveAliases;
+  }
   private validatedAliases: readonly AliasRecord[] | undefined;
   private aliasesPending: Promise<readonly AliasRecord[]> | undefined;
   /** The aliases `validateComposition` checked, waiting for the first `listAliases` to sort them. */
@@ -177,6 +182,7 @@ export class MultiMedicalStore implements MedicalStore {
   }
 
   public async initialize(seed?: ContentPackSeed): Promise<StorageHealth> {
+    this.selectiveAliases = undefined;
     this.documentOwners.clear();
     this.mountedSizes.clear();
     this.validatedAliases = undefined;
@@ -232,6 +238,7 @@ export class MultiMedicalStore implements MedicalStore {
     this.validatedAliases = undefined;
     this.aliasesPending = undefined;
     this.checkedAliases = undefined;
+    this.selectiveAliases = undefined;
     await mount.store.close();
   }
 
@@ -690,6 +697,7 @@ export class MultiMedicalStore implements MedicalStore {
   }
 
   public async close(): Promise<void> {
+    this.selectiveAliases = undefined;
     this.documentOwners.clear();
     this.mountedSizes.clear();
     this.validatedAliases = undefined;
@@ -783,7 +791,11 @@ export class MultiMedicalStore implements MedicalStore {
 
     const aliases = new Map<string, AliasRecord>();
     const aliasInputs: (readonly AliasRecord[])[] = [];
-    for await (const moduleAliases of readValidationRecords(active, (mount) =>
+    const position = active.findIndex(({ store }) => store.lookupAliases && store.aliasesById);
+    const primary = active[position]?.store;
+    const source = primary?.aliasesById ? primary.lookupAliases : undefined;
+    const remaining = source ? active.filter((_, i) => i !== position) : active;
+    for await (const moduleAliases of readValidationRecords(remaining, (mount) =>
       mount.store.listAliases(),
     )) {
       aliasInputs.push(moduleAliases);
@@ -799,6 +811,41 @@ export class MultiMedicalStore implements MedicalStore {
       }
     }
 
+    let selective: LookupAliasSource | undefined;
+    if (source && primary?.aliasesById) {
+      // SQLite guarantees uniqueness within the base. Only ids present in another pack can conflict.
+      const small = aliases.size <= 1024;
+      const overlap = small
+        ? await primary.aliasesById([...aliases.keys()])
+        : await primary.listAliases();
+      for (const row of overlap) {
+        const other = aliases.get(row.id);
+        if (other && aliasSignature(other) !== aliasSignature(row))
+          throw new Error(`Conflicting alias ID: ${row.id}`);
+      }
+      // Don't append a large installed drug dictionary to every lookup. Use the ordinary shared
+      // expander in that case. The base and its two bundled companions use the selective path.
+      if (small) {
+        const merge = (rows: readonly AliasRecord[]) => {
+          const byId = new Map<string, AliasRecord>();
+          const inputs = aliasInputs.slice();
+          inputs.splice(position, 0, rows);
+          for (const input of inputs) for (const row of input) byId.set(row.id, row);
+          return [...byId.values()].sort((a, b) => compareText(a.alias, b.alias));
+        };
+        selective = {
+          spellingAliases: async (reserved) => merge(await source.spellingAliases(reserved)),
+          selectAliases: async (query) => {
+            const selected = await source.selectAliases(query);
+            return { ...selected, aliases: merge(selected.aliases) };
+          },
+        };
+      } else {
+        aliasInputs.splice(position, 0, overlap);
+        aliases.clear();
+        for (const input of aliasInputs) for (const row of input) aliases.set(row.id, row);
+      }
+    }
     const profiles = new Map<string, string>();
     for await (const moduleProfiles of readValidationRecords(active, (mount) =>
       mount.store.listEmbeddingProfiles(),
@@ -817,7 +864,8 @@ export class MultiMedicalStore implements MedicalStore {
     // and nothing on the way to a ready core needs it.
     this.validatedAliases = undefined;
     this.aliasesPending = undefined;
-    this.checkedAliases = { inputs: aliasInputs, byId: aliases };
+    this.selectiveAliases = selective;
+    this.checkedAliases = selective ? undefined : { inputs: aliasInputs, byId: aliases };
     this.documentOwners = documentOwners;
     this.mountedSizes.clear();
     for (const [index, mount] of active.entries()) {

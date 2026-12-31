@@ -368,10 +368,20 @@ describe('WorkerOpfsMedicalStore', () => {
     await expect(retried).resolves.toEqual([{ id: 'alias-1' }]);
     expect(calls('listAliases')).toHaveLength(2);
 
+    const vocabulary = first.lookupAliases?.spellingAliases(['name']);
+    expect(second.lookupAliases?.spellingAliases(['name'])).toBe(vocabulary);
+    answerLast('spellingAliases', [{ id: 'drug' }]);
+    await expect(vocabulary).resolves.toEqual([{ id: 'drug' }]);
+    expect(calls('spellingAliases')).toHaveLength(1);
+
     // Seeding writes into the pack, so the listings are read again afterwards.
     const seeded = second.initialize({ id: 'seed' } as unknown as ContentPackSeed);
     answerLast('initialize', HEALTH);
     await seeded;
+    const refreshed = second.lookupAliases?.spellingAliases(['name']);
+    answerLast('spellingAliases', []);
+    await expect(refreshed).resolves.toEqual([]);
+    expect(calls('spellingAliases')).toHaveLength(2);
     const reread = second.listNavigationDocuments();
     answerLast('listNavigationDocuments', navigation);
     await reread;

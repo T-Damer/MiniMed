@@ -54,6 +54,7 @@ export interface ServiceWorkerBuild {
 export const BOOT_CONTENT_FILES: readonly string[] = [
   'content/core-report.json',
   'content/core-name-index.json.gz',
+  'content/offline-catalog.json.gz',
   'content/reference.db',
   'content/regulatory.db',
 ];

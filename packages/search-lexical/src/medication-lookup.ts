@@ -61,9 +61,10 @@ export function buildLookupQueryPlan(
   query: string,
   aliases: readonly AliasRecord[],
   preparedExpansion?: AliasExpansion,
-  options?: LookupPlanOptions,
+  options?: LookupPlanOptions & { readonly knownNonDrug?: boolean },
 ): MedicationLookupPlan {
   const original = originalLookup(query, aliases, preparedExpansion, options);
+  if (options?.knownNonDrug) return original;
   let match = matchers.get(aliases);
   if (!match) {
     match = createMedicationSpellingMatcher(aliases);

@@ -24,6 +24,7 @@ import {
   type SearchResultGroup,
 } from '@localmed/contracts';
 import {
+  COLLOQUIAL_SINGLE_DRUG_ALIASES,
   colloquialSingleCanonicalTerm,
   colloquialSingleDrugAliasRecords,
   type InformalMixtureMatch,
@@ -40,6 +41,7 @@ import {
   createAliasExpanderSliced,
   createTimeSlicer,
   DILUTED_DIAGNOSIS_ALIAS_BRANCH_ID,
+  expandAliases,
   findNormalizedPhraseIndex,
   fuzzyPhraseSpan,
   hasWordPrefix,
@@ -1433,6 +1435,9 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         }>;
       }
     | undefined;
+  let spellingPromise: Promise<MedicalAliasRecords> | undefined;
+  const colloquialByVocabulary = new WeakMap<MedicalAliasRecords, MedicalAliasRecords>();
+  let selectiveReady = false;
   let aliasesPromise: Promise<Result<MedicalAliasRecords, LocalMedError>> | undefined;
   let queryDocumentIndex: QueryDocumentIndex | undefined;
   let terminologyIndex: TerminologySearchIndex | undefined;
@@ -1447,6 +1452,8 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
 
   const initialize = async (): Promise<Result<CoreStatus, LocalMedError>> => {
     try {
+      spellingPromise = undefined;
+      selectiveReady = false;
       aliasesPromise = undefined;
       lookupExpansion = undefined;
       lookupExpansionBuild = undefined;
@@ -1559,6 +1566,37 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
     const result = await aliasesPromise;
     if (!result.ok) aliasesPromise = undefined;
     return result;
+  };
+
+  // The spelling matcher needs every drug name, including names far outside the fuzzy window.
+  // The general dictionary stays in SQLite. Clinical parsing still gets the complete vocabulary.
+  const lookupVocabulary = async (): Promise<Result<MedicalAliasRecords, LocalMedError>> => {
+    const ready = await ensureInitialized();
+    if (!ready.ok) return err(ready.error);
+    const source = options.store.lookupAliases;
+    if (!source) return getAliases();
+    spellingPromise ??= (async () => {
+      const rows = await source.spellingAliases(
+        COLLOQUIAL_SINGLE_DRUG_ALIASES.map((entry) => entry.alias),
+      );
+      const filtered = await filterQueryAliasesSliced(rows);
+      const colloquial = colloquialSingleDrugAliasRecords(filtered);
+      const vocabulary = [...filtered, ...colloquial];
+      colloquialByVocabulary.set(vocabulary, colloquial);
+      await Promise.all([
+        prepareLookupSpelling(vocabulary, createTimeSlicer()),
+        prepareMedicationAliasesSliced(vocabulary),
+      ]);
+      return vocabulary;
+    })();
+    try {
+      const vocabulary = await spellingPromise;
+      selectiveReady = true;
+      return ok(vocabulary);
+    } catch (error) {
+      spellingPromise = undefined;
+      return err(asLocalMedError(error));
+    }
   };
 
   const analyze = async (
@@ -1674,9 +1712,18 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
     const parsed = { data: request };
 
     try {
-      const aliasesResult = await getAliases();
+      const lookup = parsed.data.analysisMode === 'lookup';
+      const aliasesResult = await (lookup ? lookupVocabulary() : getAliases());
       if (!aliasesResult.ok) return err(aliasesResult.error);
-      if (parsed.data.analysisMode === 'lookup') {
+      const selected = lookup
+        ? await options.store.lookupAliases?.selectAliases(parsed.data.query)
+        : undefined;
+      let expansion: ReturnType<typeof expandAliases> | undefined;
+      if (selected) {
+        const filtered = await filterQueryAliasesSliced(selected.aliases);
+        const extra = colloquialByVocabulary.get(aliasesResult.value) ?? [];
+        expansion = expandAliases(parsed.data.query, [...filtered, ...extra]);
+      } else if (lookup) {
         await ensureLookupExpansion(aliasesResult.value);
         // In short steps, like the expansion: built inside the plan it held the thread whole.
         await prepareLookupSpelling(aliasesResult.value, createTimeSlicer());
@@ -1695,8 +1742,8 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
             ? buildLookupQueryPlan(
                 parsed.data.query,
                 aliasesResult.value,
-                lookupExpansion?.expand(parsed.data.query),
-                { boundShortTerms: lexicalOnly },
+                expansion ?? lookupExpansion?.expand(parsed.data.query),
+                { boundShortTerms: lexicalOnly, knownNonDrug: selected?.knownNonDrug ?? false },
               )
             : analyzeClinicalQuery(
                 parsed.data.query,
@@ -2958,7 +3005,9 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       ) {
         const prepared = options.discoveryOnly ? await preparedNames() : undefined;
         const quickIndex =
-          !lookupExpansion || !queryDocumentIndex ? (prepared ?? queryDocumentIndex) : undefined;
+          (!lookupExpansion && !selectiveReady) || !queryDocumentIndex
+            ? (prepared ?? queryDocumentIndex)
+            : undefined;
         let skipSpelling = isInformalMixture;
         if (quickIndex) {
           const exactTrade = await quickExactTradeNameSearch(parsed.data, quickIndex);
@@ -2982,7 +3031,10 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
       // When the first-search indexes are not ready, answer with the typed text now (for both
       // lookup and clinical modes) so cold mobile searches stream early matches instead of waiting
       // tens of seconds for full-catalog indexing across every installed pack.
-      if (parsed.data.quick === true && (!lookupExpansion || !queryDocumentIndex)) {
+      if (
+        parsed.data.quick === true &&
+        ((!lookupExpansion && !selectiveReady) || !queryDocumentIndex)
+      ) {
         return runQuickSearch(parsed.data);
       }
       const searched = await searchWithFallbacks(parsed.data);
@@ -3035,9 +3087,9 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
         await spellingVocabulary(documentIndex);
         return;
       }
-      const aliases = await getAliases();
+      const aliases = await lookupVocabulary();
       if (!aliases.ok) return;
-      await ensureLookupExpansion(aliases.value);
+      if (!options.store.lookupAliases) await ensureLookupExpansion(aliases.value);
       await pause();
       await prepareLookupSpelling(aliases.value, createTimeSlicer());
       await pause();
@@ -3194,6 +3246,8 @@ export function createMedicalCore(options: CreateMedicalCoreOptions): MedicalCor
     async close(): Promise<void> {
       await options.store.close();
       initialized = false;
+      spellingPromise = undefined;
+      selectiveReady = false;
       aliasesPromise = undefined;
       lookupExpansion = undefined;
       lookupExpansionBuild = undefined;

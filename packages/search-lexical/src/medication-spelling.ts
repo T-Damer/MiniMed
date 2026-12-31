@@ -146,6 +146,14 @@ export type MedicationSpellingMatcher = (query: string) => readonly MedicationSp
 /** Aliases indexed between two points where the build can give the thread back. */
 const ALIASES_PER_STEP = 256;
 
+/** Also used by selective stores to protect exact non-drug names from drug corrections. */
+export function medicationSpellingParts(normalized: string) {
+  const prefix = PREFIX.exec(normalized)?.[0] ?? '';
+  const remainder = normalized.slice(prefix.length);
+  const suffixIndex = SUFFIX.exec(remainder)?.index ?? remainder.length;
+  return { prefix, subject: remainder.slice(0, suffixIndex), suffix: remainder.slice(suffixIndex) };
+}
+
 function* medicationSpellingMatcherSteps(
   aliases: readonly AliasRecord[],
 ): Generator<undefined, MedicationSpellingMatcher> {
@@ -213,10 +221,7 @@ function* medicationSpellingMatcherSteps(
     if (!query || query.length > 160 || query.includes('\0')) return [];
     const normalized = normalizeSurfaceText(query);
     if (known.has(normalized) || NEGATION.test(normalized)) return [];
-    const prefix = PREFIX.exec(normalized)?.[0] ?? '';
-    const remainder = normalized.slice(prefix.length);
-    const suffixIndex = SUFFIX.exec(remainder)?.index ?? remainder.length;
-    const subject = remainder.slice(0, suffixIndex);
+    const { prefix, subject, suffix } = medicationSpellingParts(normalized);
     if (!subject || subject.length > MAX_NAME || !NAME.test(subject) || known.has(subject))
       return [];
     const parts = subject.split(/([ -])/u);
@@ -256,7 +261,7 @@ function* medicationSpellingMatcherSteps(
             name: name.name,
             canonicalTerms: [...name.canonicals].sort().slice(0, 8),
             matchedText: subject,
-            replacementQuery: prefix + name.fullNormalized + remainder.slice(suffixIndex),
+            replacementQuery: prefix + name.fullNormalized + suffix,
             cost: cost + Number(name.omittedSuffix !== null),
             omittedSuffix: name.omittedSuffix,
           });
@@ -278,7 +283,7 @@ function* medicationSpellingMatcherSteps(
             name: name.name,
             canonicalTerms: [...name.canonicals].sort().slice(0, 8),
             matchedText: subject,
-            replacementQuery: prefix + name.fullNormalized + remainder.slice(suffixIndex),
+            replacementQuery: prefix + name.fullNormalized + suffix,
             // Not the same cost scale as the weighted-OSA matcher above (that one counts edits;
             // this is a RapidFuzz normalized_similarity in [cutoff, 1]) — only used to rank
             // fallback candidates against each other, which are always ranked below any primary
