@@ -1,7 +1,23 @@
 # Current state
 
 > Updated: 31 December 2026
-> Release version: `0.6.193` (public prerelease toward `1.0`)
+> Release version: `0.6.194` (public prerelease toward `1.0`)
+
+**0.6.194 · Infection reference.** «Спектр антибиотиков» preserves the 63 × 64
+poster and opens a separate profile for each bacterial row plus 11 viral entries.
+59 clinical presentations link organism structure, prevention and 72 credited photographs
+(including micrographs and colonies) to symptom timelines, complications, diagnostic methods and ICD-10.
+The 42 linked КР editions are selected by clinical presentation. The bundled ICD index has
+U07 as the parent of U07.1. The result labels that link explicitly. Vaccination
+eligibility comes from the two Russian calendars in order 1122н. Lab settings and
+eligibility describe usual access, with no live inventory. Clinical summaries are editorial
+study material with references under «?». Independent clinical review remains pending.
+Local matching uses names, codes and symptom terms from one presentation at a time.
+It returns reference links without computing diagnostic probabilities. Viruses never
+participate in antibiotic activity comparisons.
+
+Speech denoising shares the pinned ONNX Runtime entry with the ECG worker. The app ships
+one asyncify binary and keeps the offline name catalog in the compact Android build.
 
 **0.6.193 · Спектр антибиотиков.** Search and «Препараты» open a bundled, searchable
 transcription of the undated teaching poster «Антимикробные препараты». Each of its 63 rows

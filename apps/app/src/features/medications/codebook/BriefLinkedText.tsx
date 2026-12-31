@@ -1,3 +1,4 @@
+import '@/features/medications/codebook/BriefLinkedText.css';
 import { For, type JSX, Match, Switch } from 'solid-js';
 
 import { openAssessment } from '@/features/assessments/assessment-links';

@@ -6,6 +6,7 @@ import {
 } from '@localmed/contracts';
 import { createTimeSlicer } from '@localmed/search-lexical';
 import type { AppGlyphName } from '@/components/AppGlyph';
+import { infectionResults } from '@/features/antimicrobial-spectrum/lookup';
 import { SPECTRUM_TOOL } from '@/features/antimicrobial-spectrum/spectrum-tool';
 import {
   ASSESSMENT_SPECIALTIES,
@@ -129,6 +130,8 @@ export type SearchCatalogResult =
   | SearchCatalogTool
   | (Omit<SearchCatalogTool, 'scope'> & {
       readonly scope: 'app';
+      /** A query result without an entry in the persistent quick-tool catalog. */
+      readonly transient?: true;
     });
 
 export const SETTINGS_SEARCH_RESULT: SearchCatalogResult = {
@@ -345,6 +348,12 @@ function* matchingCatalogToolSteps(
 ): Generator<SearchCatalogResult | undefined> {
   // The «create your own» card is an action, not a tool for a patient: no age filter hides it.
   const searching = scope === 'all' && query.trim() !== '';
+  if (
+    (searching || scope === 'conditions' || scope === 'diagnosis') &&
+    !group &&
+    ageFilter === 'all'
+  )
+    yield* infectionResults(query);
   if (searching && !group && toolNamesQuery(SETTINGS_SEARCH_RESULT, query))
     yield SETTINGS_SEARCH_RESULT;
   if (searching && !group && toolNamesQuery(FLASHCARDS_SEARCH_RESULT, query))

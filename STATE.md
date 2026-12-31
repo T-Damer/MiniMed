@@ -114,7 +114,6 @@ WebView: `apps/app/**` boot, motion and reader work — claude-coordinator (W1�
 
 | Since | Agent | Task | Paths |
 | --- | --- | --- | --- |
-| 2026-12-31 13:33 | INF194 | Integrate illustrated infection briefs and search optimizations for Android 0.6.194 | antimicrobial-spectrum, search catalog, Android packaging, release.json, CHANGELOG.md |
 | 2026-12-05 | phone-log | 0.6.154 release prepared: home, catalog, tray, dictionary, indications and 763 KR schemes | Browser checks cover the compact home, scheme, reference lookup and installed source section. |
 | 2026-12-03 | header-filter | Unified header search styling and catalog funnel filters (coordinator delegation; no commit) | Page, SheetPopover, AppGlyph, calculators, assessments, herbal, medications and affected tests |
 | 2026-11-27 14:41 | codex-signum | Phone report: document links and definition choices, ATC navigation/loading, then prescription and medication search. | `apps/app/src/components/external-url-segments*`, `apps/app/src/features/library/document-medication-links*`, `apps/app/src/features/medications/{MedicationAtcTree,MedicationCatalogView,medication-routing}*`, focused tests; other paths only after checking ownership |
@@ -200,6 +199,8 @@ Native requests are closed by the 2026-10-01 freeze.
 - 2026-12-31 13:49 · NAVMEM · Shared lookup lists, on-demand inline definitions and medication references, bounded link index.
 
 - 2026-12-31 13:22 · SQLWEB · Selective OPFS search and an offline name catalog before the core opens.
+
+- 2026-12-31 13:51 · INF194 · Prepared 0.6.194 with 74 photographed infection entries, clinical references, offline catalog search and shared ONNX Runtime assets.
 
 - 2026-12-31 00:52 · AMP193 · Prepared MiniMed 0.6.193 (209) with the departmental antimicrobial spectrum and edge-to-edge textured headers.
 

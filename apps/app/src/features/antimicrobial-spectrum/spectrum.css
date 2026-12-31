@@ -51,3 +51,123 @@
   background: transparent;
   color: var(--theme-text-muted);
 }
+
+.microbe {
+  display: grid;
+  grid-template-columns: clamp(4.5rem, 23vw, 7rem) minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: start;
+}
+.microbe__body {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.925rem;
+  line-height: 1.4;
+}
+.microbe__photo,
+.microbe__thumb,
+.microbe__zoom {
+  display: grid;
+  place-items: center;
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent-text, var(--theme-accent));
+  overflow: hidden;
+  border-radius: 1rem;
+}
+.microbe__photo {
+  position: relative;
+  cursor: zoom-in;
+  border: 0;
+  padding: 0;
+}
+.microbe__enlarge {
+  position: absolute;
+  right: 0.32rem;
+  bottom: 0.32rem;
+  display: grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 68%);
+  color: white;
+  pointer-events: none;
+}
+.microbe__lens {
+  width: 1rem;
+  height: 1rem;
+}
+.microbe__thumb {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  flex: none;
+}
+.microbe__image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.microbe__zoom {
+  max-width: 28rem;
+  margin: auto;
+}
+.microbe__zoom .microbe__image {
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+.infection {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.infection__text {
+  line-height: 1.52;
+  padding-block: 0.15rem 0.55rem;
+}
+@media (hover: hover) {
+  .microbe__photo:hover {
+    outline: 2px solid var(--theme-accent);
+  }
+}
+.infection__panel {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 0.9rem;
+  border-radius: 1rem;
+  background: var(--theme-surface-raised);
+  border: var(--theme-border-hairline) solid var(--theme-border);
+}
+.infection__text,
+.infection__samples,
+.infection__sample {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  overflow-wrap: anywhere;
+}
+.infection__samples {
+  padding-block: 0.25rem 0.7rem;
+}
+.infection__sample {
+  gap: 0.25rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.infection__sample + .infection__sample {
+  border-top: var(--theme-border-hairline) solid var(--theme-border);
+  padding-top: 0.65rem;
+}
+.infection__material {
+  color: var(--theme-accent-text, var(--theme-accent));
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+.infection__access {
+  color: var(--theme-text-muted);
+  font-size: 0.84rem;
+  margin-bottom: 0.2rem;
+}

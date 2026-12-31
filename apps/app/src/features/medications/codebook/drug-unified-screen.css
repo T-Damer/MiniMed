@@ -1057,32 +1057,6 @@
   background: color-mix(in srgb, var(--theme-warning, #b8722b) 12%, var(--theme-surface-raised));
 }
 
-.brief-linked-text__link {
-  display: inline;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--theme-link);
-  font: inherit;
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-underline-offset: 0.18em;
-  cursor: pointer;
-}
-
-.brief-linked-text__link--tool {
-  color: var(--theme-accent-text, var(--theme-accent));
-  font-weight: 600;
-}
-
-@media (hover: hover) {
-  .brief-linked-text__link:hover {
-    text-decoration-style: solid;
-  }
-}
-
 .drug-uni-rec-table__preview {
   display: -webkit-box;
   overflow: hidden;

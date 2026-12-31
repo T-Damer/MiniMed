@@ -42,7 +42,7 @@ export function UnifiedSearchCatalog(props: {
     props.catalogOnly || props.scope === 'calculators' || props.scope === 'assessments';
   return (
     <section class="unified-catalog" aria-label="Каталог выбранного раздела">
-      <Show when={tools() || (props.scope === 'all' && props.tools.length > 0)}>
+      <Show when={tools() || props.tools.length > 0}>
         <div class="unified-catalog__tools">
           <LayoutVirtualizedGrid data={props.tools} columns={1} rowSize={76}>
             {(entry) => (
@@ -80,10 +80,12 @@ export function UnifiedSearchCatalog(props: {
                     </Show>
                   </a>
                   {/* Siblings of the link, layered over its corner: buttons cannot nest in <a>. */}
-                  <div class="unified-catalog__tool-pins">
-                    <ItemFavoriteButton item={toolItem(entry.id, entry.title)} />
-                    <ItemCollectionMenu item={toolItem(entry.id, entry.title)} />
-                  </div>
+                  <Show when={entry.scope !== 'app' || !entry.transient}>
+                    <div class="unified-catalog__tool-pins">
+                      <ItemFavoriteButton item={toolItem(entry.id, entry.title)} />
+                      <ItemCollectionMenu item={toolItem(entry.id, entry.title)} />
+                    </div>
+                  </Show>
                 </Show>
               </div>
             )}

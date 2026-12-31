@@ -1,5 +1,4 @@
-import * as ort from 'onnxruntime-web';
-import { pinOrtWasmFiles } from '@/features/onnx/ort-wasm-paths';
+import * as ort from 'onnxruntime-web/webgpu';
 import {
   createDpdfNetFftScratch,
   createInitialDpdfNetState,
@@ -7,14 +6,15 @@ import {
   makeVorbisWindow,
   reflectPadDpdfNet,
   rfft320,
-} from './dpdfnet-dsp';
+} from '@/features/asr/dpdfnet-dsp';
 import {
   DPDFNET_FREQ_BINS,
   DPDFNET_HOP_LENGTH,
   DPDFNET_LOOKAHEAD_SAMPLES,
   DPDFNET_N_FFT,
   DPDFNET_STATE_SIZE,
-} from './speech-denoiser-model';
+} from '@/features/asr/speech-denoiser-model';
+import { pinOrtWasmFiles } from '@/features/onnx/ort-wasm-paths';
 
 export interface DenoiserRunMessage {
   readonly type: 'denoise';
@@ -39,7 +39,7 @@ export interface DenoiserErrorMessage {
 
 export type SpeechDenoiserWorkerOutMessage = DenoiserResultMessage | DenoiserErrorMessage;
 
-pinOrtWasmFiles(ort.env as Parameters<typeof pinOrtWasmFiles>[0]);
+pinOrtWasmFiles(ort.env);
 
 let cachedSession: ort.InferenceSession | null = null;
 const vorbisWindow = makeVorbisWindow(DPDFNET_N_FFT);

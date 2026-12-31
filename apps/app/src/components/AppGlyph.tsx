@@ -141,6 +141,7 @@ import textItalicBold from '@phosphor-icons/core/assets/bold/text-italic-bold.sv
 import trashBold from '@phosphor-icons/core/assets/bold/trash-bold.svg?raw';
 import usersBold from '@phosphor-icons/core/assets/bold/users-bold.svg?raw';
 import vibrateBold from '@phosphor-icons/core/assets/bold/vibrate-bold.svg?raw';
+import virusBold from '@phosphor-icons/core/assets/bold/virus-bold.svg?raw';
 import warningBold from '@phosphor-icons/core/assets/bold/warning-bold.svg?raw';
 import waveformBold from '@phosphor-icons/core/assets/bold/waveform-bold.svg?raw';
 import wineBold from '@phosphor-icons/core/assets/bold/wine-bold.svg?raw';
@@ -288,6 +289,8 @@ export type AppGlyphName =
   | 'at'
   | 'speaker-high'
   | 'pill'
+  | 'bacterium'
+  | 'virus'
   | 'phone'
   | 'chat'
   | 'lifebuoy'
@@ -531,6 +534,10 @@ const glyphBodies: Record<AppGlyphName, string> = {
   highlighter: svgBody(highlighterBold),
   calendar: svgBody(calendarBlankBold),
   pill: svgBody(pillBold),
+  virus: svgBody(virusBold),
+  bacterium: stroke(
+    '<g transform="rotate(-42 128 128)"><rect x="29" y="70" width="198" height="116" rx="58"/><path d="M96 70V46m64 24V46M96 186v24m64-24v24M33 106 13 95m210 11 20-11M33 150l-20 11m210-11 20 11M82 121h1m45 20h1m42-28h1"/></g>',
+  ),
   phone: svgBody(phoneBold),
   chat: svgBody(chatCircleBold),
   lifebuoy: svgBody(lifebuoyBold),

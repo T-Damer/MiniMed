@@ -21,6 +21,8 @@ export const PAGE_HEROES = {
   library: { emblem: 'book-open' },
   files: { emblem: 'folder-open' },
   medications: { emblem: 'pill' },
+  spectrum: { emblem: 'bacterium' },
+  viruses: { emblem: 'virus' },
   modules: { emblem: 'modules' },
   pubmed: { emblem: 'microscope' },
   newsSources: { emblem: 'rss' },
